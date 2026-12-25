@@ -42,6 +42,7 @@
     <string name="trail_notice_too_far">Too far apart to follow a path</string>
     <string name="trail_notice_off_network">Check access between the stops and the route</string>
     <string name="trail_notice_offline">Offline — couldn’t reach OpenStreetMap</string>
+    <string name="trail_notice_data_saver">Data Saver is on. Turn off Data Saver to find a path here.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap is busy right now</string>
     <string name="trail_notice_unavailable">OpenStreetMap couldn’t be reached right now</string>
 
@@ -95,7 +96,6 @@
     <string name="trail_search_location_denied">Location access is off</string>
     <string name="trail_search_failed">That place couldn’t be found. Try another search.</string>
     <string name="trail_search_offline">Couldn’t search for places. You appear to be offline.</string>
-    <string name="trail_search_data_saver">Data Saver is on. Turn off Data Saver to search for places.</string>
     <string name="trail_search_busy">Couldn’t search for places. The map search service is busy. Try again in a moment.</string>
     <string name="trail_search_unavailable">Couldn’t search for places. Try again in a moment.</string>
     <string name="trail_search_remove_recent_description">Remove recent place</string>
@@ -126,6 +126,7 @@
 
     <string name="trail_photos_chip">Photos</string>
     <string name="trail_photos_offline">Offline — couldn’t reach Wikimedia Commons</string>
+    <string name="trail_photos_data_saver">Data Saver is on. Turn off Data Saver to search for photos.</string>
     <string name="trail_photos_rate_limited">Wikimedia Commons is busy right now</string>
     <string name="trail_photos_unavailable">Wikimedia Commons couldn’t be reached right now</string>
     <string name="trail_photo_title">Photo</string>

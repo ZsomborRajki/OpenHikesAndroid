@@ -350,10 +350,10 @@ class PhoneRecordingScreenTest {
         show(WatchPhoneLinkState().phoneLost())
         composeRule.onNodeWithText("Phone out of reach").assertIsDisplayed()
 
-        screenState = WatchPhoneLinkState().checking().silent()
+        screenState = WatchPhoneLinkState().checking(0L).silent(0L)
         composeRule.onNodeWithText("No hike on your phone").assertIsDisplayed()
 
-        screenState = WatchPhoneLinkState().checking()
+        screenState = WatchPhoneLinkState().checking(0L)
         composeRule.onNodeWithText("Checking your phone…").assertExists()
     }
 

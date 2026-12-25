@@ -22,6 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -81,6 +82,34 @@ class WatchSurfacesSyncTest {
         runCurrent()
         assertThat(ongoing.hideCount).isEqualTo(2)
         assertThat(tileRefreshes).isEqualTo(3)
+    }
+
+    @Test
+    fun askingAPhoneThatRecordsNothingAgainDoesNotRedrawTheTile() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val link = FakeWearableMessageLink().apply {
+            setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        }
+        val repository = PhoneRecordingRepository(link, clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
+        var tileRefreshes = 0
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), units, {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
+        repository.requestReading()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+        val refreshesOnceSettled = tileRefreshes
+
+        repository.requestReading()
+        runCurrent()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1)
+
+        assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(2)
+        assertThat(tileRefreshes).isEqualTo(refreshesOnceSettled)
     }
 
     @Test

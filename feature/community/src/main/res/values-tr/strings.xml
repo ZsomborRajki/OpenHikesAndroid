@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Yolda</string>
     <string name="community_outage_offline_title">Çevrimdışısınız</string>
     <string name="community_outage_offline_suggestion">İnternete bağlanın veya bu ülkeyi Çevrimdışı Haritalar’dan indirin.</string>
+    <string name="community_outage_data_saver_title">Veri Tasarrufu açık</string>
+    <string name="community_outage_data_saver_suggestion">Veri Tasarrufu’nu kapatarak veya bir Wi-Fi ağına bağlanarak yeniden deneyin.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap şu anda yoğun</string>
     <string name="community_outage_rate_limited_suggestion">Biraz bekleyip bu bölgede yeniden arayın.</string>
     <string name="community_outage_unavailable_title">Topluluk yürüyüşleri yüklenemedi</string>

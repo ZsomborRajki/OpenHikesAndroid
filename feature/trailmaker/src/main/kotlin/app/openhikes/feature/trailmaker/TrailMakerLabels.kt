@@ -11,6 +11,7 @@ import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.ui.R as CoreUiR
 
 @Composable
 internal fun stopRoleLabel(role: TrailStopRole): String = when (role) {
@@ -55,6 +56,7 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
     }
     is TrailLegSnap.Refused -> when (snap.outage) {
         TrailLegOutage.OFFLINE -> stringResource(R.string.trail_notice_offline)
+        TrailLegOutage.DATA_SAVER -> stringResource(R.string.trail_notice_data_saver)
         TrailLegOutage.RATE_LIMITED -> stringResource(R.string.trail_notice_rate_limited)
         TrailLegOutage.UNAVAILABLE -> stringResource(R.string.trail_notice_unavailable)
     }
@@ -83,7 +85,7 @@ internal fun placeCardHeaderPlacementText(hint: TrailStopPlacementHint, offersCl
 internal fun stopSearchFailureText(reason: MapSearchFailureReason): Int = when (reason) {
     MapSearchFailureReason.NO_RESULTS -> R.string.trail_search_failed
     MapSearchFailureReason.OFFLINE -> R.string.trail_search_offline
-    MapSearchFailureReason.DATA_SAVER -> R.string.trail_search_data_saver
+    MapSearchFailureReason.DATA_SAVER -> CoreUiR.string.place_search_data_saver
     MapSearchFailureReason.THROTTLED -> R.string.trail_search_busy
     MapSearchFailureReason.UNAVAILABLE -> R.string.trail_search_unavailable
 }

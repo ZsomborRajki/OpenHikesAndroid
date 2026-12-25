@@ -222,9 +222,9 @@ class PhoneRecordingTileSpokenTest {
                 phoneHike(WatchPhoneRecordingState.RECORDING)
                     .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.FINISH_ON_PHONE))
             )
-            PHONE_CHECKING -> phone(resources, WatchPhoneLinkState().checking())
+            PHONE_CHECKING -> phone(resources, WatchPhoneLinkState().checking(0L))
             PHONE_OUT_OF_REACH -> phone(resources, WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH))
-            PHONE_NOT_RECORDING -> phone(resources, WatchPhoneLinkState().checking().silent())
+            PHONE_NOT_RECORDING -> phone(resources, WatchPhoneLinkState().checking(0L).silent(0L))
             PHONE_KEPT -> phone(
                 resources,
                 phoneHike(WatchPhoneRecordingState.IDLE)

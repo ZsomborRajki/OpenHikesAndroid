@@ -263,6 +263,7 @@
     <string name="place_filter_save_failed_single">Det gick inte att spara ”%1$s”. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
     <string name="place_filter_save_failed_multiple">Det gick inte att spara ändringarna. Försök igen.</string>
     <string name="place_share_failed">Det gick inte att dela platsen.</string>
+    <string name="place_search_data_saver">Databesparing är på. Stäng av Databesparing för att söka efter platser.</string>
     <string name="place_filter_save_dismiss">Stäng</string>
     <string name="place_filter_save_try_again">Försök igen</string>
     <string name="community_listing_route_not_loaded">Rutten har inte lästs in</string>

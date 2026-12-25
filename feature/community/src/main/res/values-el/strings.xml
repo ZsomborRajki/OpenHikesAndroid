@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Σε εξέλιξη</string>
     <string name="community_outage_offline_title">Είστε εκτός σύνδεσης</string>
     <string name="community_outage_offline_suggestion">Συνδεθείτε στο διαδίκτυο ή λάβετε αυτήν τη χώρα στους Χάρτες εκτός σύνδεσης.</string>
+    <string name="community_outage_data_saver_title">Η Εξοικονόμηση δεδομένων είναι ενεργή</string>
+    <string name="community_outage_data_saver_suggestion">Απενεργοποιήστε την Εξοικονόμηση δεδομένων ή συνδεθείτε σε Wi-Fi και μετά δοκιμάστε ξανά.</string>
     <string name="community_outage_rate_limited_title">Το OpenStreetMap είναι φορτωμένο αυτήν τη στιγμή</string>
     <string name="community_outage_rate_limited_suggestion">Περιμένετε λίγο και αναζητήστε ξανά σε αυτήν την περιοχή.</string>
     <string name="community_outage_unavailable_title">Αδυναμία φόρτωσης πεζοποριών κοινότητας</string>

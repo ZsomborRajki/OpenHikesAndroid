@@ -49,7 +49,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * because the phone came back in reach, or because a picture arrived that no round waits for (Android
  * closed the app in the middle of one, or it gave up too soon), is nobody's ask, so it sends nothing
  * while a hike is being recorded on either device ([WatchWalkRecordingCheck]), as with the walks kept
- * for the phone.
+ * for the phone: like those, it waits before each block while the watch is asking the phone.
  */
 @Singleton
 class WatchTrailMapRepository @Inject constructor(
@@ -125,7 +125,6 @@ class WatchTrailMapRepository @Inject constructor(
     private suspend fun round(asked: Boolean) {
         trails.load().join()
         val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull() ?: return
-        if (!asked) recording.refreshIfUnknown()
         trails.shelf.value?.trails.orEmpty().all { trail -> fetchMap(phone, trail, asked) }
     }
 
@@ -135,6 +134,7 @@ class WatchTrailMapRepository @Inject constructor(
         var refused = 0
         var goesOn = true
         while (goesOn && refused < MAX_BLOCKS_REFUSED && blocks.hasNext()) {
+            if (!asked) recording.refreshIfUnknown()
             goesOn = (asked || !recording.mayBeRecording()) && request(phone, trail, blocks.next()) && !isFull.get()
             refused = if (drewAny.get()) 0 else refused + 1
         }

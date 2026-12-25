@@ -28,7 +28,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.Text
 import app.openhikes.wear.R
-import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchWalkClock
 
@@ -131,7 +130,8 @@ internal fun ScalingLazyListScope.startRefusalNotes(
         item {
             RecordNote(
                 stringResource(R.string.record_refusal_needs_location),
-                tag = WatchTestTags.RECORD_PERMISSION_NOTE
+                tag = WatchTestTags.RECORD_PERMISSION_NOTE,
+                live = true
             )
         }
     }
@@ -145,43 +145,6 @@ internal fun ScalingLazyListScope.startRefusalNotes(
         else -> item { RecordDismissibleNote(refusal.message, onDismiss) }
     }
     return offersSettings
-}
-
-/**
- * What stands in the way of the hike [state] is of, below its buttons: the storage, the service,
- * and precise location or Location itself, with the setting while that is off ([waitsForLocation]).
- * `true` when a note says why the hike is paused.
- */
-internal fun ScalingLazyListScope.activeProblemNotes(
-    state: WatchRecordingState.Active,
-    location: LocationBlock,
-    waitsForLocation: Boolean,
-    onOpenLocationSettings: () -> Unit
-): Boolean {
-    if (state.storageFull) {
-        // Paused, no position is lost: what waits for space is Resume.
-        val note = if (state.isPaused) R.string.record_refusal_storage else R.string.record_storage_full
-        item { RecordNote(stringResource(note), tag = WatchTestTags.RECORD_STORAGE_NOTE) }
-    }
-    if (state.serviceRefused) {
-        item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
-    }
-    // Resume was refused precise location: the walk waits for it, and says how, below Stop.
-    val permissionRefused = state.isPaused && location.needsPermission
-    if (permissionRefused) {
-        item {
-            RecordNote(
-                stringResource(R.string.record_refusal_needs_location),
-                tag = WatchTestTags.RECORD_PERMISSION_NOTE
-            )
-        }
-    } else if (waitsForLocation) {
-        item { LocationOffNote() }
-        item { LocationSettingsButton(onOpenLocationSettings) }
-    } else if (state.locationUnavailable) {
-        item { RecordNote(stringResource(R.string.record_paused_location), tag = WatchTestTags.RECORD_LOCATION_NOTE) }
-    }
-    return state.serviceRefused || state.locationUnavailable || permissionRefused
 }
 
 /**

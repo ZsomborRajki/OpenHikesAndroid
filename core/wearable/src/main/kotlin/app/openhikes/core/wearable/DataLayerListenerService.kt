@@ -14,8 +14,9 @@ import javax.inject.Inject
  *
  * Not declared in this module's manifest: an app that wants it declares it with its own intent
  * filters, so nothing is handled twice. The watch declares it for everything the phone sends; the
- * phone only for the walks the watch recorded, which must reach it while it is not running, and
- * hears the link's other messages live through [DataLayerMessageLink] while it runs.
+ * phone only for the walks the watch recorded and its asks for a trail's map, which must reach it
+ * while it is not running, and hears the link's other messages live through [DataLayerMessageLink]
+ * while it runs.
  */
 @AndroidEntryPoint
 class DataLayerListenerService : WearableListenerService() {

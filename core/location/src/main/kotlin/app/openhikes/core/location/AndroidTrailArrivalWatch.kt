@@ -22,7 +22,8 @@ import javax.inject.Singleton
  *
  * - **The platform, not Play services.** Fused location is part of Android itself, and a delivery
  *   it makes to a `PendingIntent` lets the app start a foreground service for a few seconds, the
- *   allowance Android gives location deliveries, so the walk can start in the `location` service.
+ *   allowance Android gives location deliveries, so the arrival can be confirmed in the `location`
+ *   service ([TrailWalkController.confirmArrival]).
  *   Play services geofences would do the same only on phones that have Play services, and would
  *   make `:core:location` the second module to touch them.
  * - **Balanced power, every [INTERVAL_MILLIS].** While OpenHikes is in the background Android

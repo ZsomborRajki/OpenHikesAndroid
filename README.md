@@ -72,10 +72,9 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
   file.
 - **Android 15 (API 35) or newer** physical device or emulator to install and
   run the app.
-- **Gradle Wrapper (`./gradlew`):** Bundled with the repository (Gradle `9.9.2`,
-  AGP `9.5.2`, Kotlin `2.4.21` — see
-  [`gradle/libs.versions.toml`](gradle/libs.versions.toml)); no separate Gradle
-  installation is needed.
+- **Gradle Wrapper (`./gradlew`):** Bundled with the repository; no separate
+  Gradle installation is needed. The AGP, Kotlin, and library versions are in
+  [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 ## Build and install
 
@@ -153,10 +152,10 @@ the link works.
 | `wear/` | Wear OS companion composition root (watch app, tile, watch face complication, ongoing activity). |
 | `core/` | Shared pure-JVM domain/codecs (`:core:model`, `:core:common`), storage/network/data, location, MapLibre seam, Wearable Data Layer link (`:core:wearable`), design system, UI components, and test fakes. |
 | `feature/` | Independent vertical feature slices (maps, hikes, recording, walks, trail maker, route editing, offline maps, places, photos, community, weather, settings). |
-| `releasetest/` | A journey that launches the minified release build on a managed emulator. |
+| `releasetest/` | Journeys that launch the minified release build on a managed emulator. |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
-| `docs/` | Architecture, testing/roadmap, releasing to Google Play, and the Android record of the privacy policy and terms. |
+| `docs/` | Architecture, testing/roadmap, releasing to Google Play, what the Play Console is told, and the Android record of the privacy policy and terms. |
 
 See [`docs/architecture.md`](docs/architecture.md#module-layout) for the full
 module layout and subsystem details.
@@ -173,6 +172,8 @@ module layout and subsystem details.
   bootstrap roadmap.
 - [docs/releasing.md](docs/releasing.md) — how a tagged release is signed and
   uploaded to Google Play's internal testing, and the one-time setup it needs.
+- [docs/google-play.md](docs/google-play.md) — what the Play Console is told: the
+  store listing, the declarations, and the release checklist.
 - [Privacy policy](https://openhikes.app/privacy/) ·
   [terms](https://openhikes.app/terms/) ·
   [support](https://openhikes.app/support/) — the pages the app gives hikers,

@@ -1,9 +1,14 @@
 package app.openhikes.wear.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionManeuver
+import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.WatchScreenPreviews
 import app.openhikes.wear.WatchScreenshotFixtures
@@ -119,8 +124,33 @@ fun TrailFollowJunctionAheadPreview() {
     // The long name, so the heading's full wrap is pinned.
     val state = WatchScreenshotFixtures.following(WatchScreenshotFixtures.ridgeTrail)
     WatchScreenshotHost {
-        TrailFollowScreen(state = state, distanceUnit = DistanceUnit.METRIC, onOpenMap = {
-        }, onStop = {}, onDismissCue = {})
+        TrailFollowScreen(
+            state = state,
+            position = hikerSeen(secondsAgo = 0),
+            elapsedRealtimeMillis = WatchScreenshotFixtures::elapsedRealtimeMillis,
+            distanceUnit = DistanceUnit.METRIC,
+            onOpenMap = {},
+            onStop = {},
+            onDismissCue = {}
+        )
+    }
+}
+
+/** No fix for a minute: what is left and walked stands, the turn ahead does not. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun TrailFollowLocationLostPreview() {
+    WatchScreenshotHost {
+        TrailFollowScreen(
+            state = WatchScreenshotFixtures.following(),
+            position = hikerSeen(secondsAgo = 60),
+            elapsedRealtimeMillis = WatchScreenshotFixtures::elapsedRealtimeMillis,
+            distanceUnit = DistanceUnit.METRIC,
+            onOpenMap = {},
+            onStop = {},
+            onDismissCue = {}
+        )
     }
 }
 
@@ -132,10 +162,17 @@ fun TrailFollowJunctionCuePreview() {
     WatchScreenshotHost {
         TrailFollowScreen(
             state = WatchScreenshotFixtures.following(cue = cue),
+            position = hikerSeen(secondsAgo = 0),
+            elapsedRealtimeMillis = WatchScreenshotFixtures::elapsedRealtimeMillis,
             distanceUnit = DistanceUnit.METRIC,
             onOpenMap = {},
             onStop = {},
             onDismissCue = {}
         )
     }
+}
+
+@Composable
+private fun hikerSeen(secondsAgo: Int): State<WatchFollowPosition?> = remember {
+    mutableStateOf(WatchScreenshotFixtures.hiker(at = GeoCoordinate(47.69, 12.83), secondsAgo = secondsAgo))
 }

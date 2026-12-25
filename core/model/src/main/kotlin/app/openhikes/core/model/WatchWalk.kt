@@ -4,13 +4,13 @@ package app.openhikes.core.model
  * A hike recorded on the watch alone and stopped there: what the watch keeps on disk until the
  * phone says it stored it, and what the phone turns into an ordinary hike.
  *
- * [id] is assigned by the watch when the walk starts and never changes. The phone keeps the hike
- * under it, so a walk sent twice (an answer lost on the way back, a delivery repeated by the link)
- * is still one hike. [points] are the fixes the phone's own recording rules kept
- * ([RecordingFixPolicy]); the first point after a pause carries [RecordingPointFlags.RESUMED], so
- * the ground covered while paused is a [RouteBoundary.PAUSED] break and never distance.
- * [trailName] is the trail the hiker was following when the walk began, if any, which names the
- * hike the way the phone's recordings along a trail are named.
+ * [id] is assigned by the watch when the walk starts and never changes. The phone makes the hike's
+ * id from it and the digest of the bytes sent, so a walk sent twice (an answer lost on the way
+ * back, a delivery repeated by the link) is still one hike. [points] are the fixes the phone's own
+ * recording rules kept ([RecordingFixPolicy]); the first point after a pause carries
+ * [RecordingPointFlags.RESUMED], so the ground covered while paused is a [RouteBoundary.PAUSED]
+ * break and never distance. [trailName] is the trail the hiker was following when the walk began,
+ * if any, which names the hike the way the phone's recordings along a trail are named.
  */
 data class WatchWalk(
     val id: String,

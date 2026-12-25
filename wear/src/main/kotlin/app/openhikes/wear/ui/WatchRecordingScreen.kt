@@ -54,6 +54,9 @@ import java.time.ZoneId
  * hiker carries it on, saves it, or discards it. The running clock is read only by its own leaf, and
  * with the wrist down the other figures keep its cadence ([atAmbientCadence]).
  *
+ * A hike that stops counting by itself, or cannot go on, is read out by TalkBack with its reason,
+ * wherever the list is scrolled to ([ReadOutWhileScrolledAway]).
+ *
  * [isLocationOff] is whether Location is off in the watch's settings now. A Start, Continue or
  * Resume it stopped, and a hike paused as it went off, say so and offer the setting for as long as
  * it is off. Back on, the button that was tapped is there again: nothing starts by itself.
@@ -99,8 +102,8 @@ fun WatchRecordingScreen(
                     onDiscardRejected = { confirm.askDiscardRejected(waiting) }
                 )
                 is WatchRecordingState.Active -> activeItems(
-                    location = location,
                     state = shown,
+                    notes = activeHikeNotes(shown, location),
                     distanceUnit = distanceUnit,
                     nowEpochMillis = nowEpochMillis,
                     actions = actions,
@@ -118,6 +121,9 @@ fun WatchRecordingScreen(
                 is WatchRecordingState.Stopped -> stoppedItems(shown.outcome, distanceUnit, waiting, actions)
                 is WatchRecordingState.Unsaved -> unsavedItems(shown, distanceUnit, actions, confirm::askDiscard)
             }
+        }
+        if (shown is WatchRecordingState.Active) {
+            ReadOutWhileScrolledAway(activeHikeNotes(shown, location).readOut, listState)
         }
     }
     RecordConfirmDialogs(confirm, state, waiting, actions, formatTime)
@@ -349,8 +355,8 @@ private fun ScalingLazyListScope.rejectedWalkItems(
 
 private fun ScalingLazyListScope.activeItems(
     state: WatchRecordingState.Active,
+    notes: ActiveHikeNotes,
     distanceUnit: DistanceUnit,
-    location: LocationBlock,
     nowEpochMillis: () -> Long,
     actions: WatchRecordingActions,
     onStop: () -> Unit
@@ -360,18 +366,7 @@ private fun ScalingLazyListScope.activeItems(
     // at the largest font. The fix search, the climb and the average speed, the trail, and the pause
     // note follow below the fold, so the line at the top is what says that a paused hike waits for
     // Location, for storage, or only for the hiker to walk on.
-    val waitsForLocation = state.isPaused && state.locationUnavailable && location.isOff && !location.needsPermission
-    item {
-        ActiveHeader(
-            isPaused = state.isPaused,
-            reason = when {
-                waitsForLocation -> R.string.location_off_title
-                state.storageFull -> R.string.record_paused_storage_title
-                state.isAutoPaused -> R.string.watch_auto_paused_title
-                else -> null
-            }
-        )
-    }
+    item(key = ACTIVE_TITLE_ROW) { ActiveHeader(isPaused = state.isPaused, reason = notes.pausedTitle) }
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WalkClock(walkId = state.walkId, clock = state.clock, nowEpochMillis = nowEpochMillis)
@@ -379,7 +374,7 @@ private fun ScalingLazyListScope.activeItems(
         }
     }
     item { WalkControls(state.isPaused, onPause = actions.onPause, onResume = actions.onResume, onStop = onStop) }
-    val saysWhyPaused = activeProblemNotes(state, location, waitsForLocation, actions.onOpenLocationSettings)
+    activeProblemRows(notes, actions.onOpenLocationSettings)
     if (!state.isPaused && !state.hasFix) item { RecordNote(stringResource(R.string.follow_finding)) }
     item { ClimbFigure(state.climbMeters, distanceUnit) }
     item { AverageSpeedFigure(state.averageSpeedMps, distanceUnit) }
@@ -394,7 +389,7 @@ private fun ScalingLazyListScope.activeItems(
             )
         }
     }
-    if (state.isPaused && !saysWhyPaused) {
+    if (state.isPaused && !notes.saysWhyPaused) {
         val note = if (state.isAutoPaused) R.string.auto_paused_note else R.string.paused_by_hand_note
         item { RecordNote(stringResource(note)) }
     }
@@ -410,7 +405,7 @@ private fun ScalingLazyListScope.interruptedItems(
 ) {
     item { Header(R.string.record_interrupted_title) }
     item { Distance(state.distanceMeters, distanceUnit) }
-    item { RecordNote(LocalResources.current.getString(R.string.record_interrupted_body, stoppedAt)) }
+    item { RecordNote(LocalResources.current.getString(R.string.record_interrupted_body, stoppedAt), live = true) }
     val offersSettings = startRefusalNotes(state.refusal, location, actions.onAcknowledge)
     if (state.discardFailed) {
         item {
@@ -443,7 +438,7 @@ private fun ScalingLazyListScope.unreadableItems(
     onDiscard: () -> Unit
 ) {
     item { Header(R.string.record_interrupted_title) }
-    item { RecordNote(stringResource(R.string.record_unreadable_body)) }
+    item { RecordNote(stringResource(R.string.record_unreadable_body), live = true) }
     if (state.discardFailed) {
         item {
             RecordDismissibleNote(R.string.record_discard_failed, onDismiss = actions.onAcknowledge)
@@ -473,7 +468,7 @@ private fun ScalingLazyListScope.stoppedItems(
             }
         }
         WatchStopOutcome.TooShort -> item {
-            RecordNote(stringResource(R.string.record_too_short), tag = WatchTestTags.RECORD_STATUS)
+            RecordNote(stringResource(R.string.record_too_short), tag = WatchTestTags.RECORD_STATUS, live = true)
         }
     }
     item { ActionButton(R.string.record_done, actions.onAcknowledge, WatchTestTags.RECORD_DONE) }
@@ -487,7 +482,7 @@ private fun ScalingLazyListScope.unsavedItems(
 ) {
     item { Header(R.string.record_unsaved_title) }
     item { Distance(state.distanceMeters, distanceUnit) }
-    item { RecordNote(stringResource(R.string.record_refusal_storage)) }
+    item { RecordNote(stringResource(R.string.record_refusal_storage), live = true) }
     if (state.discardFailed) {
         item {
             RecordDismissibleNote(R.string.record_discard_failed, onDismiss = actions.onAcknowledge)

@@ -180,7 +180,10 @@ class WatchWalkSender @Inject constructor(
         startRound(asked = false)
     }
 
-    /** An idle push marked the end of a recording on the phone that sent it. */
+    /**
+     * An idle push showed the end of a recording on the phone that sent it. A reading that expired
+     * and a phone out of reach show none.
+     */
     fun phoneRecordingEnded(phone: String) {
         scope.launch {
             if (phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) recordingEnded()

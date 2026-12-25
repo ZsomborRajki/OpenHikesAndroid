@@ -36,12 +36,17 @@ enum class TileNetworkDenialReason(val wireName: String) {
 sealed interface TileNetworkDecision {
     val isAllowed: Boolean
 
+    /** Why the request may not go out, or `null` when it may. */
+    val denialReason: TileNetworkDenialReason?
+
     data object Allowed : TileNetworkDecision {
         override val isAllowed: Boolean = true
+        override val denialReason: TileNetworkDenialReason? = null
     }
 
     data class Denied(val reason: TileNetworkDenialReason) : TileNetworkDecision {
         override val isAllowed: Boolean = false
+        override val denialReason: TileNetworkDenialReason = reason
     }
 }
 

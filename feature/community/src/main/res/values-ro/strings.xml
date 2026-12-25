@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Pe traseu</string>
     <string name="community_outage_offline_title">Sunteți offline</string>
     <string name="community_outage_offline_suggestion">Conectați-vă la internet sau descărcați această țară în Hărți offline.</string>
+    <string name="community_outage_data_saver_title">Economizorul de date este activat</string>
+    <string name="community_outage_data_saver_suggestion">Dezactivați Economizorul de date sau conectați-vă la Wi‑Fi, apoi reîncercați.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap este ocupat acum</string>
     <string name="community_outage_rate_limited_suggestion">Așteptați puțin și căutați din nou în această zonă.</string>
     <string name="community_outage_unavailable_title">Nu s-au putut încărca drumețiile din comunitate</string>

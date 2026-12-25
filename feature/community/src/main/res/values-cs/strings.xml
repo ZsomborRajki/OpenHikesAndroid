@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Na cestě</string>
     <string name="community_outage_offline_title">Jste offline</string>
     <string name="community_outage_offline_suggestion">Připojte se k internetu nebo si tuto zemi stáhněte v Offline mapách.</string>
+    <string name="community_outage_data_saver_title">Spořič dat je zapnutý</string>
+    <string name="community_outage_data_saver_suggestion">Vypněte Spořič dat nebo se připojte k Wi-Fi a pak to zkuste znovu.</string>
     <string name="community_outage_rate_limited_title">OpenStreetMap je teď přetížený</string>
     <string name="community_outage_rate_limited_suggestion">Chvíli počkejte a pak v této oblasti hledejte znovu.</string>
     <string name="community_outage_unavailable_title">Túry komunity se nepodařilo načíst</string>

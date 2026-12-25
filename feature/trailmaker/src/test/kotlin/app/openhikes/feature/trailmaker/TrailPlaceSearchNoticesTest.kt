@@ -35,6 +35,13 @@ class TrailPlaceSearchNoticesTest {
         assertThat(
             TrailPlaceSearchNotices.combined(
                 places = null,
+                photos = TrailPhotoSearchAnswer.Unanswered(PlaceSearchOutage.DATA_SAVER),
+                placesAsked = true
+            )
+        ).isEqualTo(TrailPlaceSearchNotice.PHOTOS_DATA_SAVER)
+        assertThat(
+            TrailPlaceSearchNotices.combined(
+                places = null,
                 photos = TrailPhotoSearchAnswer.Unanswered(PlaceSearchOutage.UNAVAILABLE),
                 placesAsked = false
             )

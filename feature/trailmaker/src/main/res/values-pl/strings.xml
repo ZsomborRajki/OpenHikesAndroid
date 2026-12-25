@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Zbyt daleko od siebie, aby poprowadzić trasę ścieżką</string>
     <string name="trail_notice_off_network">Sprawdź dostęp między przystankami a trasą</string>
     <string name="trail_notice_offline">Offline – nie udało się połączyć z OpenStreetMap</string>
+    <string name="trail_notice_data_saver">Oszczędzanie danych jest włączone. Wyłącz Oszczędzanie danych, aby znaleźć tu ścieżkę.</string>
     <string name="trail_notice_rate_limited">OpenStreetMap jest teraz przeciążony</string>
     <string name="trail_notice_unavailable">Nie można teraz połączyć się z OpenStreetMap</string>
     <string name="trail_close_dialog_title">Zamknąć ten szlak?</string>
@@ -64,7 +65,6 @@
     <string name="trail_search_location_denied">Dostęp do położenia jest wyłączony</string>
     <string name="trail_search_failed">Nie znaleziono tego miejsca. Spróbuj innego wyszukiwania.</string>
     <string name="trail_search_offline">Nie udało się wyszukać miejsc. Wygląda na to, że jesteś offline.</string>
-    <string name="trail_search_data_saver">Oszczędzanie danych jest włączone. Wyłącz Oszczędzanie danych, aby wyszukać miejsca.</string>
     <string name="trail_search_busy">Nie udało się wyszukać miejsc. Usługa wyszukiwania na mapie jest zajęta. Spróbuj ponownie za chwilę.</string>
     <string name="trail_search_unavailable">Nie udało się wyszukać miejsc. Spróbuj ponownie za chwilę.</string>
     <string name="trail_search_remove_recent_description">Usuń ostatnie miejsce</string>
@@ -103,6 +103,7 @@
 
     <string name="trail_photos_chip">Zdjęcia</string>
     <string name="trail_photos_offline">Offline – nie udało się połączyć z Wikimedia Commons</string>
+    <string name="trail_photos_data_saver">Oszczędzanie danych jest włączone. Wyłącz Oszczędzanie danych, aby wyszukać zdjęcia.</string>
     <string name="trail_photos_rate_limited">Serwis Wikimedia Commons jest teraz przeciążony</string>
     <string name="trail_photos_unavailable">Nie można teraz połączyć się z Wikimedia Commons</string>
     <string name="trail_photo_title">Zdjęcie</string>

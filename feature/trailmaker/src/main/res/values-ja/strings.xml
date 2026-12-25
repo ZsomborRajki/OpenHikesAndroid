@@ -37,6 +37,7 @@
     <string name="trail_notice_too_far">離れすぎていて道をたどれません</string>
     <string name="trail_notice_off_network">経由地とルートの間の通行可否を確認してください</string>
     <string name="trail_notice_offline">オフラインのためOpenStreetMapに接続できませんでした</string>
+    <string name="trail_notice_data_saver">データセーバーがオンです。ここで道を探すには、データセーバーをオフにしてください。</string>
     <string name="trail_notice_rate_limited">OpenStreetMapが混み合っています</string>
     <string name="trail_notice_unavailable">現在、OpenStreetMapに接続できません</string>
     <string name="trail_close_dialog_title">このトレイルを閉じますか?</string>
@@ -83,7 +84,6 @@
     <string name="trail_search_location_denied">位置情報へのアクセスがオフです</string>
     <string name="trail_search_failed">その場所は見つかりませんでした。別の検索をお試しください。</string>
     <string name="trail_search_offline">場所を検索できませんでした。オフラインのようです。</string>
-    <string name="trail_search_data_saver">データセーバーがオンです。場所を検索するには、データセーバーをオフにしてください。</string>
     <string name="trail_search_busy">場所を検索できませんでした。マップの検索サービスが混み合っています。少ししてからもう一度お試しください。</string>
     <string name="trail_search_unavailable">場所を検索できませんでした。少ししてからもう一度お試しください。</string>
     <string name="trail_search_remove_recent_description">最近の場所から削除</string>
@@ -111,6 +111,7 @@
     <string name="trail_places_zoom_in">マップに表示されているエリアが広すぎて検索できません。拡大してから“このエリアを検索”をタップしてください。</string>
     <string name="trail_photos_chip">写真</string>
     <string name="trail_photos_offline">オフラインのためWikimedia Commonsに接続できませんでした</string>
+    <string name="trail_photos_data_saver">データセーバーがオンです。写真を検索するには、データセーバーをオフにしてください。</string>
     <string name="trail_photos_rate_limited">Wikimedia Commonsが混み合っています</string>
     <string name="trail_photos_unavailable">現在、Wikimedia Commonsに接続できません</string>
     <string name="trail_photo_title">写真</string>

@@ -128,7 +128,12 @@ internal class MapHttpResponse(
             )
         }
 
-        /** Accounts for time already spent in an upstream cache as specified by RFC 9111 §4.2. */
+        /**
+         * Accounts for time already spent in an upstream cache as specified by RFC 9111 §4.2.
+         *
+         * The seven days OpenStreetMap's `stale-if-error` allows are not added: MapLibre has one
+         * expiry for reading a tile as fresh and for asking about it again.
+         */
         private fun Response.openStreetMapExpiry(maxAge: Duration?, sentAt: Instant, receivedAt: Instant): Instant? {
             val date = headers.getDate("Date")?.toTimeInstant() ?: receivedAt
             val lifetime = maxAge ?: headers.getDate("Expires")?.let { it.toTimeInstant() - date } ?: return null
