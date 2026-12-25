@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Ainda sem localização</string>
     <string name="places_recording_no_location_message">É marcado um local onde se encontra. Volte a tentar quando a caminhada tiver uma localização.</string>
     <string name="places_not_found">Local não encontrado.</string>
+    <string name="places_text_limit">Foi atingido o limite de texto. Não foi possível adicionar todo o texto.</string>
 </resources>

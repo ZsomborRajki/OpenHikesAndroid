@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Δεν υπάρχει ακόμη τοποθεσία</string>
     <string name="places_recording_no_location_message">Ένα μέρος σημειώνεται εκεί όπου στέκεστε. Δοκιμάστε ξανά μόλις η πεζοπορία αποκτήσει τοποθεσία.</string>
     <string name="places_not_found">Το μέρος δεν βρέθηκε.</string>
+    <string name="places_text_limit">Συμπληρώθηκε το όριο κειμένου. Δεν ήταν δυνατή η προσθήκη όλου του κειμένου.</string>
 </resources>

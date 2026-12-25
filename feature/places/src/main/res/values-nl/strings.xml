@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Nog geen locatie</string>
     <string name="places_recording_no_location_message">Een plaats wordt gemarkeerd waar je staat. Probeer het opnieuw zodra de wandeling een locatie heeft.</string>
     <string name="places_not_found">Plaats niet gevonden.</string>
+    <string name="places_text_limit">Tekstlimiet bereikt. Een deel van de tekst kon niet worden toegevoegd.</string>
 </resources>

@@ -93,4 +93,5 @@
     <string name="places_recording_no_location_title">Još nema lokacije</string>
     <string name="places_recording_no_location_message">Mjesto se označava ondje gdje stojite. Pokušajte ponovno kad tura dobije lokaciju.</string>
     <string name="places_not_found">Mjesto nije pronađeno.</string>
+    <string name="places_text_limit">Dosegnuto je ograničenje teksta. Dio teksta nije moguće dodati.</string>
 </resources>

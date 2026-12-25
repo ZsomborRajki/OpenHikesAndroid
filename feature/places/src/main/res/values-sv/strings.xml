@@ -92,4 +92,5 @@
     <string name="places_recording_no_location_title">Ingen plats än</string>
     <string name="places_recording_no_location_message">En plats markeras där du står. Försök igen när vandringen har en plats.</string>
     <string name="places_not_found">Platsen hittades inte.</string>
+    <string name="places_text_limit">Textgränsen har nåtts. En del av texten kunde inte läggas till.</string>
 </resources>
