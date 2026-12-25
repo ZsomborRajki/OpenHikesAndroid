@@ -25,6 +25,9 @@ internal class TrailHeldLine(val addition: TrailAddition) {
     /** The legs the hiker chose a way for. They take no part of the line from another leg. */
     private val chosen = mutableSetOf<TrailLegEnds>()
 
+    /** A longer leg may keep the bends it uses, but never lend them back to a redrawn leg. */
+    private val redrawn = mutableSetOf<TrailLegEnds>()
+
     /** The parts a line drawn later took the place of, in meters along this one. */
     private val given = mutableListOf<ClosedFloatingPointRange<Double>>()
     private var paths: TrailLinePaths? = null
@@ -33,20 +36,21 @@ internal class TrailHeldLine(val addition: TrailAddition) {
         private set
 
     /** Whether every part of it is its own, and no stop is left that was put into it. */
-    val isWhole get() = given.isEmpty() && spots.size == addition.spots.size
+    val isWhole get() = redrawn.isEmpty() && spots.size == addition.spots.size
 
     /** The leg from one stop to the next, or `null` where the line does not run that way between them. */
-    fun wayBetween(from: TrailWaypoint, to: TrailWaypoint) = partBetween(from, to)?.takeIf { it.ends !in chosen }
+    fun wayBetween(from: TrailWaypoint, to: TrailWaypoint) = span(from, to)?.takeIf {
+        it.ends !in chosen && available(it)
+    }
 
-    private fun partBetween(from: TrailWaypoint, to: TrailWaypoint): TrailHeldWay? {
+    private fun available(way: TrailHeldWay) = way.ends !in redrawn && given.none(way::overlaps)
+
+    private fun span(from: TrailWaypoint, to: TrailWaypoint): TrailHeldWay? {
         // A line that closes a loop begins and ends at the same stop.
         val start = spots.filter { it.isAt(from) }.minByOrNull { it.meters }
         val end = spots.filter { it.isAt(to) }.maxByOrNull { it.meters }
-        return if (start == null || end == null) null else partBetween(start, end)
+        return if (start == null || end == null || start.meters >= end.meters) null else TrailHeldWay(this, start, end)
     }
-
-    private fun partBetween(start: TrailLineSpot, end: TrailLineSpot) =
-        TrailHeldWay(this, start, end).takeIf { start.meters < end.meters && given.none(it::overlaps) }
 
     fun put(stop: TrailWaypoint, into: TrailHeldWay) {
         spots += TrailLineSpot(stop, drawn.metersNearest(stop.coordinate, into.meters))
@@ -57,14 +61,16 @@ internal class TrailHeldLine(val addition: TrailAddition) {
      * [legs] of the route have of it stays. Answers the legs that had their cut of it before.
      */
     fun giveWay(from: TrailWaypoint, to: TrailWaypoint, legs: Collection<TrailHeldWay>): Set<TrailLegEnds> {
-        val part = partBetween(from, to) ?: return emptySet()
+        // Find the full span even if an earlier redraw already took part of it.
+        val part = span(from, to) ?: return emptySet()
+        redrawn += part.ends
         var reached = part.start.meters
         for (leg in legs.filter(part::overlaps).sortedBy { it.start.meters }) {
             if (reached < leg.start.meters) given += reached..leg.start.meters
             reached = leg.end.meters
         }
         if (reached < part.end.meters) given += reached..part.end.meters
-        val lost = cuts.filterValues { given.any(it::overlaps) }.keys.toSet()
+        val lost = cuts.filterValues { !available(it) }.keys.toSet()
         cuts -= lost
         return lost
     }
@@ -72,9 +78,12 @@ internal class TrailHeldLine(val addition: TrailAddition) {
     /** Forgets its stops without one of these [ids], which were taken out. */
     fun keepOnly(ids: Set<String>) = spots.retainAll { it.stop.id in ids }
 
-    /** Whether a leg can still run along it. */
-    fun hasPart() = spots.sortedBy { it.meters }.zipWithNext()
-        .any { (start, end) -> start.stop.id != end.stop.id && partBetween(start, end) != null }
+    /** A stop on the closing connector can share the last meter mark with the start of the loop. */
+    fun hasPart() = spots.any { start ->
+        spots.any { end ->
+            start.stop.id != end.stop.id && start.meters < end.meters && available(TrailHeldWay(this, start, end))
+        }
+    }
 
     /** Stops waiting. Without a path in [trace] the line stays as it was drawn. */
     fun settle(trace: TrailTrace) {

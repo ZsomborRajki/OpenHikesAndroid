@@ -488,7 +488,9 @@ class TrailDraftEngine {
         memo.clear()
         choices.clear()
         heldLines.forgetAnswers()
-        straightenLegs()
+        // A leg released from a chosen alternative may now run along a waiting line.
+        _legs = emptyList()
+        rebuildLegs()
         return true
     }
 
