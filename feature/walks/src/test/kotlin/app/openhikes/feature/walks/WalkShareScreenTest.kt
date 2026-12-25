@@ -30,6 +30,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
@@ -78,6 +79,23 @@ class WalkShareScreenTest {
         HikePhoto(id = "p1", hikeId = HikeId("h1"), capturedAtEpochMillis = 1_750_000_000_000L),
         HikePhoto(id = "p2", hikeId = HikeId("h1"), capturedAtEpochMillis = 1_750_000_100_000L)
     )
+
+    @Test
+    fun aMissingWalkShowsTheSummaryMessageAfterTheFirstReadAndCanClose() {
+        var state by mutableStateOf(WalkShareUiState(HikeId("gone"), "walk"))
+        var closed = false
+        composeRule.setContent {
+            OpenHikesTheme {
+                WalkShareScreen(state, { null }, {}, {}, { closed = true })
+            }
+        }
+        val message = composeRule.onNodeWithText("This hike summary is no longer available.")
+        message.assertDoesNotExist()
+        state = state.copy(isMissingWalk = true)
+        message.assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_CLOSE).performClick()
+        assertThat(closed).isTrue()
+    }
 
     @Test
     fun theStripBesideTheCardOffersTheMapTheHikesPhotosAndTheLibrary() {

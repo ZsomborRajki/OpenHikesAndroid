@@ -158,9 +158,10 @@ private fun TrailMakerPlacesHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         TrailMakerSearchChips(places = places, enabled = enabled, onAction = onAction)
-        if (places.failedSymbols.isNotEmpty()) {
+        if (places.failedSymbols.isNotEmpty() || places.photoSaveFailed) {
             PlaceFilterSaveBanner(
                 failedSymbols = places.failedSymbols,
+                otherFailedChip = if (places.photoSaveFailed) stringResource(R.string.trail_photos_chip) else null,
                 onRetry = { onAction(TrailMakerAction.RetryPlaceKindSaves) },
                 onDismiss = { onAction(TrailMakerAction.DismissPlaceKindSaveError) }
             )

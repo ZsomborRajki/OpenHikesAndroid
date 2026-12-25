@@ -2,6 +2,8 @@ package app.openhikes.feature.trailmaker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.ControlSaveOutcome
+import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
@@ -197,6 +199,8 @@ class TrailMakerViewModel @Inject constructor(
     private var shownPlaceSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet()
     private var shownFilterOverrides: Map<TrailPlaceSymbol, Boolean> = emptyMap()
     private var failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet()
+    private var photoSaveFailed = false
+    private val photoSaves = ControlSaves(viewModelScope, mapOf(Unit to ::writePhotosShown))
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private var canSearchVisibleArea: Boolean = false
     private var publishedPlaces: PublishedPlaces? = null
@@ -850,11 +854,20 @@ class TrailMakerViewModel @Inject constructor(
                     if (shownPlaceSymbols.isEmpty() && placeFinder.isSearching) placeFinder.cancel()
                     if (photosShown && !settings.trailPhotosShown) hidePhotos()
                     photosShown = settings.trailPhotosShown
+                    photoSaves.onStored(Unit, photosShown)
+                    photoSaves.dismissFailure(Unit, photosShown)
                     if (redrawsMap) {
                         publishAll()
                     } else {
                         publishUiState()
                     }
+                }
+        }
+        viewModelScope.launch {
+            combine(photoSaves.shownValues, photoSaves.failedControls) { _, failures -> failures.isNotEmpty() }
+                .collect { failed ->
+                    photoSaveFailed = failed
+                    publishUiState()
                 }
         }
         viewModelScope.launch {
@@ -1281,17 +1294,26 @@ class TrailMakerViewModel @Inject constructor(
         commitLineAndRoute()
     }
 
+    private suspend fun writePhotosShown(shown: Boolean): ControlSaveOutcome = try {
+        userSettingsRepository.setTrailPhotosShown(shown)
+        ControlSaveOutcome.SAVED
+    } catch (_: IOException) {
+        ControlSaveOutcome.FAILED
+    }
+
     private fun onPlacesAction(action: TrailMakerAction.Places) {
         when (action) {
             is TrailMakerAction.TogglePlaceKind -> filterSaves.toggle(action.symbol, action.visible)
-            TrailMakerAction.RetryPlaceKindSaves -> filterSaves.retryFailed()
-            TrailMakerAction.DismissPlaceKindSaveError -> filterSaves.dismissFailures()
-            is TrailMakerAction.OpenFoundPlace -> openFoundPlace(action.placeId)
-            is TrailMakerAction.SetPhotosShown -> viewModelScope.launch {
-                // App-wide, like the kinds; the settings flow takes the photos off when it lands.
-                runCatching { userSettingsRepository.setTrailPhotosShown(action.shown) }
-                    .onFailure { error -> if (error !is IOException) throw error }
+            TrailMakerAction.RetryPlaceKindSaves -> {
+                filterSaves.retryFailed()
+                photoSaves.retryFailed()
             }
+            TrailMakerAction.DismissPlaceKindSaveError -> {
+                filterSaves.dismissFailures()
+                photoSaves.dismissFailures()
+            }
+            is TrailMakerAction.OpenFoundPlace -> openFoundPlace(action.placeId)
+            is TrailMakerAction.SetPhotosShown -> photoSaves.save(Unit, action.shown)
             is TrailMakerAction.OpenFoundPhoto -> openFoundPhoto(action.photoId)
         }
     }
@@ -1799,7 +1821,8 @@ class TrailMakerViewModel @Inject constructor(
             ),
             rows = rows,
             photosAvailable = photoFinder.isAvailable,
-            photosShown = photosShown,
+            photosShown = photoSaves.shownValue(Unit, photosShown),
+            photoSaveFailed = photoSaveFailed,
             photoRows = photoRows
         )
     }

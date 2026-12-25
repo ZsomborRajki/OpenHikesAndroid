@@ -518,6 +518,7 @@ private fun buildMonthChartData(
     locale: Locale,
     notYet: String
 ): MonthChartData {
+    val words = HikeMetricsFormatter.dateLocale(locale)
     val values = totals.monthColumns.map { column ->
         val month = Month.of(column.monthNumber)
         val lastMeters = column.lastYear?.distanceMeters ?: 0.0
@@ -525,11 +526,11 @@ private fun buildMonthChartData(
         val thisYearHasBegun = column.thisYear?.let(totals::hasBegun) ?: false
         MonthBarValues(
             monthNumber = column.monthNumber,
-            label = month.getDisplayName(TextStyle.NARROW_STANDALONE, locale),
+            label = month.getDisplayName(TextStyle.NARROW_STANDALONE, words),
             // Most locales' stand-alone names are lowercase ("mayo", "май"); this one opens the
             // readout as its title and the spoken month as its first word.
-            fullName = month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
-                .replaceFirstChar { it.titlecase(locale) },
+            fullName = month.getDisplayName(TextStyle.FULL_STANDALONE, words)
+                .replaceFirstChar { it.titlecase(words) },
             lastYear = HikeMetricsFormatter.distanceInMajorUnit(lastMeters, distanceUnit),
             thisYear = HikeMetricsFormatter.distanceInMajorUnit(thisMeters, distanceUnit),
             lastYearFormatted = HikeMetricsFormatter.formatDistance(lastMeters, distanceUnit, locale),

@@ -54,6 +54,25 @@ class WalkShareViewModelTest {
     private val boxSize = WalkShareSize(width = 100.0, height = 60.0)
 
     @Test
+    fun aRestoredEditorReportsAMissingWalkOrTrailAfterReadingTheLibrary() = runTest {
+        val repo = seedWalkShareRepository(HikeId("trail"), "walk")
+        for ((hike, walk) in listOf("trail" to "removed", "removed" to "walk")) {
+            val viewModel = mainDispatcherRule.createWalkShareViewModel(
+                HikeId(hike),
+                walk,
+                repo,
+                FakeUserSettingsRepository(),
+                FakeWalkShareExporter()
+            )
+            viewModel.uiState.test {
+                assertThat(awaitItem().isMissingWalk).isFalse()
+                assertThat(awaitItem().isMissingWalk).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
     fun opensStraightOnTheWalksFirstPhotoAndOffersWalkPhotosFirst() = runTest {
         val walkStart = 1_800_000_000_000L
         val hikeId = HikeId("h1")

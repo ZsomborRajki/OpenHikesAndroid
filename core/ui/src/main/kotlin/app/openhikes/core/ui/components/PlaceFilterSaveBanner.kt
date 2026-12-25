@@ -36,11 +36,16 @@ fun PlaceFilterSaveBanner(
     failedSymbols: Set<TrailPlaceSymbol>,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    otherFailedChip: String? = null
 ) {
-    val singleSymbol = failedSymbols.singleOrNull()
-    val message = if (singleSymbol != null) {
-        stringResource(R.string.place_filter_save_failed_single, stringResource(singleSymbol.chipLabelRes()))
+    val label = when {
+        failedSymbols.isEmpty() -> otherFailedChip
+        failedSymbols.size == 1 && otherFailedChip == null -> stringResource(failedSymbols.single().chipLabelRes())
+        else -> null
+    }
+    val message = if (label != null) {
+        stringResource(R.string.place_filter_save_failed_single, label)
     } else {
         stringResource(R.string.place_filter_save_failed_multiple)
     }

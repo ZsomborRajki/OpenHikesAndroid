@@ -14,10 +14,7 @@ import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.label
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
@@ -113,8 +110,5 @@ object CommunityFormatters {
         epochMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault()
-    ): String {
-        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate().format(formatter)
-    }
+    ): String = HikeMetricsFormatter.formatDate(epochMillis, locale, zoneId)
 }

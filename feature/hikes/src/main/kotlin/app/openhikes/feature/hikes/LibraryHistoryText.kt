@@ -89,7 +89,7 @@ internal class LibraryHistoryText(val locale: Locale) {
     fun ringLabel(coveredPercent: Int): String = HikeMetricsFormatter.formatCount(coveredPercent, locale)
 
     private fun dateFormat(skeleton: String): DateFormat =
-        DateFormat.getInstanceForSkeleton(skeleton, ULocale.forLocale(locale)).apply {
+        DateFormat.getInstanceForSkeleton(skeleton, ULocale.forLocale(HikeMetricsFormatter.dateLocale(locale))).apply {
             timeZone = TimeZone.GMT_ZONE
         }
 

@@ -182,7 +182,9 @@ private fun SharedHikeDetails(summary: SharedHikeSummary, distanceUnit: Distance
 
 /** The day as the sender's document gives it: a calendar day with no time and no zone. */
 internal fun formatSharedDay(day: LocalDate, locale: Locale): String =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(day)
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        .withLocale(HikeMetricsFormatter.dateLocale(locale))
+        .format(day)
 
 @Composable
 private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> Unit) {
