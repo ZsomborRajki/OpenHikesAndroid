@@ -546,8 +546,8 @@ class TrailMakerViewModel @Inject constructor(
      * Back from the header arrow, the system, or a request that goes back past Trail Maker. A kept
      * drawing leaves as it always has. One on temporary storage would be gone without a word, so it
      * asks the same question as Close, and one whose last change was refused by storage leaves as
-     * Keep for Later does, once it is written. While a save or a close is under way Back is not
-     * answered, and returns false; see [TrailMakerUiState.holdsBack].
+     * Keep for Later does, once it is written. While a save or a close is under way, the one this
+     * begins included, Back is not answered yet, and returns false; see [TrailMakerUiState.holdsBack].
      *
      * [onBack] is called before this returns or not at all: a close that takes longer ends in
      * [TrailMakerUiState.closeCompleted], since the activity may be another one by then.
@@ -564,7 +564,7 @@ class TrailMakerViewModel @Inject constructor(
             }
             else -> leave(TrailMakerExit.KeepForLater)
         }
-        return isAnswered
+        return isAnswered && !isClosing
     }
 
     /** The screen has shown why a save or a close stopped; see [TrailMakerUiState.hasUnseenStop]. */

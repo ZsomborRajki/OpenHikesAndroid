@@ -44,6 +44,7 @@ import app.openhikes.core.testing.android.FakeTrailDraftRepository
 import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
@@ -94,6 +95,7 @@ class TrailMakerReturnTest {
     private val backStack = NavBackStack<NavKey>(MapHomeRoute, RecordingRoute, TrailMakerRoute)
     private val navigator = OpenHikesNavigator(backStack)
     private val askedHike = HikeDetailRoute(HikeId("asked-for"))
+    private val form = AddHikePlaceRoute(HikeId("recorded"), 47.7, 12.8)
     private lateinit var viewModel: TrailMakerViewModel
 
     /**
@@ -268,6 +270,45 @@ class TrailMakerReturnTest {
         composeRule.waitForIdle()
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
         assertThat(savedHikes()).hasSize(1)
+    }
+
+    @Test
+    fun aRequestGoesOnToAFormUnderTrailMakerOnceThatHasClosed() {
+        backStack.add(2, form)
+        openTrailMaker()
+
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+
+        waitUntilShown { backStack.lastOrNull() == form }
+        assertThat(navigator.backRequestedOn).isEqualTo(form)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute, form).inOrder()
+        assertThat(drafts.currentStoredDraft.isEmpty).isFalse()
+    }
+
+    @Test
+    fun aRequestGoesOnToAFormUnderTrailMakerOnceADrawingStorageRefusedIsKept() {
+        var isDiskFull = true
+        val refusingDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                if (isDiskFull) return Result.failure(IOException("Disk full"))
+                gate.await()
+                return drafts.saveDraft(draft)
+            }
+        }
+        backStack.add(2, form)
+        openTrailMaker(refusingDrafts)
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING)) }
+        waitUntilShown { viewModel.uiState.value.isDrawingUnstored }
+        isDiskFull = false
+
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        composeRule.waitForIdle()
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+        gate.complete(Unit)
+
+        waitUntilShown { backStack.lastOrNull() == form }
+        assertThat(navigator.backRequestedOn).isEqualTo(form)
+        assertThat(drafts.currentStoredDraft.travelMode).isEqualTo(TrailTravelMode.WALKING)
     }
 
     @Test
@@ -511,6 +552,7 @@ class TrailMakerReturnTest {
                     entry<MapHomeRoute> { Text("Home") }
                     entry<RecordingRoute> { Text("Recording") }
                     entry<HikeDetailRoute> { Text("Hike") }
+                    entry<AddHikePlaceRoute> { Text("Add Place") }
                     entry<TrailMakerRoute> { route ->
                         if (navigator.backRequestedOn == route) onRequestShown?.also { onRequestShown = null }?.invoke()
                         TrailMakerRoute(
@@ -518,7 +560,7 @@ class TrailMakerReturnTest {
                             onSaved = { hikeId -> navigator.replace(route, HikeDetailRoute(hikeId)) },
                             isBackRequested = navigator.backRequestedOn == route,
                             isReturnedTo = navigator.returnedTo == route,
-                            onBackRequestTaken = navigator::onBackRequestTaken,
+                            onBackRequestTaken = { navigator.onBackRequestTaken(route) },
                             viewModel = viewModel { createViewModel(draftRepository) }
                         )
                     }

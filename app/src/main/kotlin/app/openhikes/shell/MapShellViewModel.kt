@@ -1239,6 +1239,7 @@ class MapShellViewModel internal constructor(
         }
         photoCaptureController.syncBackStack(keysInOrder)
         recordingStart.onScreensShown(keysInOrder)
+        activityCapsuleCoordinator.onScreensShown(keysInOrder)
         sweepAbandonedPlacePhotos(keysInOrder)
     }
 
