@@ -247,7 +247,7 @@ private fun HikeDetailRouteEffects(
 
 /**
  * Stateless hike detail screen used by runtime, previews, screenshot tests, and unit UI tests.
- * [titleDraft] reads the title as [onTitleDraftChange] left it, ahead of [uiState].
+ * [titleDraft] supplies the live text independently of the rest of the hike.
  */
 @Composable
 @Suppress("LongMethod") // One argument per list callback; splitting would only scatter the wiring.

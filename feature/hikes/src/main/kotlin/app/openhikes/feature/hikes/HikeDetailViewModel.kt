@@ -184,7 +184,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val isRenamingState = MutableStateFlow(false)
     private val titleDraftState = MutableStateFlow("")
 
-    /** The title as it is typed. [uiState] repeats it once the whole page is built. */
+    /** Only the rename field observes the draft. Typing never rebuilds the hike and its route. */
     val titleDraft: StateFlow<String> = titleDraftState.asStateFlow()
     private val showDeleteDialogState = MutableStateFlow(false)
     private val actionErrorState = MutableStateFlow(ActionErrorState())
@@ -304,7 +304,6 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val editUiStateFlow = combine(
         isRenamingState,
-        titleDraftState,
         showDeleteDialogState,
         combine(actionErrorState, controlSaves.failedControls, controlSaves.shownValues, ::Triple),
         combine(
@@ -331,10 +330,9 @@ class HikeDetailViewModel @AssistedInject constructor(
                 isSearchingCommonsPhotos = searchingCommons
             )
         }
-    ) { isRenaming, draft, showDelete, (error, failedControls, shownControls), exportTransient ->
+    ) { isRenaming, showDelete, (error, failedControls, shownControls), exportTransient ->
         TransientDetailState(
             isRenaming = isRenaming,
-            titleDraft = draft,
             showDeleteDialog = showDelete,
             actionError = error.error,
             failureCount = error.failureCount,
@@ -496,7 +494,6 @@ class HikeDetailViewModel @AssistedInject constructor(
             isLoaded = true,
             isLibraryUnavailable = isLibraryUnavailable,
             isRenaming = transient.isRenaming,
-            titleDraft = transient.titleDraft,
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
             failureCount = transient.failureCount,
@@ -1504,7 +1501,6 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private data class TransientDetailState(
         val isRenaming: Boolean,
-        val titleDraft: String,
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
         val failureCount: Int,

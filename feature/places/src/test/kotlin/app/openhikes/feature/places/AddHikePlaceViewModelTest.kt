@@ -103,13 +103,13 @@ class AddHikePlaceViewModelTest {
 
         // Until the hiker types a name, the form goes by its kind, whichever that is.
         viewModel.onSymbolChange(TrailPlaceSymbol.WATER)
-        assertThat(viewModel.uiState.value.withKindName("Water").name).isEqualTo("Water")
+        assertThat(viewModel.nameDraft.value.displayedName("Water")).isEqualTo("Water")
         assertThat(viewModel.uiState.value.symbol).isEqualTo(TrailPlaceSymbol.WATER)
 
         // Once user types a custom name, changing kind preserves it.
         viewModel.onNameChange("Cold Spring", kindLabel = "Water")
         viewModel.onSymbolChange(TrailPlaceSymbol.SHELTER)
-        assertThat(viewModel.uiState.value.name).isEqualTo("Cold Spring")
+        assertThat(viewModel.nameDraft.value.text).isEqualTo("Cold Spring")
 
         // Panning the map updates the draft coordinate live.
         cameraTracker.update(MapCameraState(center = panned, zoom = 16.0))
@@ -356,7 +356,7 @@ class AddHikePlaceViewModelTest {
         val refused = viewModel.uiState.value
         assertThat(refused.showSaveRefusal).isTrue()
         assertThat(refused.addedPlaceId).isNull()
-        assertThat(refused.name).isEqualTo("Upper Ridge Bench")
+        assertThat(viewModel.nameDraft.value.text).isEqualTo("Upper Ridge Bench")
         assertThat(refused.stagedPhotos).hasSize(1)
         val afterRefusal = repo.observeHike(hikeId).first()!!
         assertThat(afterRefusal.places.single().name).isEqualTo("Ridge Bench")
@@ -420,7 +420,7 @@ class AddHikePlaceViewModelTest {
         val refused = viewModel.uiState.value
         assertThat(refused.showSaveRefusal).isTrue()
         assertThat(refused.addedPlaceId).isNull()
-        assertThat(refused.name).isEqualTo("Upper Ridge Bench")
+        assertThat(viewModel.nameDraft.value.text).isEqualTo("Upper Ridge Bench")
         assertThat(refused.stagedPhotos).hasSize(1)
         assertThat(repo.observeHike(hikeId).first()!!.photos).isEmpty()
     }

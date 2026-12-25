@@ -61,10 +61,7 @@ internal data class AddHikePlaceDraft(
 
     /** The form as it was, its photos still without their previews. */
     fun toForm(): AddHikePlaceUiState = AddHikePlaceUiState(
-        name = name,
-        isNameTyped = isNameTyped,
         symbol = TrailPlaceSymbol.fromStoredId(symbolId),
-        note = note,
         stagedPhotos = photos.map { photo ->
             StagedPlacePhoto(
                 id = photo.id,
@@ -88,14 +85,16 @@ internal data class AddHikePlaceDraft(
         fun of(
             placeId: String,
             form: AddHikePlaceUiState,
+            name: PlaceNameDraft,
+            note: String,
             coordinate: GeoCoordinate,
             photosBeingCopied: List<StagedPlacePhoto>
         ) = AddHikePlaceDraft(
             placeId = placeId,
-            name = form.name.cutTo(TextBound.TITLE),
-            isNameTyped = form.isNameTyped,
+            name = name.text.cutTo(TextBound.TITLE),
+            isNameTyped = name.isNameTyped,
             symbolId = form.symbol?.rawValue,
-            note = form.note.cutTo(TextBound.NOTES),
+            note = note.cutTo(TextBound.NOTES),
             coordinate = coordinate,
             photos = (form.stagedPhotos + photosBeingCopied).map { photo ->
                 Photo(

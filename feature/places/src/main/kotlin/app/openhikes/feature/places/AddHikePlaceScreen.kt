@@ -20,7 +20,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -67,9 +66,11 @@ fun AddHikePlaceRoute(
         factory.create(hikeId.value, initialLatitude, initialLongitude)
     }
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val coordinate = viewModel.coordinate.collectAsStateWithLifecycle()
     val form = viewModel.uiState.collectAsCurrentValue()
+    val uiState = form()
+    val name = viewModel.nameDraft.collectAsCurrentValue()
+    val note = viewModel.noteDraft.collectAsCurrentValue()
+    val coordinate = viewModel.coordinate.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val photoLaunchers = rememberPlacePhotoStagingLaunchers(
         ownerKey = "${hikeId.value}:$initialLatitude:$initialLongitude",
@@ -93,8 +94,8 @@ fun AddHikePlaceRoute(
         isBusy = uiState.isSaving || uiState.addedPlaceId != null || (isBackRequested && uiState.isStagingPhoto),
         hasChanges = isBackRequested &&
             (
-                uiState.isNameTyped ||
-                    uiState.note.isNotEmpty() ||
+                name().isNameTyped ||
+                    note().isNotEmpty() ||
                     uiState.symbol != TrailPlaceSymbol.VIEWPOINT ||
                     uiState.stagedPhotos.isNotEmpty() ||
                     coordinate.value.latitude != initialLatitude ||
@@ -106,14 +107,13 @@ fun AddHikePlaceRoute(
         onBackRequestTaken = onBackRequestTaken
     )
 
-    val kindLabel = uiState.symbol?.let { stringResource(it.labelRes()) }.orEmpty()
-    // The field asks between compositions too, when the kind may already be another than [kindLabel]'s.
+    // The field can ask for its text before a new kind has been drawn.
     val currentKindLabel = { form().symbol?.let { resources.getString(it.labelRes()) }.orEmpty() }
     AddHikePlaceScreen(
-        uiState = remember(uiState, kindLabel) { uiState.withKindName(kindLabel) },
+        uiState = uiState,
         coordinateProvider = { coordinate.value },
-        nameProvider = { form().withKindName(currentKindLabel()).name },
-        noteProvider = { form().note },
+        nameProvider = { name().displayedName(currentKindLabel()) },
+        noteProvider = note,
         onNameChange = { viewModel.onNameChange(it, currentKindLabel()) },
         onSymbolChange = viewModel::onSymbolChange,
         onNoteChange = viewModel::onNoteChange,
@@ -224,8 +224,8 @@ fun AddHikePlaceScreen(
     onCancel: () -> Unit,
     onDismissSaveRefusal: () -> Unit,
     modifier: Modifier = Modifier,
-    nameProvider: () -> String = { uiState.name },
-    noteProvider: () -> String = { uiState.note },
+    nameProvider: () -> String = { "" },
+    noteProvider: () -> String = { "" },
     onRetryFailedPhotos: () -> Unit = {},
     onContinueWithoutFailedPhotos: () -> Unit = {},
     onDismissPhotoAttachError: () -> Unit = {},
@@ -233,9 +233,7 @@ fun AddHikePlaceScreen(
     onAddPhotos: () -> Unit = {},
     onRemoveStagedPhoto: (String) -> Unit = {}
 ) {
-    val resources = LocalResources.current
     val unnamedFallback = stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
-    val headerTitle = uiState.displayName(unnamedFallback) { resources.getString(it.labelRes()) }
     val namePlaceholder = uiState.symbol?.let { stringResource(it.labelRes()) } ?: unnamedFallback
 
     Column(
@@ -254,7 +252,6 @@ fun AddHikePlaceScreen(
             nameProvider = nameProvider,
             noteProvider = noteProvider,
             coordinateProvider = coordinateProvider,
-            headerTitle = headerTitle,
             namePlaceholder = namePlaceholder,
             onNameChange = onNameChange,
             onSymbolChange = onSymbolChange,
@@ -324,7 +321,6 @@ private fun AddPlaceFormContent(
     nameProvider: () -> String,
     noteProvider: () -> String,
     coordinateProvider: () -> GeoCoordinate,
-    headerTitle: String,
     namePlaceholder: String,
     onNameChange: (String) -> Unit,
     onSymbolChange: (TrailPlaceSymbol?) -> Unit,
@@ -341,12 +337,7 @@ private fun AddPlaceFormContent(
             .verticalScroll(rememberScrollState())
             .padding(PlaceScreenPadding)
     ) {
-        PlaceHeaderRow(
-            symbol = uiState.symbol,
-            title = headerTitle,
-            subtitle = stringResource(R.string.places_provenance_own),
-            titleTestTag = OpenHikesTestTags.HIKE_PLACE_ADDER_TITLE
-        )
+        AddPlaceHeader(uiState.symbol, nameProvider, namePlaceholder)
         Text(
             text = stringResource(R.string.places_adder_placement_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -372,6 +363,16 @@ private fun AddPlaceFormContent(
         )
         AddPlaceLocationSection(coordinateProvider = coordinateProvider)
     }
+}
+
+@Composable
+private fun AddPlaceHeader(symbol: TrailPlaceSymbol?, name: () -> String, placeholder: String) {
+    PlaceHeaderRow(
+        symbol = symbol,
+        title = name().trim().ifEmpty { placeholder },
+        subtitle = stringResource(R.string.places_provenance_own),
+        titleTestTag = OpenHikesTestTags.HIKE_PLACE_ADDER_TITLE
+    )
 }
 
 /** Reads the coordinate itself, so a pan runs this section every frame and not the form around it. */
