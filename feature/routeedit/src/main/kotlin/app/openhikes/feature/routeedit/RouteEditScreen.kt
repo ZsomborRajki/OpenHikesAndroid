@@ -116,7 +116,10 @@ fun RouteEditScreen(
     uiState.refusal?.let { refusal ->
         RouteEditRefusalDialog(
             refusal = refusal,
-            onDismiss = { onAction(RouteEditAction.DismissRefusal) }
+            // Only a refusal over a loaded line has an editor to return to.
+            onDismiss = {
+                if (uiState.profile == null) onBack() else onAction(RouteEditAction.DismissRefusal)
+            }
         )
     }
 }
