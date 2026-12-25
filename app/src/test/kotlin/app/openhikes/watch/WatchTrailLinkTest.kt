@@ -91,6 +91,20 @@ class WatchTrailLinkTest {
     }
 
     @Test
+    fun aWatchThatLeavesDuringTheJunctionReadGetsNeitherTheChangedTrailNorDeletions() = runTest {
+        fixture.start(this)
+        fixture.junctionRead = {
+            link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+            TrailJunctionRead(emptyList())
+        }
+
+        fixture.check(WatchTrailReceipt("missing", "r"), WatchTrailReceipt("edited", "old"))
+
+        assertThat(link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)).isEmpty()
+        assertThat(link.sent).isEmpty()
+    }
+
+    @Test
     fun aCheckIsAnsweredWithChangedTrailsAndHikesNoLongerHere() = runTest {
         val sender = fixture.start(this)
         val sending = async { sender.send(HikeId("kept")) }

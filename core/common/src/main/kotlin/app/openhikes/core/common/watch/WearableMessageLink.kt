@@ -40,6 +40,24 @@ interface WearableMessageLink {
     suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean
 }
 
+/**
+ * Sends to every intended peer, returning whether any handoff succeeded. Discovery covers the
+ * first send only. Each send can suspend, so check the next peer anew before handing anything over.
+ */
+suspend fun WearableMessageLink.sendToNearbyPeers(
+    capability: String,
+    path: String,
+    payload: ByteArray,
+    isIntended: (String) -> Boolean = { true }
+): Boolean {
+    var delivered = false
+    for ((index, peer) in nearbyPeers(capability).withIndex()) {
+        if (index > 0 && !isNearby(peer, capability)) continue
+        if (isIntended(peer) && send(peer, path, payload)) delivered = true
+    }
+    return delivered
+}
+
 /** Whether [nodeId] is a watch with OpenHikes that is nearby at this moment. */
 suspend fun WearableMessageLink.isNearbyWatch(nodeId: String): Boolean =
     isNearby(nodeId, WatchLinkPaths.WATCH_CAPABILITY)

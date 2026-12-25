@@ -401,6 +401,22 @@ class WatchTrailRepositoryTest {
     }
 
     @Test
+    fun aPhoneThatLeavesDuringTheWriteGetsNoReceipt() = runTest {
+        val repository = repository()
+        val written = CompletableDeferred<Unit>()
+        store.afterWrite = written
+        repository.receive(trailMessage(sentAt = 1_000L))
+        runCurrent()
+
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, emptyList())
+        written.complete(Unit)
+        runCurrent()
+
+        assertThat(repository.shelf.value?.trail("hike-1")).isNotNull()
+        assertThat(link.sent).isEmpty()
+    }
+
+    @Test
     fun aRemovalDuringThePeerLookupIsNotAnsweredWithAReceiptForTheRemovedCopy() = runTest {
         val pausing = PausingPeersLink(link)
         val repository = WatchTrailRepository(link = pausing, store = store, clock = clock, scope = backgroundScope)

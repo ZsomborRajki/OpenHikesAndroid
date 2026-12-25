@@ -7,6 +7,7 @@ import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.common.watch.isNearbyPhone
+import app.openhikes.core.common.watch.sendToNearbyPeers
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailArrival
 import app.openhikes.core.model.WatchTrailReceipt
@@ -88,8 +89,8 @@ class WatchTrailRepository @Inject constructor(
     fun receive(message: WearableMessage): Job = scope.launch {
         when (message.path) {
             WatchLinkPaths.TRAIL -> WatchLinkCodec.decodeTrail(message.payload)?.let { arrived ->
-                // Asked before taking the mutex; the receipt itself goes out under it, after the
-                // shelf is checked, so no change can slip between the check and the answer.
+                // Allow removal during discovery. Check again after writing, under the mutex, so
+                // neither a removed copy nor a phone that went away gets a receipt.
                 val nearby = link.isNearbyPhone(message.sourceNodeId)
                 mutex.withLock {
                     val current = loadedLocked() ?: return@withLock
@@ -109,11 +110,7 @@ class WatchTrailRepository @Inject constructor(
                         else -> false
                     }
                     if (committed && keepsThisRevision && nearby) {
-                        link.send(
-                            message.sourceNodeId,
-                            WatchLinkPaths.TRAIL_RECEIVED,
-                            WatchLinkCodec.encodeTrailReceipt(WatchTrailReceipt.of(arrived.trail))
-                        )
+                        acknowledge(message.sourceNodeId, arrived.trail)
                     }
                 }
             }
@@ -125,6 +122,11 @@ class WatchTrailRepository @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun acknowledge(phone: String, trail: WatchTrail) {
+        val payload = WatchLinkCodec.encodeTrailReceipt(WatchTrailReceipt.of(trail))
+        if (link.isNearbyPhone(phone)) link.send(phone, WatchLinkPaths.TRAIL_RECEIVED, payload)
     }
 
     /**
@@ -145,7 +147,7 @@ class WatchTrailRepository @Inject constructor(
         val held = mutex.withLock { loadedLocked() }?.trails?.map(WatchTrailReceipt::of).orEmpty()
         if (held.isEmpty()) return@launch
         val payload = WatchLinkCodec.encodeTrailCheck(held)
-        link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).forEach { link.send(it, WatchLinkPaths.TRAIL_CHECK, payload) }
+        link.sendToNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, WatchLinkPaths.TRAIL_CHECK, payload)
     }
 
     private suspend fun loadedLocked(): WatchTrailShelf? {

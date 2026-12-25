@@ -41,7 +41,7 @@ class PhoneRecordingViewModelTest {
         mountFrozen(harness) { displayed }
 
         harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B)
-        assertThat(harness.repository.currentRecordingToken()).isEqualTo(SESSION_B)
+        assertThat(harness.repository.state.value.held?.recording?.recordingToken).isEqualTo(SESSION_B)
 
         composeRule.onNodeWithTag(WatchTestTags.PRIMARY_BUTTON).performClick()
 
@@ -58,7 +58,7 @@ class PhoneRecordingViewModelTest {
         mountFrozen(harness) { displayed }
 
         harness.deliver(WatchPhoneRecordingState.PAUSED, SESSION_B)
-        assertThat(harness.repository.currentRecordingToken()).isEqualTo(SESSION_B)
+        assertThat(harness.repository.state.value.held?.recording?.recordingToken).isEqualTo(SESSION_B)
 
         composeRule.onNodeWithTag(WatchTestTags.PRIMARY_BUTTON).performClick()
 
@@ -78,7 +78,7 @@ class PhoneRecordingViewModelTest {
         composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
 
         harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B)
-        assertThat(harness.repository.currentRecordingToken()).isEqualTo(SESSION_B)
+        assertThat(harness.repository.state.value.held?.recording?.recordingToken).isEqualTo(SESSION_B)
 
         composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
 

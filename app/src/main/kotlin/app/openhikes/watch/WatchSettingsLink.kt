@@ -5,6 +5,7 @@ import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.sendToNearbyPeers
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.WatchPhoneSettings
 import java.io.IOException
@@ -75,8 +76,6 @@ class WatchSettingsLink @Inject constructor(
     /** Sends the settings as they are now, one send after another, so the last a watch hears is the newest. */
     private suspend fun tell(isMeant: (String) -> Boolean) = sending.withLock {
         val payload = WatchLinkCodec.encodeSettings(settings.firstOrNull() ?: return@withLock)
-        link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY).filter(isMeant).forEach { watch ->
-            link.send(watch, WatchLinkPaths.SETTINGS, payload)
-        }
+        link.sendToNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, WatchLinkPaths.SETTINGS, payload, isMeant)
     }
 }

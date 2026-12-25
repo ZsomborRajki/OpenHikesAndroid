@@ -280,9 +280,9 @@ private fun RecordingWire.toModel(): WatchPhoneRecording? {
     }
 }
 
-/** A recording token is optional, but never blank or longer than an id needs. */
 private fun isValidId(id: String): Boolean = id.isNotBlank() && id.length <= MAX_TOKEN_CHARACTERS
 
+/** A recording token is optional, but never blank or longer than an id needs. */
 private fun isValidToken(token: String?): Boolean =
     token == null || (token.isNotBlank() && token.length <= MAX_TOKEN_CHARACTERS)
 
