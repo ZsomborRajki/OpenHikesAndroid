@@ -21,7 +21,6 @@ import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCommunityOverlay
-import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
@@ -69,7 +68,7 @@ private val EmptyWalkTimeLeftFlow: StateFlow<MapWalkTimeLeft?> = MutableStateFlo
 @Immutable
 internal data class ShellFloatingChromeBundle(
     val walkChrome: MapWalkChromeState,
-    val searchAreaPill: MapSearchAreaPillState?,
+    val searchAreaPill: () -> MapSearchAreaPillState?,
     val communityChrome: MapCommunityChromeState,
     val basemapChrome: MapBasemapChromeState,
     val activityChrome: MapActivityChromeState,
@@ -111,7 +110,7 @@ internal data class ShellMapOverlays(
 
 @Immutable
 internal data class ShellPlacesRuntime(
-    val searchAreaPill: MapSearchAreaPillState? = null,
+    val searchAreaPill: () -> MapSearchAreaPillState? = { null },
     val activeRecordingHikeId: HikeId? = null,
     val defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate = { MapCameraState.DEFAULT_CENTER },
     val latestRecordingCoordinateProvider: () -> GeoCoordinate? = { null }
@@ -190,17 +189,18 @@ fun OpenHikesApp(
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
 ) {
     val state = collectShellAppState(shellViewModel)
+    val placesPill = shellViewModel.searchAreaPillState.collectAsStateWithLifecycle()
     val tipChrome = shellViewModel.createTipChrome()
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
 
     ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
-    PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
-    MyLocationPermissionHost(
-        permissionRequestToken = state.myLocationPermissionRequest,
-        showDeniedNotice = state.showMyLocationDeniedNotice,
-        callbacks = shellViewModel.createMyLocationPermissionCallbacks()
+    PhotoCaptureRequests(shellViewModel.pendingPhotoRequest, shellViewModel.photoAlert, state.photoCallbacks)
+    MyLocationRequests(
+        shellViewModel.myLocationPermissionRequest,
+        shellViewModel.showMyLocationDeniedNotice,
+        state.locationCallbacks
     )
     LibraryNoticeHosts(shellViewModel.libraryNoticeChrome, state.activityCapsuleDialogs.isStartLost)
 
@@ -209,7 +209,7 @@ fun OpenHikesApp(
         entryProviderInstallers = entryProviderInstallers,
         launchConfig = launchConfig,
         windowSizeClass = windowSizeClass,
-        chromeUiState = state.chromeUiState,
+        chromeUiState = state.map,
         searchQueryState = state.searchQueryState,
         topSearch = rememberShellTopSearch(shellViewModel, searchViewModel),
         initialCameraState = state.initialCameraState,
@@ -217,12 +217,12 @@ fun OpenHikesApp(
         routeHighlightState = shellViewModel.routeHighlight,
         isRecordingActive = state.isRecordingActive,
         mapOverlays = shellViewModel.mapOverlays,
-        placesRuntime = shellViewModel.createPlacesRuntime(state.searchAreaPill, state.activeRecordingHikeId),
-        communityChrome = rememberCommunityChrome(shellViewModel, state.communitySearchPill),
+        placesRuntime = shellViewModel.createPlacesRuntime({ placesPill.value }, state.activeRecordingHikeId),
+        communityChrome = rememberCommunityChrome(shellViewModel),
         basemapChrome = shellViewModel.createBasemapChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
         tipChrome = tipChrome,
-        weather = shellViewModel.createWeatherState(state.chromeUiState.temperatureUnit),
+        weather = shellViewModel.createWeatherState(state.map.temperatureUnit),
         myLocationChrome = shellViewModel.createMyLocationChrome(),
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
@@ -252,16 +252,12 @@ fun OpenHikesApp(
     )
 }
 
-/**
- * Kept until the pill changes, as [rememberAttributionActions] is kept for good: these two hold
- * lambdas of their own, which made on each pass would run the chrome that gets them again. The
- * other chrome holds only references to the ViewModel's functions, which are equal on each pass.
- */
+/** Only the map controls and the first-run tip need to see area searches begin and end. */
 @Composable
-private fun rememberCommunityChrome(
-    shellViewModel: MapShellViewModel,
-    pill: MapCommunitySearchPillState?
-): MapCommunityChromeState = remember(shellViewModel, pill) { shellViewModel.createCommunityChrome(pill) }
+private fun rememberCommunityChrome(shellViewModel: MapShellViewModel): MapCommunityChromeState {
+    val pill = shellViewModel.communitySearchPill.collectAsStateWithLifecycle()
+    return remember(shellViewModel, pill) { shellViewModel.createCommunityChrome { pill.value } }
+}
 
 @Composable
 private fun rememberAttributionActions(shellViewModel: MapShellViewModel): ShellAttributionActions {
@@ -285,14 +281,11 @@ private fun rememberShellTopSearch(
 }
 
 private data class CollectedShellAppState(
-    val chromeUiState: MapChromeUiState,
     val searchQueryState: State<String>,
     val initialCameraState: MapCameraState?,
     val isRecordingActive: Boolean,
     val walkSession: TrailWalkSessionState,
     val activeRecordingHikeId: HikeId?,
-    val searchAreaPill: MapSearchAreaPillState?,
-    val communitySearchPill: MapCommunitySearchPillState?,
     val communityMapNavigationEvent: CommunityMapNavigationEvent?,
     val activityEndingEvent: ActivityEndingEvent?,
     val activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
@@ -300,48 +293,36 @@ private data class CollectedShellAppState(
     val offTrailQuestion: OffTrailQuestion?,
     val proceedToRecordingRequest: ProceedToRecordingRequest?,
     val addPlaceRequest: Long?,
-    val pendingPhotoRequest: app.openhikes.core.map.PhotoCaptureRequest?,
-    val photoAlert: app.openhikes.core.map.PhotoCaptureAlert?,
-    val openLibraryLineHikeRequest: Pair<Int, HikeId>?,
-    val myLocationPermissionRequest: Long?,
-    val showMyLocationDeniedNotice: Boolean
+    val map: ShellMapState,
+    val photoCallbacks: PhotoCaptureHostCallbacks,
+    val locationCallbacks: MyLocationPermissionCallbacks,
+    val openLibraryLineHikeRequest: Pair<Int, HikeId>?
 )
 
 @Composable
 private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedShellAppState = CollectedShellAppState(
-    chromeUiState = shellViewModel.chromeUiState.collectAsStateWithLifecycle().value,
     searchQueryState = shellViewModel.searchQuery.collectAsStateWithLifecycle(),
     initialCameraState = shellViewModel.initialCameraState.collectAsStateWithLifecycle().value,
     isRecordingActive = shellViewModel.isRecordingActive.collectAsStateWithLifecycle().value,
     walkSession = shellViewModel.walkSession.collectAsStateWithLifecycle().value,
     activeRecordingHikeId = shellViewModel.activeRecordingHikeId.collectAsStateWithLifecycle().value,
-    searchAreaPill = shellViewModel.searchAreaPillState.collectAsStateWithLifecycle().value,
-    communitySearchPill = shellViewModel.communitySearchPill.collectAsStateWithLifecycle().value,
     communityMapNavigationEvent = shellViewModel.communityMapNavigationEvent.collectAsStateWithLifecycle().value,
     activityEndingEvent = shellViewModel.activityEndingEvent.collectAsStateWithLifecycle().value,
     activityCapsuleDialogs = ShellActivityCapsuleDialogsState(
-        recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsStateWithLifecycle().value,
+        recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsCurrentValue(),
         walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
         walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
-        isStartLost = shellViewModel.isStartLost.collectAsStateWithLifecycle().value,
-        recordingNameDraft = recordingNameDraft(shellViewModel)
+        isStartLost = shellViewModel.isStartLost.collectAsStateWithLifecycle().value
     ),
     endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
     offTrailQuestion = shellViewModel.offTrailQuestion.collectAsStateWithLifecycle().value,
     proceedToRecordingRequest = shellViewModel.proceedToRecordingRequest.collectAsStateWithLifecycle().value,
     addPlaceRequest = shellViewModel.addPlaceRequest.collectAsStateWithLifecycle().value,
-    pendingPhotoRequest = shellViewModel.pendingPhotoRequest.collectAsStateWithLifecycle().value,
-    photoAlert = shellViewModel.photoAlert.collectAsStateWithLifecycle().value,
-    openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value,
-    myLocationPermissionRequest = shellViewModel.myLocationPermissionRequest.collectAsStateWithLifecycle().value,
-    showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value
+    map = rememberShellMapState(shellViewModel.chromeUiState),
+    photoCallbacks = remember(shellViewModel) { shellViewModel.createPhotoCaptureCallbacks() },
+    locationCallbacks = remember(shellViewModel) { shellViewModel.createMyLocationPermissionCallbacks() },
+    openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value
 )
-
-@Composable
-private fun recordingNameDraft(shellViewModel: MapShellViewModel): () -> String {
-    val prompt = shellViewModel.capsuleRecordingPrompt.collectAsCurrentValue()
-    return remember(prompt) { { prompt().nameDraft } }
-}
 
 @Composable
 internal fun OpenHikesShellContent(
@@ -349,7 +330,7 @@ internal fun OpenHikesShellContent(
     entryProviderInstallers: Set<EntryProviderInstaller>,
     launchConfig: LaunchConfig,
     windowSizeClass: WindowSizeClass,
-    chromeUiState: MapChromeUiState,
+    chromeUiState: ShellMapState,
     searchQueryState: State<String>,
     initialCameraState: MapCameraState?,
     pendingCameraCommandState: StateFlow<MapCameraCommand?>,
@@ -427,7 +408,7 @@ internal fun OpenHikesShellContent(
             myLocationChrome = myLocationChrome,
             cameraChrome = cameraChrome
         ),
-        activityCapsuleDialogs = activityCapsuleDialogs,
+        capsuleDialogs = activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = activityCapsuleDialogCallbacks,
         cameraActions = cameraActions,
         attributionActions = attributionActions,
@@ -493,7 +474,7 @@ private fun buildFloatingChromeBundle(
     onDismissWalkStartNotice: () -> Unit,
     navHostState: ShellNavigationHostState,
     onOpenMapModes: () -> Unit,
-    searchAreaPill: MapSearchAreaPillState?,
+    searchAreaPill: () -> MapSearchAreaPillState?,
     communityChrome: MapCommunityChromeState,
     basemapChrome: MapBasemapChromeState,
     activityChrome: MapActivityChromeState,

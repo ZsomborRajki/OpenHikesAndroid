@@ -3,6 +3,7 @@ package app.openhikes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
@@ -15,6 +16,7 @@ import app.openhikes.core.model.MapStyleId
 import app.openhikes.shell.MapCameraChromeState
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.OpenHikesShellContent
+import app.openhikes.shell.ShellMapState
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -107,7 +109,9 @@ private fun ShellPreviewHost(
                     simulatesOffline = true
                 ),
                 windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(widthDp, heightDp),
-                chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
+                chromeUiState = ShellMapState(
+                    rememberUpdatedState(MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)))
+                ),
                 searchQueryState = searchQueryState,
                 initialCameraState = camera,
                 cameraChrome = MapCameraChromeState(

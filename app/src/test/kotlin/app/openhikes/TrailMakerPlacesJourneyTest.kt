@@ -20,6 +20,7 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.network.TrailPointsScenarios
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
@@ -82,12 +83,17 @@ class TrailMakerPlacesJourneyTest {
                 renderer.simulateCameraMove(MapCameraState(center = GeoCoordinate(47.7215, 12.8300), zoom = 14.0))
             }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON))
-            // The launch keeps the sheet expanded over the map, so the pill is reached as TalkBack would.
-            composeRule.onNodeWithTag(
-                OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
-            ).performSemanticsAction(SemanticsActions.OnClick)
-            composeRule.waitUntilMainLooperShows {
-                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.name == "Thumsee Kopf" } == true
+            composeRule.waitForIdle()
+            ComposableRunWatch.open("app.openhikes.shell.").use { watch ->
+                // The launch keeps the sheet expanded over the map, so the pill is reached as TalkBack would.
+                composeRule.onNodeWithTag(
+                    OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
+                ).performSemanticsAction(SemanticsActions.OnClick)
+                composeRule.waitUntilMainLooperShows {
+                    renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.name == "Thumsee Kopf" } == true
+                }
+                composeRule.waitForIdle()
+                assertThat(watch.runs.filter { ".OpenHikesApp (" in it }).isEmpty()
             }
             val kopf = requireNotNull(
                 renderer.lastTrailPlacesOverlay.value?.candidates?.single { it.name == "Thumsee Kopf" }

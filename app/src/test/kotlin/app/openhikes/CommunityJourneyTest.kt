@@ -168,11 +168,16 @@ class CommunityJourneyTest {
                 hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE_DISMISS).performClick()
-            composeRule.waitUntilDoesNotExist(
-                hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
+            composeRule.waitForIdle()
+            ComposableRunWatch.open("app.openhikes.shell.").use { watch ->
+                composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE_DISMISS).performClick()
+                composeRule.waitUntilDoesNotExist(
+                    hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
+                    timeoutMillis = JOURNEY_WAIT_MILLIS
+                )
+                composeRule.waitForIdle()
+                assertThat(watch.runs.filter { ".OpenHikesApp (" in it }).isEmpty()
+            }
         }
     }
 

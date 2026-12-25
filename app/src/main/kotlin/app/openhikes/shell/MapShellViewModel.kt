@@ -1050,7 +1050,7 @@ class MapShellViewModel internal constructor(
         communitySessionStore?.stopBrowsing()
     }
 
-    internal fun createCommunityChrome(pill: MapCommunitySearchPillState?): MapCommunityChromeState =
+    internal fun createCommunityChrome(pill: () -> MapCommunitySearchPillState?): MapCommunityChromeState =
         MapCommunityChromeState(
             searchPill = pill,
             onSearchThisArea = {
@@ -1238,7 +1238,7 @@ class MapShellViewModel internal constructor(
     )
 
     internal fun createPlacesRuntime(
-        searchAreaPill: MapSearchAreaPillState?,
+        searchAreaPill: () -> MapSearchAreaPillState?,
         activeRecordingHikeId: HikeId?
     ): ShellPlacesRuntime = ShellPlacesRuntime(
         searchAreaPill = searchAreaPill,
@@ -1255,10 +1255,10 @@ class MapShellViewModel internal constructor(
         offTrailQuestion = offTrailQuestion,
         onRecordTapped = ::onRecordTapped,
         onRequestEndWalkForRecording = ::onRequestEndWalkForRecording,
-        onConfirmEndWalkForRecording = { walkKey -> onConfirmEndWalkForRecording(expectedWalk = walkKey) },
+        onConfirmEndWalkForRecording = ::onConfirmEndWalkForRecording,
         onCancelEndWalkForRecording = ::onCancelEndWalkForRecording,
-        onKeepFollowingOffTrail = { walkKey -> onKeepFollowingOffTrail(expectedWalk = walkKey) },
-        onRecordInsteadFromOffTrail = { walkKey -> onRecordInsteadFromOffTrail(expectedWalk = walkKey) }
+        onKeepFollowingOffTrail = ::onKeepFollowingOffTrail,
+        onRecordInsteadFromOffTrail = ::onRecordInsteadFromOffTrail
     )
 
     fun syncBackStack(keysInOrder: List<Any>) {
