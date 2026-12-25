@@ -13,11 +13,13 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
@@ -159,6 +161,34 @@ class HikeRecordingTileServiceTest {
         assertThat(service.qsTile.state).isEqualTo(Tile.STATE_INACTIVE)
 
         service.onStopListening()
+    }
+
+    @Test
+    fun aStopThatCannotBeWrittenOpensTheRecordingWithTheReasonIntact(): Unit = runBlocking {
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val launches = Shadow.extract<LaunchCapturingShadowTileService>(service).launchedPendingIntents
+        recordingController.start()
+        emitFix(latitude = 47.71842)
+        clock.advanceBy(Duration.ofSeconds(10))
+        emitFix(latitude = 47.71900)
+        service.idleUntil { recordingController.stats.value.pointCount >= 2 }
+        service.refreshTileFromStore()
+        val sessionId = checkNotNull(recordingController.state.value.sessionId)
+        val blocked = File(journalDir, "${TrackJournal.METADATA_FILE_NAME}.tmp")
+        check(blocked.mkdirs())
+        try {
+            service.clickAndAwait()
+            assertThat(launches.map { it.launchedCommand() }).containsExactly(QuickSettingsCommand.OPEN_SAVE_RETRY)
+            val state = recordingController.state.value
+            assertThat(state.sessionId).isEqualTo(sessionId)
+            assertThat(state.phase).isEqualTo(RecordingPhase.FAILED)
+            assertThat(state.failure).isInstanceOf(RecordingFailure.Storage::class.java)
+            assertThat(state.canRetrySave).isFalse()
+        } finally {
+            blocked.delete()
+            service.onStopListening()
+        }
     }
 
     @Test

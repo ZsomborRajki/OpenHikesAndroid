@@ -154,8 +154,7 @@ class HikeRecordingTileService : TileService() {
             QuickSettingsToggleOutcome.StoppedEmpty,
             QuickSettingsToggleOutcome.AlreadyStopped,
             QuickSettingsToggleOutcome.BusyFinishing,
-            QuickSettingsToggleOutcome.RecordingChanged,
-            is QuickSettingsToggleOutcome.Failed -> refreshTileFromStore()
+            QuickSettingsToggleOutcome.RecordingChanged -> refreshTileFromStore()
 
             QuickSettingsToggleOutcome.NeedsForegroundStart -> launchCommandFromTile(
                 command = QuickSettingsCommand.START_RECORDING,
@@ -182,6 +181,9 @@ class HikeRecordingTileService : TileService() {
                 )
             }
 
+            // OPEN_SAVE_RETRY only opens the recording screen. It shows the recorder's failure
+            // even when Stop failed before a save could be prepared.
+            is QuickSettingsToggleOutcome.Failed,
             QuickSettingsToggleOutcome.NeedsSaveRetry,
             QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
                 refreshTileFromStore()
