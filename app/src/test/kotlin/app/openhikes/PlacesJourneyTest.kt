@@ -388,10 +388,11 @@ class PlacesJourneyTest {
     }
 
     /** Pins come to the map from their own read of the hike and the settings, not with the list of places. */
-    private fun awaitPins(renderer: FakeTrailMapRenderer, vararg names: String) =
+    private fun awaitPins(renderer: FakeTrailMapRenderer, vararg names: String) {
         composeRule.waitUntilMainLooperShows {
             renderer.lastTrailPlacesOverlay.value?.pins.orEmpty().map { it.name }.containsAll(names.toList())
         }
+    }
 
     /** How many times longer animations take. A change of screens asks before each of its frames. */
     private class AnimationPace : MotionDurationScale {
