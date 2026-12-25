@@ -509,6 +509,7 @@ internal fun createTestStagingManager(
 internal class TestPictureProvider : ContentProvider() {
     val filesByPath = HashMap<String, File>()
     var rowIdQueryFails = false
+    var onRowIdQuery: () -> Unit = {}
 
     override fun onCreate(): Boolean = true
 
@@ -519,6 +520,7 @@ internal class TestPictureProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?
     ): Cursor {
+        onRowIdQuery()
         check(!rowIdQueryFails) { "Row ID query refused" }
         return MatrixCursor(arrayOf(BaseColumns._ID)).apply { addRow(arrayOf(uri.lastPathSegment)) }
     }
