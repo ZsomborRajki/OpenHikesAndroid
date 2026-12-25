@@ -33,6 +33,7 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -727,11 +728,8 @@ private const val RASTER_TILE_SIZE = 256
 private const val RASTER_MIN_ZOOM = 0
 private const val DEFAULT_RASTER_MAX_ZOOM = 19
 
-private const val FULL_CIRCLE_DEGREES = 360.0
 private const val MIN_LATITUDE = -90.0
 private const val MAX_LATITUDE = 90.0
-private const val MIN_LONGITUDE = -180.0
-private const val MAX_LONGITUDE = 180.0
 
 private fun createMapInteractions(
     isPanEnabled: Boolean,
@@ -777,13 +775,6 @@ private fun CameraPosition.toMapCameraState(): MapCameraState = MapCameraState(
 internal fun Position.toGeoCoordinateOrNull(): GeoCoordinate? {
     if (!latitude.isFinite() || !longitude.isFinite()) return null
     val clampedLat = latitude.coerceIn(MIN_LATITUDE, MAX_LATITUDE)
-    val wrappedLon = normalizeLongitude(longitude)
+    val wrappedLon = RouteGeometry.normalizedLongitude(longitude)
     return GeoCoordinate(latitude = clampedLat, longitude = wrappedLon)
-}
-
-private fun normalizeLongitude(longitude: Double): Double {
-    var lon = ((longitude - MIN_LONGITUDE) % FULL_CIRCLE_DEGREES)
-    if (lon < 0.0) lon += FULL_CIRCLE_DEGREES
-    lon += MIN_LONGITUDE
-    return lon.coerceIn(MIN_LONGITUDE, MAX_LONGITUDE)
 }

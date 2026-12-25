@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class RouteGeometryTest {
@@ -39,6 +40,32 @@ class RouteGeometryTest {
         )
         assertThat(projection.fraction).isWithin(1e-2).of(0.5)
         assertThat(projection.offRouteMeters).isWithin(5.0).of(111.2)
+    }
+
+    @Test
+    fun aLongitudeOffTheMapWrapsRoundHoweverManyTurnsItIs() {
+        val wrapped = mapOf(
+            181.0 to -179.0,
+            -181.0 to 179.0,
+            359.5 to -0.5,
+            -359.5 to 0.5,
+            540.0 to 180.0,
+            -540.0 to -180.0,
+            730.0 to 10.0,
+            -730.0 to -10.0
+        )
+
+        wrapped.forEach { (longitude, expected) ->
+            assertWithMessage("$longitude").that(RouteGeometry.normalizedLongitude(longitude)).isEqualTo(expected)
+            assertWithMessage("$longitude").that(RouteGeometry.normalizedLongitudeDelta(longitude)).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun aLongitudeOnTheMapComesBackDigitForDigit() {
+        listOf(0.0, 12.8257, -0.1, 1e-9, 179.99999999999997, -180.0, 180.0).forEach { longitude ->
+            assertWithMessage("$longitude").that(RouteGeometry.normalizedLongitude(longitude)).isEqualTo(longitude)
+        }
     }
 
     @Test

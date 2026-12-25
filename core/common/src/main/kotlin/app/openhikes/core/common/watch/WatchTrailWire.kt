@@ -37,10 +37,6 @@ internal data class JunctionWire(
 
 internal const val TRAIL_SCHEMA_VERSION = 1
 private const val MAX_ID_CHARACTERS = 128
-private const val MIN_LATITUDE = -90.0
-private const val MAX_LATITUDE = 90.0
-private const val MIN_LONGITUDE = -180.0
-private const val MAX_LONGITUDE = 180.0
 
 internal fun WatchTrail.toWire(isRefresh: Boolean): TrailWire = TrailWire(
     schemaVersion = TRAIL_SCHEMA_VERSION,
@@ -97,7 +93,7 @@ private fun TrailWire.pointsOrNull(): List<GeoCoordinate>? {
     val fits = coordinates.size % 2 == 0 && pointCount in 2..WatchTrailPackaging.POINT_BUDGET
     return (0 until pointCount).takeIf { fits }
         ?.map { coordinates[it * 2] to coordinates[it * 2 + 1] }
-        ?.takeIf { pairs -> pairs.all { (lat, lon) -> isLatitude(lat) && isLongitude(lon) } }
+        ?.takeIf { pairs -> pairs.all { (lat, lon) -> GeoCoordinate.isOnGlobe(lat, lon) } }
         ?.map { (lat, lon) -> GeoCoordinate(lat, lon) }
 }
 
@@ -116,7 +112,3 @@ private fun maneuverOf(id: String): JunctionManeuver? = JunctionManeuver.entries
 private fun isPositive(value: Double) = value.isFinite() && value > 0.0
 
 private fun isNonNegative(value: Double) = value.isFinite() && value >= 0.0
-
-private fun isLatitude(value: Double) = value.isFinite() && value in MIN_LATITUDE..MAX_LATITUDE
-
-private fun isLongitude(value: Double) = value.isFinite() && value in MIN_LONGITUDE..MAX_LONGITUDE

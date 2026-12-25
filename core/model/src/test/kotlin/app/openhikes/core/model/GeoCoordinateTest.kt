@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -31,6 +32,37 @@ class GeoCoordinateTest {
         assertThrows(IllegalArgumentException::class.java) {
             GeoCoordinate(latitude = 47.0, longitude = Double.POSITIVE_INFINITY)
         }
+    }
+
+    @Test
+    fun whatIsOnTheGlobeIsExactlyWhatACoordinateCanHold() {
+        val degrees = listOf(
+            0.0,
+            -90.0,
+            90.0,
+            -90.000001,
+            90.000001,
+            -180.0,
+            180.0,
+            -180.000001,
+            180.000001,
+            Double.NaN,
+            Double.POSITIVE_INFINITY,
+            Double.NEGATIVE_INFINITY
+        )
+
+        degrees.forEach { latitude ->
+            degrees.forEach { longitude ->
+                val isHeld = runCatching { GeoCoordinate(latitude, longitude) }.isSuccess
+                assertWithMessage("$latitude, $longitude")
+                    .that(GeoCoordinate.isOnGlobe(latitude, longitude)).isEqualTo(isHeld)
+                assertWithMessage("$latitude, $longitude")
+                    .that(RouteCoordinate(latitude, longitude).isOnGlobe).isEqualTo(isHeld)
+            }
+        }
+        assertThat(GeoCoordinate.isOnGlobe(-90.0, 180.0)).isTrue()
+        assertThat(GeoCoordinate.isOnGlobe(90.000001, 0.0)).isFalse()
+        assertThat(GeoCoordinate.isOnGlobe(0.0, Double.NaN)).isFalse()
     }
 
     @Test

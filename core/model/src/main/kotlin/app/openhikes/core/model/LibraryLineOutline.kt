@@ -37,7 +37,6 @@ internal data class LibraryLineHitBounds(
     val lonSpanDegrees: Double
 ) {
     companion object {
-        private const val HALF_TURN_DEGREES = 180.0
         private const val FULL_TURN_DEGREES = 360.0
 
         fun fromRuns(runs: List<List<GeoCoordinate>>): LibraryLineHitBounds? {
@@ -56,7 +55,7 @@ internal data class LibraryLineHitBounds(
                     val coord = run[index]
                     south = min(south, coord.latitude)
                     north = max(north, coord.latitude)
-                    unwrapped += wrapDeltaDegrees(coord.longitude - run[index - 1].longitude)
+                    unwrapped += RouteGeometry.normalizedLongitudeDelta(coord.longitude - run[index - 1].longitude)
                     if (unwrapped < runMinLon) runMinLon = unwrapped
                     if (unwrapped > runMaxLon) runMaxLon = unwrapped
                 }
@@ -84,13 +83,6 @@ internal data class LibraryLineHitBounds(
         internal fun normalizeAngle(degrees: Double): Double {
             val wrapped = degrees % FULL_TURN_DEGREES
             return if (wrapped < 0.0) wrapped + FULL_TURN_DEGREES else wrapped
-        }
-
-        private fun wrapDeltaDegrees(delta: Double): Double {
-            var d = delta % FULL_TURN_DEGREES
-            if (d > HALF_TURN_DEGREES) d -= FULL_TURN_DEGREES
-            if (d < -HALF_TURN_DEGREES) d += FULL_TURN_DEGREES
-            return d
         }
 
         private fun mergeArcs(westA: Double, spanA: Double, westB: Double, spanB: Double): Pair<Double, Double> {
@@ -127,8 +119,6 @@ object LibraryLineOutline {
     const val TOLERANCE_FLOOR_METERS = 2.0
     private const val MIN_POINTS_PER_RUN = 2
     private const val ENDPOINT_PAIR = 2
-    private const val MAX_LATITUDE = 90.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun runs(
         route: List<RouteCoordinate>,
@@ -171,7 +161,7 @@ object LibraryLineOutline {
         for (index in range.first until range.last) {
             val from = route[index]
             val to = route[index + 1]
-            if (!from.isValid() || !to.isValid()) continue
+            if (!from.isOnGlobe || !to.isOnGlobe) continue
             val leg = RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
             if (leg.isFinite()) total += leg
         }
@@ -184,7 +174,7 @@ object LibraryLineOutline {
         var dropped: GeoCoordinate? = null
         for (point in points) {
             // Checked before a [GeoCoordinate] is made of it, which refuses a point off the globe.
-            if (point.isValid()) {
+            if (point.isOnGlobe) {
                 val coord = point.coordinate
                 val last = kept.lastOrNull()
                 val tooClose = last != null &&
@@ -235,11 +225,6 @@ object LibraryLineOutline {
             run.filterIndexed { pointIdx, _ -> flags[pointIdx] }
         }
     }
-
-    private fun RouteCoordinate.isValid(): Boolean = latitude.isFinite() &&
-        longitude.isFinite() &&
-        abs(latitude) <= MAX_LATITUDE &&
-        abs(longitude) <= MAX_LONGITUDE
 
     private data class PlanePoint(val east: Double, val north: Double)
 

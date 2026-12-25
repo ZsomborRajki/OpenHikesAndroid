@@ -113,13 +113,13 @@ object RouteGeometry {
         )
     }
 
-    fun normalizedLongitudeDelta(delta: Double): Double {
-        var normalized = delta % DEGREES_IN_FULL_TURN
-        if (normalized > DEGREES_IN_HALF_TURN) normalized -= DEGREES_IN_FULL_TURN
-        if (normalized < -DEGREES_IN_HALF_TURN) normalized += DEGREES_IN_FULL_TURN
-        return normalized
-    }
+    /** The short way round between two longitudes [delta] degrees apart, wrapped as [normalizedLongitude] is. */
+    fun normalizedLongitudeDelta(delta: Double): Double = normalizedLongitude(delta)
 
+    /**
+     * [longitude] in `[-180, 180]`, however many turns outside it was. One already in there comes
+     * back as it is, digit for digit, and +180 and −180 each stay on their own side.
+     */
     fun normalizedLongitude(longitude: Double): Double {
         var normalized = longitude % DEGREES_IN_FULL_TURN
         if (normalized > DEGREES_IN_HALF_TURN) normalized -= DEGREES_IN_FULL_TURN

@@ -46,6 +46,10 @@ data class RouteCoordinate(
     val coordinate: GeoCoordinate
         get() = GeoCoordinate(latitude = latitude, longitude = longitude)
 
+    /** Whether this point has a [coordinate]: one read from a file may lie off the globe. */
+    val isOnGlobe: Boolean
+        get() = GeoCoordinate.isOnGlobe(latitude, longitude)
+
     val isPauseBoundary: Boolean
         get() = boundary == RouteBoundary.PAUSED
 

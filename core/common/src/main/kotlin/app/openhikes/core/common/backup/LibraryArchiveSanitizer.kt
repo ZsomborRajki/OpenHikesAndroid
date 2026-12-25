@@ -1,10 +1,11 @@
 package app.openhikes.core.common.backup
 
-import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.TextBound
+import app.openhikes.core.common.archive.ArchivePath
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.RouteBorder
@@ -94,7 +95,7 @@ object LibraryArchiveSanitizer {
      * Its download URL is checked again by the Commons client before anything is fetched.
      */
     private fun sanitizePendingCommunityPhoto(photo: ArchivedPendingCommunityPhoto): ArchivedPendingCommunityPhoto? {
-        val usable = isOnGlobe(photo.latitude, photo.longitude) &&
+        val usable = GeoCoordinate.isOnGlobe(photo.latitude, photo.longitude) &&
             reference(photo.commonsId) != null &&
             reference(photo.thumbnailUrl) != null &&
             photo.creditJson.length <= MAX_REFERENCE_CHARACTERS
@@ -133,7 +134,9 @@ object LibraryArchiveSanitizer {
         .take(MAX_BREAKDOWN_ENTRIES)
         .associate { it.key to it.value }
 
-    private fun sanitizePlace(place: ArchivedPlace): ArchivedPlace? = if (isOnGlobe(place.latitude, place.longitude)) {
+    private fun sanitizePlace(place: ArchivedPlace): ArchivedPlace? = if (
+        GeoCoordinate.isOnGlobe(place.latitude, place.longitude)
+    ) {
         place.copy(
             elevationMeters = place.elevationMeters?.takeIf { it.isFinite() },
             name = BoundedText.boundedOrEmpty(place.name, TextBound.TITLE),
@@ -160,7 +163,7 @@ object LibraryArchiveSanitizer {
     private fun sanitizePhoto(photo: ArchivedPhoto, placeIds: Set<String>): ArchivedPhoto {
         val hasCoordinate = photo.latitude != null &&
             photo.longitude != null &&
-            isOnGlobe(photo.latitude, photo.longitude)
+            GeoCoordinate.isOnGlobe(photo.latitude, photo.longitude)
         return photo.copy(
             pathExtension = photo.pathExtension.lowercase().takeIf { it in PHOTO_EXTENSIONS } ?: "jpeg",
             latitude = photo.latitude.takeIf { hasCoordinate },
@@ -209,12 +212,7 @@ private fun ArchivedHike.hasWholeRouteLines(): Boolean =
 
 private fun ArchivedHike.hasEveryRoutePointOnGlobe(): Boolean = sequenceOf(route, originalRoute, rawRoute)
     .flatMap { it.asSequence() }
-    .all { point -> isOnGlobe(point.latitude, point.longitude) }
-
-private fun isOnGlobe(latitude: Double, longitude: Double): Boolean = latitude.isFinite() &&
-    longitude.isFinite() &&
-    latitude in -MAX_LATITUDE..MAX_LATITUDE &&
-    longitude in -MAX_LONGITUDE..MAX_LONGITUDE
+    .all { point -> GeoCoordinate.isOnGlobe(point.latitude, point.longitude) }
 
 private fun nonNegative(value: Double?): Double? = value?.takeIf { it.isFinite() && it >= 0.0 }
 
@@ -222,6 +220,4 @@ private fun nonNegative(value: Double?): Double? = value?.takeIf { it.isFinite()
 private fun reference(value: String?): String? =
     value?.takeIf { it.isNotBlank() && it.length <= MAX_REFERENCE_CHARACTERS }
 
-private const val MAX_LATITUDE = 90.0
-private const val MAX_LONGITUDE = 180.0
 private const val MAX_REFERENCE_CHARACTERS = 2_048
