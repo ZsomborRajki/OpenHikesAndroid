@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Túl messze vannak egymástól egy út követéséhez</string>
     <string name="trail_notice_off_network">Ellenőrizze a megközelítést a megállók és az útvonal között</string>
     <string name="trail_notice_offline">Offline – az OpenStreetMap nem érhető el</string>
+    <string name="trail_notice_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. Kapcsolja ki az Adatforgalom-csökkentőt, hogy itt utat találjon.</string>
     <string name="trail_notice_rate_limited">Az OpenStreetMap most túlterhelt</string>
     <string name="trail_notice_unavailable">Az OpenStreetMap most nem érhető el</string>
     <string name="trail_close_dialog_title">Bezárja ezt az útvonalat?</string>
@@ -64,7 +65,6 @@
     <string name="trail_search_location_denied">A helyhozzáférés ki van kapcsolva</string>
     <string name="trail_search_failed">Ez a hely nem található. Próbálkozzon másik kereséssel.</string>
     <string name="trail_search_offline">Nem sikerült helyeket keresni. Úgy tűnik, offline van.</string>
-    <string name="trail_search_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. Kapcsolja ki az Adatforgalom-csökkentőt a helyek kereséséhez.</string>
     <string name="trail_search_busy">Nem sikerült helyeket keresni. A térképes keresőszolgáltatás foglalt. Próbálja újra egy pillanat múlva.</string>
     <string name="trail_search_unavailable">Nem sikerült helyeket keresni. Próbálja újra egy pillanat múlva.</string>
     <string name="trail_search_remove_recent_description">Legutóbbi hely eltávolítása</string>
@@ -103,6 +103,7 @@
 
     <string name="trail_photos_chip">Fotók</string>
     <string name="trail_photos_offline">Offline – a Wikimedia Commons nem érhető el</string>
+    <string name="trail_photos_data_saver">Az Adatforgalom-csökkentő be van kapcsolva. Kapcsolja ki az Adatforgalom-csökkentőt a fotók kereséséhez.</string>
     <string name="trail_photos_rate_limited">A Wikimedia Commons most túlterhelt</string>
     <string name="trail_photos_unavailable">A Wikimedia Commons most nem érhető el</string>
     <string name="trail_photo_title">Fotó</string>

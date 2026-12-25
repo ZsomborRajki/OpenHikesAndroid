@@ -117,7 +117,7 @@ class HttpTrailCellDataSourceTest {
     }
 
     @Test
-    fun enforces429CooldownAndReturnsOfflineWhenPolicyBlocks() = runTest {
+    fun enforces429CooldownAndSaysWhatHoldsRequestsBackWhenPolicyBlocks() = runTest {
         val cellA = TrailCellGrid.cellContaining(GeoCoordinate(47.674, 13.019))
         val cellB = TrailCell(row = cellA.row, column = cellA.column + 1)
         server.dispatcher = object : Dispatcher() {
@@ -143,8 +143,19 @@ class HttpTrailCellDataSourceTest {
         )
         val offline = offlineHarness.dataSource.readCells(listOf(cellA))
         assertThat(offline).isEqualTo(TrailCellsBatchAnswer.Unreachable(CuratedTrailOutage.OFFLINE))
+
+        val savingHarness = createDataSource(
+            allowsNetwork = false,
+            conditions = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            cacheSubdir = "saving"
+        )
+        val saving = savingHarness.dataSource.readCells(listOf(cellA))
+        assertThat(saving).isEqualTo(TrailCellsBatchAnswer.Unreachable(CuratedTrailOutage.DATA_SAVER))
+        assertThat(server.requestCount).isEqualTo(1)
         onlineHarness.scope.cancel()
         offlineHarness.scope.cancel()
+        savingHarness.scope.cancel()
     }
 
     @Test
@@ -473,6 +484,7 @@ class HttpTrailCellDataSourceTest {
         allowsNetwork: Boolean,
         ioDispatcher: CoroutineDispatcher,
         cacheSubdir: String = "trail_cells",
+        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
         archivesDispatcher: CoroutineDispatcher = ioDispatcher,
         manifestProvider: suspend () -> VectorTileArchiveManifest = {
             manifestWithTrails("trails-20261122-00", revision = 11)
@@ -480,12 +492,11 @@ class HttpTrailCellDataSourceTest {
         cacheDisk: CacheDisk = SystemCacheDisk
     ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
-        val conditions = TileNetworkConditions(isOnline = allowsNetwork)
         val policy = object : TileNetworkPolicy {
             override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(conditions)
             override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(allowsNetwork)
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
+                TileNetworkPolicyEvaluator.evaluate(purpose, conditions)
         }
         val clock = TestClock(1_780_000_000_000L)
         val scope = CoroutineScope(SupervisorJob() + ioDispatcher)

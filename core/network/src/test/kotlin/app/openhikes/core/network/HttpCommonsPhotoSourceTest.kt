@@ -320,6 +320,13 @@ class HttpCommonsPhotoSourceTest {
 
         assertThat(offline.areaPhotos(area, stagingDir.absolutePath))
             .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.OFFLINE))
+        val saving = createSource(
+            allowsNetwork = false,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            conditions = TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true)
+        )
+        assertThat(saving.areaPhotos(area, stagingDir.absolutePath))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.DATA_SAVER))
         assertThat(server.requestCount).isEqualTo(0)
 
         val online = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
@@ -381,7 +388,8 @@ class HttpCommonsPhotoSourceTest {
     private fun createSource(
         allowsNetwork: Boolean,
         ioDispatcher: kotlinx.coroutines.CoroutineDispatcher,
-        clock: TestClock = TestClock(1_780_000_000_000L)
+        clock: TestClock = TestClock(1_780_000_000_000L),
+        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork)
     ): HttpCommonsPhotoSource {
         val mockHost = server.hostName
         val mockPort = server.port
@@ -397,12 +405,11 @@ class HttpCommonsPhotoSourceTest {
                 chain.proceed(original.newBuilder().url(redirectedUrl).build())
             }
             .build()
-        val conditions = TileNetworkConditions(isOnline = allowsNetwork)
         val policy = object : TileNetworkPolicy {
             override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(conditions)
             override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(allowsNetwork)
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
+                TileNetworkPolicyEvaluator.evaluate(purpose, conditions)
         }
         return HttpCommonsPhotoSource(
             wikimedia = WikimediaRequests(redirectingClient, policy, CommonsRequestGate(clock), ioDispatcher),

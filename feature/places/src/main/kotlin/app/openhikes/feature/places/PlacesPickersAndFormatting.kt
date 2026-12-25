@@ -261,6 +261,7 @@ internal fun PlaceShareFailureDialog(onDismiss: () -> Unit) {
 @Composable
 internal fun outageMessage(outage: PlaceSearchOutage): String = when (outage) {
     PlaceSearchOutage.OFFLINE -> stringResource(R.string.places_outage_offline)
+    PlaceSearchOutage.DATA_SAVER -> stringResource(R.string.places_outage_data_saver)
     PlaceSearchOutage.RATE_LIMITED -> stringResource(R.string.places_outage_rate_limited)
     PlaceSearchOutage.UNAVAILABLE -> stringResource(R.string.places_outage_unavailable)
 }

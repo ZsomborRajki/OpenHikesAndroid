@@ -241,9 +241,11 @@ private fun placeSearchNoticeText(notice: TrailPlaceSearchNotice): String = when
     TrailPlaceSearchNotice.NOTHING_HERE -> stringResource(R.string.trail_places_nothing_here)
     TrailPlaceSearchNotice.EVERYTHING_HELD -> stringResource(R.string.trail_places_everything_held)
     TrailPlaceSearchNotice.OFFLINE -> stringResource(R.string.trail_notice_offline)
+    TrailPlaceSearchNotice.DATA_SAVER -> stringResource(CoreUiR.string.place_search_data_saver)
     TrailPlaceSearchNotice.RATE_LIMITED -> stringResource(R.string.trail_notice_rate_limited)
     TrailPlaceSearchNotice.UNAVAILABLE -> stringResource(R.string.trail_notice_unavailable)
     TrailPlaceSearchNotice.PHOTOS_OFFLINE -> stringResource(R.string.trail_photos_offline)
+    TrailPlaceSearchNotice.PHOTOS_DATA_SAVER -> stringResource(R.string.trail_photos_data_saver)
     TrailPlaceSearchNotice.PHOTOS_RATE_LIMITED -> stringResource(R.string.trail_photos_rate_limited)
     TrailPlaceSearchNotice.PHOTOS_UNAVAILABLE -> stringResource(R.string.trail_photos_unavailable)
 }

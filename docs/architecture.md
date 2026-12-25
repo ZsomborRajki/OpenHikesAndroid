@@ -515,6 +515,10 @@ decision diverges them:
     offline or under Data Saver.
   - **Speculative** (offline country downloads & prefetching) — unmetered/Wi-Fi
     only, paused under Battery Saver or elevated thermal status.
+
+  A refused request keeps the policy’s reason (`TileNetworkDecision.denialReason`)
+  up to the screen: each outage type tells Data Saver, which the hiker can turn
+  off, apart from being offline, and what is already on the device is still shown.
 - **Render-thread discipline:** Never perform synchronous disk I/O or network
   calls on map render threads; decode and prepare route polylines off the main
   thread.

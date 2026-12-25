@@ -258,6 +258,7 @@
     <string name="place_filter_save_failed_single">「%1$s」を保存できませんでした。ストレージの空き容量を確認して、もう一度お試しください。</string>
     <string name="place_filter_save_failed_multiple">変更を保存できませんでした。もう一度お試しください。</string>
     <string name="place_share_failed">この場所を共有できませんでした。</string>
+    <string name="place_search_data_saver">データセーバーがオンです。場所を検索するには、データセーバーをオフにしてください。</string>
     <string name="place_filter_save_dismiss">閉じる</string>
     <string name="place_filter_save_try_again">やり直す</string>
     <string name="community_listing_route_not_loaded">ルートは読み込まれていません</string>
