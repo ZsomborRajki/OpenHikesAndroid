@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -40,6 +39,7 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.RetainedLibraryState
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -135,7 +135,7 @@ private fun RetainedLibraryAction(state: RetainedLibraryState, enabled: Boolean,
         testTag = LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY
     )
     if (asksToDelete) {
-        AlertDialog(
+        ScrollingAlertDialog(
             onDismissRequest = { asksToDelete = false },
             title = { Text(text = stringResource(R.string.settings_remove_recovery_files)) },
             text = { Text(text = stringResource(R.string.settings_remove_recovery_confirm)) },

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,7 +41,9 @@ import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.ui.components.QuestionWindow
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.components.rememberTypedText
+import app.openhikes.core.ui.components.scrollingDialogBody
 import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -129,7 +130,7 @@ private fun TrailRestoreFailureDialog(
         TrailDraftRestoreFailure.READ_FAILED -> R.string.trail_restore_failure_read_message
         TrailDraftRestoreFailure.MALFORMED -> R.string.trail_restore_failure_malformed_message
     }
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onClose,
         modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_DIALOG),
         title = { Text(text = stringResource(titleRes)) },
@@ -207,7 +208,7 @@ private fun CloseTrailConfirmDialog(
     onKeepLater: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_DIALOG),
         title = { Text(text = stringResource(R.string.trail_close_dialog_title)) },
@@ -311,7 +312,7 @@ private fun NameTrailOverlayContent(
     val typedName = rememberTypedText(ownerText = nameDraft, onTextChange = onValueChange)
     val density = LocalDensity.current
     Column(
-        modifier = Modifier.padding(OverlayPadding),
+        modifier = Modifier.padding(OverlayPadding).scrollingDialogBody(),
         verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)
     ) {
         Text(
@@ -371,7 +372,7 @@ private fun TrailRefusalDialog(refusal: TrailDraftRefusal, onDismiss: () -> Unit
         TrailDraftRefusal.TOO_SHORT -> R.string.trail_refusal_too_short_message
         TrailDraftRefusal.NOT_SAVED -> R.string.trail_refusal_not_saved_message
     }
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_REFUSAL_DIALOG),
         title = { Text(text = stringResource(titleRes)) },
@@ -406,7 +407,7 @@ private fun TrailCloseFailureDialog(
         TrailDraftCloseFailure.DISCARD -> R.string.trail_close_failure_discard_message
         TrailDraftCloseFailure.CLEAR_AFTER_SAVE -> R.string.trail_close_failure_saved_message
     }
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_DIALOG),
         title = { Text(text = stringResource(titleRes)) },

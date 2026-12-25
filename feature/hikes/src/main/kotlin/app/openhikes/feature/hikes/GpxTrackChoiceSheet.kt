@@ -2,13 +2,13 @@ package app.openhikes.feature.hikes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -62,7 +62,7 @@ internal fun GpxTrackChoiceSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onCancel,
-        // Hidden first, so the sheet slides up; no half height, so every row and Import show at once.
+        // Hidden first, so the sheet slides up; skip half height to leave room for the list.
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
         modifier = Modifier.testTag(OpenHikesTestTags.GPX_TRACK_CHOICE_SHEET)
     ) {
@@ -89,12 +89,13 @@ internal fun GpxTrackChoiceContent(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        GpxTrackChoiceHeader(fileName = state.question.fileName)
         LazyColumn(
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .padding(vertical = SectionSpacing)
+            modifier = Modifier.weight(1f, fill = false)
         ) {
+            item(key = "header") {
+                GpxTrackChoiceHeader(fileName = state.question.fileName)
+                Spacer(modifier = Modifier.height(SectionSpacing))
+            }
             items(state.question.tracks, key = { it.index }) { option ->
                 GpxTrackOptionRow(
                     option = option,
@@ -103,12 +104,15 @@ internal fun GpxTrackChoiceContent(
                     onToggle = { onToggleTrack(option.index) }
                 )
             }
+            item(key = "notes") {
+                Spacer(modifier = Modifier.height(SectionSpacing))
+                LeftOutNote(
+                    waypointsOffTrack = state.question.waypointsOffTrack,
+                    placesPastLimit = state.placesPastLimit,
+                    photoMarkersPastLimit = state.photoMarkersPastLimit
+                )
+            }
         }
-        LeftOutNote(
-            waypointsOffTrack = state.question.waypointsOffTrack,
-            placesPastLimit = state.placesPastLimit,
-            photoMarkersPastLimit = state.photoMarkersPastLimit
-        )
         GpxTrackChoiceActions(chosenCount = state.chosen.size, onConfirm = onConfirm, onCancel = onCancel)
     }
 }
@@ -142,12 +146,12 @@ private fun GpxTrackChoiceHeader(fileName: String?) {
 
 @Composable
 private fun GpxTrackChoiceActions(chosenCount: Int, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ContentPadding, vertical = SectionSpacing),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(ActionGap, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
         TextButton(
             onClick = onCancel,
@@ -157,7 +161,6 @@ private fun GpxTrackChoiceActions(chosenCount: Int, onConfirm: () -> Unit, onCan
         ) {
             Text(text = stringResource(R.string.hikes_track_choice_cancel))
         }
-        Spacer(modifier = Modifier.width(ActionGap))
         Button(
             onClick = onConfirm,
             enabled = chosenCount > 0,

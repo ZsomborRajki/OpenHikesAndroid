@@ -25,6 +25,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsStorageSectionTest {
@@ -155,6 +157,8 @@ class SettingsStorageSectionTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h360dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun deleteAllSavedTilesAsksFirstAndCancelKeepsThem() {
         var deletes = 0
         showSettings(
@@ -168,7 +172,9 @@ class SettingsStorageSectionTest {
             .assertIsEnabled()
             .performClick()
         composeRule.onNodeWithText("Delete every saved map tile?").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Your hikes lose their offline maps", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_DIALOG).assertDoesNotExist()
         assertThat(deletes).isEqualTo(0)
 

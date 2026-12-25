@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.StorageBreakdown
 import app.openhikes.core.model.StorageBreakdown.Part
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -212,7 +212,7 @@ private fun DeleteSavedTilesFailure() {
 /** Asks before every hike loses its offline maps, as iPhone does; Cancel and Back keep them. */
 @Composable
 private fun DeleteSavedTilesDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_DIALOG),
         title = { Text(text = stringResource(R.string.settings_delete_saved_tiles_dialog_title)) },

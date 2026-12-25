@@ -2,7 +2,6 @@ package app.openhikes.feature.places
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,9 +15,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,10 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +45,7 @@ import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.components.TrailPlaceCoordinates
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.labelRes
@@ -130,11 +124,12 @@ private fun TrailPlaceKindPickerDialog(
     onSelect: (TrailPlaceSymbol?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val scrollState = rememberScrollState()
+    ScrollingAlertDialog(
+        scrollState = scrollState,
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.places_field_kind)) },
         text = {
-            val scrollState = rememberScrollState()
             val selectedRow = remember { BringIntoViewRequester() }
             LaunchedEffect(selectedRow) {
                 // There is nowhere to scroll to until the kinds are laid out.
@@ -143,9 +138,7 @@ private fun TrailPlaceKindPickerDialog(
             }
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .scrollingDialogBody(scrollState, edgeColor = DividerDefaults.color)
-                    .selectableGroup()
+                modifier = Modifier.selectableGroup()
             ) {
                 (listOf(null) + TrailPlaceSymbol.entries).forEach { kind ->
                     val isSelected = kind == selected
@@ -207,21 +200,6 @@ private fun KindOptionRow(
         }
     }
 }
-
-/**
- * Scrolls the body of a dialog that may not all fit, in a short window or with large text, while its title
- * and buttons stay put. A line in [edgeColor] shows at an edge with more beyond it, as in Material's
- * scrolling dialogs, so that rows cut exactly at that edge still read as more to scroll to. It is only
- * drawn, so it takes no room and never widens a dialog narrower than its window.
- */
-internal fun Modifier.scrollingDialogBody(scrollState: ScrollState, edgeColor: Color): Modifier = drawWithContent {
-    drawContent()
-    val line = Size(size.width, DividerDefaults.Thickness.toPx())
-    if (scrollState.canScrollBackward) drawRect(color = edgeColor, size = line)
-    if (scrollState.canScrollForward) {
-        drawRect(color = edgeColor, topLeft = Offset(0f, size.height - line.height), size = line)
-    }
-}.verticalScroll(scrollState)
 
 @Composable
 internal fun PlaceSaveRefusalDialog(onDismiss: () -> Unit) {
