@@ -151,8 +151,7 @@ class ShellActivityEndingTest {
 
     private fun walk(walkId: String = summary.walkId) = ActivityEnding.WalkKept(trailId, walkId)
 
-    private fun ShellNavControllers.end(ending: ActivityEnding) =
-        handleActivityEnding(this, ending, onExitSearch = {})
+    private fun ShellNavControllers.end(ending: ActivityEnding) = handleActivityEnding(this, ending, onExitSearch = {})
 
     private fun ShellNavControllers.assertScreens(vararg routes: NavKey) =
         assertThat(backStack.toList()).containsExactlyElementsIn(routes).inOrder()

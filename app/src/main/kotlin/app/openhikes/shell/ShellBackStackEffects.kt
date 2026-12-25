@@ -99,16 +99,15 @@ internal fun handleActivityEnding(controllers: ShellNavControllers, ending: Acti
 private fun showSavedRecording(controllers: ShellNavControllers, hikeId: HikeId, onExitSearch: () -> Unit) {
     val navigator = controllers.navigator
     val savedHike = HikeDetailRoute(hikeId)
+    val isAboutHike = { route: NavKey -> (route as? HikeScopedRoute)?.hikeId == hikeId }
     val top = navigator.currentRoute
-    if (top is HoldsBackRoute && top.isAbout(hikeId)) navigator.replace(RecordingRoute, savedHike)
+    if (top is HoldsBackRoute && isAboutHike(top)) navigator.replace(RecordingRoute, savedHike)
     navigator.removeRoutesMatching { route ->
         val isOfRecording = route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
-        isOfRecording || (route.isAbout(hikeId) && route != savedHike && route !is HoldsBackRoute)
+        isOfRecording || (isAboutHike(route) && route != savedHike && route !is HoldsBackRoute)
     }
     controllers.returnToOrOpen(savedHike, onExitSearch)
 }
-
-private fun NavKey.isAbout(hikeId: HikeId): Boolean = this is HikeScopedRoute && this.hikeId == hikeId
 
 /** No hike exists yet to open: the recording screen says the stopped recording is kept, and why. */
 private fun showKeptRecording(controllers: ShellNavControllers, onExitSearch: () -> Unit) {
