@@ -134,10 +134,8 @@ val SharedTrailSnapshot.arrivalEpochMillis: Long?
  * after it was written, for a walk that is moving. `null` where nothing in it runs on by itself: no
  * walk, or one that is paused or finished, whose figures stay as true as when they were written.
  *
- * A moving walk writes again whenever it gets somewhere. One that has gone longer without a write
- * has stopped moving, or stopped being followed: the system ended the app, or it crashed. Either
- * way its time left, its arrival and its time spent would read as live and are not, while where it
- * got to on the route stays true.
+ * Without a more recent write or confirmation by the running walk after sleep, only where
+ * the hiker got to remains reliable.
  */
 val SharedTrailSnapshot.walkLiveUntilEpochMillis: Long?
     get() = walk

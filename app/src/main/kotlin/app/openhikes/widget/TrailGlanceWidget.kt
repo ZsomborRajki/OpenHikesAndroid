@@ -62,6 +62,7 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.RecordingWidgetSync
+import app.openhikes.core.location.TrailWalkWidgetSync
 import app.openhikes.core.location.WallClockChange
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RegionalUnits
@@ -154,7 +155,8 @@ class TrailGlanceWidget : GlanceAppWidget() {
             snapshotStore: WidgetSnapshotStore,
             settingsRepository: UserSettingsRepository,
             clock: OpenHikesClock,
-            ioDispatcher: CoroutineDispatcher
+            ioDispatcher: CoroutineDispatcher,
+            walkSync: TrailWalkWidgetSync? = null
         ): LoadedWidgetData = withContext(ioDispatcher) {
             val selectedTrail = snapshotStore.loadSelectedTrail()
             val pinnedTrail = pinnedHikeId?.let { snapshotStore.loadPinnedTrail(it) }
@@ -166,7 +168,7 @@ class TrailGlanceWidget : GlanceAppWidget() {
                 }
                 .getOrDefault(RegionalUnits())
             val now = clock.mark()
-            val entry = TrailWidgetPolicy.resolve(
+            val resolved = TrailWidgetPolicy.resolve(
                 nowEpochMillis = now.wallEpochMillis,
                 selectedTrail = selectedTrail,
                 pinnedHikeId = pinnedHikeId,
@@ -174,6 +176,9 @@ class TrailGlanceWidget : GlanceAppWidget() {
                 recording = recording,
                 weather = weather
             )
+            val trail = resolved.trail
+            val current = if (trail == null) null else walkSync?.forRedraw(trail, now.wallEpochMillis)
+            val entry = if (current == null || current === trail) resolved else resolved.copy(trail = current)
             LoadedWidgetData(entry = entry, units = units, elapsedRealtimeMillis = now.elapsedRealtimeMillis)
         }
     }
@@ -239,6 +244,7 @@ internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
     val initialSnapshotVersion = snapshotStore.snapshotVersion.value
     val initialRefreshTick = refreshSignal.tick.value
     val initialLoaded = TrailGlanceWidget.loadWidgetData(
+        walkSync = entryPoint.snapshotCoordinator().trailWalkWidgetSync,
         pinnedHikeId = initialPinnedHikeId,
         snapshotStore = snapshotStore,
         settingsRepository = settingsRepository,
@@ -259,6 +265,7 @@ internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
             settingsRepository = settingsRepository,
             clock = clock,
             ioDispatcher = ioDispatcher,
+            walkSync = entryPoint.snapshotCoordinator().trailWalkWidgetSync,
             scheduleRedraw = { atEpochMillis ->
                 if (appWidgetId != null) redrawScheduler.scheduleRedraw(appWidgetId, atEpochMillis)
             },
@@ -277,6 +284,7 @@ internal fun TrailGlanceLiveSession(
     settingsRepository: UserSettingsRepository,
     clock: OpenHikesClock,
     ioDispatcher: CoroutineDispatcher,
+    walkSync: TrailWalkWidgetSync? = null,
     scheduleRedraw: (atEpochMillis: Long) -> Unit = {},
     content: TrailWidgetDrawing = TrailDrawing
 ) {
@@ -302,6 +310,7 @@ internal fun TrailGlanceLiveSession(
     LaunchedEffect(currentKey) {
         if (currentKey != lastLoadedKey) {
             loaded = TrailGlanceWidget.loadWidgetData(
+                walkSync = walkSync,
                 pinnedHikeId = currentKey.pinnedHikeId,
                 snapshotStore = snapshotStore,
                 settingsRepository = settingsRepository,

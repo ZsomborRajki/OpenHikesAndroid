@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 @Suppress("LongParameterList")
 class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val recordingWidgetSync: RecordingWidgetSync,
-    private val trailWalkWidgetSync: TrailWalkWidgetSync,
+    internal val trailWalkWidgetSync: TrailWalkWidgetSync,
     private val hikeRepository: HikeRepository,
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher,
