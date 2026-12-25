@@ -221,8 +221,10 @@ transfer portable data alone. What is stored where:
   WorkManager may have emptied its queue to open its database again, so no
   request is taken to have survived. A country download that WorkManager no
   longer has is shown as failed and waits for the hiker's Retry, which checks
-  the space first: started by itself it could take what the hiker just freed. A
-  placed trail widget with no redraw queued is drawn again at the next start
+  the space first: started by itself it could take what the hiker just freed.
+  While its rest does not fit, it says that the space is missing, also where
+  WorkManager's database cannot be opened to ask about it. A placed trail
+  widget with no redraw queued is drawn again at the next start
   (`TrailWidgetLostRedraws`) or by Android's own update every six hours, and
   every round that sends a watch hike arms its retry afresh. The library's own
   databases open on some such launches and not on others, by the space their
