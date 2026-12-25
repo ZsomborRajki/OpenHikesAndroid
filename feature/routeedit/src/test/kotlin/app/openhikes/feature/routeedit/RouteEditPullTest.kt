@@ -1,6 +1,5 @@
 package app.openhikes.feature.routeedit
 
-import app.openhikes.core.testing.parseSingle
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
@@ -21,6 +20,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import kotlin.math.abs
