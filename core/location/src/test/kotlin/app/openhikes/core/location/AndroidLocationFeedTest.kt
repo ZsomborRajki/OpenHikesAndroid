@@ -381,8 +381,17 @@ class AndroidLocationFeedTest {
             assertThat(pausedRequest.quality).isEqualTo(LocationRequest.QUALITY_HIGH_ACCURACY)
             assertThat(pausedRequest.intervalMillis).isEqualTo(autoPaused.updateIntervalMillis)
             assertThat(pausedRequest.minUpdateIntervalMillis).isEqualTo(autoPaused.updateIntervalMillis)
-            assertThat(pausedRequest.minUpdateDistanceMeters)
-                .isEqualTo(autoPaused.distanceFilterMeters.toFloat())
+            assertThat(pausedRequest.minUpdateDistanceMeters).isEqualTo(25f)
+
+            seamFeed.updateProfile(RecordingEnergyProfile.PausedWatch)
+            assertThat(registrar.requests.last().request.minUpdateDistanceMeters).isEqualTo(100f)
+
+            val battery = RecordingEnergyPolicy.Conditions(isLowPowerModeEnabled = true)
+            seamFeed.updateProfile(RecordingEnergyPolicy.profile(battery))
+            val conserving = registrar.requests.last().request
+            assertThat(conserving.intervalMillis).isEqualTo(3_000L)
+            assertThat(conserving.quality).isEqualTo(LocationRequest.QUALITY_HIGH_ACCURACY)
+            assertThat(conserving.minUpdateDistanceMeters).isEqualTo(0f)
         } finally {
             seamFeed.stopUpdates()
             collectJob.cancel()

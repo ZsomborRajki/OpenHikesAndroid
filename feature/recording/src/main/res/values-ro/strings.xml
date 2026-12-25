@@ -38,9 +38,9 @@
         <item quantity="few">S-au restabilit %1$s (%2$d puncte GPS) din sesiunea anterioară. Continuați înregistrarea sau opriți-o pentru a o salva.</item>
         <item quantity="other">S-au restabilit %1$s (%2$d de puncte GPS) din sesiunea anterioară. Continuați înregistrarea sau opriți-o pentru a o salva.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Economisirea bateriei și temperatura ridicată limitează actualizările GPS.</string>
-    <string name="recording_notice_low_power">Economisirea bateriei limitează actualizările GPS.</string>
-    <string name="recording_notice_thermal">Temperatura ridicată a dispozitivului limitează actualizările GPS.</string>
+    <string name="recording_notice_low_power_and_hot">Economisirea bateriei și temperatura ridicată măresc intervalul dintre actualizările GPS.</string>
+    <string name="recording_notice_low_power">Economisirea bateriei mărește intervalul dintre actualizările GPS.</string>
+    <string name="recording_notice_thermal">Temperatura ridicată a dispozitivului mărește intervalul dintre actualizările GPS.</string>
     <string name="recording_notice_stationary">Încă pe traseu – GPS mai rar pentru a economisi bateria.</string>
     <string name="recording_notice_auto_paused">Suspendat automat cât stați pe loc. Înregistrarea continuă automat când porniți din nou.</string>
     <string name="recording_failure_location_denied">Pentru a înregistra o drumeție este necesară permisiunea de localizare.</string>

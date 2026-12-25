@@ -24,7 +24,7 @@ data class DevicePowerState(
 )
 
 /**
- * Observes OS Battery Saver and thermal throttling changes for adaptive GPS accuracy/filter selection.
+ * Observes OS Battery Saver and thermal throttling changes for adaptive GPS update intervals.
  */
 interface DevicePowerMonitor {
     val powerState: Flow<DevicePowerState>

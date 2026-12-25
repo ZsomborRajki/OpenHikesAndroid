@@ -36,9 +36,9 @@
         <item quantity="one">Επαναφέρθηκαν %1$s (%2$d σημείο GPS) από την προηγούμενη συνεδρία σας. Συνεχίστε την εγγραφή ή διακόψτε τη για αποθήκευση.</item>
         <item quantity="other">Επαναφέρθηκαν %1$s (%2$d σημεία GPS) από την προηγούμενη συνεδρία σας. Συνεχίστε την εγγραφή ή διακόψτε τη για αποθήκευση.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Η Εξοικονόμηση μπαταρίας και η υψηλή θερμοκρασία περιορίζουν τις ενημερώσεις GPS.</string>
-    <string name="recording_notice_low_power">Η Εξοικονόμηση μπαταρίας περιορίζει τις ενημερώσεις GPS.</string>
-    <string name="recording_notice_thermal">Η υψηλή θερμοκρασία της συσκευής περιορίζει τις ενημερώσεις GPS.</string>
+    <string name="recording_notice_low_power_and_hot">Η Εξοικονόμηση μπαταρίας και η υψηλή θερμοκρασία αυξάνουν το διάστημα μεταξύ των ενημερώσεων GPS.</string>
+    <string name="recording_notice_low_power">Η Εξοικονόμηση μπαταρίας αυξάνει το διάστημα μεταξύ των ενημερώσεων GPS.</string>
+    <string name="recording_notice_thermal">Η υψηλή θερμοκρασία της συσκευής αυξάνει το διάστημα μεταξύ των ενημερώσεων GPS.</string>
     <string name="recording_notice_stationary">Ακόμη στο μονοπάτι – το GPS ελέγχεται λιγότερο συχνά για εξοικονόμηση μπαταρίας.</string>
     <string name="recording_notice_auto_paused">Αυτόματη παύση ενώ είστε σταματημένοι. Η εγγραφή συνεχίζεται αυτόματα όταν ξεκινήσετε πάλι.</string>
     <string name="recording_failure_location_denied">Για την εγγραφή πεζοπορίας απαιτείται άδεια τοποθεσίας.</string>

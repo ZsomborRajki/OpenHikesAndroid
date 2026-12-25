@@ -36,9 +36,9 @@
         <item quantity="one">Önceki oturumunuzdan %1$s (%2$d GPS noktası) geri yüklendi. Kaydı sürdürün veya kaydetmek için durdurun.</item>
         <item quantity="other">Önceki oturumunuzdan %1$s (%2$d GPS noktası) geri yüklendi. Kaydı sürdürün veya kaydetmek için durdurun.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Pil Tasarrufu ve yüksek sıcaklık GPS güncellemelerini sınırlıyor.</string>
-    <string name="recording_notice_low_power">Pil Tasarrufu GPS güncellemelerini sınırlıyor.</string>
-    <string name="recording_notice_thermal">Yüksek aygıt sıcaklığı GPS güncellemelerini sınırlıyor.</string>
+    <string name="recording_notice_low_power_and_hot">Pil Tasarrufu ve yüksek sıcaklık GPS güncellemeleri arasındaki süreyi uzatıyor.</string>
+    <string name="recording_notice_low_power">Pil Tasarrufu GPS güncellemeleri arasındaki süreyi uzatıyor.</string>
+    <string name="recording_notice_thermal">Yüksek aygıt sıcaklığı GPS güncellemeleri arasındaki süreyi uzatıyor.</string>
     <string name="recording_notice_stationary">Hâlâ parkurdasınız – pil tasarrufu için GPS sıklığı azaltılıyor.</string>
     <string name="recording_notice_auto_paused">Dururken otomatik duraklatıldı. Yürümeye devam ettiğinizde kayıt kendiliğinden sürer.</string>
     <string name="recording_failure_location_denied">Yürüyüş kaydetmek için konum izni gerekir.</string>

@@ -290,13 +290,10 @@ internal class AndroidLocationFeed internal constructor(
     }
 
     private fun buildLocationRequest(profile: RecordingEnergyProfile): LocationRequest {
-        val minDistanceMeters = if (
-            profile.reason == RecordingEnergyReason.AUTO_PAUSED ||
-            profile.reason == RecordingEnergyReason.PAUSED_WATCH
-        ) {
-            profile.distanceFilterMeters.toFloat()
-        } else {
-            ACTIVE_MIN_DISTANCE_METERS
+        val minDistanceMeters = when (profile.reason) {
+            RecordingEnergyReason.AUTO_PAUSED -> AUTO_PAUSE_MIN_DISTANCE_METERS
+            RecordingEnergyReason.PAUSED_WATCH -> PAUSED_WATCH_MIN_DISTANCE_METERS
+            else -> ACTIVE_MIN_DISTANCE_METERS
         }
         return LocationRequest.Builder(profile.updateIntervalMillis)
             .setMinUpdateIntervalMillis(profile.updateIntervalMillis)
@@ -313,6 +310,8 @@ internal class AndroidLocationFeed internal constructor(
     private companion object {
         const val FIX_BUFFER_CAPACITY = 64
         const val ACTIVE_MIN_DISTANCE_METERS = 0f
+        const val AUTO_PAUSE_MIN_DISTANCE_METERS = 25f
+        const val PAUSED_WATCH_MIN_DISTANCE_METERS = 100f
 
         fun readPermissionStatus(context: Context): LocationPermissionStatus {
             val hasFine = ContextCompat.checkSelfPermission(

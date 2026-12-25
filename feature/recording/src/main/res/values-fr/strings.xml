@@ -38,9 +38,9 @@
         <item quantity="many">%1$s (%2$d points GPS) restaurés depuis votre session précédente. Reprenez l’enregistrement ou arrêtez-le pour l’enregistrer.</item>
         <item quantity="other">%1$s (%2$d points GPS) restaurés depuis votre session précédente. Reprenez l’enregistrement ou arrêtez-le pour l’enregistrer.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">L’économiseur de batterie et la température élevée limitent les mises à jour GPS.</string>
-    <string name="recording_notice_low_power">L’économiseur de batterie limite les mises à jour GPS.</string>
-    <string name="recording_notice_thermal">La température élevée de l’appareil limite les mises à jour GPS.</string>
+    <string name="recording_notice_low_power_and_hot">L’économiseur de batterie et la température élevée allongent l’intervalle entre les mises à jour GPS.</string>
+    <string name="recording_notice_low_power">L’économiseur de batterie allonge l’intervalle entre les mises à jour GPS.</string>
+    <string name="recording_notice_thermal">La température élevée de l’appareil allonge l’intervalle entre les mises à jour GPS.</string>
     <string name="recording_notice_stationary">Toujours sur le sentier – GPS moins fréquent pour économiser la batterie.</string>
     <string name="recording_notice_auto_paused">Pause automatique à l’arrêt. L’enregistrement reprend automatiquement quand vous repartez.</string>
     <string name="recording_failure_location_denied">L’autorisation de localisation est nécessaire pour enregistrer une randonnée.</string>

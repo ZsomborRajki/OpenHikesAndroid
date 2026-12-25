@@ -42,9 +42,9 @@
         <item quantity="other">Restored %1$s (%2$d GPS points) from your previous session. Resume recording or stop to save.</item>
     </plurals>
 
-    <string name="recording_notice_low_power_and_hot">Battery Saver and high temperature are conserving GPS updates.</string>
-    <string name="recording_notice_low_power">Battery Saver is conserving GPS updates.</string>
-    <string name="recording_notice_thermal">High device temperature is conserving GPS updates.</string>
+    <string name="recording_notice_low_power_and_hot">Battery Saver and high temperature increase the interval between GPS updates.</string>
+    <string name="recording_notice_low_power">Battery Saver increases the interval between GPS updates.</string>
+    <string name="recording_notice_thermal">High device temperature increases the interval between GPS updates.</string>
     <string name="recording_notice_stationary">Still on the trail — reducing GPS frequency to save battery.</string>
     <string name="recording_notice_auto_paused">Auto-paused while stopped. Recording resumes automatically when you walk away.</string>
 
