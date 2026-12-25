@@ -40,7 +40,7 @@ internal fun hut(number: Int): TrailPlaceAroundEntry = TrailPlaceAroundEntry(
     isAdded = false
 )
 
-internal fun hutName(number: Int) = "Hut %03d".format(number)
+internal fun hutName(number: Int) = "Hut ${number.toString().padStart(HUT_DIGITS, '0')}"
 
 /** The part of a hut's row that opens its card. */
 internal fun ComposeContentTestRule.hutRow(number: Int): SemanticsNodeInteraction =
@@ -68,4 +68,5 @@ internal object TouchScreen : InputModeManager {
     override fun requestInputMode(inputMode: InputMode): Boolean = false
 }
 
+private const val HUT_DIGITS = 3
 private const val ROWS_BELOW = 3

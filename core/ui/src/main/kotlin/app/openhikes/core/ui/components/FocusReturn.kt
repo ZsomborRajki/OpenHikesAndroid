@@ -8,9 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -43,7 +45,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 @Stable
 class FocusReturn internal constructor(
     private val key: String,
-    private val opened: MutableState<String?>,
+    private val opened: FocusReturnKey,
     private val leadsTalkBack: Boolean,
     private val view: View
 ) {
@@ -91,22 +93,39 @@ private suspend fun View.awaitQueuedMessages() = suspendCancellableCoroutine { c
     continuation.invokeOnCancellation { removeCallbacks(message) }
 }
 
+/** Which control focus goes back to, saved with the screen it is remembered on. */
+@Stable
+class FocusReturnKey internal constructor(state: MutableState<String?>) {
+    internal var value by state
+
+    /** Focus goes back to no control. */
+    fun clear() {
+        value = null
+    }
+}
+
+@Composable
+fun rememberFocusReturnKey(): FocusReturnKey {
+    val state = rememberSaveable { mutableStateOf<String?>(null) }
+    return remember(state) { FocusReturnKey(state) }
+}
+
 /** A [FocusReturn] for one control, saved with the screen it is on. */
 @Composable
 fun rememberFocusReturn(): FocusReturn =
-    rememberFocusReturn(SINGLE_CONTROL, rememberSaveable { mutableStateOf(null) }, leadsTalkBack = false)
+    rememberFocusReturn(SINGLE_CONTROL, rememberFocusReturnKey(), leadsTalkBack = false)
 
 /**
  * A [FocusReturn] for the row [key] of a list that leaves composition, saved state and all, while
- * something it opened is shown. [opened] holds the key of the row that focus goes back to. Remember
- * it above the list, and clear it when that row is no longer listed as the list comes back.
+ * something it opened is shown. Remember [opened] above the list, one for all of its rows, and clear
+ * it when the row that was opened is no longer listed as the list comes back.
  */
 @Composable
-fun rememberRowFocusReturn(key: String, opened: MutableState<String?>): FocusReturn =
+fun rememberRowFocusReturn(key: String, opened: FocusReturnKey): FocusReturn =
     rememberFocusReturn(key, opened, leadsTalkBack = true)
 
 @Composable
-private fun rememberFocusReturn(key: String, opened: MutableState<String?>, leadsTalkBack: Boolean): FocusReturn {
+private fun rememberFocusReturn(key: String, opened: FocusReturnKey, leadsTalkBack: Boolean): FocusReturn {
     val view = LocalView.current
     val focusReturn = remember(key, opened, view) { FocusReturn(key, opened, leadsTalkBack, view) }
     LaunchedEffect(focusReturn) { focusReturn.restore() }

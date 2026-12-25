@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -151,7 +150,7 @@ class FocusReturnTest {
 
     /** Two rows of a list that a card replaces within one screen, taking the rows' saved state with them. */
     private fun showList(inputMode: InputMode = InputMode.Keyboard) = setContent(inputMode) {
-        val opened = rememberSaveable { mutableStateOf<String?>(null) }
+        val opened = rememberFocusReturnKey()
         if (covered) {
             Text("Card")
         } else {

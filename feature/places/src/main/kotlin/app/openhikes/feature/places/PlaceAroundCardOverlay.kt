@@ -233,8 +233,6 @@ internal fun TrailPlaceAroundListRow(
     modifier: Modifier = Modifier,
     overrideDistanceMeters: Double? = entry.row.anchor?.distanceAlongRouteMeters
 ) {
-    val displayName = entry.row.place.rememberDisplayName()
-    val addDescription = stringResource(R.string.places_action_add_named, displayName)
     val addedDescription = stringResource(R.string.places_on_this_hike)
     val rowReturn = rememberPlaceRowReturn(entry.id, listReturn)
 
@@ -278,22 +276,28 @@ internal fun TrailPlaceAroundListRow(
                     .testTag(OpenHikesTestTags.PLACES_AROUND_ADDED)
             )
         } else {
-            IconButton(
-                onClick = onAdd,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = PlaceRowMinHeight, minHeight = PlaceRowMinHeight)
-                    .semantics {
-                        contentDescription = addDescription
-                        role = Role.Button
-                    }
-                    .testTag(OpenHikesTestTags.PLACES_AROUND_ADD)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.AddCircle),
-                    contentDescription = addDescription,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
+            PlaceAddButton(displayName = entry.row.place.rememberDisplayName(), onAdd = onAdd)
         }
+    }
+}
+
+@Composable
+private fun PlaceAddButton(displayName: String, onAdd: () -> Unit) {
+    val addDescription = stringResource(R.string.places_action_add_named, displayName)
+    IconButton(
+        onClick = onAdd,
+        modifier = Modifier
+            .defaultMinSize(minWidth = PlaceRowMinHeight, minHeight = PlaceRowMinHeight)
+            .semantics {
+                contentDescription = addDescription
+                role = Role.Button
+            }
+            .testTag(OpenHikesTestTags.PLACES_AROUND_ADD)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.AddCircle),
+            contentDescription = addDescription,
+            tint = MaterialTheme.colorScheme.primary
+        )
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import app.openhikes.core.ui.components.FocusReturn
+import app.openhikes.core.ui.components.FocusReturnKey
+import app.openhikes.core.ui.components.rememberFocusReturnKey
 import app.openhikes.core.ui.components.rememberRowFocusReturn
 
 /**
@@ -31,7 +33,7 @@ import app.openhikes.core.ui.components.rememberRowFocusReturn
 internal class PlaceListReturn(
     val listState: LazyListState,
     private val openedRow: MutableState<String?>,
-    val focusedRow: MutableState<String?>
+    val focusedRow: FocusReturnKey
 ) {
     fun opening(placeId: String) {
         openedRow.value = placeId
@@ -52,7 +54,7 @@ internal class PlaceListReturn(
         val item = openedRow.value?.let(itemOf)
         if (item == null) {
             openedRow.value = null
-            focusedRow.value = null
+            focusedRow.clear()
             return
         }
         withFrameNanos {}
@@ -64,11 +66,14 @@ internal class PlaceListReturn(
 internal fun rememberPlaceListReturn(): PlaceListReturn {
     val listState = rememberLazyListState()
     val openedRow = rememberSaveable { mutableStateOf<String?>(null) }
-    val focusedRow = rememberSaveable { mutableStateOf<String?>(null) }
+    val focusedRow = rememberFocusReturnKey()
     return remember(listState, openedRow, focusedRow) { PlaceListReturn(listState, openedRow, focusedRow) }
 }
 
-/** One row's part in a [PlaceListReturn]. Put [modifier] before the row's clickable, and call [opening] from its click. */
+/**
+ * One row's part in a [PlaceListReturn]. Put [modifier] before the row's clickable, and call
+ * [opening] from its click.
+ */
 @Stable
 internal class PlaceRowReturn(
     private val placeId: String,
