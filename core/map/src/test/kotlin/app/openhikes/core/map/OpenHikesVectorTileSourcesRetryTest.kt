@@ -1,15 +1,10 @@
 package app.openhikes.core.map
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.currentComposer
-import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
-import java.lang.reflect.Proxy
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,7 +17,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.maplibre.compose.sources.TileCoordinate
-import org.maplibre.compose.sources.VectorTileProvider
 import org.robolectric.RobolectricTestRunner
 
 /**
@@ -85,7 +79,7 @@ class OpenHikesVectorTileSourcesRetryTest {
             basemapMaxZoom = 15,
             extrasMaxZoom = 15
         )
-        val providers = tileProvidersOf {
+        val sources = composeRule.vectorSourcesOf {
             OpenHikesVectorBaseLayers(
                 paletteId = OpenHikesVectorPaletteId.CARTO_LIGHT,
                 reliefStyle = null,
@@ -100,49 +94,12 @@ class OpenHikesVectorTileSourcesRetryTest {
                 retries = retries
             )
         }
-        assertThat(providers).hasSize(SOURCES)
-        return providers.map { FakeVectorSource(scope, it) }
+        val current = sources()
+        assertThat(current).hasSize(SOURCES)
+        return current.map { FakeVectorSource(scope, it.provider) }
     }
-
-    /**
-     * The tile providers of the sources [content] adds to a map's style. MapLibre Compose composes a
-     * style only for a map with an engine, so this calls its composition directly, over a style that
-     * holds nothing; it is internal to the library, hence by name.
-     */
-    private fun tileProvidersOf(content: @Composable () -> Unit): List<VectorTileProvider> {
-        val binding = Class.forName("$STYLE.StyleBinding")
-        val emptyStyle = Proxy.newProxyInstance(binding.classLoader, arrayOf(binding)) { _, method, _ ->
-            when (method.name) {
-                "isLoaded" -> true
-                "getBaseSources" -> emptyMap<String, Any>()
-                "getBaseLayers" -> emptyList<Any>()
-                "getAnimatorDurationScale" -> 1f
-                else -> null
-            }
-        }
-        val compose = Class.forName("$STYLE.RememberStyleCompositionKt").declaredMethods
-            .single { it.name == "rememberStyleComposition" }
-        val ignoreRevision: suspend (Any, Any) -> Unit = { _, _ -> }
-        var style: State<*>? = null
-        composeRule.setContent {
-            style = compose.invoke(
-                null, content, emptyStyle, emptySet<String>(), emptySet<String>(),
-                currentCompositionLocalContext, ignoreRevision, currentComposer, 0, 0
-            ) as State<*>
-        }
-        composeRule.waitForIdle()
-        val snapshot = checkNotNull(style?.value) { "The style was not composed" }
-        return snapshot.read<List<Any>>("getSources")
-            .filter { it.javaClass.simpleName == "CustomVector" }
-            .map { it.read<VectorTileProvider>("getProvider") }
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> Any.read(getter: String): T = javaClass.getMethod(getter).invoke(this) as T
 
     private companion object {
-        const val STYLE = "org.maplibre.compose.style"
-
         /** Basemap, extras, names, paths and water. */
         const val SOURCES = 5
     }

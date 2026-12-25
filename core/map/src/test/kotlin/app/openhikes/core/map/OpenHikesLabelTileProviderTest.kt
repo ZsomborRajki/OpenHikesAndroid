@@ -1,5 +1,7 @@
 package app.openhikes.core.map
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryType
@@ -7,6 +9,7 @@ import app.openhikes.core.common.vectortile.MvtLayer
 import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
@@ -17,6 +20,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.compose.sources.TileCoordinate
@@ -28,6 +32,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class OpenHikesLabelTileProviderTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
     private val basemap = MapboxVectorTile.encode(
         MapboxVectorTile(
             mapOf(
@@ -79,6 +86,37 @@ class OpenHikesLabelTileProviderTest {
             .isEqualTo("Jungfrau\n4.158 m")
         assertThat(label(OpenHikesLabelSpec("ja", DistanceUnit.METRIC, Locale.JAPAN)))
             .isEqualTo("ユングフラウ\n4,158 m")
+    }
+
+    @Test
+    fun aLateUnitSettingReplacesTheSourceOfAlreadyDrawnMetricLabels() = runTest {
+        val unit = mutableStateOf(DistanceUnit.METRIC)
+        val factory = OpenHikesLabelTileProviderFactory(OfflinePolicy, StandardTestDispatcher(testScheduler))
+        val sources = composeRule.vectorSourcesOf {
+            val source = rememberOpenHikesLabelSource(
+                basemapProvider = { basemap },
+                extrasProvider = { byteArrayOf() },
+                sourceSpec = OpenHikesVectorSourceSpec(1L, 0L, "planet", "extras", 15, 15),
+                labelSpec = OpenHikesLabelSpec("en", unit.value, Locale.US),
+                labelTileProviderFactory = factory,
+                retries = null
+            )
+            OpenHikesNameLabelLayers(source, openHikesVectorPaletteFor(OpenHikesVectorPaletteId.CARTO_LIGHT))
+        }
+        // MapLibre keeps tiles that are already in view for as long as their source stays.
+        val labels = mutableMapOf<String, String>()
+        suspend fun visibleLabel(): String {
+            val source = sources().single()
+            return labels.getOrPut(source.id) {
+                val bytes = source.provider.loadTile(TileCoordinate(zoomLevel = 14, x = 8550, y = 5790))
+                val layer = MapboxVectorTile.decode(bytes).layers.getValue(OpenHikesLabelTileComposer.OUTPUT_LAYER)
+                layer.features.single().string(OpenHikesLabelTileComposer.PROP_LABEL)!!
+            }
+        }
+
+        assertThat(visibleLabel()).isEqualTo("Jungfrau\n4,158 m")
+        unit.value = DistanceUnit.IMPERIAL
+        assertThat(visibleLabel()).isEqualTo("Jungfrau\n13,642 ft")
     }
 
     private object OfflinePolicy : TileNetworkPolicy {
