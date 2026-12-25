@@ -361,9 +361,9 @@ minutes.
   It builds `benchmarkRelease` with and without the checked-in profile (the
   libraries' rules are in both) and runs `FirstMinutesBenchmark`, a cold start and
   the first drag of the home sheet, on the two by turns, ten rounds unless `--rounds`
-  says otherwise. **It has not been measured yet;** the numbers belong in that class's
-  KDoc. Only a phone's times count for much: an emulator's say at best whether
-  there is a difference. It stops when OpenHikes is installed on the device, as measuring
+  says otherwise. Its KDoc records the emulator results and how host load affected
+  them. Use a phone to measure what a hiker experiences. The script stops when
+  OpenHikes is installed on the device, as measuring
   would delete its hikes.
 - **Managed devices only**, like `:releasetest` and for the same reasons, unless
   `-Popenhikes.releasetest.connectedDevices=true` is passed; `compare.py` is the

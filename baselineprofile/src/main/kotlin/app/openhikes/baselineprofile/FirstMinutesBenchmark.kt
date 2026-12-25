@@ -21,8 +21,27 @@ import org.junit.runner.RunWith
  * builds of `benchmarkRelease`: one with every rule, and one with only those the libraries bring
  * (Compose and the rest), which is what a build without this module's profile would ship.
  *
- * Not measured yet, so what the profile gains is unknown. `compare.py` prints the medians and spread of
- * both builds; keep them here, with the device and the computer's load they were taken on.
+ * Measured at 2a264954f on an API 36 Pixel 8 emulator (arm64, software rendering). Each round
+ * installed each build afresh and ran five iterations per test. The first build alternated by round.
+ * Figures are medians in ms (5th to 95th percentiles), libraries alone then with the app profile.
+ *
+ * Four pairs after our builds finished, 20 launches and 953 / 977 first-drag frames per build:
+ * - Cold start to initial display: 462.1 (315.6 to 1282.9) vs 428.1 (338.0 to 502.0).
+ * - Frame CPU time: 17.0 (8.2 to 23.5) vs 17.2 (8.3 to 20.0).
+ * - Frame overrun: 1.0 (-2.4 to 9.4) vs 1.1 (-2.2 to 4.7).
+ *
+ * Startup improved in three pairs, with a median paired gain of 28.2 ms. Host load ranged from
+ * 6 to 13 until the last library-only run, when it rose to 67. Excluding that entire pair leaves
+ * startup medians of 448.7 and 426.0 ms. Neither frame metric improved consistently.
+ *
+ * An earlier ten pairs alongside Gradle builds (load 20 to 45) gave the opposite signal over
+ * 50 launches and 1880 / 1871 frames per build:
+ * - Cold start: 768.4 (411.0 to 1703.8) vs 915.9 (467.1 to 1762.6), faster in three pairs.
+ * - Frame CPU time: 57.7 (12.2 to 172.8) vs 52.9 (14.1 to 172.9).
+ * - Frame overrun: 67.8 (1.2 to 221.0) vs 57.6 (1.3 to 235.6).
+ *
+ * The emulator shares the host's CPUs. The smaller startup time under lighter load is tentative.
+ * Measure again on a phone before drawing conclusions about what hikers experience.
  */
 @RunWith(AndroidJUnit4::class)
 class FirstMinutesBenchmark {
