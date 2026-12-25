@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.storage.LibraryStorage
@@ -211,6 +212,7 @@ class HikePlaceDetailViewModelTest {
         trailPhotosOverlayState = photosOverlayState,
         photoCaptureController = PhotoCaptureController(),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
+        savedState = SavedStateHandle(),
         libraryStorage = libraryStorage
     )
 

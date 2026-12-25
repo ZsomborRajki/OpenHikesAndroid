@@ -1,10 +1,6 @@
 package app.openhikes.feature.places
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.savedstate.SavedState
-import androidx.savedstate.serialization.decodeFromSavedState
-import androidx.savedstate.serialization.encodeToSavedState
-import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhoto
@@ -16,8 +12,7 @@ import kotlinx.serialization.Serializable
  * What of an *Add Place* form outlives the app's process, which Android may end while the camera is
  * in front. The form that comes back is filled from it.
  *
- * It is part of the activity's saved state, which Android takes in one Binder transaction of at most
- * about a megabyte and ends the app over a larger one. So nothing large is in it: a photo is only
+ * It is part of the activity's saved state, so nothing large is in it ([keepDraft]): a photo is only
  * named, its original stays on disk and its preview is drawn from that again, and the two texts are
  * cut to the lengths *Add* stores ([TextBound]), which loses nothing the place would have kept.
  *
@@ -84,14 +79,11 @@ internal data class AddHikePlaceDraft(
         const val KEY = "app.openhikes.add_place.draft"
 
         /** The draft Android kept from the process before, or `null` for a form that is opened anew. */
-        fun restoredFrom(savedState: SavedStateHandle): AddHikePlaceDraft? = runCatching {
-            savedState.get<SavedState>(KEY)?.let { saved -> decodeFromSavedState(serializer(), saved) }
-        }.getOrNull()
+        fun restoredFrom(savedState: SavedStateHandle): AddHikePlaceDraft? = savedState.restoredDraft(KEY, serializer())
 
         /** Has [draft] asked for whenever Android saves the activity's state, and only then. */
-        fun keepIn(savedState: SavedStateHandle, draft: () -> AddHikePlaceDraft) {
-            savedState.setSavedStateProvider(KEY) { encodeToSavedState(serializer(), draft()) }
-        }
+        fun keepIn(savedState: SavedStateHandle, draft: () -> AddHikePlaceDraft) =
+            savedState.keepDraft(KEY, serializer(), draft)
 
         fun of(
             placeId: String,
@@ -114,10 +106,6 @@ internal data class AddHikePlaceDraft(
                 )
             }
         )
-
-        /** Text within [bound] stays as typed, a space at its end included. */
-        private fun String.cutTo(bound: TextBound): String =
-            if (length <= bound.characters) this else BoundedText.boundedOrEmpty(this, bound)
 
         private fun requireId(id: String) = require(UUID.fromString(id).toString() == id) { "No id: $id" }
     }
