@@ -77,7 +77,7 @@ fun RecordingRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dialogs = viewModel.dialogs.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
-    LifecycleResumeEffect(viewModel) {
+    LifecycleResumeEffect(viewModel.uiState) {
         val starts = viewModel.takeStartsWhileResumed()
         onPauseOrDispose { starts.cancel() }
     }
