@@ -116,63 +116,63 @@ class OfflineCountryStore(
 
     /**
      * Puts the verified staged [file] on the disk, so that it may be installed. Returns `false` where the
-     * disk refuses, as when it is full. The file is deleted then: the disk tells of bytes it lost only
-     * once, so a second sync could pass, and a digest check can read them from memory.
+     * disk refuses. The owner must discard that file under its attempt lock, since a second sync
+     * could pass after lost bytes, and the staged name could already belong to another attempt.
      */
-    fun syncStaged(file: OfflineCountryFile): Boolean {
-        val staged = stagedFileFor(file)
-        return try {
-            syncFile(staged)
-            true
-        } catch (_: IOException) {
-            staged.delete()
-            false
-        }
+    fun syncStaged(file: OfflineCountryFile): Boolean = try {
+        syncFile(stagedFileFor(file))
+        true
+    } catch (_: IOException) {
+        false
     }
 
     /**
-     * Moves verified and synced ([syncStaged]) staged [files] into place all-or-nothing. If any move
-     * fails, every file moved earlier in the batch is moved back to [stagingDirectory] before rethrowing.
+     * Moves synced archives into place before [commit] writes the index. A repair can replace a
+     * file the old index still names. Keep a hard link until commit so even a failed last move
+     * can restore its exact bytes without copying a whole map. A leftover link after process
+     * death is an unowned archive and swept at launch.
      */
-    fun install(files: List<OfflineCountryFile>) {
+    fun install(
+        files: List<OfflineCountryFile>,
+        keeping: Collection<InstalledCountryRecord> = emptyList(),
+        commit: () -> Unit = {}
+    ) {
         prepare()
-        val pairs = files.map { file -> file to (stagedFileFor(file) to fileFor(file)) }
-        val moved = ArrayList<OfflineCountryFile>(files.size)
+        val keptNames = keeping.flatMap { it.files }.map { it.fileName }.toSet()
+        val moved = mutableListOf<OfflineCountryFile>()
+        val backups = mutableMapOf<OfflineCountryFile, File>()
         try {
-            for ((file, paths) in pairs) {
-                val (source, destination) = paths
-                if (!source.isFile) {
-                    throw IOException("Staged archive missing: ${file.fileName}")
+            for (file in files) {
+                val source = stagedFileFor(file)
+                val destination = fileFor(file)
+                if (!source.isFile) throw IOException("Staged archive missing: ${file.fileName}")
+                if (file.fileName in keptNames && destination.isFile) {
+                    val backup = File(directory, ".previous-${file.fileName}")
+                    Files.createLink(backup.toPath(), destination.toPath())
+                    backups[file] = backup
                 }
                 moveReplacing(source, destination)
                 moved.add(file)
             }
-        } catch (ex: IOException) {
-            unstage(moved)
-            throw ex
-        }
-        syncDirectory(directory)
-    }
-
-    /**
-     * Moves installed [files] back to [stagingDirectory] unless still referenced by [keeping].
-     * Any file that cannot be returned to staging is deleted so no orphaned file remains unowned.
-     */
-    fun unstage(files: List<OfflineCountryFile>, keeping: List<InstalledCountryRecord> = emptyList()) {
-        val keptNames = keeping.flatMap { it.files }.map { it.fileName }.toSet()
-        for (file in files) {
-            if (file.fileName !in keptNames) {
+            syncDirectory(directory)
+            commit()
+        } catch (failure: IOException) {
+            for (file in moved.asReversed()) {
                 val installed = fileFor(file)
                 val staged = stagedFileFor(file)
-                if (installed.exists()) {
-                    runCatching {
-                        ensureDirectory(stagingDirectory)
-                        moveReplacing(installed, staged)
-                    }.onFailure {
-                        installed.delete()
-                    }
+                val backup = backups.remove(file)
+                if (backup == null) {
+                    runCatching { moveReplacing(installed, staged) }.onFailure(failure::addSuppressed)
+                } else {
+                    // The index names this path throughout rollback. Never leave it missing.
+                    runCatching { Files.createLink(staged.toPath(), installed.toPath()) }
+                        .onFailure(failure::addSuppressed)
+                    runCatching { moveReplacing(backup, installed) }.onFailure(failure::addSuppressed)
                 }
             }
+            throw failure
+        } finally {
+            backups.values.forEach { it.delete() }
         }
     }
 

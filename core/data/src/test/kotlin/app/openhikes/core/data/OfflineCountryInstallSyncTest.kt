@@ -1,10 +1,12 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.offline.OfflineStoreList
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.TileAddress
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.SyncFailedException
@@ -90,6 +92,53 @@ class OfflineCountryInstallSyncTest {
         assertThat(device.server.transferCount).isEqualTo(transfersBefore + 1)
         assertThat(listedBuild()).isEqualTo(NEWER)
         assertThat(installedFiles()).isEqualTo(NEWER_FILES)
+    }
+
+    @Test
+    fun aPublishedUpdateThatDoesNotOpenLeavesTheEarlierMapInUse() = runTest(dispatcher.scheduler) {
+        device.installOnDisk(device.country("AT", OfflineFileRole.BASEMAP, build = EARLIER))
+        val broken = ByteArray(device.archive.size)
+        val newer = device.country("AT", OfflineFileRole.BASEMAP, build = NEWER)
+        val basemap = newer.files.single().copy(sha256 = OfflineCountryDigest.sha256Hex(broken))
+        device.server.countries = listOf(newer.copy(files = listOf(basemap)))
+        device.server.payload = broken
+        val repository = device.newRepository()
+        repository.start()
+        repository.refreshCatalog()
+        val revision = device.archives.archiveRevision.value
+        repository.downloadCountry("AT")
+
+        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.DAMAGED)
+        assertThat(repository.state.value.installed["AT"]?.country?.build).isEqualTo(EARLIER)
+        assertThat(listedBuild()).isEqualTo(EARLIER)
+        assertThat(installedFiles()).isEqualTo(EARLIER_FILES)
+        assertThat(device.archives.archiveRevision.value).isEqualTo(revision)
+        assertThat(device.archives.readBasemapTile(TileAddress(4, 8, 5))).isEqualTo("whole".encodeToByteArray())
+        assertThat(device.store.stagedFileFor(basemap).exists()).isFalse()
+    }
+
+    @Test
+    fun aCanceledSyncCannotDeleteTheNextAttemptsFile() = runTest(dispatcher.scheduler) {
+        val repository = repositoryWithAnUpdate()
+        val staged = device.store.stagedFileFor(newerFile(OfflineFileRole.DETAIL))
+        onSyncFile = { file ->
+            if (file == staged) {
+                val replacement = launch {
+                    repository.cancelDownload("AT")
+                    repository.downloadCountry("AT")
+                    staged.writeBytes(device.archive)
+                }
+                testScheduler.runCurrent()
+                assertThat(replacement.isCompleted).isTrue()
+                throw SyncFailedException("No space left on device")
+            }
+        }
+
+        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
+        assertThat(staged.readBytes()).isEqualTo(device.archive)
+        assertThat(repository.failureOf("AT")).isNull()
     }
 
     /** Syncing a large map can take seconds. */

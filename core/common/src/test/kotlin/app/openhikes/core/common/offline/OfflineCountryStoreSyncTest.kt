@@ -8,7 +8,9 @@ import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.PendingCountryDownload
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import java.io.SyncFailedException
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -37,7 +39,7 @@ class OfflineCountryStoreSyncTest {
     }
 
     @Test
-    fun aStagedArchiveTheDiskRefusesIsDeletedAndNoOther() {
+    fun aRefusedSyncLeavesDeletionToTheAttemptOwner() {
         val store = OfflineCountryStore(
             directory = directory,
             syncFile = { if (it.name == EXTRAS.fileName) throw SyncFailedException("No space left on device") }
@@ -46,7 +48,24 @@ class OfflineCountryStoreSyncTest {
 
         assertThat(listOf(BASEMAP, EXTRAS).map(store::syncStaged)).containsExactly(true, false).inOrder()
 
-        assertThat(store.stagingDirectory.list()).asList().containsExactly(BASEMAP.fileName)
+        assertThat(store.stagingDirectory.list()).asList().containsExactly(BASEMAP.fileName, EXTRAS.fileName)
+    }
+
+    @Test
+    fun aFailedSecondMoveRestoresTheIndexedFileAndKeepsTheRepairStaged() {
+        val store = OfflineCountryStore(directory)
+        val earlier = InstalledCountryRecord(country = AUSTRIA, installedAtEpochMillis = 1L)
+        store.writeInstalled(listOf(earlier))
+        store.fileFor(BASEMAP).writeText("earlier")
+        store.stage(BASEMAP)
+
+        assertThrows(IOException::class.java) {
+            store.install(listOf(BASEMAP, EXTRAS), keeping = listOf(earlier))
+        }
+
+        assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Holding(listOf(earlier)))
+        assertThat(store.fileFor(BASEMAP).readText()).isEqualTo("earlier")
+        assertThat(store.stagedFileFor(BASEMAP).readBytes()).isEqualTo(BYTES)
     }
 
     @Test

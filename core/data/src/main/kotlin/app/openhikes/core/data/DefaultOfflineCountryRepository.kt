@@ -65,7 +65,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     private val stateFlow = MutableStateFlow(OfflineCountriesState())
     private val taps = OfflineCountryTaps(applicationScope)
     private val list = OfflineCountryListReader(server, store, stateFlow, taps, ioDispatcher)
-    private var pendingReadyToFinishIds: List<String> = emptyList()
+    private val pendingRecovery = mutableMapOf<String, OfflineCountryDownload>()
     private val unpersistedDownloadIds = mutableSetOf<String>()
     private val work = OfflineCountryWorkSubmissions(
         scheduler = scheduler,
@@ -150,24 +150,30 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     private suspend fun finishPendingReadyDownloads() = taps.carryOut {
         val readyIds = prepareMutex.withLock {
             recoveredFromUnreadable = false
-            val ids = pendingReadyToFinishIds
-            pendingReadyToFinishIds = emptyList()
-            ids
+            pendingRecovery.keys.toList()
         }
-        for (readyId in readyIds) {
-            val download = stateFlow.value.downloads[readyId]
-            try {
-                if (download != null) {
-                    executor.verifyAndInstall(readyId, download, executorCallbacks)
-                }
-            } finally {
-                stateFlow.update { current ->
-                    val live = current.downloads[readyId]
-                    if (live == null || download == null || live.attemptId == download.attemptId) {
-                        current.copy(recovering = current.recovering - readyId)
-                    } else {
-                        current
-                    }
+        for (readyId in readyIds) finishRecovered(readyId)
+    }
+
+    /** Startup and a surviving worker can both arrive here. Only the first takes the staged attempt. */
+    private suspend fun finishRecovered(countryId: String): OfflineDownloadExecutionStep = taps.carryOut {
+        val download = prepareMutex.withLock { pendingRecovery.remove(countryId) }
+        val current = stateFlow.value
+        if (download == null ||
+            countryId !in current.recovering ||
+            current.downloads[countryId]?.attemptId != download.attemptId
+        ) {
+            return@carryOut OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.CANCELLED)
+        }
+        try {
+            val result = executor.verifyAndInstall(countryId, download, executorCallbacks)
+            OfflineDownloadExecutionStep(result, download.attemptId)
+        } finally {
+            stateFlow.update { state ->
+                if (state.downloads[countryId]?.attemptId == download.attemptId) {
+                    state.copy(recovering = state.recovering - countryId)
+                } else {
+                    state
                 }
             }
         }
@@ -444,7 +450,11 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
         // A worker running for the country is its WorkManager chain, alive.
         work.confirmRunning(countryId)
-        return executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
+        return if (countryId in stateFlow.value.recovering) {
+            finishRecovered(countryId)
+        } else {
+            executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
+        }
     }
 
     override suspend fun continueScheduledDownload(
@@ -481,7 +491,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                             includesElevation = settings.offlineCountriesElevationData
                         )
                     }
-                    pendingReadyToFinishIds = emptyList()
+                    pendingRecovery.clear()
                     hadUnreadableHoldings = true
                     recoveredFromUnreadable = false
                 } else {
@@ -507,7 +517,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                             includesElevation = settings.offlineCountriesElevationData
                         )
                     }
-                    pendingReadyToFinishIds = snapshot.readyToFinishIds
+                    snapshot.readyToFinishIds.associateWithTo(pendingRecovery, recoveredWithIds::getValue)
                     if (hadUnreadableHoldings) {
                         recoveredFromUnreadable = true
                         hadUnreadableHoldings = false
@@ -868,32 +878,33 @@ private class RepositoryExecutorCallbacks(
         }
     }
 
-    override suspend fun failVerificationDamaged(
+    override suspend fun failVerification(
         countryId: String,
         download: OfflineCountryDownload,
-        damagedFiles: List<OfflineCountryFile>
+        rejectedFiles: List<OfflineCountryFile>,
+        failure: OfflineDownloadFailure
     ): OfflineDownloadExecutionResult = mutationMutex.withLock {
         withContext(NonCancellable) {
             if (!isCurrentAttempt(countryId, download)) {
                 OfflineDownloadExecutionResult.CANCELLED
             } else {
-                reconciler.deleteStagedFiles(damagedFiles)
-                val damagedRoles = damagedFiles.map { it.role }.toSet()
-                val existing = stateFlow.value.downloads.getValue(countryId)
-                val remainingStaged = existing.stagedRoles - damagedRoles
-                val remainingWritten = existing.files
-                    .filter { it.role in remainingStaged }
-                    .sumOf { it.byteCount }
-                failAttemptLocked(
-                    countryId,
-                    download.attemptId,
-                    OfflineDownloadFailure.DAMAGED,
-                    remainingWritten,
-                    remainingStaged
-                )
-                OfflineDownloadExecutionResult.FAILED
+                rejectFilesLocked(countryId, download, rejectedFiles, failure)
             }
         }
+    }
+
+    private suspend fun rejectFilesLocked(
+        countryId: String,
+        download: OfflineCountryDownload,
+        rejectedFiles: List<OfflineCountryFile>,
+        failure: OfflineDownloadFailure
+    ): OfflineDownloadExecutionResult {
+        reconciler.deleteStagedFiles(rejectedFiles)
+        val existing = stateFlow.value.downloads.getValue(countryId)
+        val remainingStaged = existing.stagedRoles - rejectedFiles.map { it.role }.toSet()
+        val remainingWritten = existing.files.filter { it.role in remainingStaged }.sumOf { it.byteCount }
+        failAttemptLocked(countryId, download.attemptId, failure, remainingWritten, remainingStaged)
+        return OfflineDownloadExecutionResult.FAILED
     }
 
     override suspend fun installAndCommit(
@@ -939,6 +950,9 @@ private class RepositoryExecutorCallbacks(
             installedAtEpochMillis = installedAtEpochMillis
         )
         return when (outcome) {
+            is OfflineCountryReconciler.InstallOutcome.Unopenable ->
+                rejectFilesLocked(countryId, download, outcome.files, OfflineDownloadFailure.DAMAGED)
+
             OfflineCountryReconciler.InstallOutcome.FailedSpace -> {
                 failAttemptLocked(countryId, download.attemptId, OfflineDownloadFailure.SPACE, null, null)
                 OfflineDownloadExecutionResult.FAILED

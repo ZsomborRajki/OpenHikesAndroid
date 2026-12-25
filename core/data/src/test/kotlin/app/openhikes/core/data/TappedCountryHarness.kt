@@ -44,7 +44,7 @@ internal class TappedCountryHarness(val store: OfflineCountryStore, private val 
     val scheduler = TappedCountryScheduler()
     val policy = FakeTileNetworkPolicy(ON_WIFI)
     private val settings = FakeUserSettingsRepository(UserSettings(offlineCountriesExtraDetail = true))
-    private val archives = OfflineCountryArchives()
+    val archives = OfflineCountryArchives()
     private var process: CoroutineScope? = null
 
     /**
