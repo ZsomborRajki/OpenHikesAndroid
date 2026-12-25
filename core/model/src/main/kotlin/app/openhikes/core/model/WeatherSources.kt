@@ -19,7 +19,7 @@ interface WeatherReadingSource {
 }
 
 /**
- * Seam for resolving a display city name and time zone for a forecast coordinate.
+ * Resolves the town to show above a forecast.
  */
 interface WeatherPlaceNameSource {
     suspend fun resolvePlace(coordinate: GeoCoordinate): WeatherPlaceDescription?

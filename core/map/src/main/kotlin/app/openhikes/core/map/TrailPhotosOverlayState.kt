@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.MAP_METERS_PER_DEGREE
 import app.openhikes.core.model.PhotoMapPin
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -189,7 +190,6 @@ class TrailPhotosOverlayState @Inject constructor() {
 
     companion object {
         private const val PHOTO_SPOT_HALF_SPAN_METERS = 250.0
-        private const val METERS_PER_LATITUDE_DEGREE = 111_320.0
         private const val MIN_COS_LAT = 0.05
         private const val MAX_LAT = 85.0
         private const val MIN_LON = -180.0
@@ -201,9 +201,9 @@ class TrailPhotosOverlayState @Inject constructor() {
          * `MapController.showPhotoSpot` camera framing.
          */
         fun photoSpotBounds(coordinate: GeoCoordinate): GeoBoundingBox {
-            val latDelta = PHOTO_SPOT_HALF_SPAN_METERS / METERS_PER_LATITUDE_DEGREE
+            val latDelta = PHOTO_SPOT_HALF_SPAN_METERS / MAP_METERS_PER_DEGREE
             val cosLat = cos(coordinate.latitude * RAD_PER_DEG).coerceAtLeast(MIN_COS_LAT)
-            val lonDelta = PHOTO_SPOT_HALF_SPAN_METERS / (METERS_PER_LATITUDE_DEGREE * cosLat)
+            val lonDelta = PHOTO_SPOT_HALF_SPAN_METERS / (MAP_METERS_PER_DEGREE * cosLat)
             val south = (coordinate.latitude - latDelta).coerceIn(-MAX_LAT, MAX_LAT)
             val north = (coordinate.latitude + latDelta).coerceIn(south, MAX_LAT)
             val west = (coordinate.longitude - lonDelta).coerceIn(MIN_LON, MAX_LON)

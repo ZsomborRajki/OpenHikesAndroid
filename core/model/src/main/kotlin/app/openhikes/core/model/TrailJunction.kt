@@ -327,7 +327,7 @@ object RouteTurnJunctionDetector {
         }
         val found = ArrayList<TrailJunction>()
         var lastJunctionDistance = -MIN_JUNCTION_SPACING_METERS
-        for (run in continuousRuns(profile)) {
+        for (run in profile.trailRuns.pieces) {
             val runStartDist = profile.distances[run.first]
             val runEndDist = profile.distances[run.last]
             if (run.last - run.first + 1 < MIN_COORDINATES_FOR_TURN ||
@@ -344,21 +344,6 @@ object RouteTurnJunctionDetector {
             }
         }
         return found
-    }
-
-    private fun continuousRuns(profile: RouteProfile): List<IntRange> {
-        val lastIndex = profile.coordinates.lastIndex
-        if (lastIndex < 0) return emptyList()
-        val runs = ArrayList<IntRange>()
-        var start = 0
-        for (index in 0 until lastIndex) {
-            if (profile.pausedSegments.contains(index)) {
-                runs.add(start..index)
-                start = index + 1
-            }
-        }
-        runs.add(start..lastIndex)
-        return runs
     }
 
     private fun detectAtVertex(

@@ -20,9 +20,6 @@ import android.net.Uri
  * never imported twice.
  */
 internal object IncomingGpxIntent {
-    fun contentUri(intent: Intent, isOwnAuthority: (String) -> Boolean): Uri? =
-        contentUris(intent, isOwnAuthority).firstOrNull()
-
     /** Every file [intent] hands over that may be read, in its order, each once. */
     fun contentUris(intent: Intent, isOwnAuthority: (String) -> Boolean): List<Uri> {
         val reopenedFromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0

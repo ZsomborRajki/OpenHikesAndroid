@@ -123,6 +123,6 @@ interface WeatherRepository {
         )
     )
 
-    /** The time zone (and any description) of [place], for its forecast sheet's clock. */
+    /** The town of [place] for its forecast sheet’s heading. */
     suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? = null
 }

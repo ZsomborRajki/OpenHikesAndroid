@@ -52,10 +52,10 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
     override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
         val config = launchConfigHolder.current.value
         return when (config.trailPointsScenarioName) {
-            SCENARIO_SEEDED -> TrailPointSearchResult.Places(
+            TrailPointsScenarios.SEEDED -> TrailPointSearchResult.Places(
                 SEEDED_PLACES.filter { place -> place.symbolKind?.let { it in symbols } ?: true }
             )
-            SCENARIO_REFUSED -> TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE)
+            TrailPointsScenarios.REFUSED -> TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE)
             null -> if (config.keepsPlacesDormant) {
                 TrailPointSearchResult.Places(emptyList())
             } else {
@@ -114,8 +114,6 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
         get() = isUiTesting && !readsDownloadedAreasWithNoSignal
 
     companion object {
-        const val SCENARIO_SEEDED = "seeded"
-        const val SCENARIO_REFUSED = "refused"
         const val SEEDED_WIKIDATA_ITEM = "Q4115189"
         private val EMPTY_HIKE_ID = HikeId("unassigned")
 
@@ -193,7 +191,7 @@ internal class LaunchAwareWikidataPlaceSource @Inject constructor(
     private inline fun withLaunchConfig(item: String, fetch: () -> WikidataFetchResult): WikidataFetchResult {
         val config = launchConfigHolder.current.value
         return when {
-            config.trailPointsScenarioName == LaunchAwareTrailPointSource.SCENARIO_SEEDED -> {
+            config.trailPointsScenarioName == TrailPointsScenarios.SEEDED -> {
                 if (item == LaunchAwareTrailPointSource.SEEDED_WIKIDATA_ITEM) {
                     WikidataFetchResult.Found(seededPlace())
                 } else {

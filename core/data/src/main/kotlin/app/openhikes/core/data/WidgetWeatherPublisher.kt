@@ -39,11 +39,11 @@ class WidgetWeatherPublisher @Inject constructor(
      */
     suspend fun publish(state: WeatherBadgeState): Boolean {
         if (!state.publishesToWidget) return false
-        val unit = runCatching { userSettingsRepository.userSettings.first().units.temperature }
-            .recoverCatching { error ->
-                if (error is IOException) TemperatureUnit.CELSIUS else throw error
-            }
-            .getOrDefault(TemperatureUnit.CELSIUS)
+        val unit = try {
+            userSettingsRepository.userSettings.first().units.temperature
+        } catch (_: IOException) {
+            TemperatureUnit.CELSIUS
+        }
         return publish(reading = state.toSharedWeatherReading(), unit = unit)
     }
 

@@ -60,7 +60,6 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
-import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.location.WallClockChange
@@ -137,7 +136,6 @@ class TrailGlanceWidget : GlanceAppWidget() {
         fun snapshotCoordinator(): TrailWidgetSnapshotCoordinator
         fun widgetRefreshSignal(): WidgetRefreshSignal
         fun widgetRedrawScheduler(): TrailWidgetRedrawScheduler
-        fun widgetUpdateDispatcher(): WidgetUpdateDispatcher
         fun trailStatsWidgetPreviews(): TrailStatsWidgetPreviews
         fun recordingWidgetSync(): RecordingWidgetSync
         fun wallClockChange(): WallClockChange
@@ -150,11 +148,6 @@ class TrailGlanceWidget : GlanceAppWidget() {
 
     companion object {
         val PINNED_HIKE_ID_KEY = stringPreferencesKey("pinned_hike_id")
-
-        /** A size of each class, as the previews and the tests draw it. */
-        val COMPACT_SIZE = DpSize(155.dp, 155.dp)
-        val MEDIUM_SIZE = DpSize(300.dp, 155.dp)
-        val LARGE_SIZE = DpSize(300.dp, 300.dp)
 
         internal suspend fun loadWidgetData(
             pinnedHikeId: HikeId?,

@@ -54,7 +54,7 @@ internal class AndroidWeatherPlaceNameSource internal constructor(
             val address = geocoder.firstAddress(context, coordinate, tileNetworkPolicy) ?: return@withContext null
             val city = HikeTitle.bounded(address.locality?.takeIf { it.isNotBlank() })
                 ?: HikeTitle.bounded(address.subAdminArea?.takeIf { it.isNotBlank() })
-            if (city == null) null else WeatherPlaceDescription(cityName = city, timeZoneId = null)
+            if (city == null) null else WeatherPlaceDescription(cityName = city)
         }
     }
 }

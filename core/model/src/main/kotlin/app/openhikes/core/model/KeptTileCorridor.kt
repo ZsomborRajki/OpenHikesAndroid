@@ -42,20 +42,23 @@ class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val 
     /** A run of at most [CHUNK_POINTS] points from one walked stretch, with its buffered box. */
     private class Chunk(val latitudes: DoubleArray, val longitudes: DoubleArray, val bounds: Bounds) {
         fun reaches(tile: TileBounds, buffer: Double): Boolean {
-            val metersPerDegreeLongitude = METERS_PER_DEGREE * cos(tile.centerLatitude * PI / DEGREES_HALF_TURN)
+            val metersPerDegreeLongitude = MAP_METERS_PER_DEGREE * cos(tile.centerLatitude * PI / DEGREES_HALF_TURN)
             val left = tile.west * metersPerDegreeLongitude
             val right = tile.east * metersPerDegreeLongitude
-            val bottom = tile.south * METERS_PER_DEGREE
-            val top = tile.north * METERS_PER_DEGREE
+            val bottom = tile.south * MAP_METERS_PER_DEGREE
+            val top = tile.north * MAP_METERS_PER_DEGREE
             val rect = Rect(left, bottom, right, top)
             return if (latitudes.size == 1) {
-                rect.distanceTo(longitudes[0] * metersPerDegreeLongitude, latitudes[0] * METERS_PER_DEGREE) <= buffer
+                rect.distanceTo(
+                    longitudes[0] * metersPerDegreeLongitude,
+                    latitudes[0] * MAP_METERS_PER_DEGREE
+                ) <= buffer
             } else {
                 (0 until latitudes.lastIndex).any { i ->
                     val ax = longitudes[i] * metersPerDegreeLongitude
-                    val ay = latitudes[i] * METERS_PER_DEGREE
+                    val ay = latitudes[i] * MAP_METERS_PER_DEGREE
                     val bx = longitudes[i + 1] * metersPerDegreeLongitude
-                    val by = latitudes[i + 1] * METERS_PER_DEGREE
+                    val by = latitudes[i + 1] * MAP_METERS_PER_DEGREE
                     rect.distanceToSegment(ax, ay, bx, by) <= buffer
                 }
             }
@@ -112,7 +115,6 @@ class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val 
     }
 
     companion object {
-        private const val METERS_PER_DEGREE = 111_320.0
         private const val DEGREES_HALF_TURN = 180.0
         private const val DEGREES_FULL_TURN = 360.0
         private const val CHUNK_POINTS = 64
@@ -144,9 +146,9 @@ class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val 
             val longitudes = DoubleArray(count) { route[start + it].longitude }
             val south = latitudes.min()
             val north = latitudes.max()
-            val latitudePad = bufferMeters / METERS_PER_DEGREE
+            val latitudePad = bufferMeters / MAP_METERS_PER_DEGREE
             val widest = min(max(abs(south), abs(north)) + latitudePad, POLAR_LATITUDE_LIMIT)
-            val longitudePad = bufferMeters / (METERS_PER_DEGREE * cos(widest * PI / DEGREES_HALF_TURN))
+            val longitudePad = bufferMeters / (MAP_METERS_PER_DEGREE * cos(widest * PI / DEGREES_HALF_TURN))
             return Chunk(
                 latitudes = latitudes,
                 longitudes = longitudes,

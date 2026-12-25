@@ -13,6 +13,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.core.view.children
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -70,7 +72,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun compactTrailRendersTemperatureTwoMetricsAndSpokenSummaryWithoutDuplicatingTitle() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.COMPACT_SIZE)
+        setAppWidgetSize(COMPACT_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -96,7 +98,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun mediumTrailShowsThirdElevationChipTimeLeftAndArrivalButNotTheTitle() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
+        setAppWidgetSize(MEDIUM_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -122,7 +124,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun aTrailNobodyIsOnSaysNothingOnItsBottomLine() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
+        setAppWidgetSize(MEDIUM_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -159,7 +161,7 @@ class TrailGlanceWidgetTest {
             TrailWidgetPreviewData.activeRecordingEntry(),
             TrailWidgetPreviewData.pausedRecordingEntry()
         )) {
-            val views = GlanceRemoteViews().compose(context, TrailGlanceWidget.COMPACT_SIZE) {
+            val views = GlanceRemoteViews().compose(context, COMPACT_SIZE) {
                 GlanceTheme {
                     TrailGlanceWidgetContent(
                         entry = entry,
@@ -186,7 +188,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun recordingStateShowsHikerWeatherRecordingChipsAndSpokenRecordingOrPausedStatus() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
+        setAppWidgetSize(MEDIUM_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -208,7 +210,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun emptyStateShowsSelectTrailPrompt() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.COMPACT_SIZE)
+        setAppWidgetSize(COMPACT_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -226,7 +228,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun pinnedMissingStateShowsUnavailablePrompt() = runGlanceAppWidgetUnitTest {
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.COMPACT_SIZE)
+        setAppWidgetSize(COMPACT_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -270,7 +272,7 @@ class TrailGlanceWidgetTest {
         )
 
         setContext(ApplicationProvider.getApplicationContext<Context>())
-        setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
+        setAppWidgetSize(MEDIUM_SIZE)
         provideComposable {
             GlanceTheme {
                 TrailGlanceWidgetContent(
@@ -401,7 +403,7 @@ class TrailGlanceWidgetTest {
             composition.setContent {
                 CompositionLocalProvider(
                     LocalContext provides context,
-                    LocalSize provides TrailGlanceWidget.MEDIUM_SIZE,
+                    LocalSize provides MEDIUM_SIZE,
                     LocalState provides prefsState.value
                 ) {
                     TrailGlanceLiveSession(
@@ -469,3 +471,6 @@ class TrailGlanceWidgetTest {
         const val ELAPSED_REALTIME_MILLIS = 500_000L
     }
 }
+
+private val COMPACT_SIZE = DpSize(155.dp, 155.dp)
+private val MEDIUM_SIZE = DpSize(300.dp, 155.dp)

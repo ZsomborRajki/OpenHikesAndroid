@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailWidgetEntry
-import app.openhikes.widget.TrailGlanceWidget
 import app.openhikes.widget.TrailWidgetPreviewCard
 import app.openhikes.widget.TrailWidgetPreviewData
 import com.android.tools.screenshot.PreviewTest
@@ -24,7 +23,7 @@ import java.time.ZoneOffset
 fun TrailWidgetCompactLightPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.followedTrailEntry(),
-        size = TrailGlanceWidget.COMPACT_SIZE,
+        size = COMPACT_SIZE,
         darkTheme = false
     )
 }
@@ -35,7 +34,7 @@ fun TrailWidgetCompactLightPreview() {
 fun TrailWidgetMediumDarkPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.followedTrailEntry(),
-        size = TrailGlanceWidget.MEDIUM_SIZE,
+        size = MEDIUM_SIZE,
         darkTheme = true
     )
 }
@@ -46,7 +45,7 @@ fun TrailWidgetMediumDarkPreview() {
 fun TrailWidgetIdleMediumLightPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.idleTrailEntry(),
-        size = TrailGlanceWidget.MEDIUM_SIZE,
+        size = MEDIUM_SIZE,
         darkTheme = false
     )
 }
@@ -57,7 +56,7 @@ fun TrailWidgetIdleMediumLightPreview() {
 fun TrailWidgetLargeLightPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.followedTrailEntry(),
-        size = TrailGlanceWidget.LARGE_SIZE,
+        size = LARGE_SIZE,
         darkTheme = false
     )
 }
@@ -68,7 +67,7 @@ fun TrailWidgetLargeLightPreview() {
 fun TrailWidgetPausedWalkCompactDarkPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.pausedWalkEntry(),
-        size = TrailGlanceWidget.COMPACT_SIZE,
+        size = COMPACT_SIZE,
         darkTheme = true
     )
 }
@@ -85,7 +84,7 @@ fun TrailWidgetPausedWalkCompactDarkPreview() {
 fun TrailWidgetCompactFontScale200Preview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.followedTrailEntry(),
-        size = TrailGlanceWidget.COMPACT_SIZE,
+        size = COMPACT_SIZE,
         darkTheme = false
     )
 }
@@ -96,7 +95,7 @@ fun TrailWidgetCompactFontScale200Preview() {
 fun TrailWidgetReturningCompactLightPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.returningWalkEntry(),
-        size = TrailGlanceWidget.COMPACT_SIZE,
+        size = COMPACT_SIZE,
         darkTheme = false
     )
 }
@@ -107,7 +106,7 @@ fun TrailWidgetReturningCompactLightPreview() {
 fun TrailWidgetRecordingCompactLightPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.activeRecordingEntry(),
-        size = TrailGlanceWidget.COMPACT_SIZE,
+        size = COMPACT_SIZE,
         darkTheme = false
     )
 }
@@ -118,7 +117,7 @@ fun TrailWidgetRecordingCompactLightPreview() {
 fun TrailWidgetPausedRecordingMediumDarkPreview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.pausedRecordingEntry(),
-        size = TrailGlanceWidget.MEDIUM_SIZE,
+        size = MEDIUM_SIZE,
         darkTheme = true
     )
 }
@@ -153,7 +152,7 @@ fun TrailWidgetWalkingSmallestFontScale200Preview() {
 fun TrailWidgetEmptyFontScale200Preview() {
     WidgetPreviewHost(
         entry = TrailWidgetPreviewData.emptyEntry(),
-        size = TrailGlanceWidget.COMPACT_SIZE,
+        size = COMPACT_SIZE,
         darkTheme = false
     )
 }
@@ -175,3 +174,7 @@ private fun WidgetPreviewHost(entry: TrailWidgetEntry, size: DpSize, darkTheme: 
         }
     }
 }
+
+private val COMPACT_SIZE = DpSize(155.dp, 155.dp)
+private val MEDIUM_SIZE = DpSize(300.dp, 155.dp)
+private val LARGE_SIZE = DpSize(300.dp, 300.dp)

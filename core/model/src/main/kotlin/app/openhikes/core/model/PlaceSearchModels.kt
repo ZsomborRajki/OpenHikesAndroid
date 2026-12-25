@@ -214,7 +214,6 @@ object TrailPointQuery {
     const val MAXIMUM_STORED_RESULTS = MAXIMUM_RESULTS * 5
     const val MAXIMUM_SQUARES_PER_SEARCH = 35
 
-    private const val METERS_PER_DEGREE_LAT = 111_320.0
     private const val MIN_COS_LAT = 0.01
     private const val HALF_TURN = 180.0
     private const val FULL_TURN = 360.0
@@ -251,9 +250,9 @@ object TrailPointQuery {
         return if (explicit != null) {
             splitAntimeridian(explicit.southLat, explicit.westLon, explicit.northLat, explicit.eastLon)
         } else {
-            val latDelta = area.radiusMeters / METERS_PER_DEGREE_LAT
+            val latDelta = area.radiusMeters / MAP_METERS_PER_DEGREE
             val cosLat = cos(area.center.latitude * PI / HALF_TURN).coerceAtLeast(MIN_COS_LAT)
-            val lonDelta = (area.radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)).coerceAtMost(HALF_TURN)
+            val lonDelta = (area.radiusMeters / (MAP_METERS_PER_DEGREE * cosLat)).coerceAtMost(HALF_TURN)
             val south = (area.center.latitude - latDelta).coerceIn(-MAX_LAT, MAX_LAT)
             val north = (area.center.latitude + latDelta).coerceIn(-MAX_LAT, MAX_LAT)
             val west = area.center.longitude - lonDelta
@@ -563,7 +562,6 @@ object TrailPlaceCorridorSearch {
 object PlacesNearbyFrame {
     const val MINIMUM_SPAN_METERS = 2_000.0
     const val PADDING = 1.4
-    private const val METERS_PER_DEGREE_LAT = 111_320.0
     private const val MIN_COS_LAT = 0.01
     private const val HALF_TURN = 180.0
     private const val MAX_LAT = 85.0
@@ -589,13 +587,13 @@ object PlacesNearbyFrame {
         val raw = GeoBoundingBox.from(points) ?: GeoBoundingBox(0.0, 0.0, 0.0, 0.0)
         val center = raw.center
         val cosLat = cos(center.latitude * PI / HALF_TURN).coerceAtLeast(MIN_COS_LAT)
-        val latMeters = max((raw.northLat - raw.southLat) * METERS_PER_DEGREE_LAT * PADDING, MINIMUM_SPAN_METERS)
+        val latMeters = max((raw.northLat - raw.southLat) * MAP_METERS_PER_DEGREE * PADDING, MINIMUM_SPAN_METERS)
         val lonMeters = max(
-            (raw.eastLon - raw.westLon) * METERS_PER_DEGREE_LAT * cosLat * PADDING,
+            (raw.eastLon - raw.westLon) * MAP_METERS_PER_DEGREE * cosLat * PADDING,
             MINIMUM_SPAN_METERS
         )
-        val halfLatDeg = (latMeters / 2.0) / METERS_PER_DEGREE_LAT
-        val halfLonDeg = ((lonMeters / 2.0) / (METERS_PER_DEGREE_LAT * cosLat)).coerceAtMost(HALF_TURN)
+        val halfLatDeg = (latMeters / 2.0) / MAP_METERS_PER_DEGREE
+        val halfLonDeg = ((lonMeters / 2.0) / (MAP_METERS_PER_DEGREE * cosLat)).coerceAtMost(HALF_TURN)
         return GeoBoundingBox(
             southLat = (center.latitude - halfLatDeg).coerceIn(-MAX_LAT, MAX_LAT),
             westLon = RouteGeometry.normalizedLongitude(center.longitude - halfLonDeg),

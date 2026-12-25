@@ -1,11 +1,6 @@
 package app.openhikes.feature.settings
 
 import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.ui.components.MotionSensorsDisclosureDialog
+import app.openhikes.core.ui.openAppSettings
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val RowMinHeight = 56.dp
@@ -62,7 +58,7 @@ internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: Set
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onMotionAccessAnswered()
         if (MotionSensorsAsk.opensSystemSettingsAfterPrompt(granted, promptMayNotShow, rationale())) {
-            openAppSystemSettings(context)
+            context.openAppSettings()
         }
         promptMayNotShow = false
     }
@@ -82,7 +78,7 @@ internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: Set
         val accepted = uiState.settings.motionDisclosureAcceptedVersion
         when (MotionSensorsAsk.onTap(uiState.motionSensors.isGranted, accepted)) {
             MotionSensorsAsk.Tap.DISCLOSE -> disclosing = true
-            MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS -> openAppSystemSettings(context)
+            MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS -> context.openAppSettings()
         }
     }
 }
@@ -126,17 +122,6 @@ internal object MotionSensorsAsk {
      */
     fun opensSystemSettingsAfterPrompt(granted: Boolean, promptMayNotShow: Boolean, rationaleAfter: Boolean): Boolean =
         !granted && promptMayNotShow && !rationaleAfter
-}
-
-private fun openAppSystemSettings(context: Context) {
-    val packageUri = Uri.fromParts("package", context.packageName, null)
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        // A phone without the system page leaves the row as it is.
-    }
 }
 
 /**
