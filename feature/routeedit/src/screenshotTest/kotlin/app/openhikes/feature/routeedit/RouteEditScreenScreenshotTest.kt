@@ -33,7 +33,6 @@ fun RouteEditLightDriveOfferPreview() {
         darkTheme = false,
         uiState = RouteEditUiState(
             hikeId = HikeId("preview-hike"),
-            isLoading = false,
             profile = profile,
             trailingCarriedOfferMeters = 5_800.0,
             hasChanges = false
@@ -60,7 +59,6 @@ fun RouteEditDarkStretchModePreview() {
         darkTheme = true,
         uiState = RouteEditUiState(
             hikeId = HikeId("preview-hike"),
-            isLoading = false,
             profile = profile,
             isSelectingStretch = true,
             canFollowTrails = true,
@@ -89,7 +87,6 @@ fun RouteEditSidePanelTrimmedPreview() {
         darkTheme = false,
         uiState = RouteEditUiState(
             hikeId = HikeId("preview-hike"),
-            isLoading = false,
             profile = profile,
             hasOriginal = true,
             hasSteps = true,
@@ -116,7 +113,6 @@ fun RouteEditStraightConnectorsPreview() {
         darkTheme = false,
         uiState = RouteEditUiState(
             hikeId = HikeId("preview-hike"),
-            isLoading = false,
             profile = profile,
             hasSteps = true,
             canUndo = true,
@@ -151,7 +147,6 @@ fun RouteEditLargeFontPreview() {
         darkTheme = false,
         uiState = RouteEditUiState(
             hikeId = HikeId("preview-hike"),
-            isLoading = false,
             profile = profile,
             trailingCarriedOfferMeters = 5_800.0,
             hasOriginal = true

@@ -165,7 +165,6 @@ class RouteEditChecksTest {
                 RouteEditScreen(
                     uiState = RouteEditUiState(
                         hikeId = hike.id,
-                        isLoading = false,
                         profile = app.openhikes.core.model.RouteProfile.from(hike.route),
                         checks = listOf(
                             RouteCheckDisplayItem(

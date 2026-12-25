@@ -557,7 +557,6 @@ internal class RouteEditSession(private val hikeId: HikeId) {
 
         return RouteEditUiState(
             hikeId = hikeId,
-            isLoading = currentLine == null && refusal == null,
             tintHex = tintHex,
             distanceUnit = distanceUnit,
             profile = currentLine?.profile,
