@@ -1,5 +1,6 @@
 package app.openhikes.core.common.backup
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.HikeTitleWords
@@ -169,7 +170,7 @@ object LibraryArchiveSanitizer {
             importedAuthorName = BoundedText.bounded(photo.importedAuthorName, TextBound.CREDIT),
             placeId = photo.placeId?.takeIf { it in placeIds },
             license = photo.license?.let(::sanitizeLicense),
-            file = photo.file?.takeUnless { photo.isPlaceOnly }?.let(LibraryArchiveReader::relativePath)
+            file = photo.file?.takeUnless { photo.isPlaceOnly }?.let(ArchivePath::insideOrNull)
         )
     }
 }
