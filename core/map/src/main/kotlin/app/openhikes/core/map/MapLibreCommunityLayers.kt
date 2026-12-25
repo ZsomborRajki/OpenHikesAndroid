@@ -5,8 +5,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import java.io.File
@@ -180,53 +182,78 @@ private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, outli
  */
 @Composable
 internal fun MapOverlayScope.CommunityInteractiveOverlay(
+    tapOrder: MapTapOrder,
     communityOverlayState: StateFlow<MapCommunityOverlay?>,
-    interactionHandlerProvider: () -> CommunityMapInteractionHandler?
+    interactionHandlerProvider: () -> CommunityMapInteractionHandler?,
+    viewportPadding: PaddingValues,
+    cameraFocusPadding: PaddingValues,
+    sheetTopProvider: () -> Float
 ) {
     val overlay by communityOverlayState.collectAsStateWithLifecycle()
     val current = overlay?.takeIf { it.hasVisibleContent } ?: return
-    val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
-
-    current.areaPhotoGroups.forEach { group ->
-        CommonsPhotoPinMarker(
-            item = group,
-            testTag = if (group.isGroup) {
-                OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_GROUP
-            } else {
-                OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_PIN
-            },
-            onClick = { currentHandlerProvider()?.onTapAreaPhotoPin(group.groupId) }
-        )
-    }
-
-    current.pins.forEach { pin ->
-        CommunityTrailPinMarker(
-            item = pin,
-            onClick = { currentHandlerProvider()?.onTapCommunityPin(pin.listingId) }
-        )
+    val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
+    CommunityPins(tapOrder, current, interactionHandlerProvider, usablePadding, sheetTopProvider) { coordinate ->
+        Modifier.placedAt(Position(coordinate.longitude, coordinate.latitude), Alignment.Center)
     }
 }
 
 @Composable
-private fun MapOverlayScope.CommunityTrailPinMarker(item: MapCommunityPinItem, onClick: () -> Unit) {
+internal fun CommunityPins(
+    tapOrder: MapTapOrder,
+    overlay: MapCommunityOverlay,
+    interactionHandlerProvider: () -> CommunityMapInteractionHandler?,
+    usablePadding: PaddingValues,
+    sheetTopProvider: () -> Float,
+    placement: (GeoCoordinate) -> Modifier
+) {
+    val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
+    val targets = remember { MapMarkerTargets() }
+    TrackSheetTop(targets, sheetTopProvider)
+    overlay.areaPhotoGroups.forEachIndexed { index, group ->
+        key(group.groupId) {
+            val tag = if (group.isGroup) {
+                OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_GROUP
+            } else {
+                OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_PIN
+            }
+            CommonsPhotoPinMarker(
+                item = group,
+                modifier = placement(group.coordinate)
+                    .size(PinTouchTarget)
+                    .testTag(tag)
+                    .accessibleMapMarker(targets, index, usablePadding, group.spokenLabel),
+                onClick = {
+                    tapOrder.onMarkerTapped()
+                    currentHandlerProvider()?.onTapAreaPhotoPin(group.groupId)
+                }
+            )
+        }
+    }
+
+    // Signposts draw above photos, so they win when the targets overlap.
+    overlay.pins.forEachIndexed { index, pin ->
+        key(pin.listingId) {
+            CommunityTrailPinMarker(
+                item = pin,
+                modifier = placement(pin.coordinate)
+                    .size(PinTouchTarget)
+                    .testTag(OpenHikesTestTags.COMMUNITY_HIKE_PIN)
+                    .accessibleMapMarker(targets, overlay.areaPhotoGroups.size + index, usablePadding, pin.spokenLabel),
+                onClick = {
+                    tapOrder.onMarkerTapped()
+                    currentHandlerProvider()?.onTapCommunityPin(pin.listingId)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommunityTrailPinMarker(item: MapCommunityPinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val pinColor = parseHexColorOrDefault(item.tintHex, MaterialTheme.colorScheme.primary)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .placedAt(
-                position = Position(
-                    longitude = item.coordinate.longitude,
-                    latitude = item.coordinate.latitude
-                ),
-                alignment = Alignment.Center
-            )
-            .size(PinTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = item.spokenLabel
-                role = Role.Button
-            }
-            .testTag(OpenHikesTestTags.COMMUNITY_HIKE_PIN)
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
     ) {
         Surface(
             color = pinColor,
@@ -254,27 +281,25 @@ private fun MapOverlayScope.CommunityTrailPinMarker(item: MapCommunityPinItem, o
  */
 @Composable
 internal fun MapOverlayScope.CommonsPhotoPinMarker(item: MapCommonsPhotoPinItem, testTag: String, onClick: () -> Unit) {
+    CommonsPhotoPinMarker(
+        item = item,
+        modifier = Modifier.placedAt(Position(item.coordinate.longitude, item.coordinate.latitude), Alignment.Center)
+            .size(PinTouchTarget)
+            .testTag(testTag)
+            .semantics { contentDescription = item.spokenLabel },
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun CommonsPhotoPinMarker(item: MapCommonsPhotoPinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val thumbnail = rememberDecodedLocalFileBitmap(
         path = item.coverFilePath,
         maxEdgePx = with(LocalDensity.current) { AreaPhotoPinSize.roundToPx() }
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .placedAt(
-                position = Position(
-                    longitude = item.coordinate.longitude,
-                    latitude = item.coordinate.latitude
-                ),
-                alignment = Alignment.Center
-            )
-            .size(PinTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = item.spokenLabel
-                role = Role.Button
-            }
-            .testTag(testTag)
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
     ) {
         AreaCommonsPhotoThumbnail(thumbnail = thumbnail)
         if (item.isGroup) {

@@ -99,6 +99,7 @@ internal data class ShellMapOverlays(
     val trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?> = EmptyTrailPlacesOverlayFlow,
     val trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler? = { null },
     val trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?> = EmptyTrailPhotosOverlayFlow,
+    val onClosePhotoPreview: () -> Unit = {},
     val trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null },
     val communityOverlayState: StateFlow<MapCommunityOverlay?> = EmptyCommunityOverlayFlow,
     val communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },

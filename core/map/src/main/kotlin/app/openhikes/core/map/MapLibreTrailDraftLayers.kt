@@ -320,6 +320,7 @@ private fun DraftLineLayer(
 
 @Composable
 internal fun MapOverlayScope.TrailDraftInteractiveOverlay(
+    tapOrder: MapTapOrder,
     mapState: MapState,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
     interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?
@@ -357,13 +358,19 @@ internal fun MapOverlayScope.TrailDraftInteractiveOverlay(
                     spokenDescription = alt.spokenDescription,
                     isPrimary = false,
                     testTag = OpenHikesTestTags.TRAIL_DRAFT_ALTERNATIVE_TIME,
-                    onClick = { currentHandlerProvider()?.onChooseAlternative(alt.legIndex, alt.alternativeIndex) }
+                    onClick = {
+                        tapOrder.onMarkerTapped()
+                        currentHandlerProvider()?.onChooseAlternative(alt.legIndex, alt.alternativeIndex)
+                    }
                 )
             }
         }
     }
     current.droppedPin?.let { spot ->
-        DraftDroppedPinMarker(spot.coordinate) { currentHandlerProvider()?.onTapDroppedPin() }
+        DraftDroppedPinMarker(spot.coordinate) {
+            tapOrder.onMarkerTapped()
+            currentHandlerProvider()?.onTapDroppedPin()
+        }
     }
 }
 
@@ -374,6 +381,7 @@ internal fun MapOverlayScope.TrailDraftInteractiveOverlay(
  */
 @Composable
 internal fun MapOverlayScope.TrailDraftPhotoPinsOverlay(
+    tapOrder: MapTapOrder,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
     interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?
 ) {
@@ -390,7 +398,10 @@ internal fun MapOverlayScope.TrailDraftPhotoPinsOverlay(
                 } else {
                     TrailPhotoTestTags.TRAIL_DRAFT_PHOTO_PIN
                 },
-                onClick = { currentHandlerProvider()?.onTapPhotoPin(pin.groupId) }
+                onClick = {
+                    tapOrder.onMarkerTapped()
+                    currentHandlerProvider()?.onTapPhotoPin(pin.groupId)
+                }
             )
         }
     }
@@ -402,6 +413,7 @@ internal fun MapOverlayScope.TrailDraftPhotoPinsOverlay(
  */
 @Composable
 internal fun MapOverlayScope.TrailDraftStopPinsOverlay(
+    tapOrder: MapTapOrder,
     mapState: MapState,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
     interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?,
@@ -417,6 +429,7 @@ internal fun MapOverlayScope.TrailDraftStopPinsOverlay(
         val coord = current.draggedCoordinate?.takeIf { current.draggedPinIndex == pin.index } ?: pin.coordinate
         DraftStopPinSurface(
             pin = pin,
+            onMarkerTapped = tapOrder::onMarkerTapped,
             screenToCoordinate = screenToCoord,
             handlerProvider = { currentHandlerProvider() },
             onPanLockChanged = { currentOnPanLockChanged(it) },

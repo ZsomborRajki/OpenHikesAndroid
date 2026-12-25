@@ -108,7 +108,7 @@ class PhotoPreviewTapJourneyTest {
             val closePhoto = mapActions().filter { it.label == CLOSE_PHOTO }
             assertThat(closePhoto).hasSize(1)
 
-            composeRule.runOnIdle { closePhoto.single().action() }
+            composeRule.runOnIdle { repeat(2) { closePhoto.single().action() } }
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_PIN_PREVIEW), JOURNEY_WAIT_MILLIS)
             assertThat(mapActions().map { it.label }).doesNotContain(CLOSE_PHOTO)
         }

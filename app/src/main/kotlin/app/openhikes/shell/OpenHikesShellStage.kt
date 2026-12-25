@@ -50,12 +50,12 @@ import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapRouteHighlight
+import app.openhikes.core.map.MapTapOrder
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.NoSheetTop
 import app.openhikes.core.map.R as CoreMapR
 import app.openhikes.core.map.TrailMapHost
 import app.openhikes.core.map.TrailMapRenderer
-import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.mapMarkerHost
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
@@ -414,6 +414,7 @@ private fun ShellTrailMap(
     // Collected here and no higher: a recording sends one command a fix to keep the camera on the
     // hiker, and one read at the root ran the whole shell again for each (twice: sent, then handled).
     val pendingCameraCommand by pendingCameraCommandState.collectAsStateWithLifecycle()
+    val tapOrder = remember { MapTapOrder() }
     TrailMapHost(
         renderer = trailMapRenderer,
         modifier = Modifier.mapCameraAccessibilityActions(
@@ -422,13 +423,17 @@ private fun ShellTrailMap(
             onBareMapAction = onBareMapAction,
             onDropPinAtMapCenter = onDropPinAtMapCenter,
             photosOverlayState = mapOverlays.trailPhotosOverlayState,
-            photosHandlerProvider = mapOverlays.trailPhotosHandlerProvider
+            onClosePhoto = {
+                tapOrder.onMarkerTapped()
+                mapOverlays.onClosePhotoPreview()
+            }
         ).then(if (isOutOfReach) HiddenFromAccessibility else Modifier),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
         overlayState = overlayState,
         viewportPadding = viewportPadding,
         interactions = MapInteractionEvents(
+            tapOrder = tapOrder,
             onCameraChanged = cameraActions.onCameraChanged,
             onVisibleRegionChanged = cameraActions.onVisibleRegionChanged,
             onMapTap = { coordinate -> cameraActions.onMapTap(coordinate) },
@@ -495,7 +500,7 @@ private fun Modifier.mapCameraAccessibilityActions(
     onBareMapAction: () -> Unit,
     onDropPinAtMapCenter: (() -> Unit)?,
     photosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
-    photosHandlerProvider: () -> TrailPhotosMapInteractionHandler?
+    onClosePhoto: () -> Unit
 ): Modifier {
     val zoomInLabel = stringResource(R.string.map_zoom_in_description)
     val zoomOutLabel = stringResource(R.string.map_zoom_out_description)
@@ -507,9 +512,9 @@ private fun Modifier.mapCameraAccessibilityActions(
     val photos by photosOverlayState.collectAsStateWithLifecycle()
     return semantics {
         customActions = listOfNotNull(
-            photos?.selectedPin?.let { openPin ->
+            photos?.selectedPin?.let {
                 CustomAccessibilityAction(closePhotoLabel) {
-                    photosHandlerProvider()?.onTapPhotoPin(openPin.id)
+                    onClosePhoto()
                     true
                 }
             },

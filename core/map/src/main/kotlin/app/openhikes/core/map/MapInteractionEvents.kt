@@ -1,12 +1,12 @@
 package app.openhikes.core.map
 
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import app.openhikes.core.model.GeoCoordinate
 
 /**
  * Callbacks emitted by [TrailMapHost] into the hosting map shell or active route owner.
  */
-@Immutable
+@Stable
 data class MapInteractionEvents(
     val onMapTap: (GeoCoordinate) -> Unit = {},
     val onCameraChanged: (MapCameraState) -> Unit = {},
@@ -17,6 +17,8 @@ data class MapInteractionEvents(
      * commands or for the camera following the hiker, so it is safe to release tracking on it.
      */
     val onUserCameraGesture: () -> Unit = {},
+    /** The shell shares the marker clock when it offers a marker action on the map itself. */
+    val tapOrder: MapTapOrder? = null,
     /** A long press (or secondary click) on the map, at the pressed spot. */
     val onMapLongPress: (GeoCoordinate) -> Unit = {}
 )
