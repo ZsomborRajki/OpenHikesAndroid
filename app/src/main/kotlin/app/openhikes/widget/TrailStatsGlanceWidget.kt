@@ -2,7 +2,6 @@ package app.openhikes.widget
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -101,13 +100,7 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
      * hiker's units and language.
      */
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
-        val settings = EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            TrailGlanceWidget.TrailWidgetEntryPoint::class.java
-        ).userSettingsRepository()
-        val units = runCatching { settings.userSettings.first().units }
-            .recoverCatching { error -> if (error is IOException) RegionalUnits() else throw error }
-            .getOrDefault(RegionalUnits())
+        val units = context.widgetPreviewUnits()
         provideContent {
             GlanceTheme {
                 TrailStatsWidgetContent(
@@ -239,7 +232,7 @@ internal data class TrailStatsMap(
 }
 
 /** How a placed Trail Stats widget is drawn in its live session, on the clock the session read. */
-internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, units, _, is24Hour, _ ->
+internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, units, is24Hour, _ ->
     TrailStatsWidgetContent(entry = entry, units = units, is24Hour = is24Hour)
 }
 
@@ -639,5 +632,12 @@ internal fun iconForLine(glyph: TrailStatsPresentation.LineGlyph): Int = when (g
     TrailStatsPresentation.LineGlyph.DISTANCE -> OpenHikesIcons.DirectionsWalk
 }
 
-internal fun Context.isNightMode(): Boolean =
-    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+internal suspend fun Context.widgetPreviewUnits(): RegionalUnits {
+    val settings = EntryPointAccessors.fromApplication(
+        applicationContext,
+        TrailGlanceWidget.TrailWidgetEntryPoint::class.java
+    ).userSettingsRepository()
+    return runCatching { settings.userSettings.first().units }
+        .recoverCatching { error -> if (error is IOException) RegionalUnits() else throw error }
+        .getOrDefault(RegionalUnits())
+}

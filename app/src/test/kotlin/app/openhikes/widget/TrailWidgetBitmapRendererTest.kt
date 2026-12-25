@@ -20,6 +20,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailWidgetBitmapRendererTest {
     @Test
+    fun gridAndProgressTrackAreTransparentMasks() {
+        val grid = TrailWidgetBitmapRenderer.gridMask()
+        val track = TrailStatsBitmapRenderer.renderBarTrack(240, 8)
+        assertThat(Color.alpha(grid.getPixel(1, 1))).isEqualTo(0)
+        assertThat(Color.alpha(grid.getPixel(grid.width / 2, 1))).isIn(1..254)
+        assertThat(Color.alpha(track.getPixel(120, 4))).isIn(1..254)
+    }
+
+    @Test
     fun parseTintHexSupportsRgbRgbaAndFallsBackOnInvalidInput() {
         assertThat(TrailWidgetBitmapRenderer.parseTintHex("#34C759")).isEqualTo(Color.argb(255, 0x34, 0xC7, 0x59))
         assertThat(TrailWidgetBitmapRenderer.parseTintHex("#34C75980")).isEqualTo(Color.argb(0x80, 0x34, 0xC7, 0x59))

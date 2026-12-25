@@ -78,7 +78,6 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
@@ -104,7 +103,6 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = true,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
@@ -130,7 +128,6 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.idleTrailEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
@@ -146,6 +143,7 @@ class TrailGlanceWidgetTest {
     @Test
     fun theWidgetIsDrawnToTheSizeItIsPlacedAt() {
         assertThat(TrailGlanceWidget().sizeMode).isEqualTo(SizeMode.Exact)
+        assertThat(TrailGlanceWidget().previewSizeMode).isInstanceOf(SizeMode.Responsive::class.java)
     }
 
     /**
@@ -166,7 +164,6 @@ class TrailGlanceWidgetTest {
                     TrailGlanceWidgetContent(
                         entry = entry,
                         units = RegionalUnits(),
-                        isDarkTheme = false,
                         is24Hour = true,
                         elapsedRealtimeMillis = elapsedRealtimeMillis
                     )
@@ -194,7 +191,6 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.pausedRecordingEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
@@ -216,7 +212,6 @@ class TrailGlanceWidgetTest {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.emptyEntry(),
                     units = RegionalUnits(),
-                    isDarkTheme = false,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
@@ -240,7 +235,6 @@ class TrailGlanceWidgetTest {
                         isPinnedMissing = true
                     ),
                     units = RegionalUnits(),
-                    isDarkTheme = false,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )
@@ -283,7 +277,6 @@ class TrailGlanceWidgetTest {
                         weather = widgetWeather
                     ),
                     units = RegionalUnits(),
-                    isDarkTheme = false,
                     is24Hour = true,
                     elapsedRealtimeMillis = ELAPSED_REALTIME_MILLIS
                 )

@@ -260,6 +260,12 @@ object TrailWidgetBitmapRenderer {
         return bitmap
     }
 
+    /** A transparent mask. The launcher supplies the foreground color on every theme change. */
+    internal fun gridMask(): Bitmap {
+        val edge = TrailWidgetPixels.GRID_EDGE
+        return createBitmap(edge, edge).also { drawSubtleGrid(Canvas(it), edge, edge, isDarkTheme = true) }
+    }
+
     private fun drawSubtleGrid(canvas: Canvas, width: Int, height: Int, isDarkTheme: Boolean) {
         val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (isDarkTheme) {
@@ -382,18 +388,18 @@ object TrailWidgetBitmapRenderer {
         canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), ringRadius, ringPaint)
         canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), dotRadius, dotPaint)
     }
+}
 
-    private fun buildMultiPolylinePath(lines: List<List<WalkSharePoint>>): Path {
-        val path = Path()
-        for (line in lines) {
-            if (line.size < 2) continue
-            path.moveTo(line.first().x.toFloat(), line.first().y.toFloat())
-            for (index in 1 until line.size) {
-                path.lineTo(line[index].x.toFloat(), line[index].y.toFloat())
-            }
+private fun buildMultiPolylinePath(lines: List<List<WalkSharePoint>>): Path {
+    val path = Path()
+    for (line in lines) {
+        if (line.size < 2) continue
+        path.moveTo(line.first().x.toFloat(), line.first().y.toFloat())
+        for (index in 1 until line.size) {
+            path.lineTo(line[index].x.toFloat(), line[index].y.toFloat())
         }
-        return path
     }
+    return path
 }
 
 // Each a share of the line's width, from the mark's middle to its edge. The hiker's dot is 1.3, so

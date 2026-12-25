@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -29,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.reflect.KClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -42,9 +44,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Gives the Trail Stats widget its picture in the launcher's widget picker.
+ * Gives the Trail and Trail Stats widgets their pictures in the launcher's widget picker.
  *
- * The picture is generated: Glance draws [TrailStatsGlanceWidget.providePreview] (a placeholder
+ * The picture is generated: Glance draws each widget's preview (a placeholder
  * walk, never a hike from the library) and hands it to the launcher, which keeps it across
  * restarts. So it is in the hiker's language and units, and it needs no image checked in for every
  * language. A static picture would have to be one or the other. Its colors are the launcher's to
@@ -168,11 +170,19 @@ internal class GlancePicturePublisher @Inject constructor(
     // Device-bound, like the picture it describes: kept out of backups and transfers.
     private val keyFile = File(context.noBackupFilesDir, KEY_FILE_NAME)
 
+    private val receivers = listOf(TrailStatsWidgetReceiver::class, TrailGlanceWidgetReceiver::class)
+
     override fun launcherHasPicture(): Boolean? = runCatching {
         AppWidgetManager.getInstance(context)
             .getInstalledProvidersForPackage(context.packageName, null)
-            .firstOrNull { it.provider.className == TrailStatsWidgetReceiver::class.java.name }
-            ?.let { it.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
+            .filter { provider -> receivers.any { it.java.name == provider.provider.className } }
+            .takeIf { it.isNotEmpty() }
+            ?.let { installed ->
+                installed.size == receivers.size &&
+                    installed.all {
+                        it.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0
+                    }
+            }
     }.getOrNull()
 
     override fun pictureKey(units: RegionalUnits): String {
@@ -198,8 +208,10 @@ internal class GlancePicturePublisher @Inject constructor(
         Unit
     }
 
-    override suspend fun publish(): Boolean = try {
-        GlanceAppWidgetManager(context).setWidgetPreviews(TrailStatsWidgetReceiver::class) ==
+    override suspend fun publish(): Boolean = receivers.map { publish(it) }.all { it }
+
+    private suspend fun publish(receiver: KClass<out GlanceAppWidgetReceiver>): Boolean = try {
+        GlanceAppWidgetManager(context).setWidgetPreviews(receiver) ==
             GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
     } catch (cancelled: CancellationException) {
         throw cancelled
