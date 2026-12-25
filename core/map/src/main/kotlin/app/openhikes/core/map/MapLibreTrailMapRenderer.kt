@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -151,6 +152,7 @@ internal fun resolveMapStylePlan(
 @Singleton
 @Suppress("LongParameterList")
 internal class MapLibreTrailMapRenderer @Inject constructor(
+    private val clock: OpenHikesClock,
     private val mapNetworkPolicy: MapNetworkPolicy,
     private val basemapTileProvider: OpenHikesBasemapTileProvider,
     private val extrasTileProvider: OpenHikesExtrasTileProvider,
@@ -233,7 +235,9 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             reliefStyle = stylePlan.reliefStyle,
             missingReliefTiles = missingReliefTiles
         )
+        val details = remember(clock) { MapDetailLoading(clock) }
         val mapState = rememberTrailMapState(
+            details = details,
             stylePlan = stylePlan,
             overlayState = overlayState,
             basemapProvider = remember(liveSources.missingTiles) {
@@ -274,6 +278,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         }
 
         BindTrailMapEffects(
+            details = details,
             mapState = mapState,
             cameraCommand = cameraCommand,
             allowRemoteRequests = allowRemoteRequests,
@@ -486,6 +491,7 @@ internal fun rememberOpenHikesLiveSources(
 
 @Composable
 private fun rememberTrailMapState(
+    details: MapDetailLoading,
     stylePlan: MapStylePlan,
     overlayState: MapOverlayState,
     basemapProvider: VectorTileProvider,
@@ -516,6 +522,7 @@ private fun rememberTrailMapState(
     val hikingRoutesLines = stylePlan.backdrop.hikingRoutesLines()
     if (stylePlan.usesOpenHikesVector) {
         OpenHikesVectorBaseLayers(
+            details = details,
             paletteId = stylePlan.openHikesVectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
             reliefStyle = stylePlan.reliefStyle,
             distanceUnit = overlayState.distanceUnit,
@@ -547,7 +554,7 @@ private fun rememberTrailMapState(
         }
     }
     if (stylePlan.showsHikingRoutes && !stylePlan.usesOpenHikesVector) {
-        HikingRoutesLayers(provider = hikingRoutesTileProvider, lines = hikingRoutesLines)
+        HikingRoutesLayers(provider = hikingRoutesTileProvider, lines = hikingRoutesLines, details = details)
     }
     CountryOutlineLayers(
         outlines = overlayState.countryOutlines,
@@ -596,7 +603,7 @@ private fun ObserveVisibleRegionEffect(
         snapshotFlow {
             // Read cameraPosition and viewport so projection re-runs on pan/zoom/rotate/tilt and
             // when MapLibre's viewport attaches or resizes; the sheet top so a drag re-decides it.
-            mapState.cameraPosition
+            val camera = mapState.cameraPosition
             val hasViewport = mapState.viewport != null
             val sizePx = currentMapSizePxProvider()
             val sheetTopPx = currentSheetTopProvider()
@@ -619,6 +626,7 @@ private fun ObserveVisibleRegionEffect(
                         sheetTop = sheetTopDp
                     ),
                     layoutDirection = direction,
+                    flatNorthUpZoom = camera.zoom.takeIf { camera.bearing == 0.0 && camera.pitch == 0.0 },
                     screenToCoordinate = { dpOffset ->
                         mapState.positionFromScreenLocation(dpOffset)?.toGeoCoordinateOrNull()
                     }
@@ -632,6 +640,7 @@ private fun ObserveVisibleRegionEffect(
 
 @Composable
 private fun BindTrailMapEffects(
+    details: MapDetailLoading,
     mapState: MapState,
     cameraCommand: MapCameraCommand?,
     allowRemoteRequests: Boolean,
@@ -681,10 +690,17 @@ private fun BindTrailMapEffects(
             }
     }
 
-    LaunchedEffect(mapState) {
-        snapshotFlow { mapState.cameraPosition.toMapCameraState() }
-            .distinctUntilChanged()
-            .collect { currentInteractions().onCameraChanged(it) }
+    LaunchedEffect(mapState, details) {
+        snapshotFlow { mapState.isCameraMoving }.collect { moving ->
+            if (!moving) details.onCameraStopped()
+        }
+    }
+
+    LaunchedEffect(mapState, details) {
+        snapshotFlow { mapState.cameraPosition.toMapCameraState() }.collect { camera ->
+            if (mapState.isCameraMoving) details.onCameraChanged(camera)
+            currentInteractions().onCameraChanged(camera)
+        }
     }
 
     // A framed move's padding is persistent MapLibre camera state, restored with the map's saved

@@ -51,7 +51,8 @@ internal fun rememberOpenHikesPathSource(
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
-    retries: LiveMapTileRetries?
+    retries: LiveMapTileRetries?,
+    details: MapDetailLoading? = null
 ): CustomVectorTileSource {
     val provider = remember(basemapProvider, extrasProvider, sourceSpec, pathTileProviderFactory) {
         pathTileProviderFactory.create(
@@ -65,7 +66,7 @@ internal fun rememberOpenHikesPathSource(
             minZoom = OpenHikesPathStyle.PATHS_MIN_ZOOM
             maxZoom = sourceSpec.basemapMaxZoom
         },
-        provider = remember(provider, retries) { provider.askedAgainBy(retries) }
+        provider = rememberDetailTileProvider(provider, details, retries)
     )
     ExtrasTileRetryEffect(source, provider.extrasRetries, retries, maxZoom = sourceSpec.basemapMaxZoom)
     return source

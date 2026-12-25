@@ -2,9 +2,12 @@ package app.openhikes.core.map
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import java.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,6 +61,28 @@ class OpenHikesVectorTileSourcesRetryTest {
     }
 
     @Test
+    fun aFlingLetsTwoSourcesThroughAndStoppingReleasesTheOtherThree() {
+        val fault = MapTileFault(scope, folder.root)
+        val clock = TestClock()
+        val details = MapDetailLoading(clock)
+        val sources = sourcesOf(fault, fault.retries, details)
+        details.onCameraChanged(MapCameraState())
+        clock.advanceMonotonicBy(Duration.ofMillis(32))
+        details.onCameraChanged(MapCameraState(center = GeoCoordinate(47.7, 13.0)))
+        sources.forEach { it.show(tile) }
+        scope.testScheduler.runCurrent()
+
+        // The style lists sources by first layer use, which can change with the drawing order.
+        assertThat(sources.count { tile in it.drawn }).isEqualTo(2)
+        assertThat(sources.count { tile in it.waiting }).isEqualTo(3)
+        assertThat(sources.flatMap { it.failed }).isEmpty()
+
+        details.onCameraStopped()
+        scope.testScheduler.runCurrent()
+        assertThat(sources.map { it.answers }).containsExactlyElementsIn(List(SOURCES) { 1 })
+    }
+
+    @Test
     fun everySourceOfAPictureHearsAtOnceThatItsTileFailed() {
         val fault = MapTileFault(scope, folder.root)
         val sources = sourcesOf(fault, retries = null)
@@ -69,7 +94,11 @@ class OpenHikesVectorTileSourcesRetryTest {
         assertThat(sources.map { it.failed }).containsExactlyElementsIn(List(SOURCES) { setOf(tile) })
     }
 
-    private fun sourcesOf(fault: MapTileFault, retries: LiveMapTileRetries?): List<FakeVectorSource> {
+    private fun sourcesOf(
+        fault: MapTileFault,
+        retries: LiveMapTileRetries?,
+        details: MapDetailLoading? = null
+    ): List<FakeVectorSource> {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val spec = OpenHikesVectorSourceSpec(
             archiveRevision = 1L,
@@ -91,6 +120,7 @@ class OpenHikesVectorTileSourcesRetryTest {
                 labelTileProviderFactory = OpenHikesLabelTileProviderFactory(fault.policy, dispatcher),
                 pathTileProviderFactory = OpenHikesPathTileProviderFactory(fault.policy, dispatcher),
                 sourceSpec = spec,
+                details = details,
                 retries = retries
             )
         }

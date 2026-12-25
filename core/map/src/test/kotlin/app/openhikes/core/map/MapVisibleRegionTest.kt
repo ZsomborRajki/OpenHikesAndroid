@@ -16,6 +16,45 @@ import org.junit.Test
 
 class MapVisibleRegionTest {
     @Test
+    fun anOrdinaryPanNeedsOnlyThreeProjectionsAndMatchesTheFullSearchFootprint() {
+        val padding = PaddingValues(start = 90.dp, top = 72.dp, bottom = 300.dp)
+        val camera = MapCameraState(center = GeoCoordinate(47.62, 179.995), zoom = 11.0)
+        var calls = 0
+        fun region(flatZoom: Double?) = projectVisibleRegion(
+            viewportWidth = 411.dp,
+            viewportHeight = 891.dp,
+            usablePadding = padding,
+            layoutDirection = LayoutDirection.Rtl,
+            flatNorthUpZoom = flatZoom
+        ) { point ->
+            calls++
+            projectCameraScreenPoint(camera, 411.dp, 891.dp, point)
+        }
+
+        val fast = requireNotNull(region(camera.zoom))
+        assertThat(calls).isEqualTo(3)
+        assertThat(fast.bounds.westLon).isGreaterThan(fast.bounds.eastLon)
+        val sampled = requireNotNull(region(null))
+        assertThat(fast.center).isEqualTo(sampled.center)
+        assertThat(fast.bounds.southLat).isEqualTo(sampled.bounds.southLat)
+        assertThat(fast.bounds.northLat).isEqualTo(sampled.bounds.northLat)
+        assertThat(fast.bounds.westLon).isWithin(1e-9).of(sampled.bounds.westLon)
+        assertThat(fast.bounds.eastLon).isWithin(1e-9).of(sampled.bounds.eastLon)
+        assertThat(fast.longitudeDelta).isWithin(1e-9).of(sampled.longitudeDelta)
+    }
+
+    @Test
+    fun aMissingOrInvertedCornerDuringCameraMotionLeavesNoUsableRegion() {
+        fun region(bottom: GeoCoordinate?) =
+            projectVisibleRegion(411.dp, 891.dp, PaddingValues(0.dp), LayoutDirection.Ltr, flatNorthUpZoom = 11.0) {
+                if (it.y == 891.dp) bottom else GeoCoordinate(47.0, 12.0)
+            }
+
+        assertThat(region(null)).isNull()
+        assertThat(region(GeoCoordinate(48.0, 13.0))).isNull()
+    }
+
+    @Test
     fun compactAndSidePanelGeometriesAtSameZoomYieldDistinctBoundsAndEligibility() = runTest {
         val camera = MapCameraState(center = GeoCoordinate(47.62, 12.97), zoom = 10.6)
         // Compact portrait with a half-height bottom sheet leaves a smaller unobstructed map.
