@@ -551,6 +551,8 @@ class WatchRecorder @Inject constructor(
             // until it goes, the walk is not sent, nor the version a Save kept under a derived id.
             lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
+            // First, so that the Stop never shows the phone's answer about a version this one replaced.
+            sender.kept(keptId)
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance))
             tapper.tap(RecordingTap.STOPPED)
             sender.reload()

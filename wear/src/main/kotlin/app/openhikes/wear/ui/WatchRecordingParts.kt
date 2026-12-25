@@ -63,8 +63,7 @@ private val NoteOccurrence = SemanticsPropertyKey<String>("NoteOccurrence")
 @Composable
 internal fun KeptHikeNote(walkId: String, waiting: WaitingWalks) {
     val words = when (walkId) {
-        // Asked first: it is about the version on the watch now, which an earlier one that the phone
-        // stored says nothing of.
+        // Asked first: a refusal is about the version that is still on the watch.
         in waiting.rejectedIds -> R.string.record_rejected
         in waiting.storedIds -> R.string.record_kept_sent
         else -> R.string.record_kept_waiting
