@@ -42,7 +42,6 @@ class RecordingDistanceAccumulator {
     private var movementWindowStart: RecordingPoint? = null
     private var movementWindowDistance: Double = 0.0
     private var stationaryAnchor: RecordingPoint? = null
-    private var motionStationaryStartedAtMillis: Long? = null
     private val movingTime = MovingTimeAccumulator()
     private val recentWindow = ArrayDeque<RecentSample>()
     private val segmentsLedger = RecordingSegmentLedger()
@@ -118,7 +117,6 @@ class RecordingDistanceAccumulator {
             prev == null -> {
                 previous = point
                 movementWindowStart = point
-                updateMotionStationaryStart(point)
                 distanceMeters
             }
             point.hasFlag(RecordingPointFlags.RESUMED) -> handleResumed(point)
@@ -127,7 +125,6 @@ class RecordingDistanceAccumulator {
     }
 
     private fun accumulateContinuously(point: RecordingPoint, prev: RecordingPoint): Double {
-        val beganMotionStationary = updateMotionStationaryStart(point)
         val deltaSeconds = max(0.0, (point.timestampEpochMillis - prev.timestampEpochMillis) / MILLIS_PER_SECOND)
         recordedDurationSeconds += deltaSeconds
 
@@ -139,7 +136,7 @@ class RecordingDistanceAccumulator {
                 distanceMeters += legMeters
                 movementWindowDistance += legMeters
                 previous = point
-                updateMovementWindow(point, beganMotionStationary)
+                updateMovementWindow(point)
             }
         }
     }
@@ -150,7 +147,6 @@ class RecordingDistanceAccumulator {
         movementWindowDistance = 0.0
         stationaryAnchor = null
         isStationary = false
-        updateMotionStationaryStart(point)
         return distanceMeters
     }
 
@@ -168,9 +164,7 @@ class RecordingDistanceAccumulator {
         val anchor = stationaryAnchor ?: prev
         val displacement = RouteGeometry.distanceMeters(anchor.coordinate, point.coordinate)
         previous = point
-        val stayedWithinAnchor = point.hasFlag(RecordingPointFlags.MOTION_STATIONARY) ||
-            displacement <= RESUME_DISPLACEMENT_METERS
-        if (!stayedWithinAnchor) {
+        if (displacement > RESUME_DISPLACEMENT_METERS) {
             isStationary = false
             stationaryAnchor = null
             distanceMeters += displacement
@@ -180,30 +174,20 @@ class RecordingDistanceAccumulator {
         return distanceMeters
     }
 
-    private fun updateMovementWindow(point: RecordingPoint, beganMotionStationary: Boolean): Double {
+    private fun updateMovementWindow(point: RecordingPoint): Double {
         val windowStart = movementWindowStart
         val windowSeconds = windowStart?.let {
             (point.timestampEpochMillis - it.timestampEpochMillis) / MILLIS_PER_SECOND
         }
-        when {
-            beganMotionStationary -> {
-                movementWindowStart = point
-                movementWindowDistance = 0.0
-            }
-            windowStart != null && windowSeconds != null && windowSeconds >= STATIONARY_INTERVAL_SECONDS -> {
-                evaluateMovementWindow(point, windowStart)
-            }
+        if (windowStart != null && windowSeconds != null && windowSeconds >= STATIONARY_INTERVAL_SECONDS) {
+            evaluateMovementWindow(point, windowStart)
         }
         return distanceMeters
     }
 
     private fun evaluateMovementWindow(point: RecordingPoint, windowStart: RecordingPoint) {
         val netDisplacement = RouteGeometry.distanceMeters(windowStart.coordinate, point.coordinate)
-        val motionConfirmed = motionStationaryStartedAtMillis?.let { startedAt ->
-            (point.timestampEpochMillis - startedAt) / MILLIS_PER_SECOND >= STATIONARY_INTERVAL_SECONDS
-        } ?: false
-
-        if (netDisplacement < STATIONARY_NET_DISPLACEMENT_METERS || motionConfirmed) {
+        if (netDisplacement < STATIONARY_NET_DISPLACEMENT_METERS) {
             distanceMeters = max(0.0, distanceMeters - movementWindowDistance)
             movementWindowDistance = 0.0
             stationaryAnchor = windowStart
@@ -212,17 +196,6 @@ class RecordingDistanceAccumulator {
             movementWindowStart = point
             movementWindowDistance = 0.0
         }
-    }
-
-    private fun updateMotionStationaryStart(point: RecordingPoint): Boolean {
-        val isMotionStationary = point.hasFlag(RecordingPointFlags.MOTION_STATIONARY)
-        val startedNow = isMotionStationary && motionStationaryStartedAtMillis == null
-        motionStationaryStartedAtMillis = when {
-            !isMotionStationary -> null
-            startedNow -> point.timestampEpochMillis
-            else -> motionStationaryStartedAtMillis
-        }
-        return startedNow
     }
 
     companion object {

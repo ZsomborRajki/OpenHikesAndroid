@@ -244,7 +244,7 @@ class StrideCalibrator(points: List<RecordingPoint>, private val trace: StepCoun
         private fun isCalibrationLeg(from: RecordingPoint, to: RecordingPoint): Boolean {
             val seconds = (to.timestampEpochMillis - from.timestampEpochMillis) / TrailMatcher.MILLIS_PER_SECOND
             val meters = RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
-            val offFoot = RecordingPointFlags.NON_PEDESTRIAN or RecordingPointFlags.WIDGET_SOURCED or
+            val offFoot = RecordingPointFlags.NON_PEDESTRIAN or
                 RecordingPointFlags.INFERRED or RecordingPointFlags.CARRIED
             return seconds > 0.0 &&
                 !TrailMatcher.needsDistanceEvidence(from, to) &&

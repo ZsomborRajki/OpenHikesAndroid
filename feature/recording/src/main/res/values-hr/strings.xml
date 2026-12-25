@@ -47,7 +47,6 @@
     <string name="recording_failure_location_unavailable">GPS lokacija trenutačno nije dostupna na ovom uređaju. Uključite lokaciju i pokušajte ponovno.</string>
     <string name="recording_failure_precise_required">Za bilježenje točnih staza potreban je pristup preciznoj lokaciji.</string>
     <string name="recording_failure_too_short">Snimite barem dvije GPS točke prije spremanja ture.</string>
-    <string name="recording_failure_storage_unavailable">Pohrana trenutačno nije dostupna na ovom uređaju.</string>
     <string name="recording_library_unavailable_notice">OpenHikes nije mogao otvoriti spremljene ture. Ova snimka ostaje na ovom uređaju i bit će im dodana kad ih OpenHikes ponovno uspije otvoriti. Do tada joj se ne mogu dodati fotografije ni mjesta.</string>
     <string name="recording_kept_title">Tura je zadržana na ovom uređaju</string>
     <string name="recording_kept_body">OpenHikes nije mogao otvoriti spremljene ture, pa ova tura čeka na ovom uređaju. Bit će im dodana sama čim ih OpenHikes ponovno uspije otvoriti. Do tada ne možete snimiti drugu turu jer bi zamijenila ovu.</string>

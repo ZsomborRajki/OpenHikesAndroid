@@ -47,7 +47,6 @@
     <string name="recording_failure_location_unavailable">Localizarea GPS nu este disponibilă pe acest dispozitiv acum. Activați localizarea și încercați din nou.</string>
     <string name="recording_failure_precise_required">Pentru trasee exacte este necesar accesul la localizarea exactă.</string>
     <string name="recording_failure_too_short">Înregistrați cel puțin două puncte GPS înainte de a salva o drumeție.</string>
-    <string name="recording_failure_storage_unavailable">Spațiul de stocare nu este disponibil pe acest dispozitiv acum.</string>
     <string name="recording_library_unavailable_notice">OpenHikes nu a putut deschide drumețiile salvate. Această înregistrare rămâne pe acest dispozitiv și va fi adăugată la ele când OpenHikes le va putea deschide din nou. Până atunci nu i se pot adăuga poze sau locuri.</string>
     <string name="recording_kept_title">Drumeție păstrată pe acest dispozitiv</string>
     <string name="recording_kept_body">OpenHikes nu a putut deschide drumețiile salvate, deci această drumeție așteaptă pe acest dispozitiv. Va fi adăugată la ele automat când OpenHikes le va putea deschide din nou. Până atunci nu puteți înregistra altă drumeție, pentru că ar înlocui-o pe aceasta.</string>

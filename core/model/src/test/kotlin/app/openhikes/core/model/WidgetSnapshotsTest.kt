@@ -79,7 +79,6 @@ class WidgetSnapshotsTest {
         val walk = SharedTrailSnapshot.Walk(
             state = SharedTrailSnapshot.Walk.State.ACTIVE,
             coveredFraction = 0.5,
-            furthestDistanceMeters = 8_000.0,
             activeSeconds = 1_800.0,
             startedAtEpochMillis = 1_750_000_000_000L,
             metersLeft = 6_200.0
@@ -137,7 +136,6 @@ class WidgetSnapshotsTest {
         val walk = SharedTrailSnapshot.Walk(
             state = SharedTrailSnapshot.Walk.State.ACTIVE,
             coveredFraction = 0.35,
-            furthestDistanceMeters = 3_500.0,
             activeSeconds = 1_200.0,
             startedAtEpochMillis = 1_750_000_000_000L,
             metersLeft = 6_500.0

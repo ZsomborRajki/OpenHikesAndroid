@@ -48,7 +48,6 @@ data class SharedTrailSnapshot(
     data class Walk(
         val state: State,
         val coveredFraction: Double,
-        val furthestDistanceMeters: Double,
         val activeSeconds: Double,
         val startedAtEpochMillis: Long,
         val secondsLeft: Double? = null,

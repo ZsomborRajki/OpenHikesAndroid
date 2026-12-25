@@ -42,7 +42,6 @@
     <string name="recording_failure_precise_required">正確なルートを記録するには、正確な位置情報へのアクセスが必要です。</string>
     <string name="recording_failure_location_unavailable">このデバイスでは現在GPSの位置情報を取得できません。位置情報をオンにして、もう一度お試しください。</string>
     <string name="recording_failure_too_short">ハイキングを保存するには、GPSで少なくとも2点を記録してください。</string>
-    <string name="recording_failure_storage_unavailable">このデバイスでは現在ストレージを利用できません。</string>
     <string name="recording_library_unavailable_notice">保存済みのハイキングを開けませんでした。この記録はデバイス内に残り、保存済みのハイキングを開けるようになると追加されます。それまでは写真や場所を追加できません。</string>
     <string name="recording_kept_title">ハイキングをこのデバイスに保管しました</string>
     <string name="recording_kept_body">保存済みのハイキングを開けなかったため、このハイキングをデバイス内に一時保管しました。保存済みのハイキングを開けるようになると、自動で追加されます。それまでは上書きを防ぐため、別のハイキングは記録できません。</string>

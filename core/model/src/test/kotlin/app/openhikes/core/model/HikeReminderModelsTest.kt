@@ -19,7 +19,7 @@ class HikeReminderModelsTest {
     }
 
     @Test
-    fun reminderUrgencyActionsAndRelevanceLadderMatchPolicy() {
+    fun reminderUrgencyAndActionsMatchPolicy() {
         assertThat(HikeReminderKind.LEFT_THE_TRAIL.urgency).isEqualTo(HikeReminderUrgency.HIGH_SAFETY)
         assertThat(HikeReminderKind.AFTER_DARK.urgency).isEqualTo(HikeReminderUrgency.HIGH_SAFETY)
         assertThat(HikeReminderKind.LONG_AUTO_PAUSE.urgency).isEqualTo(HikeReminderUrgency.STANDARD)
@@ -33,17 +33,6 @@ class HikeReminderModelsTest {
         assertThat(HikeReminderKind.PAUSE_RECORDING.action).isEqualTo(HikeReminderAction.PAUSE)
         assertThat(HikeReminderKind.RESUME_RECORDING.action).isEqualTo(HikeReminderAction.RESUME)
         assertThat(HikeReminderKind.RESUME_WALK.action).isEqualTo(HikeReminderAction.RESUME)
-
-        assertThat(HikeReminderKind.LEFT_THE_TRAIL.relevanceScore)
-            .isGreaterThan(HikeReminderKind.AFTER_DARK.relevanceScore)
-        assertThat(HikeReminderKind.AFTER_DARK.relevanceScore)
-            .isGreaterThan(HikeReminderKind.RESUME_RECORDING.relevanceScore)
-        assertThat(HikeReminderKind.RESUME_RECORDING.relevanceScore)
-            .isEqualTo(HikeReminderKind.RESUME_WALK.relevanceScore)
-        assertThat(HikeReminderKind.RESUME_RECORDING.relevanceScore)
-            .isGreaterThan(HikeReminderKind.LONG_AUTO_PAUSE.relevanceScore)
-        assertThat(HikeReminderKind.LONG_AUTO_PAUSE.relevanceScore)
-            .isGreaterThan(HikeReminderKind.PAUSE_RECORDING.relevanceScore)
 
         assertThat(HikeReminderAction.fromWireValue("pause")).isEqualTo(HikeReminderAction.PAUSE)
         assertThat(HikeReminderAction.fromWireValue("resume")).isEqualTo(HikeReminderAction.RESUME)

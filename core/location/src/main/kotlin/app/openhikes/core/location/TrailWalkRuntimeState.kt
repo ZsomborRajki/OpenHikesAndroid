@@ -10,6 +10,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FollowAnchor
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminderPolicy
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionAnnouncer
 import app.openhikes.core.model.LiveUpdateActionTarget
@@ -17,7 +18,6 @@ import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
 import app.openhikes.core.model.LocationFix
-import app.openhikes.core.model.OffTrailPolicy
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteProfile
@@ -545,12 +545,7 @@ internal class TrailWalkRuntimeState(
         }
     }
 
-    fun evaluateOffTrailAndJunctions(
-        fix: LocationFix,
-        distanceAlongRoute: Double,
-        offRouteMeters: Double,
-        nowEpochMillis: Long
-    ) {
+    fun evaluateOffTrailAndJunctions(distanceAlongRoute: Double, offRouteMeters: Double, nowEpochMillis: Long) {
         val record = activeRecord ?: return
         if (record.phase != TrailWalkPhase.FOLLOWING) return
         val onTrail = offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
@@ -575,17 +570,12 @@ internal class TrailWalkRuntimeState(
             false -> offTrailQuestion = null
             null -> Unit
         }
-        evaluateJunctionCue(distanceAlongRoute, offRouteMeters, onTrail, fix)
+        evaluateJunctionCue(distanceAlongRoute, offRouteMeters, onTrail)
     }
 
-    private fun evaluateJunctionCue(
-        distanceAlongRoute: Double,
-        offRouteMeters: Double,
-        onTrail: Boolean,
-        @Suppress("UNUSED_PARAMETER") fix: LocationFix
-    ) {
+    private fun evaluateJunctionCue(distanceAlongRoute: Double, offRouteMeters: Double, onTrail: Boolean) {
         if (!isJunctionWarningsEnabled || isJunctionFeedParked) return
-        if (offRouteMeters > OffTrailPolicy.PARK_JUNCTION_FEED_METERS) {
+        if (offRouteMeters > HikeReminderPolicy.PARK_JUNCTION_FEED_METERS) {
             isJunctionFeedParked = true
             junctionAnnouncer?.forgetPosition()
             activeCueTarget = null

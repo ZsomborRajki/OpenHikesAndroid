@@ -76,7 +76,7 @@ data class WatchJunctionAhead(val maneuver: JunctionManeuver, val metersAhead: D
  * acceptance ([LocationFixPolicy], the 75 m on-trail bar), the same matching onto walked legs
  * only and onto the way back once the hiker has turned round ([FollowAnchor]), the same coverage and
  * reached-the-end rule ([TrailWalkCoverage], [TrailWalkRecord.reachesEnd]), and the same junction
- * warnings ([JunctionAnnouncer], parked more than [OffTrailPolicy.PARK_JUNCTION_FEED_METERS] off
+ * warnings ([JunctionAnnouncer], parked more than [HikeReminderPolicy.PARK_JUNCTION_FEED_METERS] off
  * the line until [listenForJunctionsAgain]). Nothing here is a second set of rules; it only holds the
  * state the phone's trail walk holds, for a walk that records nothing.
  *
@@ -173,7 +173,7 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
     }
 
     private fun junctionCue(along: Double, offRoute: Double, onTrail: Boolean, enabled: Boolean): JunctionCue? {
-        val isFarOff = offRoute > OffTrailPolicy.PARK_JUNCTION_FEED_METERS
+        val isFarOff = offRoute > HikeReminderPolicy.PARK_JUNCTION_FEED_METERS
         if (isFarOff) announcer.forgetPosition()
         return when {
             !enabled -> {

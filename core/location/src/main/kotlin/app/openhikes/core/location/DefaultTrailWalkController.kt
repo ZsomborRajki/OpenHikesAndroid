@@ -842,7 +842,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             runtime.followMarkerHikeId = hike.id
             runtime.followMarkerDistanceMeters = projection.distanceAlongRouteMeters
         }
-        runtime.evaluateOffTrailAndJunctions(fix, projection.distanceAlongRouteMeters, projection.offRouteMeters, now)
+        runtime.evaluateOffTrailAndJunctions(projection.distanceAlongRouteMeters, projection.offRouteMeters, now)
         if (!onTrail) {
             runtime.handleOffRouteForActiveWalk(current, now)
         } else {

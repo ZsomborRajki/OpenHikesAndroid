@@ -3,22 +3,6 @@ package app.openhikes.core.model
 import kotlin.math.max
 
 /**
- * Thresholds for off-trail departure warnings and paused-walk movement reminders.
- */
-object OffTrailPolicy {
-    const val OFF_TRAIL_METERS = HikeReminderPolicy.OFF_TRAIL_METERS
-    const val OFF_TRAIL_DWELL_MILLIS = HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS
-    const val ON_TRAIL_AGAIN_METERS = HikeReminderPolicy.ON_TRAIL_AGAIN_METERS
-    const val PARK_JUNCTION_FEED_METERS = 1_000.0
-
-    const val PAUSE_AWAY_METERS = HikeReminderPolicy.AWAY_METERS
-    const val PAUSE_PACE_METERS = HikeReminderPolicy.PACE_METERS
-    const val PAUSE_PACE_WINDOW_MILLIS = HikeReminderPolicy.PACE_WINDOW_MILLIS
-    const val PAUSE_QUIET_FOR_MILLIS = HikeReminderPolicy.QUIET_FOR_MILLIS
-    const val PAUSE_MAXIMUM_REMINDERS = HikeReminderPolicy.MAXIMUM_REMINDERS
-}
-
-/**
  * Stateful departure detector for an active followed walk:
  * reports once per committed departure (> 150 m off route for >= 2 minutes), and re-arms only
  * after returning within the follow threshold (<= 75 m). Unmatched (`null`) observations are ignored.
@@ -29,11 +13,11 @@ data class OffTrailWatch(private val departedAtEpochMillis: Long? = null, privat
 
     fun observe(offRouteMeters: Double?, atEpochMillis: Long): Pair<OffTrailWatch, Boolean> = when {
         offRouteMeters == null || !offRouteMeters.isFinite() -> this to false
-        offRouteMeters <= OffTrailPolicy.ON_TRAIL_AGAIN_METERS -> OffTrailWatch() to false
-        offRouteMeters <= OffTrailPolicy.OFF_TRAIL_METERS -> this to false
+        offRouteMeters <= HikeReminderPolicy.ON_TRAIL_AGAIN_METERS -> OffTrailWatch() to false
+        offRouteMeters <= HikeReminderPolicy.OFF_TRAIL_METERS -> this to false
         departedAtEpochMillis == null -> copy(departedAtEpochMillis = atEpochMillis) to false
         hasReported -> this to false
-        (atEpochMillis - departedAtEpochMillis) < OffTrailPolicy.OFF_TRAIL_DWELL_MILLIS -> this to false
+        (atEpochMillis - departedAtEpochMillis) < HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS -> this to false
         else -> copy(hasReported = true) to true
     }
 
@@ -72,23 +56,23 @@ data class PausedMovementWatch(
     data class Spending(val meters: Double, val before: PausedMovementWatch, val remindersSent: Int)
 
     val isSpent: Boolean
-        get() = remindersSent >= OffTrailPolicy.PAUSE_MAXIMUM_REMINDERS
+        get() = remindersSent >= HikeReminderPolicy.MAXIMUM_REMINDERS
 
     fun observe(awayMeters: Double, atEpochMillis: Long): Pair<PausedMovementWatch, Boolean> {
         val ignored = !awayMeters.isFinite() ||
             (lastObservedAtEpochMillis != null && atEpochMillis <= lastObservedAtEpochMillis)
         if (ignored) return this to false
         val activeSamples = samples.filter {
-            (atEpochMillis - it.atEpochMillis) <= OffTrailPolicy.PAUSE_PACE_WINDOW_MILLIS
+            (atEpochMillis - it.atEpochMillis) <= HikeReminderPolicy.PACE_WINDOW_MILLIS
         }
         val oldest = activeSamples.firstOrNull()
         val nextSamples = activeSamples + Sample(awayMeters = awayMeters, atEpochMillis = atEpochMillis)
         val traveled = awayMeters - baselineMeters
         val burst = oldest?.let { awayMeters - it.awayMeters } ?: 0.0
         val qualifies = !isSpent &&
-            (traveled >= OffTrailPolicy.PAUSE_AWAY_METERS || burst >= OffTrailPolicy.PAUSE_PACE_METERS)
+            (traveled >= HikeReminderPolicy.AWAY_METERS || burst >= HikeReminderPolicy.PACE_METERS)
         val inQuietPeriod = quietSinceEpochMillis != null &&
-            (atEpochMillis - quietSinceEpochMillis) < OffTrailPolicy.PAUSE_QUIET_FOR_MILLIS
+            (atEpochMillis - quietSinceEpochMillis) < HikeReminderPolicy.QUIET_FOR_MILLIS
 
         return when {
             !qualifies -> copy(

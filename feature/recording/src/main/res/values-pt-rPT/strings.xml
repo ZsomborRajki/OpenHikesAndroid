@@ -47,7 +47,6 @@
     <string name="recording_failure_location_unavailable">A localização GPS não está disponível neste dispositivo neste momento. Ative a localização e tente novamente.</string>
     <string name="recording_failure_precise_required">É necessário acesso à localização exata para traçar trilhos precisos.</string>
     <string name="recording_failure_too_short">Grave pelo menos dois pontos GPS antes de guardar uma caminhada.</string>
-    <string name="recording_failure_storage_unavailable">O armazenamento não está disponível neste dispositivo neste momento.</string>
     <string name="recording_library_unavailable_notice">O OpenHikes não conseguiu abrir as caminhadas guardadas. Esta gravação fica neste dispositivo e será adicionada quando o OpenHikes as puder voltar a abrir. Até lá, não é possível adicionar fotografias nem locais.</string>
     <string name="recording_kept_title">Caminhada mantida neste dispositivo</string>
     <string name="recording_kept_body">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso esta caminhada aguarda neste dispositivo. Será adicionada automaticamente quando o OpenHikes as puder voltar a abrir. Até lá, não é possível gravar outra caminhada, porque substituiria esta.</string>

@@ -231,7 +231,6 @@ class TrailWalkWidgetSync @Inject constructor(
         val walk = SharedTrailSnapshot.Walk(
             state = walkState,
             coveredFraction = progress.coveredFraction,
-            furthestDistanceMeters = matchedDistance ?: 0.0,
             activeSeconds = activeSeconds,
             startedAtEpochMillis = session.walkStartedAtEpochMillis ?: nowEpochMillis,
             secondsLeft = progress.secondsLeft,

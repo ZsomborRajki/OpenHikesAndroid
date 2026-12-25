@@ -45,7 +45,6 @@
     <string name="recording_failure_precise_required">Exakt plats krävs för att rita upp leden med god precision.</string>
     <string name="recording_failure_location_unavailable">GPS-positionen är inte tillgänglig på enheten just nu. Aktivera Plats och försök igen.</string>
     <string name="recording_failure_too_short">Spela in minst två GPS-punkter innan du sparar vandringen.</string>
-    <string name="recording_failure_storage_unavailable">Lagringsutrymmet på enheten är inte tillgängligt just nu.</string>
     <string name="recording_library_unavailable_notice">OpenHikes kunde inte öppna dina sparade vandringar. Inspelningen finns kvar på enheten och läggs till när vandringarna kan öppnas igen. Fram till dess går det inte att lägga till bilder eller platser.</string>
     <string name="recording_kept_title">Vandringen finns kvar på enheten</string>
     <string name="recording_kept_body">OpenHikes kunde inte öppna dina sparade vandringar, så den här vandringen finns kvar på enheten. Den läggs till automatiskt nästa gång de sparade vandringarna kan öppnas. En ny inspelning skulle ersätta den här och går därför inte att starta ännu.</string>

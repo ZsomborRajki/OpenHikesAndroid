@@ -17,7 +17,7 @@ class TrailArrivalFenceTest {
         // 0.0018° of longitude at 47° N is about 137 m; 0.0022° about 167 m.
         assertThat(fence.reaches(GeoCoordinate(latitude = 47.004, longitude = 11.0018))).isTrue()
         assertThat(fence.reaches(GeoCoordinate(latitude = 47.004, longitude = 11.0022))).isFalse()
-        assertThat(TrailArrivalFence.ARRIVAL_METERS).isEqualTo(OffTrailPolicy.OFF_TRAIL_METERS)
+        assertThat(TrailArrivalFence.ARRIVAL_METERS).isEqualTo(HikeReminderPolicy.OFF_TRAIL_METERS)
     }
 
     @Test

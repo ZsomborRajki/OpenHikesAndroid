@@ -50,7 +50,6 @@ class InterruptedHikeNoticeTest {
             RecordingFailure.LocationUnavailable to HikeInterruption.NO_LOCATION,
             RecordingFailure.Storage("No space left on device", isPhoneFull = true) to HikeInterruption.STORAGE_FULL,
             RecordingFailure.Storage("Journal is damaged") to HikeInterruption.NOT_WRITTEN,
-            RecordingFailure.StorageUnavailable to HikeInterruption.NOT_WRITTEN,
             RecordingFailure.Save("Library refused it") to HikeInterruption.NOT_SAVED
         )
         for ((failure, reason) in reasons) {
@@ -116,8 +115,7 @@ class InterruptedHikeNoticeTest {
             RecordingFailure.StartRefused,
             RecordingFailure.Save("database or disk is full"),
             STORAGE_FULL,
-            RecordingFailure.Storage("Journal is damaged"),
-            RecordingFailure.StorageUnavailable
+            RecordingFailure.Storage("Journal is damaged")
         )
         for (failure in failures) {
             publish(notStarted(failure))

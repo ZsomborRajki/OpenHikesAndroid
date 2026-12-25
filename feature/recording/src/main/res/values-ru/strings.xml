@@ -49,7 +49,6 @@
     <string name="recording_failure_location_unavailable">GPS-геопозиция на этом устройстве сейчас недоступна. Включите геолокацию и попробуйте снова.</string>
     <string name="recording_failure_precise_required">Для точной записи троп нужен доступ к точной геопозиции.</string>
     <string name="recording_failure_too_short">Запишите хотя бы две точки GPS, прежде чем сохранять поход.</string>
-    <string name="recording_failure_storage_unavailable">Хранилище на этом устройстве сейчас недоступно.</string>
     <string name="recording_library_unavailable_notice">Не удалось открыть сохраненные походы. Эта запись остается на этом устройстве и будет добавлена к ним, когда OpenHikes снова сможет их открыть. До тех пор к ней нельзя добавить фото и места.</string>
     <string name="recording_kept_title">Поход остается на этом устройстве</string>
     <string name="recording_kept_body">Не удалось открыть сохраненные походы, поэтому этот поход ждет на этом устройстве. Он будет добавлен к ним сам, когда OpenHikes снова сможет их открыть. До тех пор нельзя записать другой поход, потому что он заменил бы этот.</string>

@@ -61,7 +61,6 @@ data class LiveUpdatePayload(
     val runState: LiveUpdateRunState,
     val distanceMeters: Double,
     val elevationGainMeters: Double? = null,
-    val averageSpeedMps: Double? = null,
     val timerStartEpochMillis: Long? = null,
     val isOnRoute: Boolean = true,
     val progressPercent: Int? = null,

@@ -66,9 +66,9 @@ class OffTrailWatchTest {
         assertThat(f4).isFalse()
 
         // After 15 min quiet floor -> second reminder fires.
-        val (w5, f5) = w4.observe(1_000.0, t0 + 60_000L + OffTrailPolicy.PAUSE_QUIET_FOR_MILLIS)
+        val (w5, f5) = w4.observe(1_000.0, t0 + 60_000L + HikeReminderPolicy.QUIET_FOR_MILLIS)
         assertThat(f5).isTrue()
-        val (w6, _) = w5.spendReminder(t0 + 60_000L + OffTrailPolicy.PAUSE_QUIET_FOR_MILLIS)
+        val (w6, _) = w5.spendReminder(t0 + 60_000L + HikeReminderPolicy.QUIET_FOR_MILLIS)
         assertThat(w6.remindersSent).isEqualTo(2)
     }
 
@@ -113,12 +113,12 @@ class OffTrailWatchTest {
     fun offTrailWatchRetractReportPreservesDwell() {
         val t0 = 1_000_000L
         val (w1, _) = OffTrailWatch().observe(200.0, t0)
-        val (w2, fired) = w1.observe(200.0, t0 + OffTrailPolicy.OFF_TRAIL_DWELL_MILLIS)
+        val (w2, fired) = w1.observe(200.0, t0 + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS)
         assertThat(fired).isTrue()
 
         val retracted = w2.retractReport()
         assertThat(retracted.isOffTrail).isTrue()
-        val (_, retryFired) = retracted.observe(200.0, t0 + OffTrailPolicy.OFF_TRAIL_DWELL_MILLIS + 10_000L)
+        val (_, retryFired) = retracted.observe(200.0, t0 + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS + 10_000L)
         assertThat(retryFired).isTrue()
     }
 }

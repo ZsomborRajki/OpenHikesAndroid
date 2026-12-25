@@ -214,7 +214,7 @@ class RecordingMotionEvidenceTest {
             harness.stand(seconds = 100, withFixes = true)
             assertThat(harness.motionFeed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
 
-            assertThat(harness.journalPoints().map { it.flags and RecordingPointFlags.MOTION_STATIONARY }.toSet())
+            assertThat(harness.journalPoints().map { it.flags }.toSet())
                 .containsExactly(RecordingPointFlags.NONE)
         }
     }

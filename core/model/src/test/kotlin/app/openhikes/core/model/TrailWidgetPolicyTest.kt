@@ -194,7 +194,6 @@ class TrailWidgetPolicyTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.ACTIVE,
                 coveredFraction = 0.5,
-                furthestDistanceMeters = 2_100.0,
                 activeSeconds = 1_200.0,
                 startedAtEpochMillis = now - 1_200_000L,
                 secondsLeft = 600.0

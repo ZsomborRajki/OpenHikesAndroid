@@ -1,7 +1,5 @@
 package app.openhikes.core.model
 
-import kotlin.math.abs
-
 /**
  * Finalized geometry and statistics prepared off the main thread before persisting a stopped recording.
  */
@@ -31,13 +29,11 @@ sealed interface RecordingPreparationResult {
 }
 
 /**
- * Normalizes recorded fixes (sorting, deduplicating widget fixes), runs optional HMM trail
+ * Normalizes recorded fixes (sorting and merging fixes at the same time), runs optional HMM trail
  * matching + [RouteAssembly] construction, and replays the resulting geometry through
  * [RecordingDistanceAccumulator] so live figures match saved hikes identically.
  */
 object RecordingPreparation {
-    private const val WIDGET_DUPLICATE_TOLERANCE_MILLIS = 5_000L
-
     fun hasDrawableLeg(points: List<RecordingPoint>): Boolean =
         (1 until points.size).any { index -> !points[index].hasFlag(RecordingPointFlags.RESUMED) }
 
@@ -161,32 +157,16 @@ object RecordingPreparation {
         if (points.isEmpty()) return emptyList()
         val ordered = points.sortedWith(
             compareBy<RecordingPoint> { it.timestampEpochMillis }
-                .thenBy { it.hasFlag(RecordingPointFlags.WIDGET_SOURCED) }
                 .thenBy { it.horizontalAccuracyMeters }
         )
-        val foregroundTimes = ordered
-            .filterNot { it.hasFlag(RecordingPointFlags.WIDGET_SOURCED) }
-            .map { it.timestampEpochMillis }
-
-        // A dropped duplicate may be the only fix carrying a pause break; the break moves to the
-        // fix kept in its place (the last kept one when it is that close) or else to the next kept fix.
+        // Keep the most accurate fix at each timestamp and any pause break carried by a duplicate.
         val deduplicated = ArrayList<RecordingPoint>(ordered.size)
-        var carriedBreak = false
         for (point in ordered) {
-            val duplicateWidget = point.hasFlag(RecordingPointFlags.WIDGET_SOURCED) &&
-                hasNearbyTimestamp(foregroundTimes, point.timestampEpochMillis)
-            val duplicateTimestamp = point.timestampEpochMillis == deduplicated.lastOrNull()?.timestampEpochMillis
-            val lastKept = deduplicated.lastOrNull()
-            when {
-                !duplicateWidget && !duplicateTimestamp -> {
-                    deduplicated.add(if (carriedBreak) point.resumed() else point)
-                    carriedBreak = false
-                }
-                !point.hasFlag(RecordingPointFlags.RESUMED) -> Unit
-                lastKept != null &&
-                    point.timestampEpochMillis - lastKept.timestampEpochMillis <= WIDGET_DUPLICATE_TOLERANCE_MILLIS ->
-                    deduplicated[deduplicated.lastIndex] = lastKept.resumed()
-                else -> carriedBreak = true
+            val previous = deduplicated.lastOrNull()
+            if (previous == null || previous.timestampEpochMillis != point.timestampEpochMillis) {
+                deduplicated.add(point)
+            } else if (point.hasFlag(RecordingPointFlags.RESUMED)) {
+                deduplicated[deduplicated.lastIndex] = previous.resumed()
             }
         }
         return deduplicated
@@ -196,15 +176,5 @@ object RecordingPreparation {
         this
     } else {
         copy(flags = flags or RecordingPointFlags.RESUMED)
-    }
-
-    private fun hasNearbyTimestamp(sortedTimestamps: List<Long>, targetMillis: Long): Boolean {
-        if (sortedTimestamps.isEmpty()) return false
-        val next = sortedTimestamps.partitionPoint { it < targetMillis }
-        val atOrAfter = sortedTimestamps.getOrNull(next)
-        val before = sortedTimestamps.getOrNull(next - 1)
-        val closeAfter = atOrAfter != null && abs(atOrAfter - targetMillis) <= WIDGET_DUPLICATE_TOLERANCE_MILLIS
-        val closeBefore = before != null && abs(before - targetMillis) <= WIDGET_DUPLICATE_TOLERANCE_MILLIS
-        return closeAfter || closeBefore
     }
 }
