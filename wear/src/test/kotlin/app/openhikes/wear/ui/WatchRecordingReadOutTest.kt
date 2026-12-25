@@ -40,7 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * A hike that stops counting by itself is told to TalkBack once, wherever its list is scrolled to: on
  * a small round watch at the largest font the notes that say why are below the edge of the screen,
- * and a list has no node for what is scrolled away.
+ * and a list has no node for what is scrolled away. So is what became of a stopped one.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,6 +54,7 @@ class WatchRecordingReadOutTest {
     )
     private val listState = ScalingLazyListState(initialCenterItemIndex = 0)
     private var state by mutableStateOf<WatchRecordingState>(recording)
+    private var waiting by mutableStateOf(WaitingWalks(isLoaded = true))
     private var needsPermission by mutableStateOf(false)
     private var isLocationOff by mutableStateOf(false)
     private var eventsRead = 0
@@ -69,7 +70,7 @@ class WatchRecordingReadOutTest {
                     WatchRecordingScreen(
                         state = state,
                         distanceUnit = DistanceUnit.METRIC,
-                        waiting = WaitingWalks(isLoaded = true),
+                        waiting = waiting,
                         needsPermission = needsPermission,
                         actions = WatchRecordingActions(),
                         isLocationOff = isLocationOff,
@@ -183,6 +184,30 @@ class WatchRecordingReadOutTest {
             state = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
 
             assertThat(readOut()).containsExactly("That hike was too short to keep.")
+        }
+    }
+
+    /** The list of waiting hikes is still the one read before the Stop when the screen shows it. */
+    @Test
+    fun aKeptHikeIsReadOutAsWaitingAndThenOnceAsSentWhereverTheListWas() {
+        for (scrolled in listOf(0, PAST_THE_TITLE, A_WHOLE_LIST)) {
+            state = recording
+            waiting = WaitingWalks(isLoaded = true)
+            composeRule.waitForIdle()
+            scrollBy(scrolled)
+            readOut()
+
+            state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0))
+            assertThat(readOut()).containsExactly("Waiting for your phone. It’ll go across on its own.")
+            waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
+            assertThat(readOut()).isEmpty()
+
+            scrollBy(scrolled)
+            readOut()
+            waiting = waiting.copy(storedIds = setOf("walk-1"))
+            assertThat(readOut()).containsExactly("Sent to your phone.")
+            waiting = waiting.copy(waitingIds = emptyList())
+            assertThat(readOut()).isEmpty()
         }
     }
 
