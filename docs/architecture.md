@@ -157,10 +157,7 @@ transfer portable data alone. What is stored where:
   before, and a delete that fails says so and leaves the amount showing what is
   left. The maps whose tiles are kept are exactly the catalog entries with
   `keepsBrowsedTiles`: OpenHikes, in all four palettes, which share one tile
-  set; a style added later keeps nothing unless its entry says so. What earlier
-  versions kept of the Stadia Maps and Thunderforest maps, which Android no
-  longer offers, goes at the store's first load after the update, with the
-  claim lines naming it, without reading the library.
+  set; a style added later keeps nothing unless its entry says so.
 - **Saved hikes' map lines:** the map, the list rows and the search draw each
   hike as a thinned line of at most 256 points (`LibraryLineOutline`).
   Only the selected hike is drawn from its full route, which is read and decoded
@@ -502,9 +499,6 @@ decision diverges them:
   - **OpenHikes** (`tiles.openhikes.app`): the vector map and downloaded country
     archives load through the app's own providers and use their own offline
     policy (*The OpenHikes map without a signal*, below).
-  - **Stadia Maps and Thunderforest** were available in earlier Android versions.
-    Entries from earlier versions leave through normal eviction or
-    *Clear Map Cache*.
 - **The OpenHikes map without a signal:** `OpenHikesBasemapTileProvider` and
   `OpenHikesExtrasTileProvider` answer each tile from a downloaded country,
   then from the tiles browsed before

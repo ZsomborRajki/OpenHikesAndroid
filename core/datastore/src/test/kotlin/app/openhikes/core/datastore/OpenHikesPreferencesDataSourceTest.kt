@@ -115,13 +115,12 @@ class OpenHikesPreferencesDataSourceTest {
     }
 
     @Test
-    fun aMapPickedBeforeThePhonesThemeWasKeptIsReadWithoutOne() = runTest {
+    fun mapStyleChoiceKeepsTheThemeAtSelection() = runTest {
         val dataStore = createDataStore(backgroundScope, tempFolder.newFile("prefs_map_style.pb"))
-        dataStore.updateData { it.copy { mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK } }
         val dataSource = OpenHikesPreferencesDataSource(dataStore, clock)
-
-        assertThat(dataSource.userSettings.first().mapStyleChoice)
-            .isEqualTo(MapStyleChoice(MapStyleId.OPENHIKES_TERRAIN_DARK, pickedInDarkMode = null))
+        val lightPick = MapStyleChoice(MapStyleId.OPENHIKES_TERRAIN_DARK, pickedInDarkMode = false)
+        dataSource.setMapStyleChoice(lightPick)
+        assertThat(dataSource.userSettings.first().mapStyleChoice).isEqualTo(lightPick)
 
         dataSource.setMapStyleChoice(MapStyleChoice(MapStyleId.OPENHIKES_TERRAIN_DARK, pickedInDarkMode = true))
         assertThat(dataSource.userSettings.first().mapStyleChoice?.pickedInDarkMode).isTrue()

@@ -31,7 +31,7 @@ class MapStyleChoiceTest {
     @Test
     fun aMapDrawnOneWayOnlyStaysWhateverThePhonesTheme() {
         for (id in listOf(MapStyleId.OPENFREEMAP, MapStyleId.OSM_RASTER)) {
-            for (picked in listOf(null, false, true)) {
+            for (picked in listOf(false, true)) {
                 assertThat(MapStyleChoice(id, picked).atLaunch(darkMode = true)).isEqualTo(id)
                 assertThat(MapStyleChoice(id, picked).atLaunch(darkMode = false)).isEqualTo(id)
             }
@@ -39,16 +39,8 @@ class MapStyleChoiceTest {
     }
 
     @Test
-    fun aMapPickedBeforeThePhonesThemeWasKeptFollowsThePhone() {
-        val choice = MapStyleChoice(MapStyleId.OPENHIKES_TERRAIN_DARK, pickedInDarkMode = null)
-
-        assertThat(choice.atLaunch(darkMode = false)).isEqualTo(MapStyleId.OPENHIKES_TERRAIN)
-        assertThat(choice.atLaunch(darkMode = true)).isEqualTo(MapStyleId.OPENHIKES_TERRAIN_DARK)
-    }
-
-    @Test
     fun aPickedMapNoLongerOfferedGivesTheDefaultForThePhonesTheme() {
-        val choice = MapStyleChoice("stadia_outdoors", pickedInDarkMode = true)
+        val choice = MapStyleChoice("unknown_style", pickedInDarkMode = true)
 
         assertThat(choice.atLaunch(darkMode = true)).isEqualTo(MapStyleId.OPENHIKES_DARK)
         assertThat(choice.atLaunch(darkMode = false)).isEqualTo(MapStyleId.OPENHIKES)

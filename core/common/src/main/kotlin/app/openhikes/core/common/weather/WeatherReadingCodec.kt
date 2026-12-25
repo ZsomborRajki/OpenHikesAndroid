@@ -161,6 +161,7 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
     } else {
         payload.alertOrigin.toDomainOrNull()?.let(::DecodedOptional)
     }
+    if (payload.alerts != null && payload.alertOrigin == null) return null
     val hasCoreFields = payload.temperatureCelsius.isFinite() && payload.capturedAtEpochMillis > 0L
     val allValid = hasCoreFields &&
         icon != null &&
@@ -191,7 +192,7 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
                         lowTemperatureCelsius = it.lowCelsius
                     )
                 },
-                alerts = decodedAlerts.value.takeUnless { payload.hasUnverifiableWarnings },
+                alerts = decodedAlerts.value,
                 forecastTimeZoneId = payload.forecastTimeZoneId,
                 alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null }
             ),
@@ -345,16 +346,7 @@ private data class StoredReadingPayload(
     val daylight: DaylightPayload? = null,
     val alerts: AlertsPayload? = null,
     val alertOrigin: AlertOriginPayload? = null
-) {
-    /**
-     * Payloads written before warnings carried an origin may hold a fresh forecast for one point
-     * with standing warnings carried over from a check elsewhere, so active warnings without an
-     * origin are read as not checked. An all-clear or "not watched" was never carried over: it is
-     * always the reading's own check.
-     */
-    val hasUnverifiableWarnings: Boolean
-        get() = alertOrigin == null && alerts?.isWatched == true && alerts.summaries.isNotEmpty()
-}
+)
 
 @Serializable
 private data class AlertOriginPayload(val latitude: Double, val longitude: Double, val checkedAtEpochMillis: Long)

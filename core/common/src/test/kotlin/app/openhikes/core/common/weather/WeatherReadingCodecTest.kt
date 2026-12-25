@@ -253,21 +253,12 @@ class WeatherReadingCodecTest {
     }
 
     @Test
-    fun readsActiveWarningsCachedWithoutTheirOriginAsNotChecked() {
-        // Earlier versions stored a fresh forecast at one point with warnings carried from a check
-        // elsewhere and no record of where they came from, so they cannot be trusted for the point.
+    fun rejectsWarningsWithNoOrigin() {
         val subject = WeatherSubject.Me(GeoCoordinate(39.74, -104.99))
-        val legacy = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, subject))
-            .replace(Regex(""","alertOrigin":\{[^}]*\}"""), "")
-        assertThat(legacy).doesNotContain("alertOrigin")
-        assertThat(legacy).contains("w-1")
-
-        val decoded = WeatherReadingCodec.decode(legacy)
-
-        assertThat(decoded?.snapshot?.alerts).isNull()
-        assertThat(decoded?.snapshot?.alertOrigin).isNull()
-        assertThat(decoded?.snapshot?.temperatureCelsius).isEqualTo(sampleSnapshot.temperatureCelsius)
-        assertThat(decoded?.snapshot?.hourly).isEqualTo(sampleSnapshot.hourly)
+        val encoded = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, subject))
+        val incomplete = encoded.replace(Regex(""","alertOrigin":\{[^}]*\}"""), "")
+        assertThat(incomplete).doesNotContain("alertOrigin")
+        assertThat(WeatherReadingCodec.decode(incomplete)).isNull()
     }
 
     @Test
@@ -281,19 +272,6 @@ class WeatherReadingCodecTest {
 
         val encoded = WeatherReadingCodec.encode(withOrigin)
         assertThat(WeatherReadingCodec.decode(encoded)).isEqualTo(withOrigin)
-
-        // An all-clear or "not watched" written before alertOrigin was always the reading's own check.
-        val originField = Regex(""","alertOrigin":\{[^}]*\}""")
-        for (ownCheck in listOf(WeatherAlerts.Clear, WeatherAlerts.Unavailable)) {
-            val written = StoredWeatherReading(sampleSnapshot.copy(alerts = ownCheck), subject)
-            val legacy = WeatherReadingCodec.encode(written).replace(originField, "")
-            assertThat(legacy).doesNotContain("alertOrigin")
-            val decodedLegacy = WeatherReadingCodec.decode(legacy)
-            assertThat(decodedLegacy?.snapshot?.alerts).isEqualTo(ownCheck)
-            assertThat(decodedLegacy?.effectiveAlertOrigin).isEqualTo(
-                WeatherAlertOrigin(subject.coordinate, sampleSnapshot.capturedAtEpochMillis)
-            )
-        }
 
         // An unchecked snapshot never persists or restores a dangling alertOrigin.
         val unchecked = StoredWeatherReading(sampleSnapshot.copy(alerts = null, alertOrigin = origin), subject)

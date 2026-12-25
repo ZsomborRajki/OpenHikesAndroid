@@ -135,12 +135,7 @@ class OpenHikesPreferencesDataSource @Inject constructor(
         userPreferences.updateData { prefs ->
             prefs.copy {
                 mapStyleId = choice.styleId
-                val pickedInDarkMode = choice.pickedInDarkMode
-                if (pickedInDarkMode == null) {
-                    clearMapStylePickedInDarkMode()
-                } else {
-                    mapStylePickedInDarkMode = pickedInDarkMode
-                }
+                mapStylePickedInDarkMode = choice.pickedInDarkMode
             }
         }
     }
@@ -242,7 +237,7 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     mapStyleChoice = mapStyleId.takeIf { it.isNotBlank() }?.let { styleId ->
         MapStyleChoice(
             styleId = styleId,
-            pickedInDarkMode = mapStylePickedInDarkMode.takeIf { hasMapStylePickedInDarkMode() }
+            pickedInDarkMode = mapStylePickedInDarkMode
         )
     },
     offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {

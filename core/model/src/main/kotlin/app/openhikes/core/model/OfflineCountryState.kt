@@ -1,16 +1,17 @@
 package app.openhikes.core.model
 
+import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
 
 /**
  * Installed offline country record persisted in the atomic device index (`index.json`).
  */
-@Serializable(with = InstalledCountryRecordSerializer::class)
+@Serializable
 data class InstalledCountryRecord(
     val country: OfflineCountry,
     val installedAtEpochMillis: Long,
-    val hasDetail: Boolean = false,
-    val hasElevation: Boolean = false
+    @Required val hasDetail: Boolean = false,
+    @Required val hasElevation: Boolean = false
 ) {
     val files: List<OfflineCountryFile>
         get() = country.files(withDetail = hasDetail, withElevation = hasElevation)
