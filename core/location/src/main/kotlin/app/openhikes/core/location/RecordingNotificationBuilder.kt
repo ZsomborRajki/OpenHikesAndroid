@@ -24,7 +24,9 @@ import javax.inject.Singleton
 
 /**
  * Builds Android 16.0-safe Live Update notifications using [NotificationCompat.ProgressStyle] and
- * [NotificationCompat.Builder.setRequestPromotedOngoing] with Pause/Resume controls only.
+ * [NotificationCompat.Builder.setRequestPromotedOngoing]. The only controls are Pause and Resume,
+ * the way to Android's Location page while Location is off, and *Not Now* while an arrival at a
+ * trail is being confirmed: never a Stop.
  */
 @Singleton
 class RecordingNotificationBuilder @Inject constructor(@ApplicationContext private val context: Context) {
