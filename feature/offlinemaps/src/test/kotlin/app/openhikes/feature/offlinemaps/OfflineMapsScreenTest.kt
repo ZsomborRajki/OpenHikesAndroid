@@ -656,35 +656,6 @@ class OfflineMapsScreenTest {
         }
     }
 
-    private fun buildCatalogState(
-        listPhase: OfflineListPhase,
-        offered: List<OfflineCountry>,
-        installed: Map<String, InstalledCountryRecord>
-    ): OfflineMapsUiState {
-        val repoState = OfflineCountriesState(
-            isPrepared = true,
-            listPhase = listPhase,
-            offered = offered,
-            installed = installed
-        )
-        val directory = OfflineCountryDirectoryBuilder.build(
-            state = repoState,
-            sort = OfflineCountrySort.NAME,
-            locale = Locale.US
-        )
-        return OfflineMapsUiState(
-            isAvailable = true,
-            isPrepared = true,
-            listPhase = listPhase,
-            sort = OfflineCountrySort.NAME,
-            availableSorts = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
-            unfinished = directory.unfinished,
-            downloaded = directory.downloaded,
-            sections = directory.sections,
-            installed = repoState.installed
-        )
-    }
-
     private fun withElevation(country: OfflineCountry, bytes: Long): OfflineCountry = country.copy(
         files = country.files + OfflineCountryFile(
             role = OfflineFileRole.ELEVATION,
@@ -694,5 +665,34 @@ class OfflineMapsScreenTest {
             minimumZoom = 12,
             maximumZoom = 12
         )
+    )
+}
+
+private fun buildCatalogState(
+    listPhase: OfflineListPhase,
+    offered: List<OfflineCountry>,
+    installed: Map<String, InstalledCountryRecord>
+): OfflineMapsUiState {
+    val repoState = OfflineCountriesState(
+        isPrepared = true,
+        listPhase = listPhase,
+        offered = offered,
+        installed = installed
+    )
+    val directory = OfflineCountryDirectoryBuilder.build(
+        state = repoState,
+        sort = OfflineCountrySort.NAME,
+        locale = Locale.US
+    )
+    return OfflineMapsUiState(
+        isAvailable = true,
+        isPrepared = true,
+        listPhase = listPhase,
+        sort = OfflineCountrySort.NAME,
+        availableSorts = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
+        unfinished = directory.unfinished,
+        downloaded = directory.downloaded,
+        sections = directory.sections,
+        installed = repoState.installed
     )
 }
