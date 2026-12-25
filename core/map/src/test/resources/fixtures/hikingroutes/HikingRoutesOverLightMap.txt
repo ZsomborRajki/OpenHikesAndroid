@@ -12,8 +12,8 @@ openhikes-hiking-routes-z10-1 zooms=9.0..11.0 networks=8,9 color=#FFB20303 width
 openhikes-hiking-routes-z10-2 zooms=9.0..11.0 networks=4,5,6,7,12,13,14,15 color=#FF152EEC width=4.0 dash=solid
 openhikes-hiking-routes-z10-3 zooms=9.0..11.0 networks=2,3,10,11 color=#FFFFA304 width=3.0 dash=solid
 openhikes-hiking-routes-z10-4 zooms=9.0..11.0 networks=6,7,14,15 color=#FFFFA304 width=3.0 dash=0.33333334,2.3333333
-openhikes-hiking-routes-z12-0 zooms=11.0..12.0 networks=1,3,5,7,9,11,13,15 color=#FFC19AE6 width=4.0 dash=solid
-openhikes-hiking-routes-z12-1 zooms=11.0..12.0 networks=1,3,5,7,9,11,13,15 color=#FF7D31C6 width=1.5 dash=solid
+openhikes-hiking-routes-z12-0 zooms=11.0..12.0 networks=1,3,5,7,9,11,13,15 color=#FF8DB9B6 width=4.0 dash=solid
+openhikes-hiking-routes-z12-1 zooms=11.0..12.0 networks=1,3,5,7,9,11,13,15 color=#FF006666 width=1.5 dash=solid
 openhikes-hiking-routes-z12-2 zooms=11.0..12.0 networks=10,11,14,15 color=#FFB20303 width=6.0 dash=solid
 openhikes-hiking-routes-z12-3 zooms=11.0..12.0 networks=8,9 color=#FFB20303 width=5.0 dash=solid
 openhikes-hiking-routes-z12-4 zooms=11.0..12.0 networks=12,13,14,15 color=#FFE10404 width=7.0 dash=solid
@@ -27,8 +27,8 @@ openhikes-hiking-routes-z13-3 zooms=12.0..13.0 networks=2,3 color=#80A76F0F widt
 openhikes-hiking-routes-z13-4 zooms=12.0..13.0 networks=3,11 color=#FFFFCC00 width=6.0 dash=solid
 openhikes-hiking-routes-z13-5 zooms=12.0..13.0 networks=2,10 color=#FFFDB23A width=5.0 dash=solid
 openhikes-hiking-routes-z13-6 zooms=12.0..13.0 networks=6,7,14,15 color=#FFFDB23A width=5.0 dash=0.4,2.0
-openhikes-hiking-routes-z13-7 zooms=12.0..13.0 networks=1 color=#FF7D31C6 width=2.5 dash=solid
-openhikes-hiking-routes-z13-8 zooms=12.0..13.0 networks=3,5,7,9,11,13,15 color=#FFAF64F8 width=2.0 dash=solid
+openhikes-hiking-routes-z13-7 zooms=12.0..13.0 networks=1 color=#FF006666 width=2.5 dash=solid
+openhikes-hiking-routes-z13-8 zooms=12.0..13.0 networks=3,5,7,9,11,13,15 color=#FF37B6B0 width=2.0 dash=solid
 openhikes-hiking-routes-z14-0 zooms=13.0..24.0 networks=1,3,5,7,9,11,13,15 color=#80565256 width=4.0 dash=solid
 openhikes-hiking-routes-z14-1 zooms=13.0..24.0 networks=10,11,12,13,14,15 color=#FFB20303 width=9.0 dash=solid
 openhikes-hiking-routes-z14-2 zooms=13.0..24.0 networks=8,9 color=#FFAE2929 width=9.0 dash=solid
@@ -37,5 +37,5 @@ openhikes-hiking-routes-z14-4 zooms=13.0..24.0 networks=2,3 color=#80A76F0F widt
 openhikes-hiking-routes-z14-5 zooms=13.0..24.0 networks=3,11 color=#FFFFCC00 width=6.0 dash=solid
 openhikes-hiking-routes-z14-6 zooms=13.0..24.0 networks=2,10 color=#FFFDB23A width=5.0 dash=solid
 openhikes-hiking-routes-z14-7 zooms=13.0..24.0 networks=6,7,14,15 color=#FFFDB23A width=5.0 dash=0.4,2.0
-openhikes-hiking-routes-z14-8 zooms=13.0..24.0 networks=1 color=#FF7D31C6 width=2.5 dash=solid
-openhikes-hiking-routes-z14-9 zooms=13.0..24.0 networks=3,5,7,9,11,13,15 color=#FFAF64F8 width=2.0 dash=solid
+openhikes-hiking-routes-z14-8 zooms=13.0..24.0 networks=1 color=#FF006666 width=2.5 dash=solid
+openhikes-hiking-routes-z14-9 zooms=13.0..24.0 networks=3,5,7,9,11,13,15 color=#FF37B6B0 width=2.0 dash=solid

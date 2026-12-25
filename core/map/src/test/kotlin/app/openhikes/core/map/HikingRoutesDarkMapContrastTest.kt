@@ -90,7 +90,14 @@ class HikingRoutesDarkMapContrastTest {
         // nearest to the bar.
         assertThat(contrast(HikingRoutesStyle.OverDarkMap.CASING, lightest)).isWithin(FIGURE).of(4.99)
         assertThat(contrast(0xFFFFA304, lightest)).isWithin(FIGURE).of(3.61)
-        assertThat(contrast(0xFFC19AE6, lightest)).isWithin(FIGURE).of(3.11)
+        assertThat(contrast(0xFF8DB9B6, lightest)).isWithin(FIGURE).of(3.36)
+    }
+
+    @Test
+    fun aLocalHairlineAtItsFirstZoomStandsOutAgainstItsPaleBand() {
+        val strokes = HikingRoutesStyle.strokes(12).filter { it.draws(RouteNetworkSet.LOCAL) }
+        val (band, ink) = strokes
+        assertThat(contrast(ink.color, band.color)).isAtLeast(MIN_CONTRAST)
     }
 
     /** The casing goes exactly where a line could not be told from the ground without it. */
@@ -108,17 +115,17 @@ class HikingRoutesDarkMapContrastTest {
                 if (isCased) casedColors += outer.color
             }
         }
-        // International red, national blue and local purple; never regional orange.
+        // International red, national blue and local teal; never regional orange.
         assertThat(casedColors.map(::hex)).containsExactly(
             "#FFB20303",
             "#FFE10404",
             "#FFAE2929",
             "#FF152EEC",
             "#FF2B43F8",
-            "#FF7D31C6"
+            "#FF006666"
         )
         // The issue's figures: the three base inks reach about 1.0 to 2.5:1 over the dark palette.
-        for (ink in listOf(0xFFB20303, 0xFF152EEC, 0xFF7D31C6)) {
+        for (ink in listOf(0xFFB20303, 0xFF152EEC, 0xFF006666)) {
             assertThat(darkPaletteGrounds().minOf { contrast(ink, it) }).isLessThan(1.3)
             assertThat(darkPaletteGrounds().maxOf { contrast(ink, it) }).isLessThan(2.5)
         }

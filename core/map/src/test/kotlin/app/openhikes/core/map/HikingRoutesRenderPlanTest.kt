@@ -66,12 +66,8 @@ class HikingRoutesRenderPlanTest {
         assertThat(layers.zipWithNext().all { (lower, upper) -> lower.minZoom <= upper.minZoom }).isTrue()
     }
 
-    /**
-     * The fixture was written from this plan before the dark maps' casing came in: a light map
-     * still draws exactly those layers, with the same ids, zooms, filters, colors, widths and dashes.
-     */
     @Test
-    fun overALightMapTheLinesAreWaymarkedTrailsOwnAsTheyWereBeforeTheCasing() {
+    fun aLightMapDrawsTheNetworkInksWithoutCasings() {
         val overLight = HikingRoutesRenderPlan.linesOver(mapIsDark = false)
         assertThat(overLight.casings).isEmpty()
         assertThat(overLight.strokes).isEqualTo(layers)

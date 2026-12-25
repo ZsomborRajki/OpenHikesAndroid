@@ -78,8 +78,8 @@ data class WaymarkRule(
 )
 
 /**
- * How the hiking-routes layer looks at each slippy zoom: Waymarked Trails' map style, figure for
- * figure, as the iOS app draws it (`HikingRoutesStyle.swift`).
+ * How the hiking-routes layer looks at each slippy zoom: Waymarked Trails' map style with teal local
+ * routes so their ink stays distinct from national blue even with a red-green deficiency.
  *
  * | Zooms  | Lines                                         | Signs              |
  * |--------|-----------------------------------------------|--------------------|
@@ -171,7 +171,7 @@ object HikingRoutesStyle {
      * which draw dark whatever the phone's theme, as every other map draws a light page whatever
      * it. The map drawn decides, never the phone.
      *
-     * **Why.** Waymarked Trails' international red, national blue and local purple are dark inks.
+     * **Why.** International red, national blue and local teal are dark inks.
      * Over the dark map's ground (its land, woods, rock, ice and water) they reach about 1.0 to
      * 2.5:1, so only their hue sets them apart from it: lost to a hiker with low vision or color
      * blindness, and to anyone reading the map in sunlight. WCAG asks 3:1 of a graphic.
@@ -197,8 +197,8 @@ object HikingRoutesStyle {
      *   half a tile pixel is one device pixel on a 2x screen, which smoothing can split into two
      *   half-lit ones, at 2.5:1 against water or a sunlit glacier.
      * - **Regional orange is not cased,** nor is the pale band a local route is drawn on at zoom
-     *   12. Theirs are light inks that clear 3:1 over every dark ground already (3.6 and 3.1:1 at
-     *   worst, over that sunlit glacier; 4.2 and 3.6:1 over water), and a light casing would bring
+     *   12. Theirs are light inks that clear 3:1 over every dark ground already (3.6 and 3.4:1 at
+     *   worst, over that sunlit glacier), and a light casing would bring
      *   their edge down to 1.0 to 1.6:1 against it: a crisp orange line would read as a wider,
      *   blurred cream one. Left as they are, the light inks meet the ground and the dark ones
      *   their casing, each at 3:1 or more.
@@ -208,7 +208,7 @@ object HikingRoutesStyle {
      * - **No shadows.** The see-through shadows under local and regional lines from zoom 13
      *   lift a line off a light page. Over a dark one they are next to nothing (1.0 to 1.9:1),
      *   and a shadow would lie between a local line and its casing, dimming the casing where the
-     *   purple meets it to under 3:1, so [strokes] leaves them out.
+     *   teal meets it to under 3:1, so [strokes] leaves them out.
      */
     object OverDarkMap {
         /** The casing's ARGB color. */
@@ -256,15 +256,15 @@ object HikingRoutesStyle {
     private const val REGIONAL_LIGHT = 0xFFFFCC00
     private const val REGIONAL_PALE = 0xFFFDB23A
     private const val REGIONAL_SHADOW = 0x80A76F0F
-    private const val LOCAL = 0xFF7D31C6
-    private const val LOCAL_LIGHT = 0xFFAF64F8
-    private const val LOCAL_BAND = 0xFFC19AE6
+    private const val LOCAL = 0xFF006666
+    private const val LOCAL_LIGHT = 0xFF37B6B0
+    private const val LOCAL_BAND = 0xFF8DB9B6
     private const val LOCAL_SHADOW = 0x80565256
 
     private const val INTERNATIONAL_FRAME = 0xFFB20303
     private const val NATIONAL_FRAME = 0xFF142EEB
     private const val REGIONAL_FRAME = 0xFFFCA305
-    private const val LOCAL_FRAME = 0xFF8C00DB
+    private const val LOCAL_FRAME = LOCAL
 
     // Signs: one line's spacing, the same sign's distance, and the room around any sign, from a
     // continent's view inward.
