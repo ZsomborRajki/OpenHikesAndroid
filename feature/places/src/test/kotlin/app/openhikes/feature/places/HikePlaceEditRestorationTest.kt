@@ -5,12 +5,14 @@ import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -21,10 +23,13 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -99,6 +104,18 @@ class HikePlaceEditRestorationTest {
 
         assertThat(app.isEditing).isTrue()
         assertThat(app.place.editNote.value).isEqualTo(BoundedText.boundedOrEmpty(note, TextBound.NOTES))
+    }
+
+    @Test
+    fun aNoteThatFitsComesBackAsItWasTypedHoweverManyUnitsItsEmojiTake() = runTest {
+        val note = "\uD83C\uDF32".repeat(3_000) + "\n"
+        launchApp()
+        app.place.onStartEdit()
+        app.place.onEditNoteChange(note)
+
+        endProcess()
+
+        assertThat(app.place.editNote.value).isEqualTo(note)
     }
 
     @Test
@@ -194,6 +211,105 @@ class HikePlaceEditRestorationTest {
     }
 
     @Test
+    fun editTappedBeforeAnUnansweredSaveIsSettledOpensWhatWasTyped() = runTest {
+        launchApp()
+        typeEdit()
+        app.place.onSaveEdit()
+        savedState.save()
+
+        val slowAnswer = restartWithTheSaveUnsettled()
+        app.place.onStartEdit()
+        advanceUntilIdle()
+
+        assertEditIsOpenAsTyped()
+        slowAnswer.complete(Unit)
+        advanceUntilIdle()
+        assertEditIsOpenAsTyped()
+    }
+
+    @Test
+    fun editTappedBeforeASaveThatWentThroughIsSettledOpensThePlaceAsSaved() = runTest {
+        launchApp()
+        typeEdit()
+        app.place.onSaveEdit()
+        savedState.save()
+        advanceUntilIdle()
+
+        val slowAnswer = restartWithTheSaveUnsettled()
+        app.place.onStartEdit()
+        app.place.onEditNameChange("South Boathouse")
+        slowAnswer.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(app.isEditing).isTrue()
+        assertThat(app.place.editName.value).isEqualTo("South Boathouse")
+        assertThat(app.place.uiState.value.editSymbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(app.place.editNote.value).isEqualTo("Rowing boats.\nClosed in")
+    }
+
+    @Test
+    fun aSecondTapOnSaveWhileOneIsUnderWayWritesNothing() = runTest {
+        launchApp()
+        typeEdit()
+        hikes.nextPlaceSaveFailure = IOException("Disk full")
+
+        app.place.onSaveEdit()
+        app.place.onSaveEdit()
+        advanceUntilIdle()
+
+        assertThat(stored(BOATHOUSE.id)).isEqualTo(BOATHOUSE)
+        assertThat(app.place.uiState.value.showSaveRefusal).isTrue()
+        assertEditIsOpenAsTyped()
+    }
+
+    @Test
+    fun theAnswerToACanceledSaveLeavesTheNextEditOpen() = runTest {
+        for (failure in listOf(null, IOException("Disk full"))) {
+            launchApp()
+            typeEdit()
+            hikes.nextPlaceSaveFailure = failure
+            app.place.onSaveEdit()
+            app.place.onCancelEdit()
+            app.place.onStartEdit()
+            app.place.onEditNameChange("South Boathouse")
+            advanceUntilIdle()
+
+            assertThat(app.place.uiState.value.showSaveRefusal).isEqualTo(failure != null)
+            assertThat(app.isEditing).isTrue()
+            assertThat(app.place.editName.value).isEqualTo("South Boathouse")
+            app.end()
+        }
+    }
+
+    @Test
+    fun theFailureOfACanceledSaveIsNotTakenForTheAnswerToTheNextOne() = runTest {
+        val busyHikes = BusyHikes(hikes)
+        launchApp(busyHikes)
+        typeEdit()
+        hikes.nextPlaceSaveFailure = IOException("Disk full")
+        val canceledSave = CompletableDeferred<Unit>().also { busyHikes.gate = it }
+        app.place.onSaveEdit()
+        advanceUntilIdle()
+        app.place.onCancelEdit()
+        app.place.onStartEdit()
+        app.place.onEditNameChange("South Boathouse")
+        val nextSave = CompletableDeferred<Unit>().also { busyHikes.gate = it }
+        app.place.onSaveEdit()
+        advanceUntilIdle()
+
+        canceledSave.complete(Unit)
+        advanceUntilIdle()
+        savedState.save()
+        nextSave.complete(Unit)
+        advanceUntilIdle()
+        assertThat(stored(BOATHOUSE.id).name).isEqualTo("South Boathouse")
+        assertThat(app.isEditing).isFalse()
+
+        restart()
+        assertThat(app.wasEverEditing).isFalse()
+    }
+
+    @Test
     fun aSaveThatFailedLeavesTheEditOpenUnlessItWasCanceledMeanwhile() = runTest {
         launchApp()
         typeEdit()
@@ -231,8 +347,7 @@ class HikePlaceEditRestorationTest {
         launchApp()
         typeEdit()
         savedState.save()
-        savedState.restart()
-        app = App()
+        startNextProcess()
         assertThat(app.place.uiState.value.isLoaded).isFalse()
 
         endProcess()
@@ -240,8 +355,8 @@ class HikePlaceEditRestorationTest {
         assertEditIsOpenAsTyped()
     }
 
-    private fun TestScope.launchApp() {
-        app = App()
+    private fun TestScope.launchApp(hikes: HikeRepository = this@HikePlaceEditRestorationTest.hikes) {
+        app = App(hikes)
         advanceUntilIdle()
     }
 
@@ -273,13 +388,33 @@ class HikePlaceEditRestorationTest {
     }
 
     private fun TestScope.restart(
-        hikes: FakeHikeRepository = this@HikePlaceEditRestorationTest.hikes,
+        hikes: HikeRepository = this@HikePlaceEditRestorationTest.hikes,
+        library: LibraryStorage = LibraryStorage.Durable
+    ) {
+        startNextProcess(hikes, library)
+        advanceUntilIdle()
+    }
+
+    /** Ends the process and starts the next one, which has not run anything yet. */
+    private fun startNextProcess(
+        hikes: HikeRepository = this@HikePlaceEditRestorationTest.hikes,
         library: LibraryStorage = LibraryStorage.Durable
     ) {
         app.end()
         savedState.restart()
         app = App(hikes, library)
+    }
+
+    /** The place is on screen, and what the hike says of the *Save* before waits for the gate returned. */
+    private fun TestScope.restartWithTheSaveUnsettled(): CompletableDeferred<Unit> {
+        val busyHikes = BusyHikes(hikes)
+        startNextProcess(busyHikes)
+        // The screen asked for the hike as it was built. Who asks from here on waits.
+        val gate = CompletableDeferred<Unit>().also { busyHikes.gate = it }
         advanceUntilIdle()
+        assertThat(app.place.uiState.value.row).isNotNull()
+        assertThat(app.isEditing).isFalse()
+        return gate
     }
 
     private suspend fun stored(placeId: String): TrailPoint =
@@ -287,7 +422,7 @@ class HikePlaceEditRestorationTest {
 
     /** One process of the app with the place open, sharing only the hikes and the saved state with the last. */
     private inner class App(
-        hikes: FakeHikeRepository = this@HikePlaceEditRestorationTest.hikes,
+        hikes: HikeRepository = this@HikePlaceEditRestorationTest.hikes,
         library: LibraryStorage = LibraryStorage.Durable
     ) {
         val place = HikePlaceDetailViewModel(
@@ -320,6 +455,28 @@ class HikePlaceEditRestorationTest {
         fun end() {
             screen.cancel()
             viewModels.clear()
+        }
+    }
+
+    /** Has whatever is asked of the hikes while a [gate] is set wait for it, like a busy database. */
+    private class BusyHikes(private val repository: FakeHikeRepository) : HikeRepository by repository {
+        var gate: CompletableDeferred<Unit>? = null
+
+        override fun observeHike(hikeId: HikeId): Flow<Hike?> {
+            val gate = gate
+            return repository.observeHike(hikeId).onStart { gate?.await() }
+        }
+
+        override suspend fun editPlace(
+            hikeId: HikeId,
+            placeId: String,
+            name: String,
+            symbol: TrailPlaceSymbol?,
+            note: String,
+            coordinate: GeoCoordinate?
+        ): Result<Boolean> {
+            gate?.await()
+            return repository.editPlace(hikeId, placeId, name, symbol, note, coordinate)
         }
     }
 

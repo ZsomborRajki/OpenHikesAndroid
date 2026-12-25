@@ -28,4 +28,4 @@ internal fun <T : Any> SavedStateHandle.restoredDraft(key: String, serializer: K
 
 /** Cut to the length a place stores. Text within [bound] stays as typed, a space at its end included. */
 internal fun String.cutTo(bound: TextBound): String =
-    if (length <= bound.characters) this else BoundedText.boundedOrEmpty(this, bound)
+    if (BoundedText.fits(this, bound)) this else BoundedText.boundedOrEmpty(this, bound)

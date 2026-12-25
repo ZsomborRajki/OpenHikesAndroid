@@ -35,6 +35,7 @@ import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -226,7 +228,9 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
             )
         )
         HikePlaceEditDraft.keepIn(savedState, ::openEdit)
-        restoredDraft?.takeIf { it.isBeingSaved }?.let(::settleUnansweredSave)
+        if (editorState.value.edit == EditStage.SAVE_UNANSWERED) {
+            viewModelScope.launch { settleUnansweredSave(readPlace()) }
+        }
         observePlacePins()
         observePlacePhotoPins()
         observeWikidataItem()
@@ -243,18 +247,19 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         )
     }
 
+    /** Waits for as long as the hike cannot be read or does not have the place. */
+    private suspend fun readPlace(): TrailPoint = hikeRepository.observeHike(hikeId)
+        .mapNotNull { hike -> hike?.places?.firstOrNull { it.id == placeId } }
+        .first()
+
     /**
-     * Ends the edit [draft] was left in if its *Save* still reached the hike before the process
-     * ended, and opens it again if it did not. Until the place can be read the draft stays as it is.
+     * Ends the restored edit if [place] shows that its *Save* still reached the hike before the
+     * process ended, and opens it again if it did not. Until the place is read the draft stays as it is.
      */
-    private fun settleUnansweredSave(draft: HikePlaceEditDraft) {
-        viewModelScope.launch {
-            val place = hikeRepository.observeHike(hikeId)
-                .mapNotNull { hike -> hike?.places?.firstOrNull { it.id == placeId } }
-                .first()
-            val edit = if (draft.isStoredAs(place)) EditStage.NONE else EditStage.OPEN
-            editorState.update { if (it.edit == EditStage.SAVE_UNANSWERED) it.copy(edit = edit) else it }
-        }
+    private fun settleUnansweredSave(place: TrailPoint) {
+        if (editorState.value.edit != EditStage.SAVE_UNANSWERED) return
+        val isSaved = restoredDraft?.isStoredAs(place) == true
+        editorState.update { it.copy(edit = if (isSaved) EditStage.NONE else EditStage.OPEN) }
     }
 
     override fun onCleared() {
@@ -291,8 +296,10 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     }
 
     fun onStartEdit() {
-        val place = uiState.value.row?.place ?: return
-        if (!place.isHikersOwn) return
+        val place = uiState.value.row?.place?.takeIf { it.isHikersOwn } ?: return
+        // The screen may show the place before the restored edit is settled, which this must not type over.
+        settleUnansweredSave(place)
+        if (editorState.value.edit != EditStage.NONE) return
         editNameFlow.value = place.name
         editNoteFlow.value = place.note
         editorState.update {
@@ -320,27 +327,28 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         editorState.update { it.copy(edit = EditStage.NONE) }
     }
 
+    /** Saves the edit, once: until the hike has answered, another tap does nothing. */
     fun onSaveEdit() {
+        if (editorState.value.edit != EditStage.OPEN) return
+        val saving = editorState.updateAndGet { it.copy(edit = EditStage.SAVING, saves = it.saves + 1) }
         val name = editNameFlow.value
-        val symbol = editorState.value.symbol
         val note = editNoteFlow.value
-        editorState.update { if (it.edit == EditStage.OPEN) it.copy(edit = EditStage.SAVING) else it }
         viewModelScope.launch {
             val result = hikeRepository.editPlace(
                 hikeId = hikeId,
                 placeId = placeId,
                 name = name,
-                symbol = symbol,
+                symbol = saving.symbol,
                 note = note
             )
-            if (result.isSuccess) {
-                editorState.update { it.copy(edit = EditStage.NONE, showSaveRefusal = false) }
-            } else {
-                editorState.update {
-                    // One canceled meanwhile stays closed.
-                    val edit = if (it.edit == EditStage.SAVING) EditStage.OPEN else it.edit
-                    it.copy(edit = edit, showSaveRefusal = true)
+            editorState.update {
+                val edit = when {
+                    // Canceled meanwhile. It stays closed, and an edit opened since is not this one.
+                    it.edit != EditStage.SAVING || it.saves != saving.saves -> it.edit
+                    result.isSuccess -> EditStage.NONE
+                    else -> EditStage.OPEN
                 }
+                it.copy(edit = edit, showSaveRefusal = result.isFailure)
             }
         }
     }
@@ -531,6 +539,8 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
 
     private data class EditorOverlayState(
         val edit: EditStage = EditStage.NONE,
+        /** How many saves were begun, which tells the answer to the last one from a late one. */
+        val saves: Int = 0,
         val symbol: TrailPlaceSymbol? = null,
         val showRemoveDialog: Boolean = false,
         val showSaveRefusal: Boolean = false,
