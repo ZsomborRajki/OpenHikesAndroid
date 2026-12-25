@@ -104,7 +104,9 @@ class AddHikePlaceReturnTest {
     @Test
     fun aCleanFormDoesNotHoldTheRequest() {
         composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
-        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
     }
 
     @Test
