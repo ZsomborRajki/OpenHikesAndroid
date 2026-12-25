@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 /**
  * Tells the hiker that a hike on this watch waits for them, in the words of the Record screen it
  * opens. It only shows and opens: Continue, Save, and Discard stay on that screen, and opening it
- * leaves the notification up until one of them is done.
+ * leaves the notification up until one of them is done. It is no ongoing activity: nothing records.
  *
  * It alerts once for each hike. The tile and the phone's messages start the app's process many times
  * while a hike may wait, and each start posts the notification again, for a hiker who swiped it away

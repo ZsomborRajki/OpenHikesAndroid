@@ -26,6 +26,9 @@ data class TextBound(val characters: Int) {
 
 /**
  * Trims and bounds free text strictly on extended grapheme cluster boundaries (UAX #29).
+ *
+ * `java.text.BreakIterator` finds them on JDK 20+ and, through ICU, on Android, so this module
+ * needs nothing of Android's for it.
  */
 object BoundedText {
     fun bounded(raw: String?, bound: TextBound): String? = bounded(raw, bound.characters, bound.utf8Bytes)

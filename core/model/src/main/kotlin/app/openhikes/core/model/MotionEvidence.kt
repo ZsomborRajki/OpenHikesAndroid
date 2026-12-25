@@ -107,7 +107,8 @@ data class MotionReading(
  *   noticing would otherwise look like a rest. A phone without a significant-motion sensor never
  *   says still: a quiet counter alone is as true of a car as of a rest.
  * - **Carried** ([RecordingMotionState.NON_PEDESTRIAN]) is never said: neither sensor tells a ride
- *   from a roll or a scramble. Auto-Pause keeps telling a ride by the speed GPS measures.
+ *   from a roll or a scramble. Auto-Pause keeps telling a ride by the speed GPS measures, and no
+ *   point of a recording is marked as carried from this evidence.
  *
  * Everything else, including a counter that has not reported yet, is
  * [RecordingMotionState.UNKNOWN], which leaves Auto-Pause on positions alone. Readings live in

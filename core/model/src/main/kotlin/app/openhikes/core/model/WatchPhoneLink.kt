@@ -7,7 +7,7 @@ enum class WatchPhoneReach {
     /** Nothing asked yet: a cold start before the first check. */
     UNKNOWN,
 
-    /** Asked the phone for its reading and waiting for it. */
+    /** Asked the phone for its reading, with no answer to go by until it comes. */
     CHECKING,
 
     /** The phone answered, or stayed silent while in reach (nothing is recording there). */
@@ -21,11 +21,19 @@ enum class WatchPhoneReach {
  * The watch's whole picture of the phone's recording: one reading at most, and the button waiting
  * on it. Every surface on the watch (its app, its tile, its ongoing activity) draws from this one
  * value, so they cannot disagree.
+ *
+ * Asked again, the phone's last answer stays on screen until the next one replaces it, so
+ * [display] alone does not say that an ask is out: [isAwaitingAnswer] does, for whoever must not act
+ * on an answer about to be replaced, above all a Start on the watch.
  */
 data class WatchPhoneLinkState(
     val reach: WatchPhoneReach = WatchPhoneReach.UNKNOWN,
     val held: HeldPhoneRecording? = null,
-    val wait: WatchCommandWait = WatchCommandWait()
+    val wait: WatchCommandWait = WatchCommandWait(),
+    /** An ask is out that neither the phone nor its silence has answered yet. */
+    val isAwaitingAnswer: Boolean = false,
+    /** When the phone, or its silence, last answered, on the watch's own monotonic clock. */
+    val answeredAtMonotonicMillis: Long? = null
 ) {
     val display: WatchPhoneRecordingDisplay
         get() {
@@ -39,11 +47,45 @@ data class WatchPhoneLinkState(
             }
         }
 
-    /** The watch asked the phone for its reading. What it already holds stays until replaced. */
-    fun checking(): WatchPhoneLinkState =
-        if (reach == WatchPhoneReach.IN_REACH && held != null) this else copy(reach = WatchPhoneReach.CHECKING)
+    /**
+     * Whether there is an answer to go by. "Out of reach" stands until a phone is found. What the
+     * phone, or its silence, said counts for as long as a reading of its is believed
+     * ([HeldPhoneRecording.EXPIRY_MILLIS]): this morning's "not recording" says nothing of now.
+     */
+    fun isSettledAt(nowMonotonicMillis: Long): Boolean = when (reach) {
+        WatchPhoneReach.OUT_OF_REACH -> true
+        WatchPhoneReach.IN_REACH ->
+            answeredAtMonotonicMillis != null &&
+                nowMonotonicMillis - answeredAtMonotonicMillis < HeldPhoneRecording.EXPIRY_MILLIS
+        WatchPhoneReach.UNKNOWN, WatchPhoneReach.CHECKING -> false
+    }
 
-    /** A reading arrived from the phone, by push or as part of an answer. */
+    /**
+     * The watch asks the phone for its reading. A settled answer ([isSettledAt]) stays until the new
+     * one replaces it.
+     */
+    fun checking(atMonotonicMillis: Long): WatchPhoneLinkState {
+        val current = expiredAt(atMonotonicMillis)
+        return current.copy(
+            reach = if (current.isSettledAt(atMonotonicMillis)) current.reach else WatchPhoneReach.CHECKING,
+            isAwaitingAnswer = true
+        )
+    }
+
+    /**
+     * The link took the ask, so a phone is in reach. That alone replaces "out of reach"; what it
+     * records is for its answer to say.
+     */
+    fun phoneFound(): WatchPhoneLinkState = if (reach == WatchPhoneReach.OUT_OF_REACH) {
+        copy(reach = WatchPhoneReach.CHECKING, isAwaitingAnswer = true)
+    } else {
+        this
+    }
+
+    /**
+     * A reading arrived from the phone, by push or as part of an answer. Any that is not older than
+     * the one held says what the phone does now, and so answers an ask that is out.
+     */
     fun received(reading: WatchPhoneRecording, atMonotonicMillis: Long): WatchPhoneLinkState {
         val current = held
         val kept = reading.reading(holding = current?.recording)
@@ -62,7 +104,13 @@ data class WatchPhoneLinkState(
                 heldSinceMonotonicMillis = continued?.heldSinceMonotonicMillis ?: atMonotonicMillis
             )
         }
-        return copy(reach = WatchPhoneReach.IN_REACH, held = nextHeld)
+        val isCurrent = kept === reading
+        return copy(
+            reach = WatchPhoneReach.IN_REACH,
+            held = nextHeld,
+            isAwaitingAnswer = isAwaitingAnswer && !isCurrent,
+            answeredAtMonotonicMillis = if (isCurrent) atMonotonicMillis else answeredAtMonotonicMillis
+        )
     }
 
     fun answered(answer: WatchCommandAnswer, atMonotonicMillis: Long): WatchPhoneLinkState {
@@ -76,9 +124,17 @@ data class WatchPhoneLinkState(
     /**
      * The phone was asked and said nothing in time. A phone in reach with OpenHikes recording always
      * answers, because its recorder keeps the app's process alive; silence means nothing is running.
+     * A hike held is still shown until its reading expires.
      */
-    fun silent(): WatchPhoneLinkState =
-        if (reach == WatchPhoneReach.CHECKING) copy(reach = WatchPhoneReach.IN_REACH) else this
+    fun silent(atMonotonicMillis: Long): WatchPhoneLinkState = if (isAwaitingAnswer) {
+        copy(
+            reach = WatchPhoneReach.IN_REACH,
+            isAwaitingAnswer = false,
+            answeredAtMonotonicMillis = atMonotonicMillis
+        )
+    } else {
+        this
+    }
 
     /** The phone went out of reach. An out-of-range reading is not a current one. */
     fun phoneLost(): WatchPhoneLinkState =

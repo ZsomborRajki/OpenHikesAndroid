@@ -10,8 +10,8 @@ import javax.inject.Inject
  * Hands the phone's messages to [PhoneRecordingRepository], including while the watch app is not
  * running, so the tile and the ongoing activity follow a hike started on the phone.
  *
- * The watch's only entry for phone messages (through `:core:wearable`'s listener service): it
- * registers no live listener, so nothing is handled twice.
+ * Like the watch's other receivers it hears the phone only through `:core:wearable`'s listener
+ * service: the watch registers no live listener, so nothing is handled twice.
  */
 class PhoneLinkReceiver @Inject constructor(
     private val repository: PhoneRecordingRepository,
