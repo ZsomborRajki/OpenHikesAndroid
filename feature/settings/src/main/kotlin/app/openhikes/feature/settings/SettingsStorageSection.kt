@@ -85,6 +85,7 @@ internal fun SettingsStorageSection(
     keptTileBytes: Long?,
     autoSavesTiles: Boolean,
     actions: SettingsStorageActions,
+    hasUnreadTileClaims: Boolean = false,
     keptTilesDeleteFailed: Boolean = false
 ) {
     val breakdown = storageBreakdown(offlineMapsBytes, photoBytes, mapCacheBytes, keptTileBytes)
@@ -92,11 +93,12 @@ internal fun SettingsStorageSection(
     SettingsSection(
         footer = stringResource(R.string.settings_map_cache_footer)
     ) {
-        StorageSummary(breakdown = breakdown)
+        StorageSummary(breakdown = breakdown, isLowerBound = hasUnreadTileClaims)
         SectionDivider()
         StorageAmountRows(
             offlineMapsBytes = offlineMapsBytes,
             keptTileBytes = keptTileBytes,
+            hasUnreadTileClaims = hasUnreadTileClaims,
             photoBytes = photoBytes,
             mapCacheBytes = mapCacheBytes,
             onOpenOfflineMaps = actions.onOpenOfflineMaps
@@ -120,7 +122,9 @@ internal fun SettingsStorageSection(
         SectionDivider()
         StorageActionRow(
             title = stringResource(R.string.settings_delete_saved_tiles),
-            enabled = keptTileBytes != null && mapCacheBytes != null && (keptTileBytes > 0L || canClearMapCache),
+            enabled = keptTileBytes != null &&
+                mapCacheBytes != null &&
+                (keptTileBytes > 0L || hasUnreadTileClaims || canClearMapCache),
             isDestructive = true,
             testTag = OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES,
             onClick = { confirmsDeleteAll = true }
@@ -143,6 +147,7 @@ internal fun SettingsStorageSection(
 private fun ColumnScope.StorageAmountRows(
     offlineMapsBytes: Long,
     keptTileBytes: Long?,
+    hasUnreadTileClaims: Boolean,
     photoBytes: Long?,
     mapCacheBytes: Long?,
     onOpenOfflineMaps: () -> Unit
@@ -153,6 +158,7 @@ private fun ColumnScope.StorageAmountRows(
         part = Part.HIKE_MAPS,
         title = stringResource(R.string.settings_hike_maps_title),
         bytes = keptTileBytes,
+        isLowerBound = hasUnreadTileClaims,
         testTag = OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW
     )
     SectionDivider()
@@ -233,7 +239,7 @@ private fun DeleteSavedTilesDialog(onConfirm: () -> Unit, onDismiss: () -> Unit)
 }
 
 @Composable
-private fun StorageSummary(breakdown: StorageBreakdown?) {
+private fun StorageSummary(breakdown: StorageBreakdown?, isLowerBound: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -249,9 +255,13 @@ private fun StorageSummary(breakdown: StorageBreakdown?) {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            StorageAmount(bytes = breakdown?.totalBytes, style = MaterialTheme.typography.titleMedium)
+            StorageAmount(
+                bytes = breakdown?.totalBytes,
+                style = MaterialTheme.typography.titleMedium,
+                isLowerBound = isLowerBound
+            )
         }
-        StorageBar(breakdown = breakdown)
+        StorageBar(breakdown = breakdown.takeUnless { isLowerBound })
     }
 }
 
@@ -327,7 +337,7 @@ private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StorageAmountRow(part: Part, title: String, bytes: Long?, testTag: String) {
+private fun StorageAmountRow(part: Part, title: String, bytes: Long?, testTag: String, isLowerBound: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -345,7 +355,7 @@ private fun StorageAmountRow(part: Part, title: String, bytes: Long?, testTag: S
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        StorageAmount(bytes = bytes, style = MaterialTheme.typography.bodyMedium)
+        StorageAmount(bytes = bytes, style = MaterialTheme.typography.bodyMedium, isLowerBound = isLowerBound)
     }
 }
 
@@ -381,11 +391,16 @@ private fun StorageActionRow(
 
 /** An amount, or "…" read aloud as *Measuring* until it is known. */
 @Composable
-private fun StorageAmount(bytes: Long?, style: TextStyle) {
+private fun StorageAmount(bytes: Long?, style: TextStyle, isLowerBound: Boolean = false) {
     val measuring = stringResource(R.string.settings_storage_measuring_description)
     val placeholder = stringResource(R.string.settings_photos_storage_measuring)
     Text(
-        text = if (bytes != null) storageSizeText(bytes) else placeholder,
+        text = when {
+            bytes == null -> placeholder
+            isLowerBound && bytes == 0L -> stringResource(R.string.settings_storage_unavailable)
+            isLowerBound -> stringResource(R.string.settings_storage_lower_bound, storageSizeText(bytes))
+            else -> storageSizeText(bytes)
+        },
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = if (bytes == null) Modifier.semantics { contentDescription = measuring } else Modifier

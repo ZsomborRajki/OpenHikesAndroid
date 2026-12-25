@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">A Health Connect nem érhető el ezen az eszközön.</string>
     <string name="settings_section_photos">Fotók</string>
     <string name="settings_section_storage">Tárhely</string>
+    <string name="settings_storage_unavailable">Nem érhető el</string>
     <string name="settings_storage_on_this_device">Ezen az eszközön</string>
     <string name="settings_storage_measuring_description">Mérés</string>
     <string name="settings_map_cache_title">Térkép-gyorsítótár</string>

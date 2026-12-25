@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">O Health Connect não está disponível neste dispositivo.</string>
     <string name="settings_section_photos">Fotos</string>
     <string name="settings_section_storage">Armazenamento</string>
+    <string name="settings_storage_unavailable">Não disponível</string>
     <string name="settings_storage_on_this_device">Neste dispositivo</string>
     <string name="settings_storage_measuring_description">A medir</string>
     <string name="settings_map_cache_title">Cache do mapa</string>

@@ -133,6 +133,8 @@ data class SettingsUiState(
      * they are being deleted.
      */
     val keptTileBytes: Long? = null,
+    /** Saved tiles may remain even when none could be counted. */
+    val hasUnreadTileClaims: Boolean = false,
     /** The last *Delete All Saved Tiles* left some tiles behind; [keptTileBytes] is what is left. */
     val keptTilesDeleteFailed: Boolean = false,
     val isLoaded: Boolean = false,

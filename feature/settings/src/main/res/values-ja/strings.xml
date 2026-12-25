@@ -50,6 +50,7 @@
     <string name="settings_offline_maps_empty">ダウンロードなし</string>
     <string name="settings_photos_storage_title">写真</string>
     <string name="settings_section_storage">ストレージ</string>
+    <string name="settings_storage_unavailable">利用できません</string>
     <string name="settings_storage_on_this_device">このデバイス上</string>
     <string name="settings_storage_measuring_description">計測中</string>
     <string name="settings_map_cache_title">マップのキャッシュ</string>

@@ -66,6 +66,7 @@
     <string name="settings_health_connect_unavailable_summary">Health Connect bu cihazda kullanılamıyor.</string>
     <string name="settings_section_photos">Fotoğraflar</string>
     <string name="settings_section_storage">Depolama</string>
+    <string name="settings_storage_unavailable">Kullanılamıyor</string>
     <string name="settings_storage_on_this_device">Bu cihazda</string>
     <string name="settings_storage_measuring_description">Ölçülüyor</string>
     <string name="settings_map_cache_title">Harita önbelleği</string>
