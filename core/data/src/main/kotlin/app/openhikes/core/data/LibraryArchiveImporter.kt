@@ -110,7 +110,7 @@ internal class LibraryArchiveImporter(
         return when {
             sanitized == null -> HikeOutcome.Unreadable
             hikeDao.getHikeById(sanitized.id) != null -> HikeOutcome.AlreadyPresent
-            else -> commit(withFreshChildIds(sanitized), staged)
+            else -> photoStore.withArchiveWrites { commit(withFreshChildIds(sanitized), staged) }
         }
     }
 

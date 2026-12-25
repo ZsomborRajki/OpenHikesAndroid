@@ -6,6 +6,8 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.FileDescriptor
 import java.io.SyncFailedException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -53,6 +55,40 @@ class DiskHikePhotoStoreTest {
         assertThat(written).isEqualTo(original)
         assertThat(photoFiles()).containsExactly(original)
         assertThat(original.readBytes()).isEqualTo(BYTES)
+    }
+
+    @Test
+    fun anImportWaitsForASweepThatAlreadyStartedReadingRows() = runTest {
+        val disk = store()
+        val steps = mutableListOf<String>()
+
+        disk.reclaimOrphans(
+            loadPhotos = {
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    disk.withArchiveWrites { steps += "write" }
+                }
+                steps += "snapshot"
+                emptyList()
+            },
+            nowEpochMillis = HikePhotoStore.ORPHAN_GRACE_PERIOD_MILLIS
+        )
+        testScheduler.runCurrent()
+
+        assertThat(steps).containsExactly("snapshot", "write").inOrder()
+    }
+
+    @Test
+    fun aNewProcessSweepsAnArchiveOriginalLeftWithoutARow() = runTest {
+        val disk = store()
+        disk.withArchiveWrites {
+            disk.writeOriginal(PHOTO.id, BYTES, PHOTO.pathExtension).getOrThrow()
+            check(original.setLastModified(1L))
+        }
+
+        val removed = store().reclaimOrphans({ emptyList() }, HikePhotoStore.ORPHAN_GRACE_PERIOD_MILLIS + 1L)
+
+        assertThat(removed).isEqualTo(1)
+        assertThat(original.exists()).isFalse()
     }
 
     @Test

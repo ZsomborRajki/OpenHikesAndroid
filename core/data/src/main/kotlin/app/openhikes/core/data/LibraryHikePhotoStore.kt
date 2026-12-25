@@ -60,8 +60,6 @@ internal class LibraryHikePhotoStore(
 
     override suspend fun originalFile(photo: HikePhoto): File? = store().originalFile(photo)
 
-    override suspend fun deleteFiles(photo: HikePhoto) = store().deleteFiles(photo)
-
     override suspend fun deleteFiles(photos: List<HikePhoto>) = store().deleteFiles(photos)
 
     /**
@@ -77,12 +75,13 @@ internal class LibraryHikePhotoStore(
         }
     }
 
+    override suspend fun <T> withArchiveWrites(block: suspend () -> T): T = store().withArchiveWrites(block)
+
     override suspend fun reclaimOrphans(
-        claimedFileNames: Set<String>,
-        claimedThumbnailNames: Set<String>,
+        loadPhotos: suspend () -> List<HikePhoto>,
         nowEpochMillis: Long,
         gracePeriodMillis: Long
-    ): Int = store().reclaimOrphans(claimedFileNames, claimedThumbnailNames, nowEpochMillis, gracePeriodMillis)
+    ): Int = store().reclaimOrphans(loadPhotos, nowEpochMillis, gracePeriodMillis)
 
     /** Nothing has been removed through a store that has not been chosen yet. */
     override fun isRemoved(photoId: String): Boolean = chosen?.isRemoved(photoId) ?: false

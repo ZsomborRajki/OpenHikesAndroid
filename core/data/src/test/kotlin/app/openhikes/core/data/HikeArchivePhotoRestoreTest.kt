@@ -92,6 +92,33 @@ class HikeArchivePhotoRestoreTest {
     }
 
     @Test
+    fun anOldOriginalSurvivesASweepBeforeItsZipImportCommits() = runTest {
+        var swept = false
+        val importer = store { disk ->
+            object : HikePhotoStore by disk {
+                override suspend fun writeOriginal(
+                    photoId: String,
+                    bytes: ByteArray,
+                    pathExtension: String
+                ): Result<File> {
+                    val result = disk.writeOriginal(photoId, bytes, pathExtension)
+                    check(result.getOrThrow().setLastModified(1L))
+                    assertThat(portableDb.hikePhotoDao().getAll()).isEmpty()
+                    assertThat(disk.reclaimOrphans({ emptyList() }, NOW)).isEqualTo(0)
+                    swept = true
+                    return result
+                }
+            }
+        }
+
+        val bytes = SeededPhotoGenerator.generateJpeg(1)
+        val photo = restored(archive(UNSET_CLOCK_MARKER, bytes), importer).second.single()
+
+        assertThat(swept).isTrue()
+        assertThat(File(photosDir, photo.fileName).readBytes()).isEqualTo(bytes)
+    }
+
+    @Test
     fun aPictureTakesTheTimeInItsOwnFileOnlyWhenItCanHaveBeenTakenThen() = runTest {
         val taken = WALKED_AT + 60_000L
         val timesInFile = listOf(
