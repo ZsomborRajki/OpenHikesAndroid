@@ -242,7 +242,7 @@ private object GpxXmlWriter {
             place.elevationMeters?.takeIf { it.isFinite() }?.let { ele ->
                 sb.append("    <ele>${String.format(Locale.US, "%.2f", ele)}</ele>\n")
             }
-            val placeName = place.name.ifBlank { place.symbol ?: "Place" }
+            val placeName = GpxWaypointKind.writtenPlaceName(place.name, place.symbol)
             sb.append("    <name>").appendEscaped(placeName).append("</name>\n")
             if (place.note.isNotBlank()) {
                 sb.append("    <desc>").appendEscaped(place.note).append("</desc>\n")

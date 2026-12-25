@@ -20,9 +20,10 @@ enum class TrailPlaceSymbol(val rawValue: String) {
     WATER("Water");
 
     companion object {
+        /** In any case: an import used to store a file's `<sym>water</sym>` as written (#727). */
         fun fromStoredId(id: String?): TrailPlaceSymbol? {
             if (id.isNullOrBlank()) return null
-            return entries.firstOrNull { it.rawValue == id }
+            return entries.firstOrNull { it.rawValue.equals(id, ignoreCase = true) }
         }
     }
 }
