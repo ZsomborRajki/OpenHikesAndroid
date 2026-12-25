@@ -77,6 +77,8 @@ sealed interface RecordingAction {
     data object DismissDiscardDialog : RecordingAction
     data object RetrySave : RecordingAction
     data object TryAgain : RecordingAction
+    data class FailureSeen(val session: RecordingSessionState) : RecordingAction
+
     data object DismissFailure : RecordingAction
     data object DismissRecoveryNotice : RecordingAction
     data object DismissAddPlaceTip : RecordingAction

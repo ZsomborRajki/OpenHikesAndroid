@@ -232,10 +232,7 @@ internal class RecordingRecoverySupport(
         runtime.lastAcceptedPoint = null
         runtime.pendingResumeFlag = normalized.isNotEmpty()
         val phase = if (normalized.isEmpty()) RecordingPhase.WAITING_FOR_FIX else RecordingPhase.RECORDING
-        runtime.stateFlow.value = runtime.stateFlow.value.copy(
-            phase = phase,
-            recoveryState = RecordingRecoveryState.Resumed
-        )
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(phase = phase)
         val profile = runtime.computeEnergyProfile(isAutoPaused = false)
         if (tryEnsureServiceStarted()) {
             val registrationFailure = locationFeed.startUpdates(profile).toRecordingFailure()
@@ -244,6 +241,10 @@ internal class RecordingRecoverySupport(
                 val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
                 runtime.elevationFilter.restart(elevationMeters = carriedElevation)
                 locationOffPause.startSensorsOrBegin(recoveredAtMillis)
+                val started = runtime.stateFlow.value
+                if (started.isRunning) {
+                    runtime.stateFlow.value = started.copy(recoveryState = RecordingRecoveryState.Resumed)
+                }
                 runtime.publishSnapshots()
             } else {
                 failRecoveryRegistration(registrationFailure, recoveredAtMillis)
@@ -310,14 +311,9 @@ internal class RecordingRecoverySupport(
         onParkPausedSensors()
     }
 
-    private suspend fun tryEnsureServiceStarted(): Boolean = try {
-        serviceBridge.ensureStarted()
-        true
-    } catch (_: IllegalStateException) {
-        false
-    } catch (_: SecurityException) {
-        false
-    }
+    /** Any refusal leaves the recovered hike paused, including an unexpected service failure. */
+    private suspend fun tryEnsureServiceStarted(): Boolean =
+        unforeseenAsFailure { Result.success(serviceBridge.ensureStarted()) }.isSuccess
 }
 
 /**
