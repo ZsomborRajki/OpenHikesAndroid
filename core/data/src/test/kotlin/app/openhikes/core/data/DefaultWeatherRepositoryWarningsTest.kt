@@ -615,9 +615,7 @@ class DefaultWeatherRepositoryWarningsTest {
     }
 
     @Test
-    fun aWarningCarriedToAnotherPointByAnEarlierVersionIsReadAsNotChecked() = runTest {
-        // Earlier versions stored a fresh forecast at B together with A's standing warning, carried
-        // over by cache key alone and with no record of where it was checked.
+    fun aCorruptReadingWithNoWarningOriginIsRejectedAndRefetched() = runTest {
         val now = clock.nowEpochMillis()
         val alertAtA = storm(id = "storm-a", endsAtEpochMillis = now + Duration.ofHours(1).toMillis())
         val written = StoredWeatherReading(
@@ -628,10 +626,10 @@ class DefaultWeatherRepositoryWarningsTest {
             ),
             subject = WeatherSubject.Me(denver)
         )
-        val legacyPayload = WeatherReadingCodec.encode(written).replace(Regex(""","alertOrigin":\{[^}]*\}"""), "")
-        assertThat(legacyPayload).doesNotContain("alertOrigin")
-        store.stored = WeatherReadingCodec.decode(legacyPayload)
-        assertThat(store.stored?.snapshot?.temperatureCelsius).isEqualTo(20.0)
+        val corruptPayload = WeatherReadingCodec.encode(written).replace(Regex(""","alertOrigin":\{[^}]*\}"""), "")
+        assertThat(corruptPayload).doesNotContain("alertOrigin")
+        store.stored = WeatherReadingCodec.decode(corruptPayload)
+        assertThat(store.stored).isNull()
 
         val warningsGate = CompletableDeferred<WeatherAlerts>()
         forecast.provider = {
