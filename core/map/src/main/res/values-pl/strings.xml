@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Koniec trasy</string>
     <string name="route_edit_stretch_start_handle_description">Początek fragmentu</string>
     <string name="route_edit_stretch_end_handle_description">Koniec fragmentu</string>
-    <string name="route_edit_handle_move_forward">Przesuń do przodu</string>
-    <string name="route_edit_handle_move_backward">Przesuń do tyłu</string>
+    <string name="map_route_edit_handle_move_forward">Przesuń do przodu</string>
+    <string name="map_route_edit_handle_move_backward">Przesuń do tyłu</string>
     <string name="trail_draft_dropped_pin_description">Dodana pinezka</string>
     <string name="trail_draft_stop_pin_open_action">Pokaż szczegóły przystanku</string>
     <string name="trail_photo_pin_close_action">Zamknij zdjęcie</string>

@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -257,13 +259,23 @@ private fun OfflineCountriesLazyList(
         onTrim = onTrim
     )
 
-    LaunchedEffect(uiState.sort) {
-        listState.scrollToItem(0)
-    }
-    LaunchedEffect(uiState.scrollRevealTick) {
-        val targetIndex = uiState.scrollRevealCountryId?.let { findRevealIndex(uiState, it) }
+    // The list restores its own position. Only a new sort or map selection may move it.
+    var listedSort by rememberSaveable { mutableStateOf(uiState.sort) }
+    var lastReveal by rememberSaveable { mutableStateOf(0L) }
+    LaunchedEffect(uiState.sort, uiState.scrollRevealTick) {
+        val sortChanged = listedSort != uiState.sort
+        val revealChanged = lastReveal != uiState.scrollRevealTick
+        listedSort = uiState.sort
+        lastReveal = uiState.scrollRevealTick
+        val targetIndex = if (revealChanged) {
+            uiState.scrollRevealCountryId?.let { findRevealIndex(uiState, it) }
+        } else {
+            null
+        }
         if (targetIndex != null) {
             listState.animateScrollToItem(targetIndex)
+        } else if (sortChanged) {
+            listState.scrollToItem(0)
         }
     }
 

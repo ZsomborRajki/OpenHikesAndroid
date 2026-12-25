@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Útvonal vége</string>
     <string name="route_edit_stretch_start_handle_description">Szakasz eleje</string>
     <string name="route_edit_stretch_end_handle_description">Szakasz vége</string>
-    <string name="route_edit_handle_move_forward">Mozgatás előre</string>
-    <string name="route_edit_handle_move_backward">Mozgatás hátra</string>
+    <string name="map_route_edit_handle_move_forward">Mozgatás előre</string>
+    <string name="map_route_edit_handle_move_backward">Mozgatás hátra</string>
     <string name="trail_draft_dropped_pin_description">Leszúrt gombostű</string>
     <string name="trail_draft_stop_pin_open_action">Megálló részleteinek megjelenítése</string>
     <string name="trail_photo_pin_close_action">Fotó bezárása</string>

@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Sfârșitul rutei</string>
     <string name="route_edit_stretch_start_handle_description">Începutul porțiunii</string>
     <string name="route_edit_stretch_end_handle_description">Sfârșitul porțiunii</string>
-    <string name="route_edit_handle_move_forward">Mutați înainte</string>
-    <string name="route_edit_handle_move_backward">Mutați înapoi</string>
+    <string name="map_route_edit_handle_move_forward">Mutați înainte</string>
+    <string name="map_route_edit_handle_move_backward">Mutați înapoi</string>
     <string name="trail_draft_dropped_pin_description">Reper plasat</string>
     <string name="trail_draft_stop_pin_open_action">Afișați detaliile opririi</string>
     <string name="trail_photo_pin_close_action">Închideți poza</string>

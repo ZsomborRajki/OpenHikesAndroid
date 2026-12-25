@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Fin de l’itinéraire</string>
     <string name="route_edit_stretch_start_handle_description">Début du tronçon</string>
     <string name="route_edit_stretch_end_handle_description">Fin du tronçon</string>
-    <string name="route_edit_handle_move_forward">Avancer</string>
-    <string name="route_edit_handle_move_backward">Reculer</string>
+    <string name="map_route_edit_handle_move_forward">Avancer</string>
+    <string name="map_route_edit_handle_move_backward">Reculer</string>
     <string name="trail_draft_dropped_pin_description">Épingle placée</string>
     <string name="trail_draft_stop_pin_open_action">Afficher les détails de l’étape</string>
     <string name="trail_photo_pin_close_action">Fermer la photo</string>
