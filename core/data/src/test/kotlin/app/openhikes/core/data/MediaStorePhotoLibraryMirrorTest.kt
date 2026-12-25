@@ -15,8 +15,11 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.SyncFailedException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Rule
@@ -27,7 +30,11 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** When the gallery shows a camera photo's copy, and what becomes of one it may not hold whole. */
+/**
+ * When the gallery shows a camera photo's copy, what becomes of one it may not hold whole, and of the
+ * file it is made from in the cache.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class MediaStorePhotoLibraryMirrorTest {
     @get:Rule
@@ -66,12 +73,37 @@ class MediaStorePhotoLibraryMirrorTest {
         assertThat(gallery.calls).containsExactly("insert, pending 1", "delete").inOrder()
     }
 
-    private suspend fun TestScope.mirror(): Result<String> =
-        MediaStorePhotoLibraryMirror(context, StandardTestDispatcher(testScheduler)).saveCameraPhoto(
+    /** The first photo after a process ended can be saved before the launch has swept, or while it does. */
+    @Test
+    fun aPhotoOnItsWayToTheGalleryClearsTheLeftoversAndIsNeverSweptItself() = runTest {
+        val stagingManager = PhotoStagingManager(context, UnconfinedTestDispatcher(testScheduler))
+        val leftBehind = File(context.cacheDir, "mirror-of-an-ended-process.jpeg").apply { writeText("x") }
+        val copiesAfterSweep = mutableListOf<File>()
+        gallery.onInsert = {
+            runBlocking { stagingManager.sweepAbandoned() }
+            copiesAfterSweep += stagedCopies()
+        }
+
+        mirror(stagingManager).getOrThrow()
+
+        assertThat(copiesAfterSweep).hasSize(1)
+        assertThat(copiesAfterSweep).doesNotContain(leftBehind)
+        assertThat(stagedCopies()).isEmpty()
+        assertThat(PhotoMetadataCodec.readMetadata(picture.readBytes()).capturedAtEpochMillis)
+            .isEqualTo(CAPTURED_AT_MILLIS)
+    }
+
+    private suspend fun TestScope.mirror(
+        stagingManager: PhotoStagingManager = PhotoStagingManager(context, StandardTestDispatcher(testScheduler))
+    ): Result<String> =
+        MediaStorePhotoLibraryMirror(context, stagingManager, StandardTestDispatcher(testScheduler)).saveCameraPhoto(
             jpegBytes = SeededPhotoGenerator.generateJpeg(1),
-            capturedAtEpochMillis = 1_780_000_000_000L,
+            capturedAtEpochMillis = CAPTURED_AT_MILLIS,
             coordinate = null
         )
+
+    private fun stagedCopies(): List<File> =
+        context.cacheDir.listFiles { file -> file.name.startsWith("mirror-") }.orEmpty().toList()
 
     /** Takes whatever is written to it, over a descriptor that names no open file, so its sync fails. */
     private class UnsyncedOutputStream : FileOutputStream(FileDescriptor()) {
@@ -89,11 +121,13 @@ class MediaStorePhotoLibraryMirrorTest {
     internal class TestGallery : ContentProvider() {
         lateinit var picture: File
         val calls = mutableListOf<String>()
+        var onInsert: () -> Unit = {}
 
         override fun onCreate(): Boolean = true
 
         override fun insert(uri: Uri, values: ContentValues?): Uri {
             calls += "insert, ${pending(values)}"
+            onInsert()
             return ROW
         }
 
@@ -131,5 +165,9 @@ class MediaStorePhotoLibraryMirrorTest {
         companion object {
             val ROW: Uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, 7L)
         }
+    }
+
+    private companion object {
+        const val CAPTURED_AT_MILLIS = 1_780_000_000_000L
     }
 }

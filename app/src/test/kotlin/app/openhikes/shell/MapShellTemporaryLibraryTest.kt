@@ -8,6 +8,7 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
+import app.openhikes.core.data.PhotoStagingManager
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityOverlayState
@@ -202,6 +203,22 @@ class MapShellTemporaryLibraryTest {
         assertThat(inUse.exists()).isTrue()
     }
 
+    /** Nor are an ended import's copies of photos, which may be what fills a phone too full to open the library. */
+    @Test
+    fun aTemporaryLibraryStillSweepsPhotosAnEndedImportLeft() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val leftover = File(context.cacheDir, "${PhotoStagingManager.ARCHIVES_DIR_NAME}/ended/photo-0").apply {
+            checkNotNull(parentFile).mkdirs()
+            writeText("x")
+        }
+        val staging = PhotoStagingManager(context, mainDispatcherRule.testDispatcher)
+
+        shellViewModel(FakeHikeRepository(), photoStagingManager = staging) { LibraryStorageState.TEMPORARY }
+        advanceUntilIdle()
+
+        assertThat(leftover.exists()).isFalse()
+    }
+
     @Test
     fun aTemporaryLibraryNeverMakesTheHikerANewOne() = runTest {
         val tips = FakeFirstRunTipsRepository(initialEnabled = true)
@@ -263,6 +280,7 @@ class MapShellTemporaryLibraryTest {
         recording: FakeRecordingController = FakeRecordingController(),
         stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
         communityStagingManager: CommunityStagingManager? = null,
+        photoStagingManager: PhotoStagingManager? = null,
         libraryBackupRepository: FakeLibraryBackupRepository? = null,
         libraryStorage: LibraryStorage
     ) = MapShellViewModel(
@@ -294,6 +312,7 @@ class MapShellTemporaryLibraryTest {
         libraryStorage = libraryStorage,
         libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore,
-        communityStagingManager = communityStagingManager
+        communityStagingManager = communityStagingManager,
+        photoStagingManager = photoStagingManager
     )
 }

@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.database.OpenHikesDatabase
@@ -36,11 +37,13 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -241,18 +244,10 @@ class HikeArchiveImportStoreTest {
     @Test
     fun restoreCancelledAfterItsRowsCommitKeepsThePhotoFilesTheyReference() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
-        source.repo.addCameraPhoto(
-            hikeId = hikeId,
-            rawBytes = SeededPhotoGenerator.generateJpeg(5),
-            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
-            coordinate = GeoCoordinate(47.718598, 12.831420)
-        ).getOrThrow()
         val localStateWrite = LocalStateWriteGate()
         val restoredDevice = newDevice(
             dispatcher,
-            documents = mapOf(ARCHIVE_URI to source.exportArchive(hikeId)),
+            documents = mapOf(ARCHIVE_URI to newDevice(dispatcher).exportArchiveWithAPhoto()),
             localStateWrite = localStateWrite
         )
 
@@ -270,19 +265,51 @@ class HikeArchiveImportStoreTest {
         assertThat(restoredDevice.repo.hasPhotoFile(photo)).isTrue()
     }
 
+    /** Android ends the app without a word, so the import never came to delete its copy of the photos. */
+    @Test
+    fun whatAnEndedImportStagedGoesAtTheNextLaunch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val documents = mapOf(ARCHIVE_URI to newDevice(dispatcher).exportArchiveWithAPhoto())
+        val archiveRead = ArchiveReadGate()
+        val ended = newDevice(dispatcher, documents, archiveRead = archiveRead)
+        backgroundScope.launch { ended.repo.importGpxUri(ARCHIVE_URI) }
+        archiveRead.reached.await()
+        assertThat(ended.stagingLeftovers()).hasSize(1)
+
+        val next = newDevice(dispatcher, documents)
+        next.stagingManager.sweepAbandoned()
+
+        assertThat(next.stagingLeftovers()).isEmpty()
+    }
+
+    /** A file shared with OpenHikes can open the app straight into its import, ahead of the launch's sweep. */
+    @Test
+    fun anImportAheadOfTheLaunchsSweepClearsTheLeftoversAndKeepsItsOwnFiles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val documents = mapOf(ARCHIVE_URI to newDevice(dispatcher).exportArchiveWithAPhoto())
+        val archiveRead = ArchiveReadGate()
+        val device = newDevice(dispatcher, documents, archiveRead = archiveRead)
+        val leftBehind = device.plantStagingLeftover()
+
+        val import = async { device.repo.importGpxUri(ARCHIVE_URI) }
+        archiveRead.reached.await()
+        val underWay = device.stagingLeftovers()
+        assertThat(underWay).hasSize(1)
+        assertThat(underWay).doesNotContain(leftBehind)
+        device.stagingManager.sweepAbandoned()
+        assertThat(device.stagingLeftovers()).isEqualTo(underWay)
+        archiveRead.release.complete(Unit)
+
+        val photo = device.singleRestoredHike(import.await()).photos.single()
+        assertThat(device.repo.hasPhotoFile(photo)).isTrue()
+        assertThat(device.stagingLeftovers()).isEmpty()
+    }
+
     @Test
     fun archiveListingMorePlacesThanTheArchiveBoundIsRefusedRatherThanCut() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
         // A Save with Photos needs at least one original; the places are what this test crowds.
-        source.repo.addCameraPhoto(
-            hikeId = hikeId,
-            rawBytes = SeededPhotoGenerator.generateJpeg(3),
-            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
-            coordinate = null
-        ).getOrThrow()
-        val archive = source.exportArchive(hikeId)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
         val crowded = rewriteGpx(archive.bytes) { gpx ->
             val extraPlaces = (0..HikeArchiveLimits.STANDARD_MAX_PLACES).joinToString("") { index ->
                 "<wpt lat=\"47.7186\" lon=\"12.8314\"><name>Place $index</name></wpt>"
@@ -301,15 +328,7 @@ class HikeArchiveImportStoreTest {
     @Test
     fun photoMissingFromTheArchiveStaysAPlaceOnlyMarker() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
-        source.repo.addCameraPhoto(
-            hikeId = hikeId,
-            rawBytes = SeededPhotoGenerator.generateJpeg(4),
-            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
-            coordinate = GeoCoordinate(47.718598, 12.831420)
-        ).getOrThrow()
-        val archive = source.exportArchive(hikeId)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
         val withoutPhotos = rewriteZip(archive.bytes) { name -> !name.contains("/Photos/") }
 
         val restoredDevice = newDevice(
@@ -655,8 +674,9 @@ class HikeArchiveImportStoreTest {
     private fun newDevice(
         dispatcher: CoroutineDispatcher,
         documents: Map<String, GpxFilePayload> = emptyMap(),
-        localStateWrite: LocalStateWriteGate? = null
-    ): TestDevice = TestDevice(dispatcher, documents, localStateWrite).also(devices::add)
+        localStateWrite: LocalStateWriteGate? = null,
+        archiveRead: ArchiveReadGate? = null
+    ): TestDevice = TestDevice(dispatcher, documents, localStateWrite, archiveRead).also(devices::add)
 
     /** Holds the first local-state write until [release], announcing it through [reached]. */
     private class LocalStateWriteGate {
@@ -671,6 +691,17 @@ class HikeArchiveImportStoreTest {
                 }
                 dao.upsert(entity)
             }
+        }
+    }
+
+    /** Holds an import whose photos are staged, and not yet in the library, until [release]. */
+    private class ArchiveReadGate {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        suspend fun hold() {
+            reached.complete(Unit)
+            release.await()
         }
     }
 
@@ -716,7 +747,8 @@ class HikeArchiveImportStoreTest {
     private class TestDevice(
         dispatcher: CoroutineDispatcher,
         documents: Map<String, GpxFilePayload>,
-        localStateWrite: LocalStateWriteGate?
+        localStateWrite: LocalStateWriteGate?,
+        archiveRead: ArchiveReadGate?
     ) {
         private val context = ApplicationProvider.getApplicationContext<Context>()
         val portableDb: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
@@ -727,6 +759,8 @@ class HikeArchiveImportStoreTest {
                 .allowMainThreadQueries()
                 .build()
         private val fileIo = TestPhotoFileIo()
+        private val archivesDir = File(context.cacheDir, PhotoStagingManager.ARCHIVES_DIR_NAME)
+        val stagingManager = PhotoStagingManager(context, dispatcher)
         val photosDir: File
         val photoStore: HikePhotoStore
         val repo: OfflineFirstHikeRepository
@@ -750,6 +784,9 @@ class HikeArchiveImportStoreTest {
                 communityStagingManager = createTestStagingManager(dispatcher),
                 gpxFileSource = object : GpxFileSource {
                     override suspend fun read(uriString: String): GpxFilePayload? = documents[uriString]
+
+                    override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? =
+                        super.stream(uriString, consume).also { if (it is GpxParseResult<*>) archiveRead?.hold() }
                 },
                 gpxFileSink = object : GpxFileSink {
                     override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
@@ -760,7 +797,8 @@ class HikeArchiveImportStoreTest {
                 launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
                 clock = TestClock(RESTORE_NOW_MILLIS),
                 ioDispatcher = dispatcher,
-                defaultDispatcher = dispatcher
+                defaultDispatcher = dispatcher,
+                photoStagingManager = stagingManager
             )
         }
 
@@ -770,6 +808,17 @@ class HikeArchiveImportStoreTest {
                 fileName = "${TestFixtures.THUMSEE_LOOP_PLACES_NAME}.gpx"
             ) as GpxImportResult.Success
             return result.importedHikes.single().id
+        }
+
+        suspend fun exportArchiveWithAPhoto(): GpxFilePayload {
+            val hikeId = importPlacesFixture()
+            repo.addCameraPhoto(
+                hikeId = hikeId,
+                rawBytes = SeededPhotoGenerator.generateJpeg(5),
+                capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
+                coordinate = GeoCoordinate(47.718598, 12.831420)
+            ).getOrThrow()
+            return exportArchive(hikeId)
         }
 
         suspend fun exportArchive(hikeId: HikeId): GpxFilePayload {
@@ -809,10 +858,12 @@ class HikeArchiveImportStoreTest {
             return requireNotNull(repo.observeHike(summary.id).first())
         }
 
-        fun stagingLeftovers(): List<File> = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME)
-            .walkTopDown()
-            .filter { it.isFile }
-            .toList()
+        fun plantStagingLeftover(): File = File(archivesDir, "ended/photo-0").apply {
+            checkNotNull(parentFile).mkdirs()
+            writeText("x")
+        }
+
+        fun stagingLeftovers(): List<File> = archivesDir.walkTopDown().filter { it.isFile }.toList()
 
         fun close() {
             portableDb.close()
