@@ -33,6 +33,28 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
     private val pendingWarnings = LinkedHashMap<HikeReminderKind, PendingWarning>()
     private val spent = LinkedHashMap<HikeReminderKind, SpentWarning>()
 
+    /** The notification may still be in flight when the phone stores the next checkpoint. */
+    var delivered = WalkWarnings()
+        private set
+
+    fun restoreWalk(saved: WalkWarnings) {
+        stopFollowing()
+        delivered = saved
+        dusk = DuskWatch(hasReported = saved.afterDark)
+        // The departure already qualified. Rejoining still resets it at the usual distance.
+        if (saved.offTrail) offTrail = OffTrailWatch(departedAtEpochMillis = 0L, hasReported = true)
+    }
+
+    /** Ignore a late post for another walk or a departure that has ended in the meantime. */
+    fun confirmDelivery(kind: HikeReminderKind, id: String) {
+        if (spent[kind]?.proposal?.id != id) return
+        delivered = when (kind) {
+            HikeReminderKind.AFTER_DARK -> delivered.copy(afterDark = true)
+            HikeReminderKind.LEFT_THE_TRAIL -> delivered.copy(offTrail = true)
+            else -> delivered
+        }
+    }
+
     val isOffTrail: Boolean
         get() = offTrail.isOffTrail
 
@@ -87,7 +109,10 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
             )
         } else {
             offTrail = reported
-            if (!reported.isOffTrail) spent.remove(HikeReminderKind.LEFT_THE_TRAIL)
+            if (!reported.isOffTrail) {
+                spent.remove(HikeReminderKind.LEFT_THE_TRAIL)
+                if (delivered.offTrail) delivered = delivered.copy(offTrail = false)
+            }
             val existing = pendingWarnings[HikeReminderKind.LEFT_THE_TRAIL]
             if (reported.isOffTrail && existing != null) {
                 prepare(
@@ -210,6 +235,7 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
     }
 
     fun stopFollowing() {
+        delivered = WalkWarnings()
         offTrail = offTrail.reset()
         offTrailQuestion = offTrailQuestion.reset()
         dusk = dusk.reset()

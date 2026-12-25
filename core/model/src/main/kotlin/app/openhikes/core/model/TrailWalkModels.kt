@@ -337,6 +337,10 @@ data class TrailWalkCoverage(
     }
 }
 
+/** Notifications Android accepted for this walk. Returning to the trail clears [offTrail]. */
+@Serializable
+data class WalkWarnings(val afterDark: Boolean = false, val offTrail: Boolean = false)
+
 /**
  * Device-local snapshot of a trail walk still in progress, persisted to `HikeLocalState` at
  * milestones and periodic cadence so process death never loses progress.
@@ -355,7 +359,8 @@ data class TrailWalkRecord(
     val routeRevision: String? = null,
     val walkId: String? = null,
     /** The hike clock when this was last stored, for a relaunch to carry on. */
-    val clockMark: HikeClockMark? = null
+    val clockMark: HikeClockMark? = null,
+    val warnings: WalkWarnings = WalkWarnings()
 ) {
     /**
      * Durable identifier carried from the in-progress record into portable history so crash

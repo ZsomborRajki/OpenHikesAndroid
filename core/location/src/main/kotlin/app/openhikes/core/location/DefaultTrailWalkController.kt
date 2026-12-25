@@ -180,6 +180,11 @@ internal class DefaultTrailWalkController @Inject constructor(
                 mutex.withLock { handleIncomingFix(fix) }
             }
         }
+        applicationScope.launch {
+            hikeReminderController.deliveredWalkWarnings.collect {
+                mutex.withLock { runtime.persistWarningChange() }
+            }
+        }
         applicationScope.launch { locationOffWatch.run() }
         applicationScope.launch {
             userSettingsRepository.userSettings.collect { settings ->
