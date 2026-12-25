@@ -329,7 +329,7 @@ Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
 1. If the launch, the home sheet, recording, My Hikes or the hike details changed since the last
    release, record the Baseline Profile again and merge it
-   ([testing-and-roadmap.md](testing-and-roadmap.md#the-baseline-profile-baselineprofile)):
+   ([testing.md](testing.md#the-baseline-profile-baselineprofile)):
 
    ```sh
    ./gradlew :app:generateReleaseBaselineProfile

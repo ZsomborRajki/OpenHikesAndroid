@@ -157,7 +157,7 @@ the link works.
 | `baselineprofile/` | Records the Baseline Profile the release build ships, on request, and measures what it gains. |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
-| `docs/` | Architecture, testing/roadmap, releasing to Google Play, what the Play Console is told, and the Android record of the privacy policy and terms. |
+| `docs/` | Architecture, testing, releasing to Google Play, what the Play Console is told, and the Android record of the privacy policy and terms. |
 
 See [`docs/architecture.md`](docs/architecture.md#module-layout) for the full
 module layout and subsystem details.
@@ -169,9 +169,8 @@ module layout and subsystem details.
   commands, and settled decisions.
 - [docs/architecture.md](docs/architecture.md) — module layout, storage and
   backup rules, map/recording mechanics, and Material 3 Expressive mapping.
-- [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — multi-tier
-  testing pyramid, static analysis standards, and the completed Phase 0–24
-  bootstrap roadmap.
+- [docs/testing.md](docs/testing.md) — multi-tier
+  testing pyramid and static analysis standards.
 - [docs/releasing.md](docs/releasing.md) — how a tagged release is signed and
   uploaded to Google Play's internal testing, and the one-time setup it needs.
 - [docs/google-play.md](docs/google-play.md) — what the Play Console is told: the
