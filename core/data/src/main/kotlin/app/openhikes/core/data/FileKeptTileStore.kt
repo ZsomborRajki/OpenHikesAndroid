@@ -39,10 +39,8 @@ import kotlinx.coroutines.withContext
  *
  * A crash between two of those steps leaves at worst a tile no claim names, or a claim line whose
  * tile never landed. [load] sweeps both: a claim without its tile is skipped, and a tile no claim
- * names is deleted. The same sweep deletes, at the first load after an update, every file of a map
- * whose tiles are no longer kept ([KeptTileSource] no longer names it): the Stadia Maps and
- * Thunderforest tiles of earlier versions, under `tiles/stadia-outdoors`, `tiles/stamen-terrain` and
- * `tiles/thunderforest-outdoors`, with the claim lines naming them. The store never compares claims
+ * names is deleted. The sweep also removes tiles and claims for sources absent from [KeptTileSource].
+ * The store never compares claims
  * with the hike library itself, so a launch that could not open the library leaves every kept tile
  * of the OpenHikes map alone, and the sweep needs nothing of the library.
  *

@@ -80,7 +80,6 @@ interface HikingRouteSquareDataSource {
  * - **Kept on disk** in the app's cache directory, which Android may clear: everything here is
  *   OpenStreetMap's and comes back with the next fetch. A kept square older than
  *   [STALE_AFTER_MILLIS] is fetched again when the network allows, and drawn as it is when it does not.
- *   So is an empty one an older version kept ([SquareFormat.isUnconfirmedEmpty]).
  * - **Bounded in memory**, for a map zoomed out over a country, whose tiles ask for a dozen squares of
  *   100,000 ways at once. [MAXIMUM_DECODED_AT_ONCE] squares are decoded at a time, each straight into
  *   the lines drawn, so no decoded file waits in memory for its turn; no more downloads wait for that
@@ -223,7 +222,7 @@ internal open class HttpHikingRouteSquareDataSource @Inject constructor(
         bytes?.let(format::read)?.let { drawn ->
             StoredSquare(
                 drawn = drawn,
-                isStale = isAged(file) || format.isUnconfirmedEmpty(drawn, bytes),
+                isStale = isAged(file),
                 staleAtEpochMillis = file.lastModified() + STALE_AFTER_MILLIS
             )
         }

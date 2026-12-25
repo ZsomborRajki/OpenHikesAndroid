@@ -16,7 +16,6 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -68,9 +67,6 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
     private val inFlight = ConcurrentHashMap<PlaceSquare, Deferred<SquareAnswer<PlaceSquareFile>>>()
     private val server = SquareArchiveServer(httpClient, archivesManager, tileNetworkPolicy, clock)
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
-
-    /** By [OpenHikesClock.monotonicMillis]. */
-    private val checksEmptiesFromMillis = AtomicLong(Long.MIN_VALUE)
 
     override suspend fun placesInBoxes(
         boxes: List<PlaceSearchBox>,
@@ -147,30 +143,15 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
             }
         }.await()
 
-    /**
-     * A square kept on disk is not asked for again until it is too old, but for an empty one an older
-     * version kept ([SquareFormat.isUnconfirmedEmpty]): that one is asked for once, and stands in when it
-     * cannot be. A check that fails puts off all others for a while, so a search over many such squares
-     * waits for one failing request, not for each.
-     */
     private suspend fun loadOrFetchSquare(square: PlaceSquare): SquareAnswer<PlaceSquareFile> {
         val name = PlaceSquareGrid.recordName(square)
-        val bytes = readCachedBytes(name)
-        val kept = bytes?.let(FORMAT::read)
-        if (kept != null && !isDueForCheck(kept, bytes)) return SquareAnswer.Found(kept)
-        val answer = server.square(
+        readCachedSquare(name)?.let { return SquareAnswer.Found(it) }
+        return server.square(
             format = FORMAT,
             purpose = TileNetworkPurpose.INTERACTIVE,
             keep = { fetched -> writeCachedFile(name, fetched) }
         ) { source -> source.places?.squareTileUrl(square) }
-        if (kept != null && answer is SquareAnswer.Failed && answer.outage == SquareOutage.UNAVAILABLE) {
-            checksEmptiesFromMillis.set(clock.monotonicMillis() + SquareArchiveServer.FAILED_RETRY_MILLIS)
-        }
-        return if (kept == null || answer is SquareAnswer.Found) answer else SquareAnswer.Found(kept)
     }
-
-    private fun isDueForCheck(kept: PlaceSquareFile, bytes: ByteArray): Boolean =
-        FORMAT.isUnconfirmedEmpty(kept, bytes) && clock.monotonicMillis() >= checksEmptiesFromMillis.get()
 
     private fun readCachedSquare(squareName: String): PlaceSquareFile? = readCachedBytes(squareName)?.let(FORMAT::read)
 

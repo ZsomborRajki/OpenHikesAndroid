@@ -8,12 +8,9 @@ import kotlinx.serialization.Serializable
  * The second half tells a pick made against the phone's theme from one that went along with it. A
  * dark map picked on a light phone is what the hiker wants on a light phone, and stays. A dark map
  * picked on a dark phone makes way for its light counterpart once the phone turns light.
- *
- * @property pickedInDarkMode `null` for a pick saved before this was kept. It is taken to have gone
- *   along with the phone's theme, so it follows the phone until the hiker picks again.
  */
 @Serializable
-data class MapStyleChoice(val styleId: String, val pickedInDarkMode: Boolean? = null) {
+data class MapStyleChoice(val styleId: String, val pickedInDarkMode: Boolean) {
     companion object {
         /**
          * The style a launch opens with on a phone whose dark mode is [darkMode]: the default map

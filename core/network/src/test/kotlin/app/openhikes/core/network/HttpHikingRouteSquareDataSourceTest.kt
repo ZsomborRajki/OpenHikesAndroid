@@ -136,27 +136,6 @@ class HttpHikingRouteSquareDataSourceTest {
 
     /** Older versions wrote the same file for ground with no routes and for a square missing by mistake. */
     @Test
-    fun anEmptySquareAnOlderVersionKeptIsDrawnOfflineAndAskedForAgainOnceOnline() = runTest {
-        val clock = newHarness().clock
-        fun keepAsOlderVersionsDid() = CacheDirectory(File(tempDir, "squares"), ".ohrs", clock)
-            .write(RouteSquareGrid.recordName(detail), RouteSquareFile.EMPTY.encode())
-        keepAsOlderVersionsDid()
-
-        val offline = newHarness(clock = clock).source.squares(listOf(detail), allowNetwork = false)
-        assertThat((offline as HikingRouteSquaresAnswer.Squares).squares.single().lines).isEmpty()
-        assertThat(server.requestCount).isEqualTo(0)
-
-        server.enqueue(square(thumsee))
-        val online = newHarness(clock = clock).source.squares(listOf(detail), allowNetwork = true)
-        assertThat((online as HikingRouteSquaresAnswer.Squares).squares.single().lines).isNotEmpty()
-
-        keepAsOlderVersionsDid()
-        server.enqueue(MockResponse.Builder().code(204).build())
-        repeat(2) { newHarness(clock = clock).source.squares(listOf(detail), allowNetwork = true) }
-        assertThat(server.requestCount).isEqualTo(2)
-    }
-
-    @Test
     fun nothingIsAskedForWhileTheNetworkIsRefusedAndNothingKeptIsUnavailable() = runTest {
         val answer = newHarness().source.squares(listOf(detail), allowNetwork = false)
 

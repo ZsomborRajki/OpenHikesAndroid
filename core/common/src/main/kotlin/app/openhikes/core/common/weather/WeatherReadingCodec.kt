@@ -151,16 +151,9 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
     val decodedHours = payload.hourly.mapNotNull { it.toDomainOrNull() }.takeIf { it.size == payload.hourly.size }
     val decodedDays = payload.days.mapNotNull { it.toDomainOrNull() }.takeIf { it.size == payload.days.size }
     val decodedSubject = coordinate?.let { payload.decodeSubject(it) }
-    val decodedAlerts = if (payload.alerts == null) {
-        DecodedOptional(null)
-    } else {
-        payload.alerts.toDomainOrNull()?.let(::DecodedOptional)
-    }
-    val decodedAlertOrigin = if (payload.alertOrigin == null) {
-        DecodedOptional(null)
-    } else {
-        payload.alertOrigin.toDomainOrNull()?.let(::DecodedOptional)
-    }
+    val decodedAlerts = decodeOptional(payload.alerts) { it.toDomainOrNull() }
+    val decodedAlertOrigin = decodeOptional(payload.alertOrigin) { it.toDomainOrNull() }
+    if (payload.alerts != null && payload.alertOrigin == null) return null
     val hasCoreFields = payload.temperatureCelsius.isFinite() && payload.capturedAtEpochMillis > 0L
     val allValid = hasCoreFields &&
         icon != null &&
@@ -191,7 +184,7 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
                         lowTemperatureCelsius = it.lowCelsius
                     )
                 },
-                alerts = decodedAlerts.value.takeUnless { payload.hasUnverifiableWarnings },
+                alerts = decodedAlerts.value,
                 forecastTimeZoneId = payload.forecastTimeZoneId,
                 alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null }
             ),
@@ -204,7 +197,7 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
 
 private data class DecodedOptional<T>(val value: T?)
 
-private fun <T> decodeOptional(key: String?, mapper: (String) -> T?): DecodedOptional<T>? =
+private fun <K, T> decodeOptional(key: K?, mapper: (K) -> T?): DecodedOptional<T>? =
     if (key == null) DecodedOptional(null) else mapper(key)?.let(::DecodedOptional)
 
 private fun StoredReadingPayload.decodeSubject(coordinate: GeoCoordinate): WeatherSubject? = when (subjectKind) {
@@ -345,16 +338,7 @@ private data class StoredReadingPayload(
     val daylight: DaylightPayload? = null,
     val alerts: AlertsPayload? = null,
     val alertOrigin: AlertOriginPayload? = null
-) {
-    /**
-     * Payloads written before warnings carried an origin may hold a fresh forecast for one point
-     * with standing warnings carried over from a check elsewhere, so active warnings without an
-     * origin are read as not checked. An all-clear or "not watched" was never carried over: it is
-     * always the reading's own check.
-     */
-    val hasUnverifiableWarnings: Boolean
-        get() = alertOrigin == null && alerts?.isWatched == true && alerts.summaries.isNotEmpty()
-}
+)
 
 @Serializable
 private data class AlertOriginPayload(val latitude: Double, val longitude: Double, val checkedAtEpochMillis: Long)

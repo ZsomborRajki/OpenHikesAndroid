@@ -72,12 +72,6 @@ internal class SquareFormat<T : Any>(val empty: T, private val decode: (ByteArra
             null
         }
     }
-
-    /**
-     * Whether a [square] kept as [bytes] is an empty one written out in full, as versions that took a
-     * 404 for empty ground kept both that and a 204. It is due to be asked for again.
-     */
-    fun isUnconfirmedEmpty(square: T, bytes: ByteArray): Boolean = bytes.isNotEmpty() && square == empty
 }
 
 /**

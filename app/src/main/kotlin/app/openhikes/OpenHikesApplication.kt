@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.res.Configuration as ResourcesConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import app.openhikes.core.datastore.RetiredDataStoreFiles
 import app.openhikes.core.location.BackgroundTrailTracker
 import app.openhikes.core.location.HikeWeatherSync
 import app.openhikes.core.location.InterruptedHikeNotice
@@ -27,9 +26,8 @@ import javax.inject.Inject
  * ([keepRunningOnFullStorage]), the paired watch's recording mirror, the hikes recorded on the watch,
  * *Background Trail Tracking*, which a process started by a background location delivery or a
  * reboot needs running first, the weather's view of the hike under way, which outlives the screens
- * ([HikeWeatherSync]), the notice of a hike that stopped by itself ([InterruptedHikeNotice]), the
- * drawing of widgets whose queued redraw was lost ([TrailWidgetLostRedraws]), and the deletion of
- * stores earlier versions left behind ([RetiredDataStoreFiles]). The watch's hikes wait
+ * ([HikeWeatherSync]), the notice of a hike that stopped by itself ([InterruptedHikeNotice]), and the
+ * drawing of widgets whose queued redraw was lost ([TrailWidgetLostRedraws]). The watch's hikes wait
  * in their own coroutine for the library to say whether it opened
  * ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these starts does not
  * matter.
@@ -80,9 +78,6 @@ class OpenHikesApplication :
     @Inject
     lateinit var trailWidgetLostRedraws: TrailWidgetLostRedraws
 
-    @Inject
-    lateinit var retiredDataStoreFiles: RetiredDataStoreFiles
-
     override fun onCreate() {
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
@@ -97,7 +92,6 @@ class OpenHikesApplication :
         interruptedHikeNotice.start()
         trailStatsWidgetPreviews.start()
         trailWidgetLostRedraws.start()
-        retiredDataStoreFiles.start()
     }
 
     /**
