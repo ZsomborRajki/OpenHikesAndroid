@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertValueEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -609,13 +610,27 @@ class OfflineMapsScreenTest {
         composeRule.onNodeWithText("Refreshing…").assertIsDisplayed()
     }
 
+    @Test
+    fun restoringTheListDoesNotRepeatAnOldSortOrMapSelection() {
+        val state = buildCatalogState(OfflineListPhase.LOADED, seededCountries, emptyMap())
+            .copy(scrollRevealCountryId = "AT", scrollRevealTick = 1L)
+        val restoration = StateRestorationTester(composeRule)
+        setOfflineMapsContent(uiStateProvider = { state }, restoration = restoration)
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-SI")
+        val slovenia = composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction("SI"))
+        slovenia.assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        slovenia.assertIsDisplayed()
+    }
+
     private fun setOfflineMapsContent(
         uiStateProvider: () -> OfflineMapsUiState,
         onSelectCountry: (String) -> Unit = {},
         onDelete: (String) -> Unit = {},
-        onRefresh: () -> Unit = {}
+        onRefresh: () -> Unit = {},
+        restoration: StateRestorationTester = StateRestorationTester(composeRule)
     ) {
-        composeRule.setContent {
+        restoration.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 OfflineMapsScreen(
                     uiState = uiStateProvider(),
@@ -641,35 +656,6 @@ class OfflineMapsScreenTest {
         }
     }
 
-    private fun buildCatalogState(
-        listPhase: OfflineListPhase,
-        offered: List<OfflineCountry>,
-        installed: Map<String, InstalledCountryRecord>
-    ): OfflineMapsUiState {
-        val repoState = OfflineCountriesState(
-            isPrepared = true,
-            listPhase = listPhase,
-            offered = offered,
-            installed = installed
-        )
-        val directory = OfflineCountryDirectoryBuilder.build(
-            state = repoState,
-            sort = OfflineCountrySort.NAME,
-            locale = Locale.US
-        )
-        return OfflineMapsUiState(
-            isAvailable = true,
-            isPrepared = true,
-            listPhase = listPhase,
-            sort = OfflineCountrySort.NAME,
-            availableSorts = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
-            unfinished = directory.unfinished,
-            downloaded = directory.downloaded,
-            sections = directory.sections,
-            installed = repoState.installed
-        )
-    }
-
     private fun withElevation(country: OfflineCountry, bytes: Long): OfflineCountry = country.copy(
         files = country.files + OfflineCountryFile(
             role = OfflineFileRole.ELEVATION,
@@ -679,5 +665,34 @@ class OfflineMapsScreenTest {
             minimumZoom = 12,
             maximumZoom = 12
         )
+    )
+}
+
+private fun buildCatalogState(
+    listPhase: OfflineListPhase,
+    offered: List<OfflineCountry>,
+    installed: Map<String, InstalledCountryRecord>
+): OfflineMapsUiState {
+    val repoState = OfflineCountriesState(
+        isPrepared = true,
+        listPhase = listPhase,
+        offered = offered,
+        installed = installed
+    )
+    val directory = OfflineCountryDirectoryBuilder.build(
+        state = repoState,
+        sort = OfflineCountrySort.NAME,
+        locale = Locale.US
+    )
+    return OfflineMapsUiState(
+        isAvailable = true,
+        isPrepared = true,
+        listPhase = listPhase,
+        sort = OfflineCountrySort.NAME,
+        availableSorts = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
+        unfinished = directory.unfinished,
+        downloaded = directory.downloaded,
+        sections = directory.sections,
+        installed = repoState.installed
     )
 }

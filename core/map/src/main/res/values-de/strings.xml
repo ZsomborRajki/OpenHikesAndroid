@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Ende der Route</string>
     <string name="route_edit_stretch_start_handle_description">Anfang des Teilstücks</string>
     <string name="route_edit_stretch_end_handle_description">Ende des Teilstücks</string>
-    <string name="route_edit_handle_move_forward">Vorwärts bewegen</string>
-    <string name="route_edit_handle_move_backward">Rückwärts bewegen</string>
+    <string name="map_route_edit_handle_move_forward">Vorwärts bewegen</string>
+    <string name="map_route_edit_handle_move_backward">Rückwärts bewegen</string>
     <string name="trail_draft_dropped_pin_description">Markierte Stelle</string>
     <string name="trail_draft_stop_pin_open_action">Details zum Stopp anzeigen</string>
     <string name="trail_photo_pin_close_action">Foto schließen</string>

@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Einde van route</string>
     <string name="route_edit_stretch_start_handle_description">Begin van stuk</string>
     <string name="route_edit_stretch_end_handle_description">Einde van stuk</string>
-    <string name="route_edit_handle_move_forward">Verplaats vooruit</string>
-    <string name="route_edit_handle_move_backward">Verplaats achteruit</string>
+    <string name="map_route_edit_handle_move_forward">Verplaats vooruit</string>
+    <string name="map_route_edit_handle_move_backward">Verplaats achteruit</string>
     <string name="trail_draft_dropped_pin_description">Geplaatste speld</string>
     <string name="trail_draft_stop_pin_open_action">Stopgegevens tonen</string>
     <string name="trail_photo_pin_close_action">Foto sluiten</string>

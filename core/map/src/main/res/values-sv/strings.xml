@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Ruttens slut</string>
     <string name="route_edit_stretch_start_handle_description">Sträckans början</string>
     <string name="route_edit_stretch_end_handle_description">Sträckans slut</string>
-    <string name="route_edit_handle_move_forward">Flytta framåt längs rutten</string>
-    <string name="route_edit_handle_move_backward">Flytta bakåt längs rutten</string>
+    <string name="map_route_edit_handle_move_forward">Flytta framåt längs rutten</string>
+    <string name="map_route_edit_handle_move_backward">Flytta bakåt längs rutten</string>
     <string name="trail_draft_dropped_pin_description">Släppt kartnål</string>
     <string name="trail_draft_stop_pin_open_action">Visa information om stoppet</string>
     <string name="trail_photo_pin_close_action">Stäng bilden</string>

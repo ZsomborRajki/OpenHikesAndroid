@@ -442,6 +442,8 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                         overlay = MapTrailPlacesOverlay(pins = pins),
                         handler = object : TrailPlacesMapInteractionHandler {
                             override fun onTapPlacePin(placeId: String) {
+                                // Switching pins replaces this entry, taking an open edit with it.
+                                if (editorState.value.edit != EditStage.NONE) return
                                 if (placeId != this@HikePlaceDetailViewModel.placeId) {
                                     pendingOpenPlaceIdState.value = placeId
                                 }

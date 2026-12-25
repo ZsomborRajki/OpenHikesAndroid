@@ -12,15 +12,24 @@ import app.openhikes.core.model.TilePreviewFrame
 import app.openhikes.core.network.TileNetworkPolicy
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okio.Buffer
@@ -79,6 +88,24 @@ class HttpMapStylePreviewProviderTest {
             assertThat(server.requestCount).isEqualTo(0)
         } finally {
             server.close()
+        }
+    }
+
+    @Test
+    fun closingMapModesCancelsEvenTilesThatNeverAnswer() = runBlocking<Unit> {
+        val client = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+        MockWebServer().use { server ->
+            repeat(4) { server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build()) }
+            server.start()
+            Executors.newFixedThreadPool(4).asCoroutineDispatcher().use { io ->
+                val provider = HttpMapStylePreviewProvider(client, stubPolicy(isOnline = true), io)
+                val style = testRasterStyle(tileTemplate(server))
+                val preview = async { provider.loadPreview(style, TilePreviewFrame.around(null)) }
+                yield()
+                repeat(4) { assertThat(server.takeRequest(5, TimeUnit.SECONDS)).isNotNull() }
+                withTimeout(5_000L) { preview.cancelAndJoin() }
+                assertThat(client.dispatcher.runningCallsCount()).isEqualTo(0)
+            }
         }
     }
 

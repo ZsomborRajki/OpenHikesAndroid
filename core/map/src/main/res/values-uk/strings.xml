@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Кінець маршруту</string>
     <string name="route_edit_stretch_start_handle_description">Початок відтинка</string>
     <string name="route_edit_stretch_end_handle_description">Кінець відтинка</string>
-    <string name="route_edit_handle_move_forward">Посунути вперед</string>
-    <string name="route_edit_handle_move_backward">Посунути назад</string>
+    <string name="map_route_edit_handle_move_forward">Посунути вперед</string>
+    <string name="map_route_edit_handle_move_backward">Посунути назад</string>
     <string name="trail_draft_dropped_pin_description">Поставлений маркер</string>
     <string name="trail_draft_stop_pin_open_action">Показати відомості про зупинку</string>
     <string name="trail_photo_pin_close_action">Закрити фото</string>

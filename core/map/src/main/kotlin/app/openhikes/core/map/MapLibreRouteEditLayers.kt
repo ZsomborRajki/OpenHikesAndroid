@@ -289,8 +289,8 @@ private fun MapOverlayScope.RouteEditMapHandle(
 ) {
     var topLeftInParent by remember { mutableStateOf(Offset.Zero) }
     val description = routeEditHandleDescription(handle, isSelectingStretch)
-    val forwardLabel = stringResource(R.string.route_edit_handle_move_forward)
-    val backwardLabel = stringResource(R.string.route_edit_handle_move_backward)
+    val forwardLabel = stringResource(R.string.map_route_edit_handle_move_forward)
+    val backwardLabel = stringResource(R.string.map_route_edit_handle_move_backward)
     val tag = if (handle == RouteTrimHandle.START) {
         OpenHikesTestTags.ROUTE_TRIM_START_HANDLE
     } else {

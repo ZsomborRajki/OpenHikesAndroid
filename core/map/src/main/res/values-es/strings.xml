@@ -5,8 +5,8 @@
     <string name="route_edit_end_handle_description">Final de la ruta</string>
     <string name="route_edit_stretch_start_handle_description">Inicio del trecho</string>
     <string name="route_edit_stretch_end_handle_description">Fin del trecho</string>
-    <string name="route_edit_handle_move_forward">Avanzar</string>
-    <string name="route_edit_handle_move_backward">Retroceder</string>
+    <string name="map_route_edit_handle_move_forward">Avanzar</string>
+    <string name="map_route_edit_handle_move_backward">Retroceder</string>
     <string name="trail_draft_dropped_pin_description">Chincheta colocada</string>
     <string name="trail_draft_stop_pin_open_action">Mostrar detalles de la parada</string>
     <string name="trail_photo_pin_close_action">Cerrar la foto</string>
