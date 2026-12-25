@@ -49,6 +49,7 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberDisplayName
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.link.rememberLinkOpener
@@ -495,8 +496,7 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
         stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
     }
     PlaceTextField(
-        text = nameProvider,
-        onChange = onNameChange,
+        typed = rememberTypedText(nameProvider, onNameChange),
         namePlaceholder = placeholder,
         tag = OpenHikesTestTags.HIKE_PLACE_NAME_FIELD
     )
@@ -505,7 +505,7 @@ private fun HikePlaceNameField(nameProvider: () -> String, symbol: TrailPlaceSym
 /** Reads the note itself, as [HikePlaceNameField] does the name. */
 @Composable
 private fun HikePlaceNoteField(noteProvider: () -> String, onNoteChange: (String) -> Unit) {
-    PlaceTextField(text = noteProvider, onChange = onNoteChange, tag = OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
+    PlaceTextField(typed = rememberTypedText(noteProvider, onNoteChange), tag = OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
 }
 
 /**

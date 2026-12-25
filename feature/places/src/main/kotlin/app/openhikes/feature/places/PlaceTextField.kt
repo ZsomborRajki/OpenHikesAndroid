@@ -19,18 +19,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
-import app.openhikes.core.ui.components.rememberTypedText
+import app.openhikes.core.ui.components.TypedText
 
 /** The same name and note limits apply to adding a place and editing one. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PlaceTextField(
-    text: () -> String,
-    onChange: (String) -> Unit,
-    tag: String,
-    namePlaceholder: String? = null
-) {
-    val typed = rememberTypedText(ownerText = text, onTextChange = onChange)
+internal fun PlaceTextField(typed: TypedText, tag: String, namePlaceholder: String? = null) {
     val isName = namePlaceholder != null
     val bound = if (isName) TextBound.TITLE else TextBound.NOTES
     var limited by remember { mutableStateOf(false) }

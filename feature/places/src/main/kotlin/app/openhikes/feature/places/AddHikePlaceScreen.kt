@@ -41,6 +41,7 @@ import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.components.labelRes
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -415,8 +416,7 @@ private fun AddPlaceDetailsCard(
 ) {
     PlaceSectionCard(title = stringResource(R.string.places_section_details)) {
         PlaceTextField(
-            text = nameProvider,
-            onChange = onNameChange,
+            typed = rememberTypedText(nameProvider, onNameChange),
             namePlaceholder = namePlaceholder,
             tag = OpenHikesTestTags.HIKE_PLACE_ADDER_NAME
         )
@@ -424,8 +424,7 @@ private fun AddPlaceDetailsCard(
         TrailPlaceKindPickerRow(selected = symbol, onSelect = onSymbolChange)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         PlaceTextField(
-            text = noteProvider,
-            onChange = onNoteChange,
+            typed = rememberTypedText(noteProvider, onNoteChange),
             tag = OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE
         )
     }

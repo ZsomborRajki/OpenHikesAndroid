@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.ui.components.rememberTypedText
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +27,7 @@ class PlaceTextFieldTest {
         var note = ""
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                PlaceTextField(text = { note }, onChange = { note = it }, tag = "note")
+                PlaceTextField(typed = rememberTypedText({ note }) { note = it }, tag = "note")
             }
         }
         val field = composeRule.onNodeWithTag("note")
@@ -47,7 +48,11 @@ class PlaceTextFieldTest {
         var name = "North Peak"
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                PlaceTextField(text = { name }, onChange = { name = it }, tag = "name", namePlaceholder = "Place")
+                PlaceTextField(
+                    typed = rememberTypedText({ name }) { name = it },
+                    tag = "name",
+                    namePlaceholder = "Place"
+                )
             }
         }
         val field = composeRule.onNodeWithTag("name")
