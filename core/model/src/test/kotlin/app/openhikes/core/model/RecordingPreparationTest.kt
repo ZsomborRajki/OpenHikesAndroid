@@ -15,52 +15,35 @@ class RecordingPreparationTest {
             horizontalAccuracyMeters = accuracy,
             flags = flags
         )
-        val widgetResumed = RecordingPointFlags.WIDGET_SOURCED or RecordingPointFlags.RESUMED
         val points = listOf(
             fix(0),
             fix(10),
             fix(600, accuracy = 6.0, flags = RecordingPointFlags.RESUMED),
             fix(600, accuracy = 2.0),
-            fix(610),
-            fix(900),
-            fix(903, flags = widgetResumed),
-            fix(910),
-            fix(1_197, flags = widgetResumed),
-            fix(1_200),
-            fix(1_210)
+            fix(610)
         )
 
         val normalized = RecordingPreparation.normalizedPoints(points)
 
         assertThat(normalized.map { (it.timestampEpochMillis - baseMillis) / 1_000L })
-            .containsExactly(0L, 10L, 600L, 610L, 900L, 910L, 1_200L, 1_210L)
+            .containsExactly(0L, 10L, 600L, 610L)
             .inOrder()
         assertThat(normalized[2].horizontalAccuracyMeters).isEqualTo(2.0)
         assertThat(normalized.map { it.hasFlag(RecordingPointFlags.RESUMED) })
-            .containsExactly(false, false, true, false, true, false, true, false)
+            .containsExactly(false, false, true, false)
             .inOrder()
     }
 
     @Test
-    fun normalizesOrderDeduplicatesWidgetFixesAndPreparesFinalStats() {
+    fun normalizesOrderAndPreparesFinalStats() {
         val points = listOf(
             RecordingPoint(47.71900, 12.83100, baseMillis + 20_000L, 6.0, elevationMeters = 512.0),
-            // Duplicate widget fix within 5 s of foreground fix -> dropped
-            RecordingPoint(
-                latitude = 47.71810,
-                longitude = 12.83100,
-                timestampEpochMillis = baseMillis + 2_000L,
-                horizontalAccuracyMeters = 4.0,
-                flags = RecordingPointFlags.WIDGET_SOURCED
-            ),
-            // Distinct widget fix outside 5 s window -> kept
             RecordingPoint(
                 latitude = 47.71850,
                 longitude = 12.83100,
                 timestampEpochMillis = baseMillis + 10_000L,
                 horizontalAccuracyMeters = 8.0,
-                elevationMeters = 506.0,
-                flags = RecordingPointFlags.WIDGET_SOURCED
+                elevationMeters = 506.0
             ),
             RecordingPoint(47.71800, 12.83100, baseMillis, 5.0, elevationMeters = 500.0)
         )

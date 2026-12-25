@@ -420,24 +420,21 @@ class RecordingTrailMatchingPersistenceTest {
                     longitude = 12.83180,
                     timestampEpochMillis = baseMillis,
                     horizontalAccuracyMeters = 5.0,
-                    elevationMeters = 540.0,
-                    flags = RecordingPointFlags.MOTION_STATIONARY
+                    elevationMeters = 540.0
                 ),
                 RecordingPoint(
                     latitude = 47.71850,
                     longitude = 12.83180,
                     timestampEpochMillis = baseMillis + 15_000L,
                     horizontalAccuracyMeters = 5.0,
-                    elevationMeters = 540.0,
-                    flags = RecordingPointFlags.MOTION_STATIONARY
+                    elevationMeters = 540.0
                 ),
                 RecordingPoint(
                     latitude = 47.71842,
                     longitude = 12.83180,
                     timestampEpochMillis = baseMillis + 35_000L,
                     horizontalAccuracyMeters = 5.0,
-                    elevationMeters = 540.0,
-                    flags = RecordingPointFlags.MOTION_STATIONARY
+                    elevationMeters = 540.0
                 ),
                 RecordingPoint(47.71888, 12.83180, baseMillis + 50_000L, 5.0, 546.0)
             ),

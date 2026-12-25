@@ -47,7 +47,6 @@
     <string name="recording_failure_location_unavailable">A localização GPS não está disponível neste dispositivo agora. Ative a localização e tente novamente.</string>
     <string name="recording_failure_precise_required">É preciso acesso à localização precisa para traçar trilhas exatas.</string>
     <string name="recording_failure_too_short">Grave pelo menos dois pontos GPS antes de salvar uma trilha.</string>
-    <string name="recording_failure_storage_unavailable">O armazenamento não está disponível neste dispositivo agora.</string>
     <string name="recording_library_unavailable_notice">O OpenHikes não conseguiu abrir as trilhas salvas. Esta gravação fica neste aparelho e será adicionada a elas quando o OpenHikes puder abri-las de novo. Até lá, não é possível adicionar fotos nem lugares.</string>
     <string name="recording_kept_title">Trilha mantida neste aparelho</string>
     <string name="recording_kept_body">O OpenHikes não conseguiu abrir as trilhas salvas, então esta trilha aguarda neste aparelho. Ela será adicionada a elas sozinha quando o OpenHikes puder abri-las de novo. Até lá não é possível gravar outra trilha, porque ela substituiria esta.</string>

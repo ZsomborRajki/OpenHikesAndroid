@@ -31,7 +31,6 @@ internal object TrailMatcherLegs {
         val start: RecordingPoint,
         val end: RecordingPoint,
         val carriesNonPedestrianMotion: Boolean,
-        val carriesMotionStationary: Boolean,
         val isInferred: Boolean,
         val isCarried: Boolean
     )
@@ -94,9 +93,6 @@ internal object TrailMatcherLegs {
             end = end,
             carriesNonPedestrianMotion = start.hasFlag(RecordingPointFlags.NON_PEDESTRIAN) ||
                 end.hasFlag(RecordingPointFlags.NON_PEDESTRIAN),
-            carriesMotionStationary = !inferred &&
-                start.hasFlag(RecordingPointFlags.MOTION_STATIONARY) &&
-                end.hasFlag(RecordingPointFlags.MOTION_STATIONARY),
             isInferred = inferred,
             isCarried = start.hasFlag(RecordingPointFlags.CARRIED) && end.hasFlag(RecordingPointFlags.CARRIED)
         )
@@ -378,7 +374,6 @@ internal object TrailMatcherLegs {
 
         private fun flagsAt(index: Int, lastIndex: Int, context: InterpolationContext): Int {
             var flags = if (context.carriesNonPedestrianMotion) RecordingPointFlags.NON_PEDESTRIAN else 0
-            if (context.carriesMotionStationary) flags = flags or RecordingPointFlags.MOTION_STATIONARY
             if (context.isInferred && index > 0) flags = flags or RecordingPointFlags.INFERRED
             if (context.isCarried && index > 0) flags = flags or RecordingPointFlags.CARRIED
             return when (index) {

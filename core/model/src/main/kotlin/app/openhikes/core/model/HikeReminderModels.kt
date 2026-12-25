@@ -22,6 +22,7 @@ object HikeReminderPolicy {
     const val AUTO_PAUSED_FOR_MILLIS = 30L * 60L * 1000L
 
     /** Distance off-route and dwell required before issuing an off-trail warning. */
+    const val PARK_JUNCTION_FEED_METERS = 1_000.0
     const val OFF_TRAIL_METERS = 150.0
     const val OFF_TRAIL_DWELL_MILLIS = 120_000L
 
@@ -66,50 +67,43 @@ enum class HikeReminderKind(
     val storageKey: String,
     val notificationId: Int,
     val urgency: HikeReminderUrgency,
-    val action: HikeReminderAction?,
-    val relevanceScore: Double
+    val action: HikeReminderAction?
 ) {
     AFTER_DARK(
         storageKey = "afterDark",
         notificationId = 4301,
         urgency = HikeReminderUrgency.HIGH_SAFETY,
-        action = null,
-        relevanceScore = 0.7
+        action = null
     ),
     LEFT_THE_TRAIL(
         storageKey = "leftTheTrail",
         notificationId = 4302,
         urgency = HikeReminderUrgency.HIGH_SAFETY,
-        action = null,
-        relevanceScore = 0.8
+        action = null
     ),
     LONG_AUTO_PAUSE(
         storageKey = "longAutoPause",
         notificationId = 4303,
         urgency = HikeReminderUrgency.STANDARD,
-        action = null,
-        relevanceScore = 0.4
+        action = null
     ),
     PAUSE_RECORDING(
         storageKey = "pauseRecording",
         notificationId = 4304,
         urgency = HikeReminderUrgency.STANDARD,
-        action = HikeReminderAction.PAUSE,
-        relevanceScore = 0.3
+        action = HikeReminderAction.PAUSE
     ),
     RESUME_RECORDING(
         storageKey = "resumeRecording",
         notificationId = 4305,
         urgency = HikeReminderUrgency.STANDARD,
-        action = HikeReminderAction.RESUME,
-        relevanceScore = 0.5
+        action = HikeReminderAction.RESUME
     ),
     RESUME_WALK(
         storageKey = "resumeWalk",
         notificationId = 4306,
         urgency = HikeReminderUrgency.STANDARD,
-        action = HikeReminderAction.RESUME,
-        relevanceScore = 0.5
+        action = HikeReminderAction.RESUME
     );
 
     companion object {

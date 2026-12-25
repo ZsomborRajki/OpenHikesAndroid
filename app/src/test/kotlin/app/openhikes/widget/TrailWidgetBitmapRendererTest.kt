@@ -138,7 +138,6 @@ class TrailWidgetBitmapRendererTest {
         walk = SharedTrailSnapshot.Walk(
             state = SharedTrailSnapshot.Walk.State.PAUSED,
             coveredFraction = 0.7,
-            furthestDistanceMeters = 750.0,
             activeSeconds = 600.0,
             startedAtEpochMillis = 0L,
             direction = TrailWalkDirection.TOWARDS_START

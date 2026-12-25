@@ -45,7 +45,6 @@
     <string name="recording_failure_location_unavailable">Bu aygıtta GPS konumu şu anda kullanılamıyor. Konum’u açın ve yeniden deneyin.</string>
     <string name="recording_failure_precise_required">Doğru parkurlar çizmek için hassas konum erişimi gerekir.</string>
     <string name="recording_failure_too_short">Yürüyüşü kaydetmeden önce en az iki GPS noktası kaydedin.</string>
-    <string name="recording_failure_storage_unavailable">Bu aygıtta saklama alanı şu anda kullanılamıyor.</string>
     <string name="recording_library_unavailable_notice">OpenHikes kayıtlı yürüyüşlerini açamadı. Bu kayıt bu aygıtta kalır ve OpenHikes onları yeniden açabildiğinde onlara eklenir. O zamana kadar ona fotoğraf ve yer eklenemez.</string>
     <string name="recording_kept_title">Yürüyüş bu aygıtta tutuldu</string>
     <string name="recording_kept_body">OpenHikes kayıtlı yürüyüşlerini açamadı; bu yürüyüş bu aygıtta bekliyor. OpenHikes onları yeniden açabildiğinde kendiliğinden onlara eklenecek. O zamana kadar başka bir yürüyüş kaydedilemez, çünkü bunun yerini alır.</string>

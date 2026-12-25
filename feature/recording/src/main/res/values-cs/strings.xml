@@ -49,7 +49,6 @@
     <string name="recording_failure_location_unavailable">Poloha GPS teď v tomto zařízení není k dispozici. Zapněte polohu a zkuste to znovu.</string>
     <string name="recording_failure_precise_required">Pro přesné trasy je potřeba přístup k přesné poloze.</string>
     <string name="recording_failure_too_short">Před uložením túry zaznamenejte alespoň dva body GPS.</string>
-    <string name="recording_failure_storage_unavailable">Úložiště teď v tomto zařízení není k dispozici.</string>
     <string name="recording_library_unavailable_notice">Uložené túry se nepodařilo otevřít. Tento záznam zůstane v tomto zařízení a přidá se k nim, až je OpenHikes znovu otevře. Fotky a místa k němu do té doby přidat nejde.</string>
     <string name="recording_kept_title">Túra zůstává v tomto zařízení</string>
     <string name="recording_kept_body">Uložené túry se nepodařilo otevřít, takže tato túra čeká v tomto zařízení. Přidá se k nim sama, až je OpenHikes znovu otevře. Do té doby nelze zaznamenat jinou túru, protože by tuto nahradila.</string>

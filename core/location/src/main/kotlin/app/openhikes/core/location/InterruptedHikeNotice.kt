@@ -180,7 +180,6 @@ class InterruptedHikeNotice @Inject constructor(
         RecordingFailure.TakeOverRefused -> HikeInterruption.NOT_TAKEN_OVER
         is RecordingFailure.Storage ->
             if (isPhoneFull) HikeInterruption.STORAGE_FULL else HikeInterruption.NOT_WRITTEN
-        RecordingFailure.StorageUnavailable -> HikeInterruption.NOT_WRITTEN
         is RecordingFailure.Save -> HikeInterruption.NOT_SAVED
         RecordingFailure.TooShort,
         RecordingFailure.ResumeRefused,

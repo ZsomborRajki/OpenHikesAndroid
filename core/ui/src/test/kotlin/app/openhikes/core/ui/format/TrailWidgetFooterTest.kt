@@ -202,7 +202,6 @@ class TrailWidgetFooterTest {
     ) = SharedTrailSnapshot.Walk(
         state = state,
         coveredFraction = 0.4,
-        furthestDistanceMeters = 4_000.0,
         activeSeconds = 3_600.0,
         startedAtEpochMillis = NOW - 3_600_000L,
         secondsLeft = secondsLeft,

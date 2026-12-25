@@ -167,7 +167,6 @@ class ClockFormatTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.ACTIVE,
                 coveredFraction = 0.5,
-                furthestDistanceMeters = 5_000.0,
                 activeSeconds = 3_600.0,
                 startedAtEpochMillis = now - 3_600_000L,
                 metersLeft = 5_000.0,

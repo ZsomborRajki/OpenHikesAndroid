@@ -42,7 +42,6 @@ class WidgetSnapshotCodecTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.PAUSED,
                 coveredFraction = 0.4,
-                furthestDistanceMeters = 3_200.0,
                 activeSeconds = 2_400.0,
                 startedAtEpochMillis = 1_749_997_000_000L,
                 secondsLeft = 3_600.0,
@@ -128,7 +127,6 @@ class WidgetSnapshotCodecTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.ACTIVE,
                 coveredFraction = 0.4,
-                furthestDistanceMeters = 3_200.0,
                 activeSeconds = 2_400.0,
                 startedAtEpochMillis = 1_749_997_000_000L,
                 ascentLeftMeters = 0.0

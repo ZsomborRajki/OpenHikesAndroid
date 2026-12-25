@@ -80,7 +80,6 @@ class TrailWidgetFormatterTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.PAUSED,
                 coveredFraction = 0.5,
-                furthestDistanceMeters = 8_000.0,
                 activeSeconds = 1_800.0,
                 startedAtEpochMillis = now - 1_800_000L,
                 metersLeft = 6_200.0,
@@ -166,7 +165,6 @@ class TrailWidgetFormatterTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.PAUSED,
                 coveredFraction = 0.5,
-                furthestDistanceMeters = 8_000.0,
                 activeSeconds = 1_800.0,
                 startedAtEpochMillis = now - 1_800_000L,
                 metersLeft = 6_200.0
@@ -205,7 +203,6 @@ class TrailWidgetFormatterTest {
         walk = SharedTrailSnapshot.Walk(
             state = SharedTrailSnapshot.Walk.State.ACTIVE,
             coveredFraction = 0.62,
-            furthestDistanceMeters = 5_200.0,
             activeSeconds = 3_900.0,
             startedAtEpochMillis = now - 3_900_000L,
             secondsLeft = 2_400.0,

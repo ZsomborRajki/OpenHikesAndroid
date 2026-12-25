@@ -77,7 +77,6 @@ private fun SharedTrailSnapshot.toWire(): TrailSnapshotWire = TrailSnapshotWire(
         WalkWire(
             state = it.state.storageKey,
             coveredFraction = it.coveredFraction,
-            furthestDistanceMeters = it.furthestDistanceMeters,
             activeSeconds = it.activeSeconds,
             startedAtEpochMillis = it.startedAtEpochMillis,
             secondsLeft = it.secondsLeft,
@@ -263,7 +262,6 @@ private fun LiveFixWire.toModel(): SharedTrailSnapshot.LiveFix? {
 private fun WalkWire.toModel(): SharedTrailSnapshot.Walk? {
     val walkState = SharedTrailSnapshot.Walk.State.fromStorageKey(state)
     val valid = coveredFraction.isFinite() &&
-        furthestDistanceMeters.isFinite() &&
         activeSeconds.isFinite() &&
         isFiniteOrNull(secondsLeft) &&
         isFiniteOrNull(metersLeft) &&
@@ -272,7 +270,6 @@ private fun WalkWire.toModel(): SharedTrailSnapshot.Walk? {
         SharedTrailSnapshot.Walk(
             state = walkState,
             coveredFraction = coveredFraction,
-            furthestDistanceMeters = furthestDistanceMeters,
             activeSeconds = activeSeconds,
             startedAtEpochMillis = startedAtEpochMillis,
             secondsLeft = secondsLeft,
@@ -303,7 +300,6 @@ private data class LiveFixWire(
 private data class WalkWire(
     val state: String,
     val coveredFraction: Double,
-    val furthestDistanceMeters: Double,
     val activeSeconds: Double,
     val startedAtEpochMillis: Long,
     val secondsLeft: Double? = null,

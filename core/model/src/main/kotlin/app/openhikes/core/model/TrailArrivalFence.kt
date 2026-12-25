@@ -20,7 +20,7 @@ import kotlin.math.min
  * ## How near is arrival
  *
  * [ARRIVAL_METERS], the distance a walk under way treats as leaving the trail
- * ([OffTrailPolicy.OFF_TRAIL_METERS]). A walk started from any closer cannot begin by asking the
+ * ([HikeReminderPolicy.OFF_TRAIL_METERS]). A walk started from any closer cannot begin by asking the
  * hiker whether they left the trail they have only just reached. The line is simplified at the
  * smallest of [TOLERANCES_METERS] that keeps at most [POINT_BUDGET] points, so what is kept on
  * the phone stays small however long the recording; every dropped point lies within that
@@ -52,7 +52,7 @@ data class TrailArrivalFence(val pieces: List<List<GeoCoordinate>>) {
         get() = pieces.sumOf { it.size }
 
     companion object {
-        const val ARRIVAL_METERS = OffTrailPolicy.OFF_TRAIL_METERS
+        const val ARRIVAL_METERS = HikeReminderPolicy.OFF_TRAIL_METERS
         const val POINT_BUDGET = 1_000
         val TOLERANCES_METERS: List<Double> = listOf(5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 320.0, 640.0)
 

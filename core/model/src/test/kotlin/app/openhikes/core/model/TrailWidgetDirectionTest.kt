@@ -120,7 +120,6 @@ class TrailWidgetDirectionTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.PAUSED,
                 coveredFraction = 0.45,
-                furthestDistanceMeters = position,
                 activeSeconds = 120.0,
                 startedAtEpochMillis = 0L,
                 direction = direction

@@ -47,7 +47,6 @@
     <string name="recording_failure_location_unavailable">La ubicación GPS no está disponible en este dispositivo ahora mismo. Activa la ubicación e inténtalo de nuevo.</string>
     <string name="recording_failure_precise_required">Se necesita acceso a la ubicación exacta para trazar senderos precisos.</string>
     <string name="recording_failure_too_short">Graba al menos dos puntos GPS antes de guardar una excursión.</string>
-    <string name="recording_failure_storage_unavailable">El almacenamiento no está disponible en este dispositivo ahora mismo.</string>
     <string name="recording_library_unavailable_notice">OpenHikes no ha podido abrir sus excursiones guardadas. Esta grabación se queda en este dispositivo y se añadirá a ellas cuando OpenHikes pueda volver a abrirlas. Hasta entonces no se le pueden añadir fotos ni lugares.</string>
     <string name="recording_kept_title">Excursión conservada en este dispositivo</string>
     <string name="recording_kept_body">OpenHikes no ha podido abrir sus excursiones guardadas, así que esta excursión espera en este dispositivo. Se añadirá a ellas por sí sola la próxima vez que OpenHikes pueda abrirlas. Hasta entonces no se puede grabar otra excursión, porque sustituiría a esta.</string>

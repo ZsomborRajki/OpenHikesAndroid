@@ -67,12 +67,11 @@ enum class RecordingMotionState {
 
 /**
  * Bitmask flags stored on each [RecordingPoint] record inside the crash-safe journal.
+ * Earlier journals also used bits 2 and 3. Leave those positions reserved.
  */
 object RecordingPointFlags {
     const val NONE = 0
     const val RESUMED = 1 shl 0
-    const val WIDGET_SOURCED = 1 shl 2
-    const val MOTION_STATIONARY = 1 shl 3
     const val NON_PEDESTRIAN = 1 shl 4
     const val INFERRED = 1 shl 5
     const val CARRIED = 1 shl 6
@@ -164,8 +163,6 @@ sealed interface RecordingFailure {
     data object TakeOverRefused : RecordingFailure
 
     data object TooShort : RecordingFailure
-
-    data object StorageUnavailable : RecordingFailure
 
     /** The recording could not be written; [isPhoneFull] when that is because no storage is left. */
     data class Storage(val detail: String, val isPhoneFull: Boolean = false) : RecordingFailure
@@ -330,18 +327,11 @@ enum class RecordingStopStep {
     END_EMPTY;
 
     companion object {
-        private const val MINIMUM_LINE_POINTS = 2
-
         fun resolve(hasDrawableLeg: Boolean, holdsKeepsakes: Boolean): RecordingStopStep = when {
             hasDrawableLeg -> ASK_NAME
             holdsKeepsakes -> CONFIRM_DISCARD
             else -> END_EMPTY
         }
-
-        fun resolve(pointCount: Int, holdsKeepsakes: Boolean): RecordingStopStep = resolve(
-            hasDrawableLeg = pointCount >= MINIMUM_LINE_POINTS,
-            holdsKeepsakes = holdsKeepsakes
-        )
     }
 }
 

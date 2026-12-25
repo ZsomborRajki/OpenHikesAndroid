@@ -50,7 +50,6 @@ class ServiceStartNotification @Inject constructor(
                         runState = runState,
                         distanceMeters = stats.distanceMeters,
                         elevationGainMeters = stats.elevationGainMeters,
-                        averageSpeedMps = stats.averageSpeedMps,
                         timerStartEpochMillis = state.sessionStartedAtEpochMillis?.let(clock::toWallClock),
                         actionTarget = LiveUpdateActionTarget.Recording(activeSessionId)
                     )

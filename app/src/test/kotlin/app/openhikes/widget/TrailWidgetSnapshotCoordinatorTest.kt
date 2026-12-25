@@ -108,7 +108,6 @@ class TrailWidgetSnapshotCoordinatorTest {
         val walk = SharedTrailSnapshot.Walk(
             state = SharedTrailSnapshot.Walk.State.ACTIVE,
             coveredFraction = 0.4,
-            furthestDistanceMeters = 200.0,
             activeSeconds = 600.0,
             startedAtEpochMillis = writtenAt,
             secondsLeft = 1_800.0,
@@ -552,7 +551,6 @@ class TrailWidgetSnapshotCoordinatorTest {
         val walk = SharedTrailSnapshot.Walk(
             state = SharedTrailSnapshot.Walk.State.ACTIVE,
             coveredFraction = 0.4,
-            furthestDistanceMeters = 200.0,
             activeSeconds = 600.0,
             startedAtEpochMillis = harness.clock.nowEpochMillis(),
             metersLeft = 300.0
@@ -596,7 +594,6 @@ class TrailWidgetSnapshotCoordinatorTest {
             walk = SharedTrailSnapshot.Walk(
                 state = SharedTrailSnapshot.Walk.State.PAUSED,
                 coveredFraction = 0.4,
-                furthestDistanceMeters = matched,
                 activeSeconds = 600.0,
                 startedAtEpochMillis = now,
                 direction = TrailWalkDirection.TOWARDS_START

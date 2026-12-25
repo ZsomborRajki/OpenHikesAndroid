@@ -23,7 +23,6 @@ object TrailMatcher {
     const val MINIMUM_TRANSITION_DISTANCE_METERS = 75.0
     const val EVIDENCE_DISTANCE_MARGIN_FACTOR = 1.2
     const val MINIMUM_DECLINED_DETOUR_METERS = 20.0
-    const val WIDGET_SOURCED_ACCURACY_WEIGHT = 1.5
     const val GAP_INTERVAL_SECONDS = 240.0
     const val GAP_DISPLACEMENT_METERS = 400.0
     const val MAXIMUM_BRIDGE_DISTANCE_METERS = 3_000.0
@@ -318,12 +317,7 @@ private object TrailMatcherViterbi {
     }
 
     private fun emissionLogProbability(candidate: TrailMatcherCandidate, point: RecordingPoint): Double {
-        val sourceWeight = if (point.hasFlag(RecordingPointFlags.WIDGET_SOURCED)) {
-            TrailMatcher.WIDGET_SOURCED_ACCURACY_WEIGHT
-        } else {
-            1.0
-        }
-        val sigma = max(TrailMatcher.MINIMUM_SIGMA_METERS, point.horizontalAccuracyMeters * sourceWeight)
+        val sigma = max(TrailMatcher.MINIMUM_SIGMA_METERS, point.horizontalAccuracyMeters)
         return -(candidate.offRouteMeters * candidate.offRouteMeters) /
             (GAUSSIAN_DENOMINATOR_FACTOR * sigma * sigma)
     }
