@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Afficher les commandes de la carte</string>
     <string name="action_record_hike">Enregistrer une randonnée</string>
     <string name="action_make_trail">Créer un sentier</string>
-    <string name="photo_alert_permission_title">Accès à l’appareil photo requis</string>
-    <string name="photo_alert_permission_message">Autorisez l’accès à l’appareil photo dans les paramètres du système pour prendre des photos pendant votre randonnée.</string>
     <string name="photo_alert_camera_failed_title">Impossible d’enregistrer la photo</string>
     <string name="photo_alert_camera_failed_message">OpenHikes n’a pas pu enregistrer la photo de l’appareil photo. Vérifiez l’espace libre et réessayez.</string>
     <string name="photo_alert_library_failed_title">Impossible d’ajouter les photos</string>

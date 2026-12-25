@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Показать элементы управления картой</string>
     <string name="action_record_hike">Запись похода</string>
     <string name="action_make_trail">Создать тропу</string>
-    <string name="photo_alert_permission_title">Нужен доступ к камере</string>
-    <string name="photo_alert_permission_message">Разрешите доступ к камере в системных настройках, чтобы снимать фото во время похода.</string>
     <string name="photo_alert_camera_failed_title">Не удалось сохранить фото</string>
     <string name="photo_alert_camera_failed_message">OpenHikes не удалось сохранить фото с камеры. Проверьте свободное место и повторите попытку.</string>
     <string name="photo_alert_library_failed_title">Не удалось добавить фото</string>

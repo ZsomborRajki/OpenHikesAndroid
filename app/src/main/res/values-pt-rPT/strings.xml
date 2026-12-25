@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Mostrar controlos do mapa</string>
     <string name="action_record_hike">Gravar caminhada</string>
     <string name="action_make_trail">Criar um trilho</string>
-    <string name="photo_alert_permission_title">Acesso à câmara necessário</string>
-    <string name="photo_alert_permission_message">Permita o acesso à câmara nas definições do sistema para tirar fotografias durante a caminhada.</string>
     <string name="photo_alert_camera_failed_title">Não foi possível guardar a fotografia</string>
     <string name="photo_alert_camera_failed_message">O OpenHikes não conseguiu guardar a fotografia da câmara. Verifique o espaço livre e volte a tentar.</string>
     <string name="photo_alert_library_failed_title">Não foi possível adicionar as fotografias</string>

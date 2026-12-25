@@ -87,7 +87,7 @@ class RecordingViewModelTemporaryLibraryTest {
             assertThat(recording.session.phase).isEqualTo(RecordingPhase.RECORDING)
             assertThat(recording.showAddPlaceTip).isFalse()
             assertThat(recording.sheetContextActions {}.showPhotoActions).isFalse()
-            assertThat(photoCapture.activeSubject.value).isNull()
+            assertThat(photoCapture.requestCamera()).isFalse()
             cancelAndIgnoreRemainingEvents()
         }
     }

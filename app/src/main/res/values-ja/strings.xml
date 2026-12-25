@@ -38,8 +38,6 @@
     <string name="shortcut_make_trail_long">トレイルを作成</string>
     <string name="shortcut_hike_fallback_label">ハイキング</string>
     <string name="shortcut_hike_deleted">このハイキングは削除されました</string>
-    <string name="photo_alert_permission_title">カメラの利用許可が必要です</string>
-    <string name="photo_alert_permission_message">ハイキング中に写真を撮るには、デバイスの設定でカメラへのアクセスを許可してください。</string>
     <string name="photo_alert_camera_failed_title">写真を保存できません</string>
     <string name="photo_alert_camera_failed_message">撮影した写真を保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="photo_alert_library_failed_title">写真を追加できませんでした</string>
