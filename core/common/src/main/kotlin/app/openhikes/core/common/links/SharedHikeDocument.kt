@@ -181,9 +181,9 @@ object SharedHikeDocument {
         return entries.mapIndexed { index, entry ->
             val path = "document.places[$index]"
             val place = ShareFields(path, entry)
-            val latitude = place.numberAt("latitude", minimum = -MAXIMUM_LATITUDE_DEGREES)
-            val longitude = place.numberAt("longitude", minimum = -MAXIMUM_LONGITUDE_DEGREES)
-            if (!isOnTheGlobe(latitude, longitude)) refuse(path, "is off the globe")
+            val latitude = place.numberAt("latitude", minimum = GeoCoordinate.MIN_LATITUDE)
+            val longitude = place.numberAt("longitude", minimum = GeoCoordinate.MIN_LONGITUDE)
+            if (!GeoCoordinate.isOnGlobe(latitude, longitude)) refuse(path, "is off the globe")
             SharedHikePlace(
                 coordinate = GeoCoordinate(latitude = latitude, longitude = longitude),
                 name = kept(place.textAt("name", TITLE), "$path.name"),

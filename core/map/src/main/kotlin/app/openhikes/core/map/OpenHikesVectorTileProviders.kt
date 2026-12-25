@@ -133,7 +133,7 @@ private class VectorTileResolver(
         readCountry(address) != null || readBrowsed(address) != null || keptTiles.read(keptKey(address)) != null
 
     suspend fun resolve(tile: TileCoordinate, offersForKeeping: Boolean = true, onMissing: () -> Unit = {}): ByteArray {
-        val address = TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt())
+        val address = tile.toTileAddress()
         return if (address.isValid) {
             readCountry(address) ?: resolveUndownloaded(address, offersForKeeping, onMissing)
         } else {

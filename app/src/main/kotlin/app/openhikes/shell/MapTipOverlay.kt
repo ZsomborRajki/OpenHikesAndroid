@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val MapTipMaxWidth = 360.dp
-private val MapTipSearchPillClearance = 56.dp
 private val MapTipNoticeClearance = 60.dp
 private val MapTipChromeVerticalGap = 4.dp
 
@@ -252,7 +251,7 @@ private fun BoxScope.AreaSearchMapTipOverlay(
     onDismiss: () -> Unit
 ) {
     if (containerWidth - topStartPadding - MapTrailingControlsClearance < minBubbleWidth) return
-    val baseUnderPill = topPadding + MapTipSearchPillClearance
+    val baseUnderPill = topPadding + SearchThisAreaPillClearance
     val extraTop = maxOf(if (hasNotice) MapTipNoticeClearance else 0.dp, leadingClearance)
     Box(
         contentAlignment = Alignment.TopCenter,

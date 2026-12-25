@@ -9,6 +9,7 @@ import app.openhikes.core.common.watch.WatchMapPicture
 import app.openhikes.core.common.watch.WatchMapRequest
 import app.openhikes.core.common.watch.WatchTrailMapCodec
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyWatch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapPictureRequest
@@ -48,7 +49,7 @@ class WatchTrailMapDrawer @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
     suspend fun answer(nodeId: String, request: WatchMapRequest) {
-        if (!libraryStorage.isDurable() || !isNearby(nodeId)) return
+        if (!libraryStorage.isDurable() || !link.isNearbyWatch(nodeId)) return
         val hike = hikeRepository.observeHike(HikeId(request.hikeId)).first()
         val alongTrail = withContext(defaultDispatcher) { hike?.mapSquares().orEmpty() }
         val (drawable, others) = request.block.squares.partition { it in alongTrail }
@@ -99,10 +100,8 @@ class WatchTrailMapDrawer @Inject constructor(
 
     private suspend fun send(nodeId: String, picture: WatchMapPicture): Boolean {
         val payload = WatchTrailMapCodec.encodePicture(picture) ?: return false
-        return isNearby(nodeId) && link.send(nodeId, WatchLinkPaths.TRAIL_MAP_PICTURE, payload)
+        return link.isNearbyWatch(nodeId) && link.send(nodeId, WatchLinkPaths.TRAIL_MAP_PICTURE, payload)
     }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 
     private companion object {
         /** About 8 KB a picture on average and 15 KB at most in the Alps, with path names still crisp. */

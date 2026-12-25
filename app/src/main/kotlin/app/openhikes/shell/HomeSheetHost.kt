@@ -1,7 +1,5 @@
 package app.openhikes.shell
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +42,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -79,7 +75,6 @@ private val HomeChipTipGap = 4.dp
 private val HomeTouchTarget = 48.dp
 private val CommunityPillIconSize = 18.dp
 private val CommunityNoticeCorner = 16.dp
-private val CommunityPillStackGap = 8.dp
 private val EmptyHomeTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(FirstRunTipsState.Disabled)
 
 /**
@@ -460,44 +455,19 @@ private fun DockedSearchField(
 @Composable
 internal fun CommunitySearchPillOverlay(chrome: MapCommunityChromeState, topStartPadding: Dp, topPadding: Dp) {
     val pill = chrome.searchPill?.takeIf { it.isVisible } ?: return
-    Box(
-        contentAlignment = Alignment.TopCenter,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = topStartPadding, top = topPadding, end = MapTrailingControlsClearance)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CommunityPillStackGap)
-        ) {
-            FilledTonalButton(
-                onClick = chrome.onSearchThisArea,
-                enabled = pill.isEnabled && !pill.isSearching,
-                shape = CircleShape,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = HomeTouchTarget)
-                    .testTag(OpenHikesTestTags.COMMUNITY_SEARCH_THIS_AREA)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Search),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(CommunityPillIconSize)
-                )
-                Text(
-                    text = stringResource(
-                        if (pill.isSearching) R.string.map_search_area_searching else R.string.map_search_area_label
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+    SearchThisAreaPill(
+        isSearching = pill.isSearching,
+        isEnabled = pill.isEnabled,
+        testTag = OpenHikesTestTags.COMMUNITY_SEARCH_THIS_AREA,
+        topStartPadding = topStartPadding,
+        topPadding = topPadding,
+        onSearch = chrome.onSearchThisArea,
+        notice = {
             pill.notice?.let { notice ->
                 CommunityCuratedNoticeBanner(notice = notice, onDismiss = chrome.onDismissNotice)
             }
         }
-    }
+    )
 }
 
 @Composable

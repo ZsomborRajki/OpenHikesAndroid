@@ -133,10 +133,6 @@ data class WatchWalk(
             id.length <= MAX_ID_LENGTH &&
             id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
-        private const val MIN_LATITUDE = -90.0
-        private const val MAX_LATITUDE = 90.0
-        private const val MIN_LONGITUDE = -180.0
-        private const val MAX_LONGITUDE = 180.0
         private const val FULL_TURN_DEGREES = 360.0
 
         /**
@@ -148,10 +144,7 @@ data class WatchWalk(
 
         /** Where and when: a place on Earth, at a time since the epoch. */
         private fun hasValidPlace(point: RecordingPoint): Boolean = with(point) {
-            latitude.isFinite() &&
-                longitude.isFinite() &&
-                latitude in MIN_LATITUDE..MAX_LATITUDE &&
-                longitude in MIN_LONGITUDE..MAX_LONGITUDE &&
+            GeoCoordinate.isOnGlobe(latitude, longitude) &&
                 timestampEpochMillis >= 0L &&
                 flags >= 0
         }

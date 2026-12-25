@@ -8,6 +8,7 @@ import app.openhikes.core.common.watch.WatchTrailMapCodec
 import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyPhone
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchMapBlock
 import app.openhikes.core.model.WatchTrail
@@ -92,7 +93,7 @@ class WatchTrailMapRepository @Inject constructor(
 
     fun receive(message: WearableMessage): Job = scope.launch {
         val picture = WatchTrailMapCodec.decodePicture(message.payload) ?: return@launch
-        if (!isNearby(message.sourceNodeId)) return@launch
+        if (!link.isNearbyPhone(message.sourceNodeId)) return@launch
         // The picture may be what started this process: which squares are needed is still on disk.
         trails.load().join()
         val isKept = picture.image != null && keep(picture)
@@ -151,7 +152,7 @@ class WatchTrailMapRepository @Inject constructor(
         val payload = WatchTrailMapCodec.encodeRequest(WatchMapRequest(trail.hikeId, block))
         // Looked up again for each block: a phone that went out of reach since the last may still be
         // connected through Google's servers, and nothing of a hike goes that way.
-        val isAsked = isNearby(phone) && link.send(phone, WatchLinkPaths.TRAIL_MAP_REQUEST, payload)
+        val isAsked = link.isNearbyPhone(phone) && link.send(phone, WatchLinkPaths.TRAIL_MAP_REQUEST, payload)
         // Counted from what each wait saw, never read a second time: an answer may come in between.
         var left: Int? = if (isAsked) block.squares.size else null
         while (left != null && left > 0) {
@@ -196,8 +197,6 @@ class WatchTrailMapRepository @Inject constructor(
 
     private suspend fun heldLocked(): Set<TileAddress> =
         mutableHeld.value ?: store.held().also { mutableHeld.value = it }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
 
     companion object {
         /**

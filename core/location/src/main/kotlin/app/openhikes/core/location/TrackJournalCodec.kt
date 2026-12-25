@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import android.system.ErrnoException
 import android.system.OsConstants
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
@@ -78,10 +79,6 @@ internal object TrackJournalCodec {
     private const val UUID_OFFSET = 8
     private const val STARTED_AT_OFFSET = 24
     private const val UNSIGNED_SHORT_MASK = 0xFFFF
-    private const val MIN_LATITUDE = -90.0
-    private const val MAX_LATITUDE = 90.0
-    private const val MIN_LONGITUDE = -180.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun sessionUuid(sessionId: String): UUID = runCatching { UUID.fromString(sessionId) }.getOrElse {
         UUID.nameUUIDFromBytes(sessionId.toByteArray(Charsets.UTF_8))
@@ -188,10 +185,7 @@ internal object TrackJournalCodec {
             val speed = buffer.getFloat().takeIf { it.isFinite() }?.toDouble()
             val flags = buffer.getInt()
             val timestampMillisDouble = timestampSeconds * MILLIS_PER_SECOND
-            val isValid = lat.isFinite() &&
-                lon.isFinite() &&
-                lat in MIN_LATITUDE..MAX_LATITUDE &&
-                lon in MIN_LONGITUDE..MAX_LONGITUDE &&
+            val isValid = GeoCoordinate.isOnGlobe(lat, lon) &&
                 timestampMillisDouble > Long.MIN_VALUE.toDouble() &&
                 timestampMillisDouble < Long.MAX_VALUE.toDouble()
             if (!isValid) {

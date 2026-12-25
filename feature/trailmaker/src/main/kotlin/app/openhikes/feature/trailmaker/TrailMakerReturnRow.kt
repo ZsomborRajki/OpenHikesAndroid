@@ -23,9 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,18 +36,15 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.trailmaker.TrailRouteRow.NoticeSpacing
+import app.openhikes.feature.trailmaker.TrailRouteRow.RailSpacing
+import app.openhikes.feature.trailmaker.TrailRouteRow.RailWidth
+import app.openhikes.feature.trailmaker.TrailRouteRow.RowMinHeight
+import app.openhikes.feature.trailmaker.TrailRouteRow.RowVerticalPadding
+import app.openhikes.feature.trailmaker.TrailRouteRow.SmallIconSize
+import app.openhikes.feature.trailmaker.TrailRouteRow.TouchTarget
 
-private val RailWidth = 24.dp
-private val RailSpacing = 12.dp
-private val RowMinHeight = 52.dp
-private val TouchTarget = 48.dp
-private val SmallIconSize = 18.dp
-private val RowVerticalPadding = 8.dp
-private val NoticeSpacing = 6.dp
 private val StemGap = 4.dp
-private val StemStroke = 2.dp
-private val DashOn = 3.dp
-private val DashOff = 4.dp
 
 /**
  * *Back to Start*, under a route long enough to be a loop and above *Add Stop*: the row that closes
@@ -188,22 +182,9 @@ private fun ReturnRail() {
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val centerX = size.width / 2f
             val gap = (SmallIconSize / 2 + StemGap).toPx()
-            val dash = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx()), 0f)
-            val stroke = StemStroke.toPx()
-            val iconTop = (size.height / 2f - gap).coerceAtLeast(0f)
-            val iconBottom = (size.height / 2f + gap).coerceAtMost(size.height)
-            for ((from, to) in listOf(0f to iconTop, iconBottom to size.height)) {
-                drawLine(
-                    color = stemColor,
-                    start = Offset(centerX, from),
-                    end = Offset(centerX, to),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                    pathEffect = dash
-                )
-            }
+            drawRailStem(stemColor, top = 0f, bottom = (size.height / 2f - gap).coerceAtLeast(0f))
+            drawRailStem(stemColor, top = (size.height / 2f + gap).coerceAtMost(size.height), bottom = size.height)
         }
         Icon(
             painter = painterResource(OpenHikesIcons.Loop),

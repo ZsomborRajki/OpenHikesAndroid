@@ -141,7 +141,9 @@ object RecordingStartTown {
         val fractionY = (address.y + y.toDouble() / extent) / count
         val latitude = Math.toDegrees(atan(sinh(PI * (1.0 - 2.0 * fractionY))))
         // A tile's buffer can reach past the antimeridian.
-        val wrapped = (longitude + HALF_CIRCLE_DEGREES).mod(DEGREES_CIRCLE) - HALF_CIRCLE_DEGREES
-        return GeoCoordinate(latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE), wrapped)
+        return GeoCoordinate(
+            latitude = latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE),
+            longitude = RouteGeometry.normalizedLongitude(longitude)
+        )
     }
 }
