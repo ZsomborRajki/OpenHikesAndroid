@@ -30,6 +30,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -262,6 +263,34 @@ class TrailWalkRemindersIntegrationTest {
         controller.endWalk()
         reminderController.settle()
         assertThat(reminderNotifier.withdrawn).contains(HikeReminderKind.AFTER_DARK)
+    }
+
+    @Test
+    fun aDepartureIsNotWarnedOfAgainAfterRestartUntilTheHikerReturns() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        leaveTheTrail()
+        reminders.settle()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single().warnings.offTrail).isTrue()
+
+        backgroundScope.coroutineContext.cancelChildren()
+        val (restored, next) = createControllers()
+        restored.restoreAtLaunch()
+        leaveTheTrail()
+        next.settle()
+        assertThat(reminderNotifier.postedKinds.count { it == HikeReminderKind.LEFT_THE_TRAIL }).isEqualTo(1)
+
+        emitAtDistance(50.0, 20_000L)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single().warnings.offTrail).isFalse()
+        leaveTheTrail()
+        next.settle()
+        assertThat(reminderNotifier.postedKinds.count { it == HikeReminderKind.LEFT_THE_TRAIL }).isEqualTo(2)
+    }
+
+    private suspend fun leaveTheTrail() {
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
     }
 
     private fun pausedRecord(): TrailWalkRecord = TrailWalkRecord(

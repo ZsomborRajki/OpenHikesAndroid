@@ -337,6 +337,7 @@ internal class TrailWalkRuntimeState(
     }
 
     fun adoptWalk(record: TrailWalkRecord, hike: Hike, profile: RouteProfile?) {
+        hikeReminderController.restoreWalkWarnings(record.warnings)
         activeRecord = if (record.routeRevision == null && hike.route.isNotEmpty()) {
             record.stampedAlong(hike.route)
         } else {
@@ -523,6 +524,16 @@ internal class TrailWalkRuntimeState(
             junctionVoice.stopSpeaking()
             junctionVoice.release()
         }
+    }
+
+    /** Re-read under the walk mutex. A change queued by an earlier walk cannot reach this one. */
+    suspend fun persistWarningChange() {
+        val record = activeRecord ?: return
+        val warnings = hikeReminderController.deliveredWalkWarnings.value
+        if (warnings == record.warnings) return
+        val updated = record.copy(warnings = warnings)
+        activeRecord = updated
+        persistMilestone(updated, clock.now().toEpochMilli())
     }
 
     suspend fun persistMilestone(record: TrailWalkRecord, nowEpochMillis: Long): Boolean {

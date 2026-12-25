@@ -25,6 +25,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
@@ -152,6 +153,38 @@ class TrailWalkDuskTest {
 
         assertThat(controller.sessionState.value.isFollowing).isTrue()
         assertThat(notifier.posted).isEmpty()
+    }
+
+    @Test
+    fun aWalkRestoredAfterTheDuskWarningIsNotWarnedAgain() = runTest {
+        launchProcess().confirmArrival(hike)
+        setOffAlongTheTrail()
+        walkTo(700.0)
+        assertThat(notifier.postedKinds).containsExactly(HikeReminderKind.AFTER_DARK)
+        assertThat(library.getOpenWalksInProgress().getOrThrow().single().warnings.afterDark).isTrue()
+
+        backgroundScope.coroutineContext.cancelChildren()
+        val restored = launchProcess()
+        restored.restoreAtLaunch()
+        for (meters in listOf(800.0, 900.0, 1_000.0)) walkTo(meters)
+        assertThat(restored.sessionState.value.isFollowing).isTrue()
+        assertThat(notifier.postedKinds).containsExactly(HikeReminderKind.AFTER_DARK)
+    }
+
+    @Test
+    fun aRefusedDuskWarningIsStillOwedAfterRestart() = runTest {
+        notifier.refuseNextPosts = 100
+        launchProcess().confirmArrival(hike)
+        setOffAlongTheTrail()
+        walkTo(700.0)
+        assertThat(notifier.posted).isEmpty()
+        assertThat(library.getOpenWalksInProgress().getOrThrow().single().warnings.afterDark).isFalse()
+
+        backgroundScope.coroutineContext.cancelChildren()
+        notifier.refuseNextPosts = 0
+        launchProcess().restoreAtLaunch()
+        for (meters in listOf(800.0, 900.0, 1_000.0)) walkTo(meters)
+        assertThat(notifier.postedKinds).containsExactly(HikeReminderKind.AFTER_DARK)
     }
 
     private fun forecastSaysDuskAt(dusk: Instant) {

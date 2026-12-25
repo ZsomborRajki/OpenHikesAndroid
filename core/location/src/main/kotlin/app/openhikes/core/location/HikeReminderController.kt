@@ -16,11 +16,15 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.PausedMovementWatch
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkWarnings
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -69,6 +73,10 @@ interface HikeReminderController {
      * `false` if none does: it is over, or the process that set the alarm has ended.
      */
     suspend fun autoPauseReminderIsDue(): Boolean
+
+    val deliveredWalkWarnings: StateFlow<WalkWarnings>
+
+    fun restoreWalkWarnings(saved: WalkWarnings)
 
     fun walkDidPause(
         hikeId: HikeId?,
@@ -190,6 +198,9 @@ internal class DefaultHikeReminderController @Inject constructor(
     private var pausedWalk: PausedWalk? = null
     private var autoPause: AutoPause? = null
     private val warnings = HikeWarningState()
+    private val deliveredState = MutableStateFlow(WalkWarnings())
+    override val deliveredWalkWarnings: StateFlow<WalkWarnings> = deliveredState.asStateFlow()
+
     private var postingWarning: Pair<HikeReminderKind, String>? = null
     private var postingResume: ResumeAttempt? = null
 
@@ -328,6 +339,11 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     private fun isGoingOn(pause: AutoPause): Boolean = synchronized(stateLock) { isEnabled && autoPause === pause }
 
+    override fun restoreWalkWarnings(saved: WalkWarnings) = synchronized(stateLock) {
+        warnings.restoreWalk(saved)
+        deliveredState.value = saved
+    }
+
     override fun walkDidPause(
         hikeId: HikeId?,
         trailTitle: String,
@@ -413,6 +429,7 @@ internal class DefaultHikeReminderController @Inject constructor(
                 val remind = warnings.observeOffTrail(offRouteMeters, hikeId, trailTitle, atEpochMillis)
                 if (wasOffTrail && !warnings.isOffTrail) {
                     enqueueWithdraw(HikeReminderKind.LEFT_THE_TRAIL)
+                    deliveredState.value = warnings.delivered
                     questionUpdate = false
                 }
                 if (asksInApp) {
@@ -456,6 +473,7 @@ internal class DefaultHikeReminderController @Inject constructor(
     override fun walkDidStopFollowing() {
         synchronized(stateLock) {
             warnings.stopFollowing()
+            deliveredState.value = warnings.delivered
             lastWalkTimeZoneId = null
             enqueueWithdraw(HikeReminderKind.LEFT_THE_TRAIL)
             enqueueWithdraw(HikeReminderKind.AFTER_DARK)
@@ -492,7 +510,7 @@ internal class DefaultHikeReminderController @Inject constructor(
                 autoPause = null
                 warnings.resetRecording()
                 if (initialOffDisarm) {
-                    warnings.stopFollowing()
+                    warnings.restoreWalk(warnings.delivered)
                 } else {
                     warnings.cancelWalkWarnings()
                 }
@@ -585,8 +603,11 @@ internal class DefaultHikeReminderController @Inject constructor(
                 if (postingWarning == (kind to id)) postingWarning = null
             }
         }
-        if (!delivered) {
-            synchronized(stateLock) {
+        synchronized(stateLock) {
+            if (delivered) {
+                warnings.confirmDelivery(kind, id)
+                deliveredState.value = warnings.delivered
+            } else {
                 warnings.retract(kind, id)
             }
         }
