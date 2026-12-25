@@ -455,12 +455,8 @@ internal class HikePhotoImportStore(
 
     suspend fun reclaimOrphanedPhotos(): Result<Int> = withContext(ioDispatcher) {
         runPhotoCatching {
-            val persisted = hikePhotoDao.getAll().map { it.toDomain() }
-            val claimedOriginals = persisted.mapTo(HashSet()) { it.fileName }
-            val claimedThumbnails = persisted.mapTo(HashSet()) { it.thumbnailFileName }
             val reclaimed = photoStore.reclaimOrphans(
-                claimedFileNames = claimedOriginals,
-                claimedThumbnailNames = claimedThumbnails,
+                loadPhotos = { hikePhotoDao.getAll().map { it.toDomain() } },
                 nowEpochMillis = clock.now().toEpochMilli()
             )
             shareCache.sweepExpired()

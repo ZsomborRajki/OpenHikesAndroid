@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.model.OsmContactLinks
 import app.openhikes.core.ui.R
 
 /** Words of a [PhotoCaption] that open [url]. */
@@ -44,15 +45,20 @@ data class PhotoCaption(
         fun commons(author: String?, license: HikePhotoLicense, words: PhotoCaptionWords): PhotoCaption {
             val named = author?.trim()?.takeIf(String::isNotEmpty)
             val headline = words.fromCommons()
-            val licenseUrl = license.url?.takeIf(String::isNotBlank)
+            // A backup restored by an earlier release may have supplied either link.
+            val sourceUrl = OsmContactLinks.webPage(license.sourceUrl)
+            val licenseUrl = license.url?.let(OsmContactLinks::webPage)
+            val credit = when {
+                licenseUrl != null -> named?.let(words::photoBy)
+                named != null -> words.photoByWithLicense(named, license.name)
+                else -> words.photoWithLicense(license.name)
+            }
             return PhotoCaption(
-                headline = headline,
-                sourceLink = PhotoCaptionLink(words = word(words.commonsName(), headline), url = license.sourceUrl),
-                detail = when {
-                    licenseUrl != null -> named?.let(words::photoBy)
-                    named != null -> words.photoByWithLicense(named, license.name)
-                    else -> words.photoWithLicense(license.name)
+                headline = if (sourceUrl == null) credit ?: headline else headline,
+                sourceLink = sourceUrl?.let { url ->
+                    PhotoCaptionLink(words = word(words.commonsName(), headline), url = url)
                 },
+                detail = credit?.takeIf { sourceUrl != null },
                 licenseLink = licenseUrl?.let { url -> PhotoCaptionLink(words = license.name, url = url) }
             )
         }

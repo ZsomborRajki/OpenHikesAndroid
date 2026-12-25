@@ -17,6 +17,8 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -36,15 +38,16 @@ interface HikePhotoStore {
 
     suspend fun originalFile(photo: HikePhoto): File?
 
-    suspend fun deleteFiles(photo: HikePhoto)
-
     suspend fun deleteFiles(photos: List<HikePhoto>)
 
     suspend fun totalStorageBytes(): Long
 
+    /** Protects a hike's archive originals until their rows commit or the import cleans up. */
+    suspend fun <T> withArchiveWrites(block: suspend () -> T): T
+
+    /** Reads the rows and sweeps in one pass, skipping it if an archive is being written. */
     suspend fun reclaimOrphans(
-        claimedFileNames: Set<String>,
-        claimedThumbnailNames: Set<String>,
+        loadPhotos: suspend () -> List<HikePhoto>,
         nowEpochMillis: Long,
         gracePeriodMillis: Long = ORPHAN_GRACE_PERIOD_MILLIS
     ): Int
@@ -62,6 +65,8 @@ interface HikePhotoStore {
         const val THUMBNAIL_CACHE_BYTES = 32 * 1024 * 1024
     }
 }
+
+internal suspend fun HikePhotoStore.deleteFiles(photo: HikePhoto) = deleteFiles(listOf(photo))
 
 /**
  * Atomic disk implementation of [HikePhotoStore].
@@ -83,6 +88,7 @@ internal class DiskHikePhotoStore(
     private val syncFile: (FileDescriptor) -> Unit = FileDescriptor::sync,
     private val syncDirectory: (File) -> Unit = ::syncDirectory
 ) : HikePhotoStore {
+    private val archiveWrites = Mutex()
     private val thumbnailsDir: File = File(rootDir, HikePhotoStore.THUMBNAILS_DIR_NAME)
     private val removedIds: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val thumbnailCache = object : LruCache<String, ByteArray>(HikePhotoStore.THUMBNAIL_CACHE_BYTES) {
@@ -140,15 +146,6 @@ internal class DiskHikePhotoStore(
         }
     }
 
-    override suspend fun deleteFiles(photo: HikePhoto) {
-        removedIds.add(photo.id)
-        thumbnailCache.remove(photo.id)
-        withContext(ioDispatcher) {
-            runCatching { File(rootDir, photo.fileName).delete() }
-            runCatching { File(thumbnailsDir, photo.thumbnailFileName).delete() }
-        }
-    }
-
     override suspend fun deleteFiles(photos: List<HikePhoto>) {
         if (photos.isEmpty()) return
         for (photo in photos) {
@@ -167,15 +164,26 @@ internal class DiskHikePhotoStore(
         PhotoDiskHelper.directoryBytes(rootDir) + PhotoDiskHelper.directoryBytes(thumbnailsDir)
     }
 
+    override suspend fun <T> withArchiveWrites(block: suspend () -> T): T = archiveWrites.withLock { block() }
+
     override suspend fun reclaimOrphans(
-        claimedFileNames: Set<String>,
-        claimedThumbnailNames: Set<String>,
+        loadPhotos: suspend () -> List<HikePhoto>,
         nowEpochMillis: Long,
         gracePeriodMillis: Long
     ): Int = withContext(ioDispatcher) {
-        val cutoffMillis = nowEpochMillis - gracePeriodMillis
-        PhotoDiskHelper.sweepDirectory(rootDir, claimedFileNames, cutoffMillis) +
-            PhotoDiskHelper.sweepDirectory(thumbnailsDir, claimedThumbnailNames, cutoffMillis)
+        // Take the lock before reading Room. Otherwise an entire restore could fit between
+        // the snapshot and deletion. A new process starts unlocked and reclaims abandoned files.
+        if (!archiveWrites.tryLock()) return@withContext 0
+        try {
+            val photos = loadPhotos()
+            val originals = photos.mapTo(HashSet()) { it.fileName }
+            val thumbnails = photos.mapTo(HashSet()) { it.thumbnailFileName }
+            val cutoffMillis = nowEpochMillis - gracePeriodMillis
+            PhotoDiskHelper.sweepDirectory(rootDir, originals, cutoffMillis) +
+                PhotoDiskHelper.sweepDirectory(thumbnailsDir, thumbnails, cutoffMillis)
+        } finally {
+            archiveWrites.unlock()
+        }
     }
 
     override fun isRemoved(photoId: String): Boolean = removedIds.contains(photoId)

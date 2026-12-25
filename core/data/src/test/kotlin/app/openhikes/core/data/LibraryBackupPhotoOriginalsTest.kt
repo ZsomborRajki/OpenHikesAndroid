@@ -52,6 +52,45 @@ class LibraryBackupPhotoOriginalsTest {
     }
 
     @Test
+    fun aSweepBeforeTheRowsCommitKeepsEvenAnOldOriginalAndTheNextSweepReclaimsLeftovers() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newPhone(dispatcher)
+        val hikeId = importFixture(source.repository, TestFixtures.thumseeLoopFastGpxBytes(), "First.gpx")
+        val photo = source.addPickedPhoto(hikeId, seed = 1)
+        source.backup.backUp(BACKUP_URI)
+        lateinit var fresh: Phone
+        var swept = false
+        fresh = newPhone(dispatcher) { disk ->
+            object : HikePhotoStore by disk {
+                override suspend fun writeOriginal(
+                    photoId: String,
+                    bytes: ByteArray,
+                    pathExtension: String
+                ): Result<File> {
+                    val result = disk.writeOriginal(photoId, bytes, pathExtension)
+                    check(result.getOrThrow().setLastModified(1L))
+                    assertThat(fresh.db.hikePhotoDao().getAll()).isEmpty()
+                    assertThat(fresh.repository.reclaimOrphanedPhotos().getOrThrow()).isEqualTo(0)
+                    swept = true
+                    return result
+                }
+            }
+        }
+
+        assertThat(fresh.backup.restore(BACKUP_URI)).isInstanceOf(LibraryBackupOutcome.Restored::class.java)
+
+        assertThat(swept).isTrue()
+        val abandoned = File(fresh.photosDir, "abandoned.jpeg").apply {
+            writeBytes(byteArrayOf(1))
+            check(setLastModified(1L))
+        }
+        assertThat(fresh.repository.reclaimOrphanedPhotos().getOrThrow()).isEqualTo(1)
+        assertThat(abandoned.exists()).isFalse()
+        val restored = fresh.db.hikePhotoDao().getAll().single().toDomain()
+        assertThat(fresh.photoStore.readOriginalBytes(restored)).isEqualTo(source.photoStore.readOriginalBytes(photo))
+    }
+
+    @Test
     fun missingOriginalAtEnumerationAndMarkerOnlyRecordAreCountedDistinctlyAndPreservedAcrossRestore() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)

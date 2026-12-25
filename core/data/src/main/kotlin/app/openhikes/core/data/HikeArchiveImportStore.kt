@@ -93,7 +93,9 @@ internal class HikeArchiveImportStore(
             is GpxParseResult.Success -> if (parsed.value.size > 1) {
                 GpxImportResult.Failure(GpxImportFailure.MULTIPLE_TRACKS)
             } else {
-                persistWithPhotos(parsed.value.single(), contents, contents.photoCredits(limits.maxPhotos))
+                photoStore.withArchiveWrites {
+                    persistWithPhotos(parsed.value.single(), contents, contents.photoCredits(limits.maxPhotos))
+                }
             }
         }
 
