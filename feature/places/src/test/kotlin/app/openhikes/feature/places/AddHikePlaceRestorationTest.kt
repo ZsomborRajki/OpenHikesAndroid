@@ -255,7 +255,7 @@ class AddHikePlaceRestorationTest {
         advanceUntilIdle()
 
         assertThat(app.form.uiState.value.symbol).isNull()
-        assertThat(app.form.uiState.value.isNameTyped).isFalse()
+        assertThat(app.form.nameDraft.value.isNameTyped).isFalse()
         assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
     }
 
@@ -269,7 +269,7 @@ class AddHikePlaceRestorationTest {
         restart()
         advanceUntilIdle()
 
-        assertThat(app.form.uiState.value.note).isEqualTo(BoundedText.boundedOrEmpty(note, TextBound.NOTES))
+        assertThat(app.form.noteDraft.value).isEqualTo(BoundedText.boundedOrEmpty(note, TextBound.NOTES))
     }
 
     @Test
@@ -280,7 +280,7 @@ class AddHikePlaceRestorationTest {
         endProcess()
         advanceUntilIdle()
 
-        assertThat(app.form.uiState.value.note).isEqualTo(note)
+        assertThat(app.form.noteDraft.value).isEqualTo(note)
     }
 
     @Test
@@ -299,7 +299,7 @@ class AddHikePlaceRestorationTest {
         val form = app.form.uiState.value
         assertThat(form.showSaveRefusal).isTrue()
         assertThat(form.addedPlaceId).isNull()
-        assertThat(form.note).isEqualTo("Behind the hut")
+        assertThat(app.form.noteDraft.value).isEqualTo("Behind the hut")
         assertThat(form.stagedPhotos).hasSize(1)
 
         app.leaveForm()

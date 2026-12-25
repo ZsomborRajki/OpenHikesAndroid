@@ -98,8 +98,9 @@ class RecordingViewModel @Inject constructor(
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
 
-    /** What the dialogs hold now, the typed name among it. [uiState] repeats it a moment later. */
-    internal val dialogs: StateFlow<RecordingDialogState> = dialogState.asStateFlow()
+    /** Typing in the stop dialog does not rebuild the recording screen. */
+    private val stopName = MutableStateFlow("")
+    internal val stopNameDraft: StateFlow<String> = stopName.asStateFlow()
     private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
@@ -192,7 +193,6 @@ class RecordingViewModel @Inject constructor(
             isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
             stopDialogStep = dialog.stopDialogStep,
             offeredTitle = dialog.offeredTitle,
-            stopNameDraft = dialog.stopNameDraft,
             showDiscardDialog = dialog.showDiscardDialog,
             savedHikeId = dialog.savedHikeId,
             discardCompleted = dialog.discardCompleted,
@@ -339,7 +339,7 @@ class RecordingViewModel @Inject constructor(
                 viewModelScope.launch { recordingController.resume(sessionId) }
             }
             RecordingAction.Stop -> handleStopRequested()
-            is RecordingAction.StopNameChanged -> dialogState.update { it.copy(stopNameDraft = action.value) }
+            is RecordingAction.StopNameChanged -> stopName.value = action.value
             RecordingAction.ConfirmStopSave -> confirmStopSave()
             RecordingAction.ConfirmStopDiscard -> handleStopDiscardRequested()
             RecordingAction.DismissStopDialog -> dialogState.update {
@@ -567,11 +567,11 @@ class RecordingViewModel @Inject constructor(
     private suspend fun showAskNameDialog(sessionId: String) {
         val title = recordingController.suggestedTitleForSession(sessionId) ?: return
         if (recordingController.state.value.sessionId == sessionId) {
+            stopName.value = title
             dialogState.update {
                 it.copy(
                     stopDialogStep = RecordingStopStep.ASK_NAME,
                     offeredTitle = title,
-                    stopNameDraft = title,
                     askedStopSessionId = sessionId
                 )
             }
@@ -605,9 +605,10 @@ class RecordingViewModel @Inject constructor(
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
         pendingSaveSessionId = expectedSessionId
         namedSaveSessionId = expectedSessionId
+        val name = stopName.value
         viewModelScope.launch {
             recordingController.stop(
-                customName = current.stopNameDraft,
+                customName = name,
                 offeredTitle = current.offeredTitle,
                 expectedSessionId = expectedSessionId
             ).onSuccess {
@@ -717,10 +718,9 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    internal data class RecordingDialogState(
+    private data class RecordingDialogState(
         val stopDialogStep: RecordingStopStep? = null,
         val offeredTitle: String = "",
-        val stopNameDraft: String = "",
         val showDiscardDialog: Boolean = false,
         val askedStopSessionId: String? = null,
         val savedHikeId: HikeId? = null,

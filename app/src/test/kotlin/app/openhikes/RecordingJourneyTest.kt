@@ -28,6 +28,7 @@ import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
 import app.openhikes.launch.LaunchConfigReader
@@ -184,8 +185,13 @@ class RecordingJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG))
-            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
-                .performTextReplacement("Evening Ridge Walk")
+            composeRule.waitForIdle()
+            ComposableRunWatch.open("app.openhikes.feature.recording.RecordingRoute (").use { watch ->
+                composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
+                    .performTextReplacement("Evening Ridge Walk")
+                composeRule.waitForIdle()
+                assertThat(watch.runs).isEmpty()
+            }
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))

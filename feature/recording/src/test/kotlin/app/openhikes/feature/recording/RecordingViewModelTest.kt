@@ -281,7 +281,7 @@ class RecordingViewModelTest {
             advanceUntilIdle()
             val askName = expectMostRecentItem()
             assertThat(askName.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
-            assertThat(askName.stopNameDraft).isEqualTo(askName.offeredTitle)
+            assertThat(viewModel.stopNameDraft.value).isEqualTo(askName.offeredTitle)
 
             controller.nextStopFailure = IOException("Save failed")
             viewModel.onAction(RecordingAction.ConfirmStopSave)

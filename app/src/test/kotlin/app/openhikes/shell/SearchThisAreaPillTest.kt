@@ -116,7 +116,7 @@ class SearchThisAreaPillTest {
     private fun CommunityPill(pill: MapCommunitySearchPillState, onDismissNotice: () -> Unit = {}) {
         CommunitySearchPillOverlay(
             chrome = MapCommunityChromeState(
-                searchPill = pill,
+                searchPill = { pill },
                 onSearchThisArea = { searches += 1 },
                 onDismissNotice = onDismissNotice
             ),

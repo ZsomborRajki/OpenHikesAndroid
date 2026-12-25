@@ -114,7 +114,7 @@ fun PlacesSearchThisAreaPillSearchingFontScale200DarkPreview() {
 private fun CommunityPillPreview(darkTheme: Boolean, pill: MapCommunitySearchPillState) {
     MapBackdrop(darkTheme = darkTheme) {
         CommunitySearchPillOverlay(
-            chrome = MapCommunityChromeState(searchPill = pill),
+            chrome = MapCommunityChromeState(searchPill = { pill }),
             topStartPadding = PillTopStartPadding,
             topPadding = PillTopPadding
         )

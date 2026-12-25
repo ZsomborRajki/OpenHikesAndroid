@@ -62,12 +62,14 @@ class MapTipOverlayTest {
                 tipsFlow = tips,
                 sheetDetent = SheetDetent.PEEK,
                 communityChrome = MapCommunityChromeState(
-                    searchPill = MapCommunitySearchPillState(
-                        isVisible = true,
-                        isEnabled = true,
-                        isSearching = false,
-                        notice = CuratedTrailNotice.Offline
-                    )
+                    searchPill = {
+                        MapCommunitySearchPillState(
+                            isVisible = true,
+                            isEnabled = true,
+                            isSearching = false,
+                            notice = CuratedTrailNotice.Offline
+                        )
+                    }
                 ),
                 walkChrome = walkJustStarted(),
                 basemapChrome = MapBasemapChromeState(
@@ -95,7 +97,7 @@ class MapTipOverlayTest {
                 height = 891.dp,
                 tipsFlow = tipsFlow,
                 communityChrome = MapCommunityChromeState(
-                    searchPill = MapCommunitySearchPillState(isVisible = true, isEnabled = true, isSearching = false),
+                    searchPill = { MapCommunitySearchPillState(isVisible = true) },
                     onSearchThisArea = { searchClicks += 1 }
                 )
             )
@@ -124,11 +126,13 @@ class MapTipOverlayTest {
                 height = 891.dp,
                 tipsFlow = tipsFlow,
                 communityChrome = MapCommunityChromeState(
-                    searchPill = MapCommunitySearchPillState(
-                        isVisible = true,
-                        isEnabled = pillEnabled,
-                        isSearching = false
-                    )
+                    searchPill = {
+                        MapCommunitySearchPillState(
+                            isVisible = true,
+                            isEnabled = pillEnabled,
+                            isSearching = false
+                        )
+                    }
                 )
             )
         }

@@ -96,6 +96,17 @@ internal fun MyLocationButton(chrome: MapMyLocationChromeState, modifier: Modifi
     }
 }
 
+@Composable
+internal fun MyLocationRequests(
+    requests: StateFlow<Long?>,
+    denials: StateFlow<Boolean>,
+    callbacks: MyLocationPermissionCallbacks
+) {
+    val token by requests.collectAsStateWithLifecycle()
+    val denied by denials.collectAsStateWithLifecycle()
+    MyLocationPermissionHost(token, denied, callbacks)
+}
+
 /**
  * Shell-level host for the location permission prompt requested by the My Location button, and
  * for the notice shown when the hiker declines it.

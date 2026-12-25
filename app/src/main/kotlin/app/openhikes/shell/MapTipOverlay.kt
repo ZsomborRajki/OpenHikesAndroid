@@ -104,16 +104,17 @@ internal fun rememberMapTipAnchorCollector(): MapTipAnchorCollector {
 @Composable
 private fun rememberMapTipPlacement(slot: MapTipSlotState): MapTipPlacement? {
     val tipsState by slot.tipChrome.tipsStateFlow.collectAsStateWithLifecycle()
-    val pill = slot.communityChrome.searchPill
+    val dueTip = tipsState.currentMainTip ?: return null
+    val pill = slot.communityChrome.searchPill()
     return MapTipPlacement.resolve(
-        dueMainTip = tipsState.currentMainTip,
+        dueMainTip = dueTip,
         creationTipsAreWanted = tipsState.audience.wantsTips,
         isOnRoot = slot.isOnRoot,
         isRecordButtonOffered = slot.isOnRoot && !slot.isRecordingActive,
         areaSearchIsIdle = pill != null && pill.isVisible && pill.isEnabled && !pill.isSearching,
         isSheetCoveringMap = slot.shellLayout == ShellLayout.BOTTOM_SHEET &&
             slot.sheetDetent == SheetDetent.EXPANDED,
-        hasVisibleTopSearchPill = slot.placesChrome.searchAreaPill?.isVisible == true || pill?.isVisible == true,
+        hasVisibleTopSearchPill = slot.placesChrome.searchAreaPill()?.isVisible == true || pill?.isVisible == true,
         areHomeChipsOverMap = slot.shellLayout == ShellLayout.BOTTOM_SHEET && slot.isOnRoot,
         isCommunityChipOffered = slot.isCommunityChipOffered
     )
@@ -159,7 +160,7 @@ internal fun BoxScope.MapTipOverlaySlot(
     val placement = rememberMapTipPlacement(slot)
     if (placement == null || placement == MapTipPlacement.BesideRecordButton) return
     val tipChrome = slot.tipChrome
-    val pill = slot.communityChrome.searchPill
+    val pill = slot.communityChrome.searchPill()
 
     val minBubbleWidth = MapTipPlacement.minReadableBubbleWidthDp(LocalDensity.current.fontScale).dp
 

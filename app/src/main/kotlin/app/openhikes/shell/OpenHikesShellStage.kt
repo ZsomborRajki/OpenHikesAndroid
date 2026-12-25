@@ -48,7 +48,6 @@ import app.openhikes.R
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapInteractionEvents
-import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapTapOrder
 import app.openhikes.core.map.MapTrailPhotosOverlay
@@ -103,14 +102,14 @@ internal fun OpenHikesShellStage(
     trailMapRenderer: TrailMapRenderer,
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
-    chromeUiState: MapChromeUiState,
+    chromeUiState: ShellMapState,
     initialCameraState: MapCameraState?,
     pendingCameraCommandState: StateFlow<MapCameraCommand?>,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
-    activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
+    capsuleDialogs: ShellActivityCapsuleDialogsState,
     activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks,
     cameraActions: ShellMapCameraActions,
     attributionActions: ShellAttributionActions,
@@ -155,7 +154,7 @@ internal fun OpenHikesShellStage(
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
-            mapStyleId = chromeUiState.overlayState.mapStyleId,
+            mapStyleId = chromeUiState.mapStyleId,
             navHostState = navHostState,
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
@@ -175,7 +174,7 @@ internal fun OpenHikesShellStage(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-        ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks, navHostState)
+        ShellActivityCapsuleDialogs(capsuleDialogs, activityCapsuleDialogCallbacks, navHostState.isRecordingOnTop)
     }
 }
 
@@ -256,7 +255,7 @@ private fun ShellMapLayer(
     trailMapRenderer: TrailMapRenderer,
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
-    chromeUiState: MapChromeUiState,
+    chromeUiState: ShellMapState,
     initialCameraState: MapCameraState?,
     pendingCameraCommandState: StateFlow<MapCameraCommand?>,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
@@ -284,7 +283,7 @@ private fun ShellMapLayer(
             trailMapRenderer = trailMapRenderer,
             initialCameraState = initialCameraState,
             pendingCameraCommandState = pendingCameraCommandState,
-            overlayState = chromeUiState.overlayState,
+            chromeUiState = chromeUiState,
             viewportPadding = metrics.viewportPadding,
             cameraFocusPadding = metrics.cameraFocusPadding,
             // Only a compact sheet that shows covers the map from below; the side panel sits in the
@@ -349,7 +348,7 @@ private fun ShellFloatingControlsOverlay(
     navHostState: ShellNavigationHostState,
     sheetTopOffsetProvider: () -> Float,
     metrics: ViewportChromeMetrics,
-    chromeUiState: MapChromeUiState,
+    chromeUiState: ShellMapState,
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
     attributionActions: ShellAttributionActions,
@@ -363,7 +362,7 @@ private fun ShellFloatingControlsOverlay(
         sheetDetent = navHostState.sheetDetent,
         sheetTopOffsetProvider = sheetTopOffsetProvider,
         sidePanelEdge = metrics.sidePanelEdge,
-        overlayState = chromeUiState.overlayState,
+        overlayState = chromeUiState.controls,
         showAttributionDialog = chromeUiState.showAttributionDialog,
         isMapModesOpen = navHostState.isMapModesOpen,
         isRecordingActive = isRecordingActive,
@@ -396,7 +395,7 @@ private fun ShellTrailMap(
     trailMapRenderer: TrailMapRenderer,
     initialCameraState: MapCameraState,
     pendingCameraCommandState: StateFlow<MapCameraCommand?>,
-    overlayState: MapOverlayState,
+    chromeUiState: ShellMapState,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     sheetTopProvider: () -> Float,
@@ -430,7 +429,7 @@ private fun ShellTrailMap(
         ).then(if (isOutOfReach) HiddenFromAccessibility else Modifier),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
-        overlayState = overlayState,
+        overlayState = chromeUiState.overlay,
         viewportPadding = viewportPadding,
         interactions = MapInteractionEvents(
             tapOrder = tapOrder,

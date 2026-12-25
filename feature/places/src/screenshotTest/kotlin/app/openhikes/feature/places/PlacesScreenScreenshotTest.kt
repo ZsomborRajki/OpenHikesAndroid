@@ -218,11 +218,9 @@ fun AddHikePlaceLightPreview() {
     OpenHikesTheme(darkTheme = false, dynamicColor = false) {
         Surface {
             AddHikePlaceScreen(
-                uiState = AddHikePlaceUiState(
-                    name = "Lake Overlook",
-                    symbol = TrailPlaceSymbol.VIEWPOINT,
-                    note = "Quiet wooden bench overlooking the water"
-                ),
+                uiState = AddHikePlaceUiState(symbol = TrailPlaceSymbol.VIEWPOINT),
+                nameProvider = { "Lake Overlook" },
+                noteProvider = { "Quiet wooden bench overlooking the water" },
                 coordinateProvider = { GeoCoordinate(47.719219, 12.830877) },
                 onNameChange = {},
                 onSymbolChange = {},

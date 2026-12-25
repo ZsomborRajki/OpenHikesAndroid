@@ -26,6 +26,7 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
@@ -145,7 +146,12 @@ class HikeLibraryJourneyTest {
             hasTestTag(OpenHikesTestTags.HIKE_TITLE_FIELD),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_TITLE_FIELD).performTextReplacement("Morning Thumsee")
+        composeRule.waitForIdle()
+        ComposableRunWatch.open("app.openhikes.feature.hikes.HikeDetailRoute (").use { watch ->
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_TITLE_FIELD).performTextReplacement("Morning Thumsee")
+            composeRule.waitForIdle()
+            assertThat(watch.runs).isEmpty()
+        }
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON).performClick()
         composeRule.waitUntilAtLeastOneExists(hasText("Morning Thumsee"), timeoutMillis = JOURNEY_WAIT_MILLIS)
 

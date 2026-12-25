@@ -131,7 +131,7 @@ class AddHikePlaceStagingTest {
         assertThat(viewModel.uiState.value.isStagingPhoto).isTrue()
         assertThat(viewModel.uiState.value.canConfirmAdd).isFalse()
         viewModel.onNameChange("Lookout", kindLabel = "Viewpoint")
-        assertThat(viewModel.uiState.value.name).isEqualTo("Lookout")
+        assertThat(viewModel.nameDraft.value.text).isEqualTo("Lookout")
 
         gate.complete(Unit)
         advanceUntilIdle()
@@ -221,8 +221,8 @@ class AddHikePlaceStagingTest {
 
         assertThat(photoController.alert.value).isEqualTo(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
         assertThat(viewModel.uiState.value.stagedPhotos).hasSize(1)
-        assertThat(viewModel.uiState.value.name).isEqualTo("Windy Ridge")
-        assertThat(viewModel.uiState.value.note).isEqualTo("Shelter behind the cairn")
+        assertThat(viewModel.nameDraft.value.text).isEqualTo("Windy Ridge")
+        assertThat(viewModel.noteDraft.value).isEqualTo("Shelter behind the cairn")
         assertThat(viewModel.coordinate.value).isEqualTo(panned)
         assertThat(stagingDir.listFiles().orEmpty()).hasLength(1)
 
@@ -233,8 +233,8 @@ class AddHikePlaceStagingTest {
 
         assertThat(photoController.alert.value).isEqualTo(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
         assertThat(viewModel.uiState.value.stagedPhotos).hasSize(1)
-        assertThat(viewModel.uiState.value.name).isEqualTo("Windy Ridge")
-        assertThat(viewModel.uiState.value.note).isEqualTo("Shelter behind the cairn")
+        assertThat(viewModel.nameDraft.value.text).isEqualTo("Windy Ridge")
+        assertThat(viewModel.noteDraft.value).isEqualTo("Shelter behind the cairn")
         assertThat(viewModel.coordinate.value).isEqualTo(panned)
         assertThat(stagingDir.listFiles().orEmpty()).hasLength(1)
     }

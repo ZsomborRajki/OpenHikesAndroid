@@ -38,7 +38,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
  * Floating map controls chrome specific to Places (the *Search This Area* pill).
  */
 @Immutable
-data class MapPlacesChromeState(val searchAreaPill: MapSearchAreaPillState? = null)
+data class MapPlacesChromeState(val searchAreaPill: () -> MapSearchAreaPillState? = { null })
 
 private val WalkChromeTouchMin = 48.dp
 private val WalkPillElevation = 3.dp

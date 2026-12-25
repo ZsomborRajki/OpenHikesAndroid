@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.map.CameraCaptureTarget
@@ -28,6 +29,7 @@ import app.openhikes.core.map.rememberCameraCaptureLauncher
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.picker.launchPicker
 import java.io.File
+import kotlinx.coroutines.flow.StateFlow
 
 private const val MAX_LIBRARY_PICK_ITEMS = 10
 private const val SHELL_CAMERA_OWNER_KEY = "shell-camera"
@@ -46,6 +48,17 @@ internal data class PhotoCaptureHostCallbacks(
     val clockMillisProvider: () -> Long = { System.currentTimeMillis() },
     val clockOffsetMillisProvider: () -> Long = { System.currentTimeMillis() - SystemClock.elapsedRealtime() }
 )
+
+@Composable
+internal fun PhotoCaptureRequests(
+    pending: StateFlow<PhotoCaptureRequest?>,
+    alerts: StateFlow<PhotoCaptureAlert?>,
+    callbacks: PhotoCaptureHostCallbacks
+) {
+    val request by pending.collectAsStateWithLifecycle()
+    val alert by alerts.collectAsStateWithLifecycle()
+    PhotoCaptureHost(request, alert, callbacks)
+}
 
 /**
  * Shell-level host executing Android's system camera (`TakePicture`) and Photo Picker

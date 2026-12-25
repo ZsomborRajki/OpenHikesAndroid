@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
@@ -117,16 +118,15 @@ data class MapActivityChromeState(
 
 /**
  * Dialog state owned by the shell for Stop/End confirmations raised from the Map Activity Capsule.
- * [recordingNameDraft] reads the name question's text at that moment, ahead of [recordingPrompt].
+ * The dialog reads [recordingPrompt] itself, so a keystroke cannot invalidate the underlying map.
  * [isStartLost]: a recording never began, so there is no capsule to say so.
  */
 @Immutable
 internal data class ShellActivityCapsuleDialogsState(
-    val recordingPrompt: RecordingStopPromptState = RecordingStopPromptState(),
+    val recordingPrompt: () -> RecordingStopPromptState = { RecordingStopPromptState() },
     val walkPrompt: WalkEndPromptState = WalkEndPromptState(),
     val walkPermissionIssue: TrailWalkPermissionIssue? = null,
-    val isStartLost: Boolean = false,
-    val recordingNameDraft: () -> String = { recordingPrompt.nameDraft }
+    val isStartLost: Boolean = false
 )
 
 /**
@@ -597,12 +597,15 @@ private fun recordingPhaseTitle(phase: RecordingPhase, isAutoPaused: Boolean): S
 internal fun ShellActivityCapsuleDialogs(
     state: ShellActivityCapsuleDialogsState,
     callbacks: ShellActivityCapsuleDialogCallbacks,
-    navHostState: ShellNavigationHostState
+    isRecordingOnTop: Boolean
 ) {
-    LostStartDialogHost(state.isStartLost, navHostState.isRecordingOnTop, callbacks.onDismissLostStart)
-    when (state.recordingPrompt.step) {
+    LostStartDialogHost(state.isStartLost, isRecordingOnTop, callbacks.onDismissLostStart)
+    val prompt = state.recordingPrompt
+    val step by remember(prompt) { derivedStateOf { prompt().step } }
+    val confirmingDiscard by remember(prompt) { derivedStateOf { prompt().isConfirmingDiscard } }
+    when (step) {
         RecordingStopStep.ASK_NAME -> RecordingStopSaveDialog(
-            nameDraft = state.recordingNameDraft,
+            nameDraft = { prompt().nameDraft },
             onNameDraftChange = callbacks.onRecordingNameDraftChanged,
             onSave = callbacks.onRecordingSaveConfirmed,
             onDiscard = callbacks.onRecordingDiscardFromNameDialog,
@@ -615,7 +618,7 @@ internal fun ShellActivityCapsuleDialogs(
         RecordingStopStep.END_EMPTY,
         null -> Unit
     }
-    if (state.recordingPrompt.isConfirmingDiscard) {
+    if (confirmingDiscard) {
         RecordingDiscardConfirmationDialog(
             onConfirmDiscard = callbacks.onRecordingDiscardConfirmed,
             onKeepRecording = callbacks.onDismissRecordingPrompt

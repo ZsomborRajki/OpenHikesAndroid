@@ -45,20 +45,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * What the Add Place form holds.
- *
- * @property isNameTyped whether the hiker gave the place a name, settled at each edit of the field
- *   and never worked out again from the text: once the kind or the phone's language has changed, a
- *   typed name can read like the kind's word. Until they do, the place goes by its kind, which the
- *   screen puts in the name field in its own language ([withKindName]), and is stored without a
- *   name, like every other unnamed place.
+ * A typed name stays typed even if a later kind or language change makes it read like the kind.
+ * Until the hiker gives a name, the field shows the localized kind and the stored name is empty.
  */
 @Immutable
+internal data class PlaceNameDraft(val text: String = "", val isNameTyped: Boolean = false) {
+    fun displayedName(kindLabel: String): String = if (isNameTyped || text.trim() == kindLabel) text else kindLabel
+}
+
+@Immutable
 data class AddHikePlaceUiState(
-    val name: String = "",
-    val isNameTyped: Boolean = false,
     val symbol: TrailPlaceSymbol? = TrailPlaceSymbol.VIEWPOINT,
-    val note: String = "",
     val stagedPhotos: List<StagedPlacePhoto> = emptyList(),
     val isStagingPhoto: Boolean = false,
     val isSaving: Boolean = false,
@@ -68,18 +65,6 @@ data class AddHikePlaceUiState(
 ) {
     val canConfirmAdd: Boolean
         get() = !isSaving && !isStagingPhoto
-
-    fun displayName(unnamedFallback: String, symbolLabelProvider: (TrailPlaceSymbol) -> String): String {
-        val typed = name.trim()
-        return typed.ifEmpty { symbol?.let(symbolLabelProvider) ?: unnamedFallback }
-    }
-
-    /**
-     * The form as the hiker reads it: named [kindLabel], its kind's word, until they type a name.
-     * That word typed by hand stays as typed, or the space of "Water tower" would be taken away.
-     */
-    fun withKindName(kindLabel: String): AddHikePlaceUiState =
-        if (isNameTyped || name.trim() == kindLabel) this else copy(name = kindLabel)
 }
 
 /**
@@ -137,6 +122,14 @@ class AddHikePlaceViewModel @AssistedInject constructor(
 
     private val uiStateFlow = MutableStateFlow(restoredDraft?.toForm() ?: AddHikePlaceUiState())
     val uiState: StateFlow<AddHikePlaceUiState> = uiStateFlow.asStateFlow()
+
+    // A keystroke changes only the field and, for the name, the title above it.
+    private val nameFlow = MutableStateFlow(
+        restoredDraft?.let { PlaceNameDraft(it.name, it.isNameTyped) } ?: PlaceNameDraft()
+    )
+    internal val nameDraft: StateFlow<PlaceNameDraft> = nameFlow.asStateFlow()
+    private val noteFlow = MutableStateFlow(restoredDraft?.note.orEmpty())
+    internal val noteDraft: StateFlow<String> = noteFlow.asStateFlow()
 
     private val coordinateFlow = MutableStateFlow(restoredDraft?.coordinate ?: initialCoordinate)
 
@@ -197,6 +190,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             AddHikePlaceDraft.of(
                 placeId = placeId,
                 form = uiStateFlow.value,
+                name = nameFlow.value,
+                note = noteFlow.value,
                 coordinate = coordinateFlow.value,
                 photosBeingCopied = photosBeingCopied
             )
@@ -395,7 +390,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      * the screen at that moment, is no name of its own: the place goes by its kind, and follows it.
      */
     fun onNameChange(name: String, kindLabel: String) {
-        uiStateFlow.update { it.copy(name = name, isNameTyped = name.trim() != kindLabel) }
+        nameFlow.value = PlaceNameDraft(text = name, isNameTyped = name.trim() != kindLabel)
     }
 
     /** Changes the kind, and with it the name of a place the hiker gave none; a typed name stays. */
@@ -405,7 +400,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     }
 
     fun onNoteChange(note: String) {
-        uiStateFlow.update { it.copy(note = note) }
+        noteFlow.value = note
     }
 
     fun onConfirmAdd() {
@@ -488,14 +483,15 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     }
 
     private fun buildDraftPlace(current: AddHikePlaceUiState): TrailPoint {
-        val storedName = if (current.isNameTyped) BoundedText.boundedOrEmpty(current.name, TextBound.TITLE) else ""
+        val name = nameFlow.value
+        val storedName = if (name.isNameTyped) BoundedText.boundedOrEmpty(name.text, TextBound.TITLE) else ""
         return TrailPoint(
             id = placeId,
             hikeId = hikeId,
             coordinate = coordinateFlow.value,
             name = storedName,
             symbol = current.symbol?.rawValue,
-            note = BoundedText.boundedOrEmpty(current.note, TextBound.NOTES)
+            note = BoundedText.boundedOrEmpty(noteFlow.value, TextBound.NOTES)
         )
     }
 

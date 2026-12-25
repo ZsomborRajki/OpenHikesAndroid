@@ -34,6 +34,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
@@ -194,8 +195,13 @@ class MapActivityCapsuleJourneyTest {
                 hasTestTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
-                .performTextReplacement("Alpine Crest")
+            composeRule.waitForIdle()
+            ComposableRunWatch.open("app.openhikes.shell.OpenHikesApp (").use { watch ->
+                composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
+                    .performTextReplacement("Alpine Crest")
+                composeRule.waitForIdle()
+                assertThat(watch.runs).isEmpty()
+            }
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
 
             composeRule.waitUntilExactlyOneExists(

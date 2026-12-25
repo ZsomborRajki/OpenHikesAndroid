@@ -83,7 +83,7 @@ private val EmptyHomeTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(F
  */
 @Immutable
 data class MapCommunityChromeState(
-    val searchPill: MapCommunitySearchPillState? = null,
+    val searchPill: () -> MapCommunitySearchPillState? = { null },
     val onSearchThisArea: () -> Unit = {},
     val onDismissNotice: () -> Unit = {},
     val onBrowsingSelected: () -> Unit = {},
@@ -437,7 +437,7 @@ private fun DockedSearchField(
 
 @Composable
 internal fun CommunitySearchPillOverlay(chrome: MapCommunityChromeState, topStartPadding: Dp, topPadding: Dp) {
-    val pill = chrome.searchPill?.takeIf { it.isVisible } ?: return
+    val pill = chrome.searchPill()?.takeIf { it.isVisible } ?: return
     SearchThisAreaPill(
         isSearching = pill.isSearching,
         isEnabled = pill.isEnabled,

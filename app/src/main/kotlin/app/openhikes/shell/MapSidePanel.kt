@@ -19,9 +19,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -67,13 +68,11 @@ fun MapSidePanel(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val insets = WindowInsets.safeDrawing.asPaddingValues()
-    val animatedGrowth by animateFloatAsState(
+    val growth = animateFloatAsState(
         targetValue = if (fillsHeight) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "panelGrowth"
     )
-    // The spring runs past its ends, and there is nothing past the window's edge to grow into.
-    val growth = animatedGrowth.coerceIn(0f, 1f)
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize().consumeWindowInsets(insets),
@@ -105,34 +104,63 @@ fun MapSidePanel(
     }
 }
 
-/** The panel itself, floating at a [growth] of 0 and out to the window's edges at 1. */
+/** The spring can overshoot, but the panel must stay inside the window. */
+private val State<Float>.panelFraction: Float get() = value.coerceIn(0f, 1f)
+
+/** Padding reads the spring during measurement, keeping the panel and its content out of the animation. */
+private class PanelPadding(
+    val growth: State<Float>,
+    val floating: PaddingValues,
+    val full: PaddingValues = PaddingValues()
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = lerp(
+        floating.calculateLeftPadding(layoutDirection),
+        full.calculateLeftPadding(layoutDirection),
+        growth.panelFraction
+    )
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = lerp(
+        floating.calculateRightPadding(layoutDirection),
+        full.calculateRightPadding(layoutDirection),
+        growth.panelFraction
+    )
+
+    override fun calculateTopPadding(): Dp =
+        lerp(floating.calculateTopPadding(), full.calculateTopPadding(), growth.panelFraction)
+
+    override fun calculateBottomPadding(): Dp =
+        lerp(floating.calculateBottomPadding(), full.calculateBottomPadding(), growth.panelFraction)
+}
+
 @Composable
-private fun PanelSurface(growth: Float, startInset: Dp, insets: PaddingValues, content: @Composable () -> Unit) {
+private fun PanelSurface(growth: State<Float>, startInset: Dp, insets: PaddingValues, content: @Composable () -> Unit) {
     val topInset = insets.calculateTopPadding()
     val bottomInset = insets.calculateBottomPadding()
+    val outer = PanelPadding(
+        growth = growth,
+        floating = PaddingValues(
+            start = startInset + SidePanelOuterPadding,
+            top = topInset + SidePanelOuterPadding,
+            bottom = bottomInset + SidePanelOuterPadding
+        )
+    )
+    val inner = PanelPadding(
+        growth = growth,
+        floating = PaddingValues(top = PanelInnerTopPadding),
+        full = PaddingValues(start = startInset, top = topInset + FullHeightInnerTopPadding, bottom = bottomInset)
+    )
     Surface(
         color = MaterialTheme.colorScheme.mapSheetSurface,
-        shape = RoundedCornerShape(lerp(PanelCornerRadius, 0.dp, growth)),
-        shadowElevation = PanelElevation,
         modifier = Modifier
-            .padding(
-                start = lerp(startInset + SidePanelOuterPadding, 0.dp, growth),
-                top = lerp(topInset + SidePanelOuterPadding, 0.dp, growth),
-                bottom = lerp(bottomInset + SidePanelOuterPadding, 0.dp, growth)
-            )
+            .padding(outer)
             .fillMaxSize()
+            .graphicsLayer {
+                shape = RoundedCornerShape(lerp(PanelCornerRadius, 0.dp, growth.panelFraction))
+                shadowElevation = PanelElevation.toPx()
+                clip = true
+            }
             .testTag(OpenHikesTestTags.MAP_SIDE_PANEL)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = lerp(0.dp, startInset, growth),
-                    top = lerp(PanelInnerTopPadding, topInset + FullHeightInnerTopPadding, growth),
-                    bottom = lerp(0.dp, bottomInset, growth)
-                )
-        ) {
-            content()
-        }
+        Box(modifier = Modifier.fillMaxSize().padding(inner)) { content() }
     }
 }

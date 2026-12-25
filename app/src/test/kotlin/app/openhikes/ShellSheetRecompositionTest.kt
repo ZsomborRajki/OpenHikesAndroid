@@ -48,6 +48,9 @@ class ShellSheetRecompositionTest {
         assertThat(runs.of("MapFloatingControls")).isNotEmpty()
         assertThat(runs.of("MapBottomSheet")).isEmpty()
         assertThat(runs.of("SheetDragHandle")).isEmpty()
+        assertThat(runs.of("PhotoCaptureHost")).isEmpty()
+        assertThat(runs.of("ShellWalkDialogs")).isEmpty()
+        assertThat(runs.of("ShellActivityCapsuleDialogs")).isEmpty()
     }
 
     @Test

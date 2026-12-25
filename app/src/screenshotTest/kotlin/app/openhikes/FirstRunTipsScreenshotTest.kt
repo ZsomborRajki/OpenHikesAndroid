@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -61,6 +62,7 @@ import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.MapCommunityChromeState
 import app.openhikes.shell.MapTipChromeState
 import app.openhikes.shell.OpenHikesShellContent
+import app.openhikes.shell.ShellMapState
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,11 +116,13 @@ fun FirstRunTipAreaSearchLandscapePreview() {
             )
         ),
         communityChrome = MapCommunityChromeState(
-            searchPill = MapCommunitySearchPillState(
-                isVisible = true,
-                isEnabled = true,
-                isSearching = false
-            )
+            searchPill = {
+                MapCommunitySearchPillState(
+                    isVisible = true,
+                    isEnabled = true,
+                    isSearching = false
+                )
+            }
         )
     )
 }
@@ -204,7 +208,9 @@ private fun FirstRunTipShellPreviewHost(
                 entryProviderInstallers = emptySet(),
                 launchConfig = LaunchConfig(isUiTesting = true, startsWithExpandedSheet = true),
                 windowSizeClass = windowSizeClass,
-                chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
+                chromeUiState = ShellMapState(
+                    rememberUpdatedState(MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)))
+                ),
                 searchQueryState = searchState,
                 initialCameraState = MapCameraState(),
                 pendingCameraCommandState = MutableStateFlow(null),

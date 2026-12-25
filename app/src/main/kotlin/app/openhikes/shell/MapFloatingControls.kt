@@ -363,7 +363,7 @@ private fun BoxScope.MapTopLeadingOverlays(
     topPadding: Dp,
     onLeadingChromePositioned: (LayoutCoordinates) -> Unit
 ) {
-    val placesPill = placesChrome.searchAreaPill?.takeIf { it.isVisible }
+    val placesPill = placesChrome.searchAreaPill()?.takeIf { it.isVisible }
     // Measure the whole search notice, including wrapped lines, before placing the walk and map.
     Column(
         verticalArrangement = Arrangement.spacedBy(WalkStackSpacing),
@@ -375,7 +375,7 @@ private fun BoxScope.MapTopLeadingOverlays(
     ) {
         if (placesPill != null) {
             SearchAreaPillOverlay(pill = placesPill, topStartPadding = topStartPadding, topPadding = 0.dp)
-        } else if (communityChrome.searchPill?.isVisible == true) {
+        } else {
             CommunitySearchPillOverlay(chrome = communityChrome, topStartPadding = topStartPadding, topPadding = 0.dp)
         }
         val noticePadding = Modifier.padding(start = topStartPadding, end = MapTrailingControlsClearance)

@@ -30,6 +30,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakePhotoFileIo
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -67,7 +68,7 @@ class PlaceFieldsTypingTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 AddHikePlaceScreen(
-                    uiState = AddHikePlaceUiState(name = ""),
+                    uiState = AddHikePlaceUiState(),
                     coordinateProvider = { COORDINATE },
                     nameProvider = { name },
                     noteProvider = { note },
@@ -139,12 +140,17 @@ class PlaceFieldsTypingTest {
         choose(TrailPlaceSymbol.SHELTER)
         assertNameShows("Shelter")
 
-        " by the lake".forEach { letter -> newName().performTextInput(letter.toString()) }
+        composeRule.waitForIdle()
+        ComposableRunWatch.open("app.openhikes.feature.places.AddHikePlaceRoute (").use { watch ->
+            " by the lake".forEach { letter -> newName().performTextInput(letter.toString()) }
+            composeRule.waitForIdle()
+            assertThat(watch.runs).isEmpty()
+        }
         choose(TrailPlaceSymbol.WATER)
 
         assertNameShows("Shelter by the lake")
-        assertThat(newPlace.uiState.value.name).isEqualTo("Shelter by the lake")
-        assertThat(newPlace.uiState.value.isNameTyped).isTrue()
+        assertThat(newPlace.nameDraft.value.text).isEqualTo("Shelter by the lake")
+        assertThat(newPlace.nameDraft.value.isNameTyped).isTrue()
     }
 
     @Test
@@ -176,7 +182,7 @@ class PlaceFieldsTypingTest {
 
         assertThat(newPlace).isNotSameInstanceAs(before)
         assertNameShows("Viewpoint by the lake")
-        assertThat(newPlace.uiState.value.name).isEqualTo("Viewpoint by the lake")
+        assertThat(newPlace.nameDraft.value.text).isEqualTo("Viewpoint by the lake")
     }
 
     @Test

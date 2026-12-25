@@ -75,7 +75,7 @@ fun RecordingRoute(
     viewModel: RecordingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val dialogs = viewModel.dialogs.collectAsCurrentValue()
+    val stopNameDraft = viewModel.stopNameDraft.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     LifecycleResumeEffect(viewModel.uiState) {
         val starts = viewModel.takeStartsWhileResumed()
@@ -123,7 +123,7 @@ fun RecordingRoute(
         weatherChip = weatherChip,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
         modifier = modifier,
-        stopNameDraft = { dialogs().stopNameDraft }
+        stopNameDraft = stopNameDraft
     )
 }
 
@@ -244,7 +244,7 @@ private fun RecordingMotionAccessEffect(
 
 /**
  * Stateless live recording screen shared across runtime, Compose UI tests, previews, and
- * screenshot tests. [stopNameDraft] reads the name question's text at that moment, ahead of [uiState].
+ * screenshot tests. [stopNameDraft] reads the live text independently of [uiState].
  */
 @Suppress("LongParameterList")
 @Composable

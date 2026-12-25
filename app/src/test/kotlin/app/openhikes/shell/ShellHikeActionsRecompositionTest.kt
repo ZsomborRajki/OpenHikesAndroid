@@ -15,6 +15,8 @@ import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCountryOutline
+import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
@@ -39,11 +41,24 @@ class ShellHikeActionsRecompositionTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val restorationTester = StateRestorationTester(composeRule)
+    private val renderer = FakeTrailMapRenderer()
+    private val chrome = mutableStateOf(MapChromeUiState())
+    private val map = ShellMapState(chrome)
     private val first = HikeId("hike-1")
     private val second = HikeId("hike-2")
     private lateinit var navigator: OpenHikesNavigator
     private var window by mutableStateOf(PORTRAIT)
     private val addedPlaceTo = mutableListOf<HikeId>()
+
+    @Test
+    fun changingCountrySelectionRedrawsTheMapAlone() {
+        showShell()
+        val outline = MapCountryOutline("AT", emptyList(), isInstalled = false, isSelected = true)
+        val selected = MapOverlayState(countryOutlines = listOf(outline))
+        val runs = shellRunsDuring { chrome.value = MapChromeUiState(overlayState = selected) }
+        assertThat(renderer.lastOverlayState.value).isEqualTo(selected)
+        assertThat(runs).isEqualTo(0)
+    }
 
     @Test
     fun openingClosingAndResizingRunTheShellOnceEach() {
@@ -94,7 +109,6 @@ class ShellHikeActionsRecompositionTest {
                 )
             }
         }
-        val renderer = FakeTrailMapRenderer()
         val searchQuery = mutableStateOf("")
         restorationTester.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -103,7 +117,7 @@ class ShellHikeActionsRecompositionTest {
                     entryProviderInstallers = setOf(hikePages),
                     launchConfig = LaunchConfig(isUiTesting = true, simulatesOffline = true),
                     windowSizeClass = window,
-                    chromeUiState = MapChromeUiState(),
+                    chromeUiState = map,
                     searchQueryState = searchQuery,
                     initialCameraState = MapCameraState(),
                     pendingCameraCommandState = MutableStateFlow(null),
