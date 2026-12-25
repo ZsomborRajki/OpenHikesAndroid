@@ -29,8 +29,8 @@ import kotlinx.coroutines.withContext
  * the archive's photographs as real attachments rather than the place-only markers a lone `.gpx`
  * can offer.
  *
- * - [HikeArchiveReader] stages the archive under [stagingRoot] within its bounds, and the staging
- *   folder is deleted whatever the outcome.
+ * - [HikeArchiveReader] stages the archive in a folder of [stagingManager]'s within its bounds. The
+ *   folder is deleted whatever the outcome, or at the next launch if the app was ended first.
  * - A photo waypoint whose `<link href>` finds a readable image becomes a photo with the waypoint's
  *   place, time, and credit; one whose file is missing stays a place-only marker. Any other image in
  *   `Photos/` is an unanchored photo (the `.gpx` cannot mention one). A photo the `.gpx` gives no usable
@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
  *   restore does not finish, so no row points at a missing file and no file outlives a failed restore.
  */
 internal class HikeArchiveImportStore(
-    private val stagingRoot: File,
+    private val stagingManager: PhotoStagingManager,
     private val gpxImportStore: GpxImportStore,
     private val photoStore: HikePhotoStore,
     private val clock: OpenHikesClock,
@@ -69,7 +69,7 @@ internal class HikeArchiveImportStore(
     }
 
     suspend fun restore(source: GpxFileSource, uriString: String): GpxImportResult = withContext(ioDispatcher) {
-        val stagingDir = File(stagingRoot, UUID.randomUUID().toString())
+        val stagingDir = stagingManager.newArchiveDirectoryPath()
         try {
             if (!stagingDir.mkdirs()) return@withContext GpxImportResult.Failure(GpxImportFailure.NOT_SAVED)
             val limits = archiveLimits()
@@ -216,8 +216,7 @@ internal class HikeArchiveImportStore(
     /** The archive was read, but the device would not keep one of its photos (a full disk). */
     private class PhotoNotStoredException(cause: Throwable) : IOException("Unable to store photo", cause)
 
-    companion object {
-        const val STAGING_DIR_NAME = "hike_archive_import"
-        private val WINDOWS_FOLDER_FILES = setOf("thumbs.db", "desktop.ini")
+    private companion object {
+        val WINDOWS_FOLDER_FILES = setOf("thumbs.db", "desktop.ini")
     }
 }

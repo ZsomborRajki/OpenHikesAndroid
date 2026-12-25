@@ -117,7 +117,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         Result.success(false)
     },
     libraryStorage: LibraryStorage = LibraryStorage.Durable,
-    private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher)
+    private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher),
+    photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher)
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -162,7 +163,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         gpxFileSource = gpxFileSource,
         gpxImportStore = gpxImportStore,
         archiveImportStore = HikeArchiveImportStore(
-            stagingRoot = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME),
+            stagingManager = photoStagingManager,
             gpxImportStore = gpxImportStore,
             photoStore = photoStore,
             clock = clock,

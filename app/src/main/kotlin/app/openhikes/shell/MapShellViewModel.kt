@@ -18,6 +18,7 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
+import app.openhikes.core.data.PhotoStagingManager
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -209,6 +210,7 @@ class MapShellViewModel internal constructor(
     private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
     private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
     private val communityStagingManager: CommunityStagingManager? = null,
+    private val photoStagingManager: PhotoStagingManager? = null,
     private val libraryBackupRepository: LibraryBackupRepository? = null,
     internal val mapFocusGate: MapFocusGate = MapFocusGate(),
     private val routeShadingState: RouteShadingState = RouteShadingState(),
@@ -249,6 +251,7 @@ class MapShellViewModel internal constructor(
         appReviewPrompt: AppReviewPrompt,
         stagedPlacePhotoStore: StagedPlacePhotoStore,
         communityStagingManager: CommunityStagingManager,
+        photoStagingManager: PhotoStagingManager,
         mapFocusGate: MapFocusGate,
         routeShadingState: RouteShadingState,
         recordingEntryCoordinator: RecordingEntryCoordinator,
@@ -288,6 +291,7 @@ class MapShellViewModel internal constructor(
         libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?,
         communityStagingManager = communityStagingManager as CommunityStagingManager?,
+        photoStagingManager = photoStagingManager as PhotoStagingManager?,
         mapFocusGate = mapFocusGate,
         routeShadingState = routeShadingState,
         recordingEntryCoordinator = recordingEntryCoordinator,
@@ -601,9 +605,12 @@ class MapShellViewModel internal constructor(
 
     init {
         // The Commons photos a dead process left behind hold nothing of the library, so they go
-        // whether or not this launch opens it; this process's are in use. So do the photos of its
-        // Add Place forms, once none of those can come back (sweepAbandonedPlacePhotos).
+        // whether or not this launch opens it; this process's are in use. So do its copies of photos
+        // on their way into the library or the gallery, those of a library backup or restore
+        // (checkUnfinished), and the photos of its Add Place forms, once none of those can come back
+        // (sweepAbandonedPlacePhotos).
         communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
+        photoStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
         libraryBackupRepository?.checkUnfinished()
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
