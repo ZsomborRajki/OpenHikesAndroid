@@ -77,7 +77,7 @@ and in the run's summary:
 Run by hand or on a pull request that touches the release path (the workflow,
 its scripts, `build-logic/`, the root and the two apps' Gradle files, Gradle's
 properties, catalog and wrapper, `app/proguard-rules.pro`, and the main
-manifests outside `releasetest/`), the `dry-run` job does steps 1, 3 and 4
+manifests outside `releasetest/` and `baselineprofile/`), the `dry-run` job does steps 1, 3 and 4
 with a throwaway upload key made in the job, keeps its
 bundles and mappings for a week as `dry-run-<run>-not-for-play`, and tests the
 upload script against a fake Play (`test_upload_to_play.py`). It skips the
@@ -327,9 +327,17 @@ Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
 ## Cutting a release
 
-1. Check that `ci.yml` is green on the commit of `main` you ship (the release
+1. If the launch, the home sheet, recording, My Hikes or the hike details changed since the last
+   release, record the Baseline Profile again and merge it
+   ([testing-and-roadmap.md](testing-and-roadmap.md#the-baseline-profile-baselineprofile)):
+
+   ```sh
+   ./gradlew :app:generateReleaseBaselineProfile
+   ```
+
+2. Check that `ci.yml` is green on the commit of `main` you ship (the release
    workflow runs no tests).
-2. Before opening or promoting a beta, exercise the minified `benchmarkRelease`
+3. Before opening or promoting a beta, exercise the minified `benchmarkRelease`
    app across the support floor (API 35), 16 KB baseline (API 36), and target
    SDK (API 37) without release signing or Play credentials:
 
@@ -354,13 +362,13 @@ Set variables with `gh variable set <name> --env google-play --body '<value>'`.
    promotion. Also run `gh workflow run release.yml -f tag=v1.2.3` (dry run) to
    verify 16 KB page alignment and `zipalign -c -P 16 -v 4` on the generated
    `arm64-v8a` APK splits.
-3. Tag it and push the tag:
+4. Tag it and push the tag:
 
    ```sh
    git tag v1.2.3 <commit> && git push origin v1.2.3
    ```
 
-4. Open the run and read the `version` job's summary: the commit, its subject
+5. Open the run and read the `version` job's summary: the commit, its subject
    and date, how far behind `main` it is, and the version numbers. Approve the
    `google-play` deployment only if that is what you meant to ship. When it
    finishes, both apps are on internal testing (Play may take a while to

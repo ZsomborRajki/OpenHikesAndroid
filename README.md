@@ -154,6 +154,7 @@ the link works.
 | `core/` | Shared pure-JVM domain/codecs (`:core:model`, `:core:common`), storage/network/data, location, MapLibre seam, Wearable Data Layer link (`:core:wearable`), design system, UI components, and test fakes. |
 | `feature/` | Independent vertical feature slices (maps, hikes, recording, walks, trail maker, route editing, offline maps, places, photos, community, weather, settings). |
 | `releasetest/` | Journeys that launch the minified release build on a managed emulator. |
+| `baselineprofile/` | Records the Baseline Profile the release build ships, on request, and measures what it gains. |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
 | `docs/` | Architecture, testing/roadmap, releasing to Google Play, what the Play Console is told, and the Android record of the privacy policy and terms. |

@@ -48,11 +48,12 @@ on:
       - app/proguard-rules.pro
       - wear/build.gradle.kts
       # The merged manifests check_bundles.py reads, with release's own sources; test-only and the
-      # release journey's are not.
+      # release journey's and the Baseline Profile module's are not.
       - '**/src/main/AndroidManifest.xml'
       - app/src/release/**
       - wear/src/release/**
       - '!releasetest/**'
+      - '!baselineprofile/**'
 
 permissions: {}
 

@@ -21,8 +21,8 @@ if [[ "$missing" -ne 0 ]]; then
     echo "The dry run listed $(grep -c . <<< "$anchors" || true) lines."
     exit 1
 fi
-if grep -E 'BenchmarkRelease' <<< "$anchors"; then
-    echo "::error::connectedCheck or connectedAndroidTest reaches the minified release journey (above)."
+if grep -E 'BenchmarkRelease|NonMinifiedRelease' <<< "$anchors"; then
+    echo "::error::connectedCheck or connectedAndroidTest reaches the release journey or the Baseline Profile module (above)."
     exit 1
 fi
 

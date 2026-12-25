@@ -132,11 +132,12 @@ time, and only in that build. Two journeys therefore launch it.
   install it. `release` is signed only by the release workflow, with the
   upload key ([releasing.md](releasing.md)), and this build type keeps the
   debug key whatever release gets. The name is the one the AndroidX Baseline Profile
-  plugin gives its release-like build type: when that plugin is applied to
-  `:app`, it adopts this one, marking it profileable, rather than adding a
-  second.
-- **`benchmarkRelease` differs from `release` in two things only:** the debug
-  key, and a network security config
+  plugin gives its release-like build type, so that plugin (see
+  [below](#the-baseline-profile-baselineprofile)) adopts this one rather than
+  adding a second.
+- **`benchmarkRelease` differs from `release` in three things only:** the debug
+  key, `<profileable android:shell="true">`, which the Baseline Profile plugin
+  adds for its benchmarks, and a network security config
   (`app/src/benchmarkRelease/AndroidManifest.xml`) that trusts the release
   journey's test anchor, beside Android's own certificate authorities, for
   `tiles.openhikes.app` and `api.open-meteo.com` alone, with cleartext refused
@@ -160,8 +161,7 @@ time, and only in that build. Two journeys therefore launch it.
   its `benchmarkRelease` variant. It is self-instrumenting, so the test process
   lives in its own package and outlives a force-stop of the app, and it runs
   without the Test Orchestrator, whose `clearPackageData` would clear the test
-  package's own data. A benchmark or Baseline Profile module can be another
-  module of this kind, on the same build type and managed devices.
+  package's own data. `:baselineprofile` is another module of this kind.
 - **What `MinifiedReleaseJourneyTest` does:** grants the app's permissions up
   front, takes the device out of signal (`NoSignal`: airplane mode, Wi-Fi and
   mobile data off, checked through `ConnectivityManager`), replaces GPS with a
@@ -266,7 +266,8 @@ time, and only in that build. Two journeys therefore launch it.
   is the bounded exception to the deterministic-seam rule in `AGENTS.md`: each
   fix carries the device's own time, as a GPS chip's does, the walk is paced by
   it, and the journey checks nothing that depends on the time.
-- **Steps live in `OpenHikesDevice`** and find leaves by test tags, which
+- **Steps live in `OpenHikesDevice`** (in `releasetest/src/device`, which
+  `:baselineprofile` compiles too) and find leaves by test tags, which
   Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
   shell, the widget's setup activity, and `QuestionWindow`). No class of the
   app's is on the test
@@ -320,6 +321,53 @@ time, and only in that build. Two journeys therefore launch it.
   failure the R8 mapping uploads as the `release-journey-r8-mapping` artifact.
   The watch's release build is built but never launched, since it has no
   managed device.
+
+### The Baseline Profile (`:baselineprofile`)
+
+A Baseline Profile lists the classes and methods Android compiles when it
+installs the app; without one, the first launches interpret them. The libraries
+bring rules of their own (Compose, DataStore, coroutines and a few more), and AGP
+merges them into every release build. `app/src/release/generated/baselineProfiles/`
+adds what the app itself, its map and its other libraries run in a tester's first
+minutes.
+
+- **Recording one** (a few minutes on an idle machine, on the managed phone):
+
+  ```sh
+  ./gradlew :app:generateReleaseBaselineProfile
+  ```
+
+  `BaselineProfileGenerator` walks through the launch, the home sheet, the start of a
+  recording, My Hikes and a hike's details, offline and with the release
+  journeys' walking GPS, and the task writes the two files, to be committed. It
+  records `nonMinifiedRelease` (release without R8, debug-signed), so the files
+  hold the names in the source; R8 rewrites them to its own in `release` and
+  `benchmarkRelease`, which both read them. `startup-prof.txt`, what the launch
+  alone ran, has R8 lay that code out together.
+- **No build records one.** Building, testing and CI read the checked-in files,
+  and need no device for them.
+- **When to record again:** before a release
+  ([releasing.md](releasing.md#cutting-a-release)), and when
+  `BaselineProfileTest` (`:app`) fails, which it does once more than a tenth of the app's
+  classes the profile names are gone. A stale rule breaks nothing: Android compiles
+  that much less, and what replaced it is interpreted at first.
+- **Measuring what it gains,** on a phone or a running emulator (`adb devices`
+  lists their serials), with nothing else running on the computer:
+
+  ```sh
+  python3 baselineprofile/compare.py --serial <device>
+  ```
+
+  It builds `benchmarkRelease` with and without the checked-in profile (the
+  libraries' rules are in both) and runs `FirstMinutesBenchmark`, a cold start and
+  the first drag of the home sheet, on the two by turns, ten rounds unless `--rounds`
+  says otherwise. Its KDoc records the emulator results and how host load affected
+  them. Use a phone to measure what a hiker experiences. The script stops when
+  OpenHikes is installed on the device, as measuring
+  would delete its hikes.
+- **Managed devices only**, like `:releasetest` and for the same reasons, unless
+  `-Popenhikes.releasetest.connectedDevices=true` is passed; `compare.py` is the
+  deliberate exception.
 
 ---
 

@@ -8,6 +8,7 @@ plugins {
     // benchmarkRelease alone trusts the release journey's per-build test certificate.
     id("openhikes.release.journey")
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -40,9 +41,17 @@ android {
         // key so a managed device can install it; :releasetest drives it. Release takes the upload
         // key only when the release workflow provides one (build-logic's UploadSigning), and this
         // build type keeps the debug key whatever release gets. The name is the one the AndroidX
-        // Baseline Profile plugin gives this build type, so that plugin adopts it rather than
-        // adding a second one.
+        // Baseline Profile plugin gives this build type, so that plugin adopts it, and makes it
+        // profileable for :baselineprofile's benchmarks, rather than adding a second one.
         create("benchmarkRelease") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+        // The release build with R8 off, which the Baseline Profile plugin sees to:
+        // :baselineprofile records the profile from it, under the names in the source. Declared
+        // here only so that it, too, never takes the upload key.
+        create("nonMinifiedRelease") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
@@ -68,7 +77,21 @@ android {
     }
 }
 
+baselineProfile {
+    // The profile is checked in under src/release/generated/baselineProfiles, and only
+    // :app:generateReleaseBaselineProfile writes it (:baselineprofile): no build records one.
+    // baselineprofile/compare.py builds the app once without it, for the numbers to beat.
+    if (providers.gradleProperty("openhikes.withoutBaselineProfile").isPresent) {
+        baselineProfileOutputDir = "generated/withoutBaselineProfiles"
+    }
+}
+
 androidComponents {
+    // The Baseline Profile plugin points benchmarkRelease at release's manifest; put back its own,
+    // which trusts the release journey's test certificate.
+    finalizeDsl { extension ->
+        extension.sourceSets.getByName("benchmarkRelease").manifest.srcFile("src/benchmarkRelease/AndroidManifest.xml")
+    }
     // Static launcher shortcuts name their target package, which differs between debug and release.
     onVariants { variant ->
         variant.resValues.put(
@@ -79,6 +102,8 @@ androidComponents {
 }
 
 dependencies {
+    baselineProfile(projects.baselineprofile)
+
     implementation(projects.core.model)
     implementation(projects.core.common)
     implementation(projects.core.designsystem)

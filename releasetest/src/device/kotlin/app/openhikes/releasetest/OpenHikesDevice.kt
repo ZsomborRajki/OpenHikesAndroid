@@ -2,6 +2,7 @@ package app.openhikes.releasetest
 
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Point
 import android.graphics.Rect
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -15,7 +16,8 @@ import androidx.test.uiautomator.waitForStable
  * exposes them as resource ids, and [AppTestTags] holds the journeys' copies) and the platform's
  * shell.
  *
- * Steps are shared by every journey in this module, so each takes the app as it is between
+ * Steps are shared by every journey in this module and by `:baselineprofile`, which records and
+ * measures the app's Baseline Profile with them, so each takes the app as it is between
  * them: on the map, the recording screen, or a hike's details. A step that times out says what
  * it waited for and, when the app crashed on the way, the crash. Every wait first deals with an
  * error dialog of Android's over the screen ([ErrorDialogs]): another app's is dismissed, and the
@@ -225,6 +227,24 @@ class OpenHikesDevice(
         awaitObject(By.text(title))
     }
 
+    /** Drags the home sheet by its handle to the top of the screen, and waits until it rests there. */
+    fun dragSheetUp() {
+        val handle = awaitTag(AppTestTags.SHEET_DRAG_HANDLE)
+        handle.drag(Point(handle.visibleCenter.x, 0), SHEET_DRAG_PIXELS_PER_SECOND)
+        val settled = awaitTag(AppTestTags.SHEET_DRAG_HANDLE)
+            .waitForStable(STEP_TIMEOUT_MILLIS, requireStableScreenshot = false)
+        check(!settled.isTimeout) { "The home sheet did not settle after the drag$failureNotes" }
+        await("the home sheet to rest at the top") {
+            awaitTag(AppTestTags.SHEET_DRAG_HANDLE).visibleCenter.y < device.displayHeight / 2
+        }
+    }
+
+    /** Taps the raised home sheet's handle, which lowers it to its peek and brings the map's controls back. */
+    fun lowerSheet() {
+        tapTag(AppTestTags.SHEET_DRAG_HANDLE)
+        awaitTag(AppTestTags.RECORD_BUTTON)
+    }
+
     /** Opens [title] from My Hikes and verifies its details screen loads with that title. */
     fun openHikeFromMyHikes(title: String) {
         awaitHikeInMyHikes(title)
@@ -304,6 +324,9 @@ class OpenHikesDevice(
         // A served tile covers the whole band with land; a quarter leaves the same room as above.
         const val HOME_MIN_LAND_SHARE = 0.25f
         const val PERCENT = 100
+
+        // From the peek to the top of a phone in well under a second, an unhurried drag.
+        const val SHEET_DRAG_PIXELS_PER_SECOND = 3_000
 
         // A hike's line a few density-independent pixels wide, framed in the band, covers far more,
         // and the background shows round it.
