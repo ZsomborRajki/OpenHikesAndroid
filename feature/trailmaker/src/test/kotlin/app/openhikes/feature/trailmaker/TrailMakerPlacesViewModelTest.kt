@@ -153,6 +153,22 @@ class TrailMakerPlacesViewModelTest {
     private fun tapSearchThisArea() = requireNotNull(claim.searchAreaPill).onSearchArea()
 
     @Test
+    fun closingBeforeTheFirstStopAsksBeforeDiscardingAFoundPlace() = runTest(testDispatcher) {
+        val draft = FakeTrailDraftRepository()
+        val maker = openMaker(FakeTrailPointSource(placesList = listOf(hut)), draft)
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        maker.onCloseRequested()
+        advanceUntilIdle()
+
+        assertThat(maker.uiState.value.showCloseDialog).isTrue()
+        assertThat(maker.uiState.value.closeCompleted).isFalse()
+        assertThat(draft.currentStoredDraft.waypoints).isEmpty()
+        assertThat(draft.currentStoredDraft.places).hasSize(1)
+    }
+
+    @Test
     fun nothingIsAskedUntilTheHikerTapsSearchThisArea() = runTest(testDispatcher) {
         val source = FakeTrailPointSource(placesList = listOf(hut, spring, summit))
         val viewModel = openMaker(source)

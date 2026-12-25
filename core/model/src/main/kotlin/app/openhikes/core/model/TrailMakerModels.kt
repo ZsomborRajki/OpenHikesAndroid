@@ -583,10 +583,13 @@ data class StoredTrailDraft(
      * kept, since marking the hut before drawing the walk to it is a useful order to work in.
      */
     val isEmpty: Boolean
-        get() = waypoints.isEmpty() && places.isEmpty()
+        get() = isEmpty(waypoints, places)
 
     companion object {
         val Empty = StoredTrailDraft()
+
+        internal fun isEmpty(waypoints: List<TrailWaypoint>, places: List<*>): Boolean =
+            waypoints.isEmpty() && places.isEmpty()
     }
 }
 
