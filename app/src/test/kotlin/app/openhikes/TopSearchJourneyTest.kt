@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.launch.LaunchConfigReader
@@ -217,6 +218,22 @@ class TopSearchJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun typingAndReceivingSuggestionsLeaveTheCoveredHomeSheetAlone() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use {
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            openSearchAndType("K")
+            composeRule.waitForIdle()
+
+            ComposableRunWatch.open("app.openhikes.shell.").use { watch ->
+                composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Konigssee")
+                composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
+                composeRule.waitForIdle()
+                assertThat(watch.runs.filter { ".HomeSheetHost (" in it }).isEmpty()
+            }
         }
     }
 

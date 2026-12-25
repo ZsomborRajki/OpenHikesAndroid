@@ -24,11 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -57,14 +59,12 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
-import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
 import app.openhikes.feature.hikes.HikeLibraryRoute
 import app.openhikes.feature.map.MapSearchFailureDialog
-import app.openhikes.feature.map.MapSearchResultsPane
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -117,13 +117,17 @@ internal fun HomeSheetHost(
 ) {
     var isSearchFocused by remember { mutableStateOf(false) }
     val takeOver = rememberSearchTakeOver(scope)
-    val searchQuery = scope.searchQueryState.value
-    val isSearching = scope.showsInlineSearch && isSearchFocused && searchQuery.trim().isNotEmpty()
-    val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
+    val query = scope.searchQueryState
+    val hasQuery by remember(query) { derivedStateOf { query.value.isNotBlank() } }
+    val isSearching = scope.showsInlineSearch && isSearchFocused && hasQuery
+    val search = searchViewModel.uiState.collectAsStateWithLifecycle()
     val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
-    // The effect runs a moment after the query it was started for, which may have moved on by then.
-    LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(scope.currentSearchQuery()) }
+    // Only the results need each letter. The field can be a frame ahead of the shell's copy.
+    val currentQuery by rememberUpdatedState(scope.currentSearchQuery)
+    LaunchedEffect(query, searchViewModel) {
+        snapshotFlow { query.value }.collect { searchViewModel.onQueryChanged(currentQuery()) }
+    }
     TakePlaceSearchAnswer(
         answerFlow = searchViewModel.placeSearchAnswer,
         onAnswered = {
@@ -156,24 +160,16 @@ internal fun HomeSheetHost(
             ExpandedSheetChipTipSlot(scope = scope, tipsStateFlow = tipsStateFlow, onDismissTip = onDismissTip)
         }
         if (isSearching) {
-            MapSearchResultsPane(
-                uiState = searchUiState,
-                lines = rememberHikeLineLookup(searchViewModel.rowLines.collectAsStateWithLifecycle()),
-                communityLines = rememberHikeLineLookup(
-                    searchViewModel.communityRowLines.collectAsStateWithLifecycle()
-                ),
-                onSelectHike = { searchViewModel.selectHike(it, scope) },
-                onSelectCommunityListing = { searchViewModel.selectCommunityListing(it, scope) },
-                onSelectPlace = { searchViewModel.selectPlace(it, scope) },
-                onSubmitQuery = submitQuery,
-                modifier = Modifier.weight(1f)
-            )
+            val results = remember(searchViewModel, search) { homeSearchResults(searchViewModel, search) }
+            results(scope)
         } else {
             HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
         }
     }
 
-    searchUiState.searchFailure?.let { failure ->
+    // Keep the search current across layout changes, but only a failure needs the sheet itself.
+    val searchFailure by remember(search) { derivedStateOf { search.value.searchFailure } }
+    searchFailure?.let { failure ->
         MapSearchFailureDialog(failure = failure, onDismiss = searchViewModel::onDismissSearchFailure)
     }
 }
