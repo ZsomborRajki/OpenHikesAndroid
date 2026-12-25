@@ -7,10 +7,7 @@ import kotlinx.serialization.Serializable
 /**
  * The share card's shape: a story's 9:16, a feed's 4:5, or a square.
  *
- * The card used to be the screen's shape, which is no shape a picture is sent in: taller than a
- * story on a phone and landscape on a phone turned on its side, so the same walk left two devices
- * as two pictures, and the app that received one cropped it. A format is the same picture from
- * every device, and the hiker's choice of where it is going.
+ * A fixed format keeps the picture’s aspect ratio the same across devices and rotations.
  *
  * The editor draws the card inset at whatever size fits ([cardSize]) and the export draws the same
  * card [PIXEL_WIDTH] pixels across ([pixelHeight]), so nothing here is a size in dp, only a ratio.

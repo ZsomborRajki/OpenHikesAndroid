@@ -97,7 +97,7 @@ data class CommunitySearchArea(
 )
 
 /**
- * Provenance of a listing shown in the Community tab.
+ * Provenance of a listing shown while *Community trails* is on.
  */
 @Serializable
 enum class CommunityOrigin {

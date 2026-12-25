@@ -12,12 +12,8 @@ import app.openhikes.core.designsystem.theme.OpenHikesLightColorScheme
 import app.openhikes.core.designsystem.theme.rememberMapChromeColorScheme
 
 /*
- * The Offline Maps country outlines are colored for the map they are drawn over, not for the phone.
- *
- * They used to take the phone theme's primary, so a dark phone over the light OpenHikes map drew a
- * chosen country in the dark theme's pale green (#8BD5A5) over the light map's forest (#ADD19E): a
- * contrast of about 1.02 to 1, gone in the woods. Now the map's appearance (its style's chrome, as
- * the floating controls use) picks the scheme, the phone's dynamic color is kept when it stays
+ * The map style sets the color scheme for the Offline Maps country outlines, as it does for
+ * the floating controls. The phone's dynamic color is kept when it stays
  * legible over that map's ground, and otherwise the pinned OpenHikes palette of the same appearance
  * takes over. Every stroke also sits on a casing in the map's surface color, so it keeps an edge
  * over shaded relief and raster tiles whose colors the palette does not know.

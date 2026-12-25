@@ -89,7 +89,7 @@ data class TrailStopSearchUiState(
 )
 
 /**
- * Immutable state for the active Place Card sheet (for a dropped pin or a placed stop).
+ * The active card for a dropped pin, a placed stop, a found place or a Commons photo.
  */
 @Immutable
 data class TrailPlaceCardState(

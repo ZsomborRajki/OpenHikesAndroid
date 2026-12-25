@@ -166,7 +166,7 @@ internal class ShellNavControllers(
             isCommunitySelectedState.value = value
         }
 
-    /** Moves the sheet to [next]; a sheet leaving full height ends an open search. */
+    /** Moving to half height dismisses search focus. Moving to the peek ends the search. */
     fun changeDetent(next: SheetDetent, exitSearch: () -> Unit, clearFocus: () -> Unit) {
         sheetDetent = next
         if (next == SheetDetent.PEEK && isSearchActive) {

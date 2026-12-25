@@ -6,8 +6,7 @@ import kotlin.math.hypot
  * A hike's line as its list row draws it: the walked runs of its map outline fitted into a unit
  * square (`[0, 1] x [0, 1]`, north up, y growing downwards), one run per walked piece, in order.
  *
- * Every row used to lead with the same hiking figure, so the only thing a row's mark said about a
- * hike was its color. The line is the one drawing no other hike has.
+ * A row shows its hike's outline so two hikes of the same color can be told apart.
  *
  * ## Where it comes from
  *

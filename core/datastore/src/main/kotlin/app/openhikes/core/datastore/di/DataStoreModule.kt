@@ -31,7 +31,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * Provides the singleton [DataStore] for [UserPreferences].
+ * Provides singleton [DataStore] instances for user preferences, first-run tips, the last map
+ * viewpoint and the armed trail. The latter three live in no-backup storage.
  */
 @Module
 @InstallIn(SingletonComponent::class)

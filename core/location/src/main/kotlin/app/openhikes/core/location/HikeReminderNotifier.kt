@@ -65,7 +65,7 @@ interface HikeReminderNotifier {
 data class FormattedHikeReminder(val title: String, val body: String, val hikeId: HikeId?)
 
 /**
- * Formats typed [HikeReminderPayload] instances into localized American English notification copy
+ * Formats typed [HikeReminderPayload] instances into localized notifications
  * using the hiker's preferred [DistanceUnit] and [ZoneId].
  */
 object HikeReminderFormatter {

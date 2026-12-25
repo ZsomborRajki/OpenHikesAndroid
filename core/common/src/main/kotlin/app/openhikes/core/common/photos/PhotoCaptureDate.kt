@@ -59,13 +59,13 @@ object PhotoCaptureDate {
         }
     }
 
+    private val EXIF_DATE_REGEX = Regex("""^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$""")
+
     /**
      * Parses an EXIF timestamp string (`yyyy:MM:dd HH:mm:ss`) using [offsetText] if valid or
      * [fallbackZone] otherwise. Rejects placeholder dates (`0000:00:00`) and impossible calendar
      * dates (such as February 30), while accepting leap second `60`.
      */
-    private val EXIF_DATE_REGEX = Regex("""^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$""")
-
     fun parseExifTimestamp(
         rawDateTime: String?,
         offsetText: String? = null,

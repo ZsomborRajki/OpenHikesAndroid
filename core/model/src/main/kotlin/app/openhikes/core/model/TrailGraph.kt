@@ -594,7 +594,6 @@ interface TrailGraphProvider {
 
     /**
      * Merges only already-cached graph regions covering [covering] without reaching the network.
-     * Used by Trail Maker shading so moving pins never triggers extra routing-square downloads.
      */
     suspend fun cachedGraphOnly(covering: List<GeoCoordinate>): TrailGraph? = null
 

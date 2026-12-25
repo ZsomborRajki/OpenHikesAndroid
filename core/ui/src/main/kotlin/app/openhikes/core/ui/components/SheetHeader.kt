@@ -142,11 +142,8 @@ enum class SheetHeaderNavigation {
  * never takes more than [HEADER_MAX_WINDOW_HEIGHT_FRACTION] of the window's height: a title that
  * would push it past that ends in an ellipsis after the lines that fit, and always keeps one. Only a
  * long name at large text in a short window (a landscape phone) is shortened. TalkBack still reads
- * the whole title, and tapping it shows the whole title in a dialog. Shown in place, a hike's
- * longest name at 200% was taller than a landscape side panel, so its end was cut all the same and
- * the screen's content was 0dp again. The cap is taken
- * from the window, not from the height the header is given, so a title does not grow and shrink as
- * the sheet is dragged.
+ * the whole title, and tapping it shows the whole title in a dialog. The cap comes from
+ * the window height so the title stays steady as the sheet is dragged.
  *
  * [navigationTestTag] and [titleTestTag] keep each screen's own tags on these leaves, and
  * [navigationDescription] replaces the default *Close* / *Back* label where the screen has a more

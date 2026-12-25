@@ -168,7 +168,7 @@ class LintConventionPlugin : Plugin<Project> {
      *   `detektDebugUnitTest` has them, and `detektAll` runs it.
      *
      * Both depend on AGP and plugin details that can change without an error, and either tool then
-     * passes while reading nothing, as both once did. So [ScreenshotTestLintCoverageTask], under
+     * can pass while reading nothing. [ScreenshotTestLintCoverageTask], under
      * `ktlintCheck` and `detektAll`, fails whenever a screenshot-test Kotlin file is not read by one
      * of these tasks, including when a lookup below finds nothing and no task is registered.
      */

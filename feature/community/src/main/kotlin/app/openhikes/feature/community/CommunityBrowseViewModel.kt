@@ -62,7 +62,7 @@ data class CommunityBrowseUiState(
 }
 
 /**
- * ViewModel for the root *Community* tab coordinating [CommunitySessionStore], imported-hike
+ * While *Community trails* is on, coordinates [CommunitySessionStore], imported-hike
  * badges, pinned active walks/recordings, and zoom-ceiling reactivity.
  */
 @HiltViewModel

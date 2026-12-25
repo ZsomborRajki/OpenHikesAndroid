@@ -115,8 +115,6 @@ internal fun MapRouteEditOverlay.keptRouteStyle(): MapRouteOverlay = MapRouteOve
 /**
  * How wide the gray cover over the stretch being pulled is: past the kept line as it is drawn there,
  * its outline and arrowheads included, as the iOS cover is sized to hide the line and its border.
- * It was the line's width and a margin, so the outline showed along the old alignment on both sides,
- * and in white once a line nobody picked a border for was outlined white over a dark map.
  */
 internal fun routeEditPullCoverWidthDp(overlay: MapRouteEditOverlay, outline: MapLineOutline): Float {
     val plan = buildWalkedRouteRenderPlan(overlay.keptRouteStyle(), outline)

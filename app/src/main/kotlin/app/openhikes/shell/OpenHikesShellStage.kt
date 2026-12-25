@@ -412,7 +412,7 @@ private fun ShellTrailMap(
     onDropPinAtMapCenter: (() -> Unit)?
 ) {
     // Collected here and no higher: a recording sends one command a fix to keep the camera on the
-    // hiker, and one read at the root ran the whole shell again for each (twice: sent, then handled).
+    // hiker. Reading it here keeps both sending and handling it from recomposing the whole shell.
     val pendingCameraCommand by pendingCameraCommandState.collectAsStateWithLifecycle()
     val tapOrder = remember { MapTapOrder() }
     TrailMapHost(

@@ -20,7 +20,7 @@ sealed interface MapTipPlacement {
     data class UnderHomeChips(val tip: FirstRunTip) : MapTipPlacement
 
     /**
-     * Positioned beneath the Community tab's *Search This Area* pill.
+     * Beneath *Search This Area* while *Community trails* is on.
      */
     data object UnderAreaSearch : MapTipPlacement
 

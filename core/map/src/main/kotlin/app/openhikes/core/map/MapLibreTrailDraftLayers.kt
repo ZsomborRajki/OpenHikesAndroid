@@ -209,10 +209,8 @@ internal data class TrailDraftCasingPlan(
  * iOS app outlines a dashed line. MapLibre measures a dash in widths of its own line, so the
  * casing's pattern is the leg's scaled to the wider casing: the same lengths on the ground, and,
  * with round caps on both, every dash outlined round its ends. A leg being routed keeps open gaps
- * between its ticks; a leg that came back straight has gaps narrower than its outline, which close
- * under it as they do on iOS, so its long dashes are split by the outline's color. One solid casing
- * under every leg drew a continuous line through all of those gaps, which once it turned black over
- * a light map made a leg still being routed read as settled, with only its green center dashed.
+ * between its ticks, so the casing also leaves a gap. A leg that came back straight has gaps
+ * narrower than its outline, so the outline's color separates its long dashes.
  */
 internal fun buildTrailDraftCasingPlans(
     buckets: TrailDraftLineBuckets,

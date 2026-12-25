@@ -12,11 +12,7 @@ import app.openhikes.core.model.RouteBorder
  * outlined so that it reads against the map under it, and the map decides the color: black over a
  * map drawn light, white over one drawn dark (RouteBorder.mapDefaultHex), as the iOS app draws them.
  *
- * They were black whatever the map, and the trail being drawn white. Over OpenHikes Dark and
- * OpenHikes Terrain Dark that black is all but the map's own color, so the lines looked as if they
- * had no outline at all, and a hike nobody picked a border for lost its outline as it was selected.
- * A border the hiker did pick stays as it is on every map, black included: that color is theirs, as
- * the line's tint is.
+ * A border chosen by the hiker keeps its color on every map.
  *
  * The color is read from the drawn map's chrome (MapBackdrop), as the Offline Maps country outlines
  * read theirs, never from the phone's theme: a dark phone over the light OpenHikes map still wants

@@ -42,7 +42,7 @@ On a `v*` tag:
    64-bit library the bundle has; the phone's must carry `arm64-v8a`
    libraries, and native-free watch bundles are explicitly skipped), and one upload key, the one in
    `UPLOAD_CERTIFICATE_SHA256`, signing both. Its summary lists the
-   permissions that need a Play Console declaration (issue #301);
+   permissions that need a [Play Console declaration](google-play.md);
 5. keeps both R8 mappings and the version numbers as a workflow artifact for 90
    days. It keeps no bundle: this repository is public, so its artifacts are.
    Play keeps every bundle it is given (Test and release, App bundle
@@ -190,7 +190,7 @@ signing); the app's signing key, which Play holds, never changes.
    `wear/build/outputs/bundle/release/wear-release.aab`.
 5. Finish the app's setup before the first tag: every task under the
    Dashboard's **Set up your app** (App content's declarations, including
-   those the workflow's summary lists for the permissions, issue #301; the
+   [the permissions in the workflow summary](google-play.md); the
    main store listing; the store settings), until Play Console stops showing
    the app as a draft. Until then, Play takes only draft releases through the
    API and refuses the workflow's `completed` ones with "Only releases with

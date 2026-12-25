@@ -29,7 +29,7 @@ sealed interface CommunityQueryAction {
 }
 
 /**
- * Pure-JVM policy deciding when the Community tab fetches, offers *Search This Area*, or asks the
+ * While *Community trails* is on, decides when to fetch, offer *Search This Area*, or ask the
  * hiker to zoom in. Panning never fires requests automatically; it only updates the offer state.
  */
 object CommunityQueryPolicy {

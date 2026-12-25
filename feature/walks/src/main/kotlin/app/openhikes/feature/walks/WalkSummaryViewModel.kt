@@ -52,9 +52,8 @@ import kotlinx.coroutines.launch
  * own screen is — the trail's profile with the stretches the walk covered drawn on it, the walk's
  * own figures, and the hike's photos.
  *
- * The covered stretches are on the map for as long as the summary owns it, and leave with it. They
- * used to wait for *Show on Map*, so the map behind the summary said nothing about the walk until it
- * was asked; *Show on Map* now brings the map to the trail they are drawn over. The map's pin stands
+ * The covered stretches are on the map for as long as the summary owns it. *Show on Map* brings
+ * the map to the trail they are drawn over. The map's pin stands
  * under the graph's tracker, which starts at the furthest point the walk reached, and moves with a
  * touch on the graph.
  *

@@ -59,7 +59,7 @@ private val FallbackSpinnerStroke = 2.dp
  * 2. Matching OpenStreetMap waymarked trails (*Community Hikes* + OSM attribution)
  * 3. Region-biased map places (*Maps*)
  * 4. *Search Maps for “…”* fallback offer when none of the three has matched yet
- * 5. Standing *Near Here* Community trails when browsing the Community tab
+ * 5. Standing *Near Here* results while *Community trails* is on
  *
  * [MapSearchResultsListState] keeps in sight what lands above the rows already there.
  */

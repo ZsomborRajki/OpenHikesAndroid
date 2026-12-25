@@ -75,7 +75,7 @@ enum class CommunityBrowsePhase {
 }
 
 /**
- * Shared snapshot of the active Community tab session.
+ * Shared snapshot of the current *Community trails* session.
  */
 data class CommunityBrowseSnapshot(
     val isBrowsing: Boolean = false,
@@ -93,7 +93,7 @@ data class CommunityBrowseSnapshot(
 /**
  * Process-scoped Community browse & preview session store.
  *
- * Bridges the root *Community* tab, preview screens, photo viewers, and live map overlays so
+ * Bridges the *Community trails* list, preview screens, photo viewers, and live map overlays so
  * rotations, sheet/side-panel switches, and gallery pushes never lose loaded routes or photos.
  */
 @Singleton

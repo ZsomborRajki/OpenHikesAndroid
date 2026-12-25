@@ -39,8 +39,7 @@ import org.maplibre.spatialk.units.extensions.meters
  * Draws the hiker's live location dot, heading arrow, and accuracy ring on top of every route
  * layer.
  *
- * The dot keeps one fixed blue instead of following the theme: it is map content, like a route
- * tint, and has to read the same on the light, dark, terrain, and satellite styles.
+ * The fixed blue dot stays recognizable across map styles and phone themes.
  */
 @Composable
 @MaplibreComposable

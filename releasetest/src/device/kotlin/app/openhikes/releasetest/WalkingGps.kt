@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Stands in for the phone's GPS with a test provider that walks a hiker north from the Thumsee
- * trailhead at an easy pace, one fix a second, as a phone reports a walk.
+ * trailhead at a brisk 2 m/s, one fix a second, as a phone reports a walk.
  *
  * The app reads the real `gps` provider, so this replaces it for every app on the device until
  * [close]. The test package needs the mock-location app op first (see [DeviceGrants]).

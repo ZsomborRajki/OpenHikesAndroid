@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Where Trail Maker keeps the Commons photos *Search This Area* downloads: one directory per
- * drawing, under the cache the Community tab stages its own in, so a directory a killed process
+ * drawing, under the *Community trails* photo cache, so a directory a killed process
  * left behind is swept with theirs.
  */
 interface TrailDraftPhotoStaging {
@@ -79,7 +79,7 @@ internal interface TrailDraftPhotoStagingModule {
 /**
  * The Wikimedia Commons photos of the areas a Trail Maker drawing searched, with the *Photos* chip
  * on: asked by the same tap of *Search This Area* that asks for places, never by a pan or a timer,
- * through the Commons source the Community tab's map asks (the app's network policy, one request
+ * through the Commons source shared with *Community trails* (the app's network policy, one request
  * to Wikimedia at a time, and its cooldown).
  *
  * A second tap over another valley adds that valley's photos to the ones already found, each once,
