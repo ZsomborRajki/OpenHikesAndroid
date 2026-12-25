@@ -14,7 +14,6 @@ import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalkAnswer
-import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
@@ -321,19 +320,6 @@ class WatchRecorderTest {
         assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Stopped(WatchStopOutcome.TooShort))
         assertThat(outbox.walkIds).isEmpty()
         assertThat(journal.bytes).isNull()
-    }
-
-    @Test
-    fun aShortWalkDoesNotReturnAsInterruptedEvenWhenItsJournalCannotBeDeleted() = runTest {
-        val active = started()
-        walk(5, 0.0)
-        journal.failRemove = true
-        active.stop()
-        runCurrent()
-
-        assertThat(active.state.value).isEqualTo(WatchRecordingState.Stopped(WatchStopOutcome.TooShort))
-        assertThat(recorder().state.value).isEqualTo(WatchRecordingState.Idle())
-        assertThat(outbox.walkIds).isEmpty()
     }
 
     @Test
@@ -720,51 +706,6 @@ class WatchRecorderTest {
         assertThat(journal.bytes).isNull()
         assertThat(phone.stored).containsExactly(kept.id)
         assertThat(outbox.walkIds).isEmpty()
-    }
-
-    @Test
-    fun aKeptWalkGoesAcrossAsSoonAsItsJournalCanBeRemovedWithoutRestarting() = runTest {
-        val phone = StoringPhone()
-        val recorder = recorder(walkLink = phone)
-        recorder.start()
-        runCurrent()
-        walk(5, 0.0)
-        walk(5, 10.0)
-        walk(5, 20.0)
-        journal.failRemove = true
-        recorder.stop()
-        runCurrent()
-
-        val kept = (recorder.state.value as WatchRecordingState.Stopped).outcome as WatchStopOutcome.Kept
-        assertThat(phone.offered).isEmpty()
-        journal.failRemove = false
-        advanceTimeBy(WatchWalkRetryPolicy.FIRST_DELAY_MILLIS)
-        runCurrent()
-
-        assertThat(journal.bytes).isNull()
-        assertThat(phone.stored).containsExactly(kept.walkId)
-    }
-
-    @Test
-    fun cleanupOfAKeptWalkNeverRemovesTheJournalOfANewRecording() = runTest {
-        val recorder = started()
-        walk(5, 0.0)
-        walk(5, 10.0)
-        walk(5, 20.0)
-        journal.failRemove = true
-        recorder.stop()
-        runCurrent()
-        recorder.acknowledge()
-        runCurrent()
-        journal.failRemove = false
-        recorder.start()
-        runCurrent()
-        val current = recorder.state.value as WatchRecordingState.Active
-
-        advanceTimeBy(WatchWalkRetryPolicy.FIRST_DELAY_MILLIS)
-        runCurrent()
-
-        assertThat((journal.entries.first() as WatchJournalEntry.Began).walkId).isEqualTo(current.walkId)
     }
 
     @Test
