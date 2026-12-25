@@ -50,7 +50,7 @@ interface HikeTitleWords {
  * Single source of truth for hike title length and GPX track/filename fallback rules.
  *
  * Caps titles at 128 extended grapheme clusters and 512 UTF-8 bytes without splitting
- * surrogate pairs, flags, combining marks, or ZWJ sequences.
+ * surrogate pairs, flags, combining marks, or ZWJ sequences: the bounds of iOS's `HikeTitle`.
  */
 object HikeTitle {
     val MAXIMUM_CHARACTERS: Int = TextBound.TITLE.characters

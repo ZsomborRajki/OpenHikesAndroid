@@ -101,38 +101,21 @@ measurements.
 
 ## Storage, backup & device-transfer layout
 
-Android Auto Backup defaults to enabled and includes Room databases, DataStore
-files, and internal app files. In addition, on Android 12+ (`targetSdk >= 31`),
-`android:allowBackup="false"` disables cloud backup but still permits direct
-device-to-device (D2D) transfers unless explicitly excluded.
+The backup rules are in [AGENTS.md](../AGENTS.md#storage--backup-policy). Both
+apps exclude everything they store from cloud backup and from device transfer
+(`res/xml/data_extraction_rules.xml`). That stays so until there is a way to
+transfer portable data alone. What is stored where:
 
-From Phase 0, configure `app/src/main/AndroidManifest.xml` with:
-- `android:allowBackup="false"`
-- `android:dataExtractionRules="@xml/data_extraction_rules"`
-
-Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
-- **`<cloud-backup>`:** Exclude all domains (`root`, `file`, `database`,
-  `sharedpref`, `external`, `device_root`, `device_file`, `device_database`,
-  `device_sharedpref`) so a hiker’s private library, preferences, and local
-  drafts are never automatically uploaded to cloud backup.
-- **`<device-transfer>`:** Exclude all device-bound state — active recording
-  drafts (`TrackJournal`), `HikeLocalState` (walk progress, draft ownership,
-  offline claims, local paths), and offline country PMTiles archives plus their
-  atomic index. Until an explicit portable-only transfer story exists, exclude
-  the entire app from `<device-transfer>` as well; if portable hike data is ever
-  opted into local D2D transfer, the device-local database, which already keeps
-  `HikeLocalState` in a file of its own (`noBackupFilesDir/openhikes_local.db`),
-  stays excluded.
-- **No-backup directory:** Store non-transferable files (offline country PMTiles
-  archives, atomic offline index, `TrackJournal` files, tile/routing caches, map
-  tiles kept with hikes, first-run tip retirement, the map's last viewpoint,
-  which says roughly where the hiker has been, saved hikes' thinned map lines,
-  the trail Background Trail Tracking is armed for, `datastore/armed_trail.pb`,
-  and the last weather reading and the last severe-weather warning a
-  notification was posted for, `weather_last_reading*.json`, and the library
-  backup or restore under way, `library_transfer.json`) in
-  `Context.noBackupFilesDir` (or cache dir where appropriate) as defense in
-  depth alongside `dataExtractionRules`.
+- **No-backup directory:** Store non-transferable files (the device-local
+  database `openhikes_local.db`, offline country PMTiles archives, atomic
+  offline index, `TrackJournal` files, tile/routing caches, map tiles kept with
+  hikes, first-run tip retirement, the map's last viewpoint, which says roughly
+  where the hiker has been, saved hikes' thinned map lines, the trail Background
+  Trail Tracking is armed for, `datastore/armed_trail.pb`, and the last weather
+  reading and the last severe-weather warning a notification was posted for,
+  `weather_last_reading*.json`, and the library backup or restore under way,
+  `library_transfer.json`) in `Context.noBackupFilesDir` (or cache dir where
+  appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
   OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one
   file a tile holding the archive it came from and its bytes, written to a
@@ -213,57 +196,13 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   their sidecars, and the original photo directory stay together in
   `noBackupFilesDir/library-recovery/`.
   Settings offers explicit removal of these files in *Backup*.
-  `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch, and
-  the map shell shows *Saved Hikes Unavailable*. The empty stand-in is no
-  evidence any hike is gone, so every consumer that reconciles against the
-  library asks `LibraryStorage.isDurable()` first and leaves alone what it
-  would otherwise delete: the orphaned-photo sweep is skipped, photos go to a
-  folder of their own in the cache, the recording engine records into its
-  journal alone and keeps a stopped recording there, untouched, for the first
-  launch that can save it (see below), Health Connect is neither filed with
-  nor written to, the Trail widget's selected and pinned snapshots and the
-  launcher's recent-hike shortcuts are left as they are, a paired watch is
-  offered no trail and its trail check goes unanswered, and *Back Up Library*
-  and *Restore Library* say the saved hikes can't be opened, and the first-run
-  tips do not take the hiker for a new one. Nor is a hike added to the
-  stand-in, where it would look saved and be gone at the next launch: GPX and
-  hike-archive imports, shared links, community trails and Trail Maker saves
-  are refused, each saying so. A recording is the exception, because a hike
-  under way cannot wait for a fixed library: `DefaultRecordingController`
-  starts, pauses, resumes and recovers it from the `TrackJournal` alone, with
-  no draft and no orphan sweep, and offers no photo or place, which would have
-  no hike to join. Stop finishes the journal as it always does (end, pauses,
-  the name asked for or the one the save would take) and then keeps it rather
-  than saving: `stop` answers `RecordingKeptException`, the state carries
-  `KeptRecording`, the recording screen, the map's Stop, the Quick Settings
-  tile and the watch each say the hike is kept. A hike can still be recorded,
-  one at a time: Stop keeps it on the device rather than saving it, no new
-  recording starts until it is saved or the hiker discards it, and the first
-  launch that opens the library saves it once, as the Stop that kept it would
-  have, before anything can start a recording and without the rating prompt.
-  That save is the interrupted-recording recovery that runs at launch and
-  before every start, exactly as it saves a Stop the process died during: the
-  same hike, recorded walk, History entry and Health Connect filing. A stopped
-  hike's journal is left byte for byte as it is by every later temporary
-  launch (a recording still under way is resumed and appended to, as on any
-  launch), and by every recovery that cannot save it (a draft that cannot be
-  written, a journal that cannot be read): that keeps it as `KeptRecording`
-  waiting for `SAVE_RETRY`, tried again at the next launch, the next start and
-  the hiker's *Try again*. Nothing but its save or the hiker's *Discard*
-  overwrites or deletes it, and `TrackJournal.start` refuses to. The kept
-  hike's card on the recording screen shows its name, date, distance and time,
-  shares its GPX with *Share GPX File* (built from the journal, with no library
-  access) and deletes it with *Discard* behind a question that names it. A
-  separate, bounded file in the same no-backup directory holds the recording’s
-  GPX waypoint details. Each draft place edit clears that copy before writing
-  to the library, then writes a new copy of the committed places. A missing,
-  oversized, invalidated, or unreadable copy leaves the route shareable on its
-  own. The journal drops the copy when it is saved or discarded. A save marks the journal saved (`markSaved`) before
-  deleting it, so a journal whose deletion fails is let go of at the next
-  launch, never saved again over the hiker's rename or deletion. SQLite's corruption report later in a launch
-  that opened the files on disk closes the file and fails that launch's
-  database work like any other error; nothing deletes it. The full list lives
-  in `LibraryStorage`'s KDoc.
+- **A launch without the library:** `LibraryStorage` (`:core:common`) answers
+  `TEMPORARY`, and the map shell shows *Saved Hikes Unavailable*.
+  `LibraryStorage`'s KDoc lists the parts of the app that must not take the
+  empty stand-in for a library whose hikes are gone. A recording goes on in its
+  journal alone: the KDoc of `DefaultRecordingController` says how a stopped one
+  is kept (`KeptRecording`) and saved later, and `RecordingJournalPlaces` holds
+  the places shared with it.
 - **A phone or watch with no storage left still opens the app:** WorkManager
   puts its queue in order when it starts, and writes to its own database each
   time a job starts or ends; a refusal by the storage there ends the process
@@ -382,16 +321,6 @@ bound alone in `HealthConnectModule` so test graphs swap in
 Keep core hiking semantics aligned across iOS and Android unless an explicit
 decision diverges them:
 
-- **Title bounding (`HikeTitle` / `BoundedText`):** Mirror iOS’s `HikeTitle`
-  rule in pure-JVM `:core:common` using extended grapheme cluster segmentation
-  (`java.text.BreakIterator.getCharacterInstance()`, which implements Unicode
-  UAX #29 extended grapheme clusters on JDK 20+ and Android ICU without pulling
-  any `android.*` dependency into `:core:common`): trim surrounding whitespace,
-  cap at **128 extended grapheme clusters** and **512 UTF-8 bytes**, and
-  truncate strictly on whole extended grapheme cluster boundaries so 128
-  four-byte emoji fit within 512 bytes and flags, combining marks, or ZWJ
-  sequences are never split. Apply to user-entered titles, renamed titles, and
-  imported GPX track names including the filename stem fallback.
 - **Shared public infrastructure & archive formats:**
   - `tiles.openhikes.app` `manifest.json` (basemap + extras PMTiles archives;
     HTTP `410` triggers manifest refresh).
@@ -522,71 +451,16 @@ decision diverges them:
 - **Render-thread discipline:** Never perform synchronous disk I/O or network
   calls on map render threads; decode and prepare route polylines off the main
   thread.
-- **Map engine requests:** MapLibre's own HTTP loader cannot name the app (it
-  sends `MapLibreNative/1.0` and refuses any other `User-Agent` at the version
-  we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
-  one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
-  every request. It answers `openhikes-relief://`, `openhikes-glyphs://` and
-  `openhikes-sprites://` in process. Every web request (OpenStreetMap and OpenFreeMap
-  tiles, styles, TileJSON, sprites, glyphs) is
-  fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
-  from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
-  MapLibre's own timeouts (30 s to connect, no read, write or call
-  timeout). That client has no HTTP cache, so what it fetches is stored only in
-  MapLibre's ambient cache.
-  `MapHttpResources` sends the cached copy's validators and waits until
-  expiry when MapLibre already drew it while fresh. It treats 401 and 403 as
-  refusals and 429 as a rate limit. For a copy that must be revalidated,
-  MapLibre Compose's `NotModified` cannot carry the flag. The app returns the
-  bytes MapLibre gave it or asks for them once without validators. A second
-  304 fails and leaves the cache entry alone. Styles, TileJSON, sprites and
-  glyphs are retried on MapLibre's `http::errorRetryTimeout` schedule, which
-  respects the server's `Retry-After` or `x-rate-limit-reset`. A failed tile
-  request ends the load. `MapRequestSlots` keeps up to 20 requests in flight,
-  with MapLibre's low-priority revalidations last. When MapLibre drops a
-  request, the app cancels its wait or download. The app reads
-  `TileNetworkPolicy.decide` immediately before each request and uses the
-  policy's `WhileSubscribed` flow to wake held requests. The provider answers
-  each request once. Styles, TileJSON, sprites and glyphs are revalidated when
-  MapLibre asks for them again, typically on a new map or style. See the
-  `MapHttpResources` KDoc before switching to a MapLibre runtime that takes
-  the app's `User-Agent`
-  (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
-  0.22.0). Preserve refused-map reporting and the OpenStreetMap expiry policy
-  when changing loaders.
-- **Refused maps:** a map whose server refuses it (a blocked client, a rate
-  limit that does not lift) draws
-  nothing new, which looked the same as no signal. `MapHttpFetcher` numbers
-  each request as it goes out and tells every status a server answers to
-  `MapTileRefusalWatch`, which names the catalog map by its tile address.
-  Refused: a tile, style or TileJSON answered 401, 403 or 429
-  (a style or TileJSON counts as four tiles). Served: a tile answered 2xx, 304
-  or 404 (a tile outside coverage: not drawn, but the server answered this
-  client, so it ends a run of refusals). Never counted: a lost connection, a
-  timeout, a 5xx, a request never sent offline or under Data Saver, a refused
-  revalidation of a copy MapLibre already drew (the ambient cache keeps
-  drawing it), sprites and glyphs. Refusals of one map make a run, ordered by
-  when each request was sent (a served tile sent after the run's first
-  refusal ends it, however late its answer; one sent before does not), and
-  bounded in time (a refusal over 60 s after the last starts a new run). A
-  run tells after four outright refusals, or 429s still coming 30 s after the
-  first, or, for a map that has served nothing since it was chosen, 30 s after
-  a first screen limited all at once, checked once by a delayed check so a
-  hiker who does not move the map is told too; and it is told only once it
-  has held 3 s with nothing served, so nothing flashes up. `RefusedMapPolicy`
-  (`:core:model`) then has `MapBasemapCoordinator` show
-  `MapBasemapNotice.TilesRefused` for the map drawn, only when no offline
-  notice is showing: *This map can’t load right now* with *Switch Map*, which
-  opens Map Modes (never closes it). `MapRefusalTelling`, the rule the watch
-  and `FakeMapTileRefusals` share, tells a map once each time the hiker puts
-  it on screen: the coordinator reports the chosen style, as drawn, so only a
-  switch to another map and back, or a new launch, is a new showing; a lost
-  connection, a rotation or the downloaded map standing in is not. The notice
-  goes when a tile comes through or requests stop being allowed (the map then
-  draws what it drew this session, or the offline notices speak), and does
-  not come back in that showing; closing it keeps it closed for that map this
-  session. Nothing drawn or stored changes. The OpenHikes maps' tiles come from OpenHikes's own server through
-  `VectorTileNetworkClient`, not MapLibre's requests, and are not watched.
+- **Map engine requests:** MapLibre's own HTTP loader cannot name the app, so
+  `OpenHikesMapResourceProvider` takes every request that the engine makes. It
+  answers `openhikes-relief://`, `openhikes-glyphs://` and
+  `openhikes-sprites://` in process. `MapHttpResources` fetches the rest on the
+  app's own client, with MapLibre's timeouts, limits and retries. Its KDoc says
+  when it can go, and what to keep then.
+- **Refused maps:** a map whose server refuses it draws nothing new, which looks
+  the same as no signal. `MapTileRefusalWatch` hears the answers and decides
+  when the map counts as refused, `MapRefusalTelling` how often the hiker is
+  told, and `RefusedMapPolicy` (`:core:model`) whether the notice shows.
 - **Map Cache:** Settings’ *Storage* page sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
@@ -596,31 +470,22 @@ decision diverges them:
   only those. Never bind a store holding anything that cannot be fetched again
   (downloaded countries, hikes, photos, journals, drafts, map tiles kept with
   hikes) as one.
-- **MapLibre's ambient cache** stores map resources up to
-  `MAP_CACHE_BYTE_LIMIT` (50 MiB) and evicts the least recently
-  drawn entries when it reaches that limit. The app reads expiry from
-  `max-age` or `Expires` and keeps the validators. MapLibre can load an
-  expired tile from disk unless it carries `must-revalidate`. A successful
-  online revalidation refreshes the entry. MapLibre can keep an already
-  rendered tile in memory until its renderer reloads it.
+- **MapLibre's ambient cache** keeps what the engine fetched, up to 50 MiB, and
+  evicts the least recently drawn first (`useAmbientCache`). What each provider
+  allows decides whether an expired copy may be drawn from it:
   - **OpenStreetMap** (`tile.openstreetmap.org`) permits re-visits from a cache
     that honors the response headers and prohibits offline downloads. The app
-    marks this host's raster tiles `must-revalidate`, so a new cache read
-    requires fresh data even when the connection is down. The app uses the
-    server's remaining freshness lifetime, accounting for time already elapsed
-    from `Date` and `Age`. MapLibre uses the same expiry for fresh reads and
-    revalidation, so the app leaves out the seven days in `stale-if-error`.
-    The raster source's fixed local URL fragment gives it a new cache key on
-    upgrade. Tiles refill on demand from the same official URL, with no
-    fragment sent. Normal eviction or *Clear Map Cache* removes old entries.
+    marks its tiles `must-revalidate` (`MapHttpResources`), so an expired one is
+    not drawn until the server has confirmed it, and so not at all without a
+    connection.
     [OSMF tile policy](https://operations.osmfoundation.org/policies/tiles/)
-  - **OpenFreeMap** (`tiles.openfreemap.org`) limits offline downloads. The ambient
-    cache follows the server's expiry and revalidation flag for viewed
-    resources, so a stale copy without that flag can be read offline.
+  - **OpenFreeMap** (`tiles.openfreemap.org`) limits offline downloads. The
+    cache follows its server's expiry and revalidation flag, so a stale copy
+    without that flag can be read offline.
     [OpenFreeMap terms](https://openfreemap.org/tos/)
-  - For **OpenHikes** (`tiles.openhikes.app`), the vector map and
-    downloaded country archives load through the app's own providers and use
-    their own offline policy (*The OpenHikes map without a signal*, below).
+  - **OpenHikes** (`tiles.openhikes.app`): the vector map and downloaded country
+    archives load through the app's own providers and use their own offline
+    policy (*The OpenHikes map without a signal*, below).
   - **Stadia Maps and Thunderforest** were available in earlier Android versions.
     Entries from earlier versions leave through normal eviction or
     *Clear Map Cache*.
@@ -647,21 +512,11 @@ decision diverges them:
   no (`TileBackoff`). Ground with no tile at all shows
   the palette's `empty` gray, never the water color; the sea is a water polygon
   at every zoom.
-- **Auto-Save Tiles:** while the switch is on and a hike is selected
-  (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
-  map fetches anyway inside that hike's corridor, never one more request. Only
-  maps whose terms allow keeping tiles on the device do it, each answer cited
-  next to its `MapStyleCatalog` entry (`MapStyle.keepsBrowsedTiles`): the
-  OpenHikes maps (basemap and extras to z15, the zoom a trail is read at). A
-  kept tile carries no date and is drawn only when the network cannot answer.
-  OpenStreetMap's tile server forbids offline use, and OpenFreeMap's terms
-  allow only offline downloads the hiker starts and say nothing about keeping
-  viewed tiles, so neither is kept. A tile a downloaded country covers is never
-  kept, and neither are Hiking Routes squares or terrain relief. Tiles are kept
-  by the same two providers: the map gets each tile first; keeping it is
-  queued after, on the keeper's own worker. Nothing reads MapLibre's ambient
-  cache: a tile MapLibre draws from it is kept the next time MapLibre asks for
-  it.
+- **Auto-Save Tiles:** `BrowsedTileKeeper` keeps the tiles that the map fetches
+  anyway near the selected hike, never one more request. Only maps whose terms
+  allow it do so (`MapStyle.keepsBrowsedTiles`, each answer cited next to its
+  `MapStyleCatalog` entry): the OpenHikes maps, not OpenStreetMap or
+  OpenFreeMap.
 - **Attribution:** `MapAttribution` (`:core:model`) holds the credits:
   OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0), Copernicus, OpenFreeMap and
   OpenMapTiles, and the Waymarked Trails style credit. The map always shows those
@@ -768,81 +623,23 @@ decision diverges them:
   - Rate-limit notification updates and expose Pause/Resume actions only (while
     Location is off, the way to Android’s Location page instead) — never a one-tap
     destructive Stop from the lock screen.
-- **Auto-Pause motion evidence:** `SensorMotionFeed` reads the platform step
-  counter (`ACTIVITY_RECOGNITION`, offered from a chip under the recording
-  sheet's title or the Settings row, after an in-app explanation) and the
-  significant-motion trigger while a recording captures fixes with Auto-Pause
-  on, through the `StepCountSensor`, `SignificantMotionSensor`, and
-  `MotionSensorAccess` seams in `:core:common`. `MotionEvidence` (`:core:model`)
-  turns them into on foot, moving, stationary, or unknown. It never reports a
-  vehicle, which stays a GPS-speed decision in `AutoPauseWatch`, and GPS speed
-  outranks its stillness. Stillness waits for a completed flush of the
-  non-wake-up counter and expires without one, and `AutoPauseWatch` ends a still
-  run on any other answer, so stale or thin evidence falls back to positions
-  alone. The evidence marks no recording point, so it never changes distance.
-  The running `location` foreground service is what
-  lets the sensors deliver in the background, so no other service type is
-  declared. Play services activity recognition is not used, keeping
-  `com.google.android.gms.*` inside `:core:wearable`.
-- **Step-count distance across GPS gaps:** `StepCounterDistanceEvidenceSource`
-  reads the same shared counter registration under the same conditions, plus
-  the hiker's Continue on the version of the Motion Sensors explanation that
-  names this use (`MotionSensorsDisclosure`, recorded in
-  `motion_disclosure_accepted_version`). Readings stay in memory for the
-  recording under way and are never written to the journal, the hike, GPX,
-  backup, or Health Connect. At Stop, `StepDistanceEvidence` turns the count
-  across each sparse leg into a distance range: `StepCountCredibility` decides
-  whether the count is a walk between the fixes at all, `StrideCalibrator` takes
-  the stride from this recording's own dense, well-fixed blocks within 30
-  minutes of the leg and within 25% of its walking cadence (rests left out), and
-  the range's relative error (30–40%) from how much those blocks vary and how
-  few they are. A gap steeper than every block it is calibrated on gives no
-  evidence. Where GPS alone settles a leg, the count acts only when it rules
-  GPS's path out at twice its stated error; otherwise the leg is saved exactly
-  as GPS alone saves it, so a count never turns a settled save into a review.
-  Where GPS alone leaves a leg open, the count settles it only when no other
-  path fits. A count wrong by up to twice its estimate never leaves a confident
-  path nobody walked where GPS alone was right or would have asked
-  (`TrailMatcherLegs.evidenceThatActs`). The whole answer is bounded by
-  `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
+- **Motion sensors:** while a recording with Auto-Pause on captures fixes, and
+  the hiker allows it, `SensorMotionFeed` reads the step counter and the
+  significant-motion trigger, and `MotionEvidence` (`:core:model`) tells
+  `AutoPauseWatch` whether the hiker is on foot, moving, or still.
+  `StepCounterDistanceEvidenceSource` reads the same counter, and at Stop
+  `StepDistanceEvidence` (`:core:model`) uses its count to tell which path was
+  walked across a GPS gap. Play services activity recognition is not used,
+  keeping `com.google.android.gms.*` inside `:core:wearable`.
 - **Background Trail Tracking (`BackgroundTrailTracker`, `:core:location`):**
-  Off by default. Turning the Settings switch on shows the Play-required
-  disclosure, then asks for each grant still missing: precise location while
-  in use, notifications, then *Allow all the time* in the app's settings page.
-  The trail last opened with *Follow This Trail* on is armed as a
-  `TrailArrivalFence` (walked pieces, never bridging a pause, at most 1,000
-  points, or no fence at all) in `armed_trail.pb`. `TrailArming`,
-  `TrailArrivalDecision`, and `ArrivalConfirmation` (`:core:model`) hold every
-  rule; Android sits behind `TrailArrivalWatch`, `ArmedTrailStore`,
-  `BackgroundLocationAccessSource`, and `BackgroundAllowancesSource` (fakes in
-  `:core:testing`). `AndroidTrailArrivalWatch` asks the platform
-  `LocationManager` (fused provider when present, never Play services) for
-  balanced-power updates delivered to the non-exported `TrailArrivalReceiver`
-  through a `PendingIntent`. Android throttles them to a few an hour for a
-  closed app, and a restricted battery may stop them; Settings promises no
-  start time. A delivery at the line is not a walk: once the hiker has been
-  seen away from the trail since it was armed (`ArmedTrail.seenAway`), it
-  starts `TrailWalkController.confirmArrival` in the `location` service, which
-  says *Near the trail* and watches GPS for up to 15 minutes, counted in elapsed
-  realtime: the location request itself ends then, also while the phone sleeps
-  and the inexact alarm that ends the notification is late. Only the same
-  evidence the in-app auto-start needs (`PendingWalkStart`: two steps and
-  100 m along the line, on foot) turns it into the walk, in the service
-  already running; otherwise it gives up and leaves nothing, and the next
-  arrival needs the hiker seen away again. A GPS fix well away from the line
-  (a drive past) gives up at once, and the notification's *Not Now* ends it.
-  On a launch whose library could not be opened (`LibraryStorage`), the
-  tracker keeps the stored arming and confirms no arrival. A walk started this way reads
-  junctions only from the phone until the app is opened. Starting the service
-  from a closed app rests on AOSP's location-delivery allowlist
-  (`LocationProviderManager`), which is not documented for apps and which a
-  phone maker could change; see `BackgroundTrailTracker`'s KDoc. When Android
-  refuses the service, `TrailArrivalNotifier` posts a *You’re at* notice that
-  opens the trail. `BackgroundTrailTrackingRestartReceiver` re-arms after
-  `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; every process start re-arms too.
-  A walk starting on the trail, Follow turned off, the hike deleted, or the
-  switch turned off clears the arming and stops the updates; notifications or
-  location taken back keep the arming and stop the updates.
+  off by default. The trail last opened with *Follow This Trail* on is armed,
+  and the platform `LocationManager`, never Play services, delivers fixes while
+  the app is closed. `TrailArming`, `TrailArrivalDecision`, and
+  `ArrivalConfirmation` (`:core:model`) hold the rules: a delivery at the line
+  only begins a bounded confirmation on GPS, and the walk starts once the hiker
+  sets off. Starting the service from a closed app rests on behavior that
+  Android does not document for apps; `BackgroundTrailTracker`'s KDoc says
+  which, and what happens when Android refuses.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.
@@ -889,22 +686,11 @@ decision diverges them:
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
   `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
 - **Google Play rating prompt:** `AppReviewPolicy` (`:core:model`) decides the
-  two moments; callers ask through `AppReviewPrompt` (`:core:common`) with its
-  `walkWasKept` and `walkWasEndedAndSaved` helpers. The recording screen and the
-  map controls ask after a successful Save in their name question, whatever put
-  it up: their own Stop, or the tile's prompt or an exported `ask-stop` link
-  through `RecordingEntryCoordinator`. `QuickSettingsRecordingCoordinator`'s
-  direct save (tile, static shortcuts, watch) never reaches the question and has
-  no prompt to ask. The hike sheet's and the map controls' *End and Save Hike*
-  report the walk they kept; and the walk engine reports every walk it keeps, so
-  one that reached its end asks wherever the hiker is. `PlayAppReviewPrompt` (`:app`,
+  two moments, callers ask through `AppReviewPrompt` (`:core:common`), and
+  `PlayAppReviewPrompt` (`:app`) asks Play. The library is
   `com.google.android.play:review`, not `review-ktx`, which would bring
-  Fragments) makes its `ReviewManager` on the first moment, hops to the main
-  thread, and asks only while `MainActivity` is resumed (`ScreenInFront`),
-  again when Play answers; a UI-test launch, a missing Play Store, a refused
-  request, or a throwing library ends quietly. The library declares no
-  permission and no keep rules; it merges Play Core's non-exported
-  `PlayCoreDialogWrapperActivity`.
+  Fragments. It declares no permission and no keep rules, and merges Play Core's
+  `PlayCoreDialogWrapperActivity`, which is not exported.
 
 ---
 
@@ -986,11 +772,11 @@ is in the KDoc of the types named here.
     side-panel layouts. `MapControlButton` gives the small Map Modes and credit
     surfaces a full 48dp target above the tappable map.
     `FloatingActionButton`s for My Location and, on the home map alone, Record
-    dock above the sheet. The compass (`MapCompassButton`) is a drawn red-north needle turned against the
-    camera bearing in the draw phase, so rotating the map never recomposes it;
-    TalkBack hears which of eight points the map faces. In heading-up, My
-    Location shows a heading arrow rather than a compass, so the two never look
-    alike.
+    dock above the sheet. The compass (`MapCompassButton`) is a drawn red-north
+    needle turned against the camera bearing in the draw phase, so rotating the
+    map never recomposes it; TalkBack hears which of eight points the map faces.
+    In heading-up, My Location shows a heading arrow rather than a compass, so
+    the two never look alike.
   - Connected toggle buttons: a `ButtonGroup` for a hike’s *Details* and
     *History*, and a `Row` of `ToggleButton`s with `ButtonGroupDefaults`’ shapes
     and spacing for how far around to look for places.
@@ -1032,10 +818,8 @@ is in the KDoc of the types named here.
     the window’s height, so in a short window (a landscape phone’s side panel)
     a long name at large text ends in an ellipsis after the lines that fit and
     the screen’s own list keeps the rest; tapping the title shows it whole in a
-    dialog.
-    Photo
-    viewers and the walk share editor keep their own bars, because they draw
-    over a photo instead of the sheet.
+    dialog. Photo viewers and the walk share editor keep their own bars, because
+    they draw over a photo instead of the sheet.
   - The weather chip (`WeatherChipSlot`, `:feature:weather`) reaches the other
     features through the shell, which alone sees both: `ShellHomeScope.weatherChip`
     for the home sheet’s title in both lists, and `OpenHikesNavigator.weatherChip`
@@ -1078,6 +862,5 @@ is in the KDoc of the types named here.
     recording being saved or recovered; `CircularProgressIndicator` for downloads
     and Edit Route’s routing.
   - **Material Symbols** vector drawables — never copied SF Symbols.
-- **Copy & formatting:** Keep user-visible copy to 1–2 crisp sentences, American
-  English in `values/strings.xml`, typographic apostrophes (`’`), `<plurals>`
-  (never `if (count == 1)`), and locale-aware `NumberFormatter` / `MeasureFormat`.
+- **Copy:** Keep it to one or two sentences. The other rules are under *Design
+  system* in [AGENTS.md](../AGENTS.md).

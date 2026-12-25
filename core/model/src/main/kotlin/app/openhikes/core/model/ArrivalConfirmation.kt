@@ -18,7 +18,7 @@ package app.openhikes.core.model
  * realtime, which no change of the wall clock moves and which counts on while the phone sleeps: GPS
  * runs for [GIVE_UP_AFTER_MILLIS] at most.
  *
- * On top of that rule, which trusts a screen the hiker is looking at, three things the closed app
+ * On top of that rule, which trusts a screen the hiker is looking at, four things the closed app
  * cannot see for itself:
  * - **On foot.** A fix with no speed says nothing about walking and is passed over; one faster than
  *   anybody walks ([MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS]) clears the progress, so a road
