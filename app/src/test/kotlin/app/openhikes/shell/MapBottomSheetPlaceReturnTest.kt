@@ -152,7 +152,7 @@ class MapBottomSheetPlaceReturnTest {
                     detent = detent,
                     onDetentChange = { detent = it },
                     onSheetTopOffsetChange = {}
-                ) {
+                ) { _ ->
                     PlacesAroundScreen(
                         uiState = PlacesAroundUiState(
                             phase = PlacesAroundPhase.FOUND,
