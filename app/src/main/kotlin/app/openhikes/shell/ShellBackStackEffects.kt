@@ -3,6 +3,7 @@ package app.openhikes.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
@@ -14,6 +15,8 @@ import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.HikeScopedRoute
+import app.openhikes.core.ui.navigation.HoldsBackRoute
 import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
@@ -68,38 +71,44 @@ internal fun HandleExternalNavigationRequests(
     }
 }
 
-private fun handleActivityEnding(controllers: ShellNavControllers, ending: ActivityEnding, onExitSearch: () -> Unit) {
+/**
+ * Takes the hiker where an activity ended from the map leads. The activity is over by then: only the
+ * screen waits for an open form that may hold Back, as in [returnToOrOpen]. A discarded recording
+ * leaves nothing to save to, so its forms go with it.
+ */
+internal fun handleActivityEnding(controllers: ShellNavControllers, ending: ActivityEnding, onExitSearch: () -> Unit) {
     when (ending) {
-        is ActivityEnding.RecordingSaved -> {
-            if (controllers.isSearchActive) onExitSearch()
-            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-            controllers.navigator.removeRoutesForHike(ending.hikeId)
-            controllers.navigator.removeRoutesMatching { route ->
-                route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
-            }
-            controllers.navigator.navigate(HikeDetailRoute(ending.hikeId))
-        }
+        is ActivityEnding.RecordingSaved -> showSavedRecording(controllers, ending.hikeId, onExitSearch)
         ActivityEnding.RecordingKept -> showKeptRecording(controllers, onExitSearch)
         is ActivityEnding.RecordingDiscarded -> {
             ending.hikeId?.let { controllers.navigator.removeRoutesForHike(it) }
             controllers.navigator.removeRoutesMatching { it == RecordingRoute }
         }
-        is ActivityEnding.WalkKept -> {
-            if (controllers.isSearchActive) onExitSearch()
-            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-            val detailRoute = HikeDetailRoute(ending.hikeId)
-            val existingIndex = controllers.backStack.indexOfLast { it == detailRoute }
-            if (existingIndex >= 1) {
-                while (controllers.backStack.lastIndex > existingIndex) {
-                    controllers.backStack.removeAt(controllers.backStack.lastIndex)
-                }
-            } else if (controllers.backStack.lastOrNull() != detailRoute) {
-                controllers.navigator.navigate(detailRoute)
-            }
-            controllers.navigator.navigate(WalkSummaryRoute(ending.hikeId, ending.walkId))
-        }
+        is ActivityEnding.WalkKept -> controllers.returnToOrOpen(
+            route = HikeDetailRoute(ending.hikeId),
+            exitSearch = onExitSearch,
+            next = WalkSummaryRoute(ending.hikeId, ending.walkId)
+        )
     }
 }
+
+/**
+ * Opens the hike a recording was saved as, and closes the recording's own screens. A form of it on
+ * top may still be saving to it, so the hike takes the recording's place under that form.
+ */
+private fun showSavedRecording(controllers: ShellNavControllers, hikeId: HikeId, onExitSearch: () -> Unit) {
+    val navigator = controllers.navigator
+    val savedHike = HikeDetailRoute(hikeId)
+    val top = navigator.currentRoute
+    if (top is HoldsBackRoute && top.isAbout(hikeId)) navigator.replace(RecordingRoute, savedHike)
+    navigator.removeRoutesMatching { route ->
+        val isOfRecording = route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
+        isOfRecording || (route.isAbout(hikeId) && route != savedHike && route !is HoldsBackRoute)
+    }
+    controllers.returnToOrOpen(savedHike, onExitSearch)
+}
+
+private fun NavKey.isAbout(hikeId: HikeId): Boolean = this is HikeScopedRoute && this.hikeId == hikeId
 
 /** No hike exists yet to open: the recording screen says the stopped recording is kept, and why. */
 private fun showKeptRecording(controllers: ShellNavControllers, onExitSearch: () -> Unit) {
@@ -152,14 +161,19 @@ private fun handleCommunityNavigationEvent(
  * The one rule for a screen asked for by something that is not on the open one: a notification, a
  * widget, a launcher shortcut, the Quick Settings tile, an `openhikes://` link, and the map's own
  * activity capsule. A screen already open is returned to, never opened again over what covers it,
- * and what covers it closes as Back would close it; see [OpenHikesNavigator.returnTo].
+ * and what covers it closes as Back would close it; see [OpenHikesNavigator.returnTo]. [next] then
+ * opens over it.
  *
  * A peeking sheet is raised last, once closing Map Modes or the forecast has given it back the
  * height it had before them: at its peek the screen asked for would not be seen.
  */
-internal fun ShellNavControllers.returnToOrOpen(route: OpenHikesRoute, exitSearch: () -> Unit) {
+internal fun ShellNavControllers.returnToOrOpen(
+    route: OpenHikesRoute,
+    exitSearch: () -> Unit,
+    next: OpenHikesRoute? = null
+) {
     if (isSearchActive) exitSearch()
-    navigator.returnTo(route)
+    if (next == null) navigator.returnTo(route) else navigator.returnTo(route, next)
     val currentStack = backStack.toList()
     reconcileMapModesDetent(this, currentStack, currentStack.lastOrNull())
     reconcileWeatherDetent(this, currentStack)

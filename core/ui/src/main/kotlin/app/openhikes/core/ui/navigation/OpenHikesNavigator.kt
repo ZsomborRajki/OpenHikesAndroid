@@ -92,6 +92,20 @@ class OpenHikesNavigator(
     }
 
     /**
+     * Shows [next] over [route], as a walk's summary over its hike, with [route] found or pushed as
+     * [returnTo] does. A screen that is handed Back stays over both, so closing it leads to [next].
+     */
+    fun returnTo(route: OpenHikesRoute, next: OpenHikesRoute) {
+        returnTo(route)
+        if (backRequestedOn == null) {
+            navigate(next)
+        } else {
+            backStack.add(returnDepth, next)
+            returnDepth += 1
+        }
+    }
+
+    /**
      * The [returnTo] the screen on top was told of is over: one it was handed Back for, because it
      * stays open or asks first, or one that led to it.
      */

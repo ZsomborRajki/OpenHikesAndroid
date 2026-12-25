@@ -243,8 +243,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   screen already on the back stack is returned to, never stacked again; what
   covers it closes as Back would close it. A screen that may hold Back
   (`HoldsBackRoute`: it asks first, or a save under way would end with it) is
-  handed Back instead, and the request waits for its answer. A shared hike’s
-  `openhikes.app` link opens over whatever is open instead.
+  handed Back instead, and the request waits for its answer. So does the saved
+  hike or walk summary an activity ended from the map leads to; ending the
+  activity itself never waits. A shared hike’s `openhikes.app` link opens over
+  whatever is open instead.
 - **Window-size-driven chrome:** Choose bottom sheet vs. docked side panel from
   the **current app window’s `WindowSizeClass`** (including split-screen and
   resizes), not a static `sw >= 600dp` cutoff:

@@ -15,11 +15,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.TrailDraftRepository
+import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.AppReviewMoment
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteProfile
@@ -28,15 +33,20 @@ import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.QuickSettingsCommand
+import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -79,6 +89,18 @@ class MapActivityCapsuleJourneyTest {
     lateinit var reviewPrompt: FakeAppReviewPrompt
 
     @Inject
+    lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
+
+    @Inject
+    lateinit var trailDraftRepository: TrailDraftRepository
+
+    @Inject
+    lateinit var draftWriteCoordinator: TrailDraftWriteCoordinator
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -89,6 +111,7 @@ class MapActivityCapsuleJourneyTest {
 
     @After
     fun tearDown() = runBlocking {
+        quickSettingsCommandRelay.clear()
         trailWalkController.endWalk()
         recordingController.discard()
         journalDir.deleteRecursively()
@@ -313,6 +336,51 @@ class MapActivityCapsuleJourneyTest {
     }
 
     @Test
+    fun aWalkEndedOverAScreenStillSavingShowsItsSummaryOnceThatIsDone() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use {
+            openSeededHikeAndStartWalkWithCoverage()
+            quickSettingsCommandRelay.post(QuickSettingsCommand.OPEN_TRAIL_MAKER)
+            waitForScreen(OpenHikesTestTags.TRAIL_MAKER_SCREEN)
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(GeoCoordinate(47.71842, 12.83177)) }
+            waitForScreen(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+            waitForScreen(OpenHikesTestTags.trailDraftPoint(1))
+            // Keeping the drawing waits behind this write, as it would on slow storage.
+            val write = CompletableDeferred<Unit>()
+            draftWriteCoordinator.enqueueSave(trailDraftRepository) {
+                write.await()
+                Result.failure(IOException("Only here to be waited for"))
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE).performClick()
+            waitForScreen(OpenHikesTestTags.TRAIL_DRAFT_KEEP_LATER)
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_KEEP_LATER).performClick()
+
+            waitForScreen(OpenHikesTestTags.ACTIVITY_CAPSULE_STOP)
+            composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STOP).performClick()
+            waitForScreen(OpenHikesTestTags.WALK_END_CONFIRM_BUTTON)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_END_CONFIRM_BUTTON).performClick()
+
+            // The walk is over at once; only its summary waits.
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                !trailWalkController.sessionState.value.isWalkActive
+            }
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).assertExists()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN).assertDoesNotExist()
+
+            write.complete(Unit)
+            waitForScreen(OpenHikesTestTags.WALK_SUMMARY_SCREEN)
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), WAIT_TIMEOUT_MILLIS)
+            Espresso.pressBack()
+            waitForScreen(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+        }
+    }
+
+    @Test
     fun capsuleSurvivesLiveResizeToLandscapeSidePanel() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
             startRecordingWithTwoFixes()
@@ -332,6 +400,8 @@ class MapActivityCapsuleJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS).assertIsDisplayed()
         }
     }
+
+    private fun waitForScreen(tag: String) = composeRule.waitUntilExactlyOneExists(hasTestTag(tag), WAIT_TIMEOUT_MILLIS)
 
     private fun startRecordingWithTwoFixes() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)

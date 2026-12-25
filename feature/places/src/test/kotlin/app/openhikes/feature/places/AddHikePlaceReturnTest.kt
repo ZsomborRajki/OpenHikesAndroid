@@ -33,6 +33,7 @@ import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -128,6 +129,20 @@ class AddHikePlaceReturnTest {
     }
 
     @Test
+    fun theSummaryOfAWalkEndedMeanwhileWaitsUnderTheFormForThePhotos() {
+        val summary = WalkSummaryRoute(HIKE_ID, "walk")
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute, next = summary) }
+        composeRule.waitForIdle()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute, summary, form).inOrder()
+
+        attachment.complete(Unit)
+
+        waitUntilShown { backStack.lastOrNull() == summary }
+        composeRule.onNodeWithText("Summary").assertIsDisplayed()
+        assertThat(savedHike().photos).hasSize(1)
+    }
+
+    @Test
     fun backAloneWaitsForThePhotosAndThenTheNewPlaceOpens() {
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
@@ -183,6 +198,7 @@ class AddHikePlaceReturnTest {
                     entry<MapHomeRoute> { Text("Home") }
                     entry<RecordingRoute> { Text("Recording") }
                     entry<HikePlaceDetailRoute> { Text("Place") }
+                    entry<WalkSummaryRoute> { Text("Summary") }
                     entry<AddHikePlaceRoute> { route ->
                         AddHikePlaceRoute(
                             hikeId = route.hikeId,

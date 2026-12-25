@@ -242,6 +242,32 @@ class OpenHikesNavigatorTest {
     }
 
     @Test
+    fun aScreenToOpenNextOpensOverTheOneReturnedToAndUnderTheOneThatHoldsItUp() {
+        val trail = HikeDetailRoute(HikeId("h-1"))
+        val summary = WalkSummaryRoute(HikeId("h-1"), "walk")
+        val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
+
+        for (open in listOf(listOf(trail), listOf(trail, MapModesRoute), emptyList())) {
+            val backStack = NavBackStack<NavKey>(MapHomeRoute, *open.toTypedArray())
+            val navigator = OpenHikesNavigator(backStack)
+            navigator.returnTo(trail, next = summary)
+            assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, summary).inOrder()
+            assertThat(navigator.backRequestedOn).isNull()
+            assertThat(navigator.returnedTo).isNull()
+        }
+
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, trail, MapModesRoute, form)
+        val navigator = OpenHikesNavigator(backStack)
+        navigator.returnTo(trail, next = summary)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, summary, form).inOrder()
+        assertThat(navigator.backRequestedOn).isEqualTo(form)
+
+        navigator.pop()
+        assertThat(navigator.currentRoute).isEqualTo(summary)
+        assertThat(navigator.backRequestedOn).isNull()
+    }
+
+    @Test
     fun aScreenBroughtBackFromUnderOthersIsToldSoUntilItTakesNote() {
         val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
         val backStack = NavBackStack<NavKey>(MapHomeRoute, TrailMakerRoute)
