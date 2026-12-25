@@ -15,6 +15,8 @@ internal class FaultyHandleFactory(
     /** Runs once, when the next truncation is made: the moment after an Auto-Pause's cut. */
     var onNextTruncate: () -> Unit = {}
 
+    var onNextClose: () -> Unit = {}
+
     override fun open(file: File): TrackJournalHandle {
         val delegate = FileTrackJournalHandle(file)
         return object : TrackJournalHandle {
@@ -45,7 +47,10 @@ internal class FaultyHandleFactory(
                 onNextTruncate.also { onNextTruncate = {} }()
             }
 
-            override fun close() = delegate.close()
+            override fun close() {
+                delegate.close()
+                onNextClose.also { onNextClose = {} }()
+            }
         }
     }
 }

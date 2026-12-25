@@ -13,6 +13,11 @@ internal class HoldingDispatcher(private val dispatcher: CoroutineDispatcher) : 
         if (isHolding) held += context to block else dispatcher.dispatch(context, block)
     }
 
+    fun runNext() {
+        val (context, block) = held.removeAt(0)
+        dispatcher.dispatch(context, block)
+    }
+
     fun release() {
         isHolding = false
         held.forEach { (context, block) -> dispatcher.dispatch(context, block) }

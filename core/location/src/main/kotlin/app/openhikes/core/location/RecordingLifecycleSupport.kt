@@ -268,6 +268,7 @@ internal class RecordingLifecycleSupport(
      * stays ended, as the hiker is told, until they resume it from there.
      */
     suspend fun resume(isServiceRunning: Boolean = false) {
+        if (runtime.stateFlow.value.phase != RecordingPhase.PAUSED) return
         journalQueue.drain()
         val current = runtime.stateFlow.value
         val waitsAlready = current.isLocationOff && locationFeed.isLocationOff.value
@@ -408,7 +409,7 @@ internal class RecordingLifecycleSupport(
                 title = resolvedTitle,
                 customName = resolvedCustomName
             )
-            val session = journal.loadSession()?.takeUnless { it.metadata.isSettled }
+            val session = readStoppedSession()?.takeUnless { it.metadata.isSettled }
                 ?: throw TrackJournalException.Io("Missing track journal at Stop")
             finishPreparedSession(
                 session = session,
@@ -418,6 +419,13 @@ internal class RecordingLifecycleSupport(
             runtime.fail(error.toStorageFailure("Stop failed"), endLocationUpdates = false)
             Result.failure(error)
         }
+    }
+
+    /** The Stop is on disk. A transient read error needs another read, never another Stop. */
+    private suspend fun readStoppedSession(): TrackJournalSession? = try {
+        journal.loadSession()
+    } catch (_: TrackJournalException.Io) {
+        journal.loadSession()
     }
 
     suspend fun retrySave(): Result<Hike> {
@@ -629,7 +637,7 @@ internal class RecordingLifecycleSupport(
         draftTitle: String,
         seed: RecordingSeed?
     ) {
-        autoPauseSupport.reset()
+        autoPauseSupport.beginSession()
         liveTrailMatcher.reset()
         runtime.elevationFilter.restart(elevationMeters = null)
         runtime.pendingPreparedSave = null
