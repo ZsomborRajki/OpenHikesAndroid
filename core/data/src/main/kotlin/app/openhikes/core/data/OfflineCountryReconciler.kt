@@ -310,9 +310,6 @@ internal class OfflineCountryReconciler @Inject constructor(
      * queued, blocked or running keeps waiting, downloading, paused for power or due to try again,
      * work confirmed failed, cancelled or missing is a connection failure the hiker retries, and a
      * lookup that failed keeps the row waiting until it can be asked again.
-     *
-     * Either of these two is a failure for space where the rest does not fit: a phone that ran full
-     * could not write down why the download failed, and WorkManager cannot be asked on it.
      */
     private suspend fun recoverPendingItem(
         item: PendingCountryDownload,
@@ -324,25 +321,16 @@ internal class OfflineCountryReconciler @Inject constructor(
             val disk = store.stagedFileFor(file)
             disk.isFile && disk.length() == file.byteCount
         }.map { it.role }.toSet()
-        val written = files.sumOf { file ->
-            val disk = store.stagedFileFor(file)
-            val part = store.partialFileFor(file)
-            when {
-                disk.isFile -> disk.length().coerceAtMost(file.byteCount)
-                part.isFile -> part.length().coerceAtMost(file.byteCount)
-                else -> 0L
-            }
-        }
         val isStaged = files.isNotEmpty() && files.all { it.role in staged }
         val workState = if (isStaged || item.failure != null) {
             null
         } else {
             scheduler.lookupWorkState(item.country.id)
         }
-        val hasRunOutOfRoom = workState != null && !workState.isActive && !store.hasRoomToGoOn(files)
+        val failure = if (isStaged) null else item.failureAtLaunch(workState, store)
         val phase = when {
             isStaged -> OfflineDownloadPhase.CHECKING
-            workState == null || hasRunOutOfRoom -> OfflineDownloadPhase.FAILED
+            workState == null || failure != null -> OfflineDownloadPhase.FAILED
             else -> resolvePendingPhase(
                 item = item,
                 workState = workState,
@@ -353,12 +341,8 @@ internal class OfflineCountryReconciler @Inject constructor(
             country = item.country,
             roles = item.roles,
             phase = phase,
-            failure = when {
-                phase != OfflineDownloadPhase.FAILED -> null
-                hasRunOutOfRoom -> OfflineDownloadFailure.SPACE
-                else -> item.failure ?: OfflineDownloadFailure.CONNECTION
-            },
-            writtenBytes = written,
+            failure = failure,
+            writtenBytes = measureStagedBytes(files),
             totalBytes = files.sumOf { it.byteCount },
             stagedRoles = staged,
             inFlightRoles = emptySet(),
@@ -382,12 +366,26 @@ internal fun OfflineCountryDownload.toPending(): PendingCountryDownload = Pendin
     connectionRetry = connectionRetry
 )
 
+/**
+ * What a download that is not all on the disk failed of, or `null` where it goes on. Unless its
+ * [workState] is confirmed alive, one whose rest does not fit failed for space: a phone that ran full
+ * could not write down why the download failed, and WorkManager cannot be asked on it.
+ */
+private fun PendingCountryDownload.failureAtLaunch(
+    workState: OfflineDownloadWorkState?,
+    store: OfflineCountryStore
+): OfflineDownloadFailure? = when {
+    workState == null || workState.isActive -> failure
+    !store.hasRoomToGoOn(files) -> OfflineDownloadFailure.SPACE
+    workState.isConfirmedGone -> OfflineDownloadFailure.CONNECTION
+    else -> null
+}
+
 private fun resolvePendingPhase(
     item: PendingCountryDownload,
     workState: OfflineDownloadWorkState,
     networkDecision: TileNetworkDecision
 ): OfflineDownloadPhase = when {
-    workState.isConfirmedGone -> OfflineDownloadPhase.FAILED
     item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
     item.connectionRetry?.tryAtEpochMillis != null &&
         networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.RETRYING
