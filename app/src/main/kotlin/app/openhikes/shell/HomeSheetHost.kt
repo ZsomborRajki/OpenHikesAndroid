@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,7 +116,7 @@ internal fun HomeSheetHost(
     searchViewModel: HomeSearchViewModel = hiltViewModel()
 ) {
     var isSearchFocused by remember { mutableStateOf(false) }
-    val takeOver = rememberSearchTakeOverFromTopBar(scope)
+    val takeOver = rememberSearchTakeOver(scope)
     val searchQuery = scope.searchQueryState.value
     val isSearching = scope.showsInlineSearch && isSearchFocused && searchQuery.trim().isNotEmpty()
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
@@ -186,21 +185,18 @@ internal fun HomeSheetHost(
 private class SearchTakeOver(val focusRequester: FocusRequester = FocusRequester(), var isUnderWay: Boolean = false)
 
 /**
- * Focuses the docked search field when the window has just widened from the compact layout while a
- * search was open in the top bar. The last layout is saved, so a resize that recreates the activity
- * is recognized as well, while returning from a pushed route in the same layout is not.
+ * Restores a focused field after recreation, and takes over an open compact search when widening.
+ * Opening a result explicitly clears focus, so returning to the panel leaves its results closed.
  *
  * It counts as coming over from the moment the side panel is applied until the focus was asked for,
  * whether or not that moved the focus: with a hardware keyboard Android focuses the field itself as
  * soon as it is laid out, and a field asked to take the focus it already has reports no change.
  */
 @Composable
-private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): SearchTakeOver {
+private fun rememberSearchTakeOver(scope: ShellHomeScope): SearchTakeOver {
     val takeOver = remember { SearchTakeOver() }
-    var lastShowedInlineSearch by rememberSaveable { mutableStateOf(scope.showsInlineSearch) }
     DisposableEffect(scope.showsInlineSearch) {
-        val widenedIntoSidePanel = scope.showsInlineSearch && !lastShowedInlineSearch
-        takeOver.isUnderWay = widenedIntoSidePanel &&
+        takeOver.isUnderWay = scope.showsInlineSearch &&
             scope.isSearchActiveState.value &&
             scope.searchQueryState.value.isNotBlank()
         onDispose {}
@@ -211,9 +207,6 @@ private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): SearchTakeO
             takeOver.focusRequester.requestFocus()
             takeOver.isUnderWay = false
         }
-        // Not before: a recreated activity composes this screen, drops it, and composes it again
-        // before any of this runs, and the search has yet to come over to the one that stays.
-        lastShowedInlineSearch = scope.showsInlineSearch
     }
     return takeOver
 }

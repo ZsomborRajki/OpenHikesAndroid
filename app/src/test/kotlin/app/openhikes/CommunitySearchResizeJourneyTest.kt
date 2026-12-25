@@ -17,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.di.CuratedTrailSourceModule
+import app.openhikes.core.data.di.MapPlaceSearchModule
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.model.CommunityIdentity
@@ -24,8 +25,11 @@ import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.CuratedTrailTitleAnswer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapPlaceSearchSource
+import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCuratedTrailSource
+import app.openhikes.core.testing.FakeMapPlaceSearchSource
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.launch.LaunchConfigReader
@@ -52,7 +56,7 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
-@UninstallModules(CuratedTrailSourceModule::class)
+@UninstallModules(CuratedTrailSourceModule::class, MapPlaceSearchModule::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = PORTRAIT)
 class CommunitySearchResizeJourneyTest {
@@ -72,6 +76,14 @@ class CommunitySearchResizeJourneyTest {
     @JvmField
     val curatedTrailSource: CuratedTrailSource = trails
 
+    private val places = FakeMapPlaceSearchSource(
+        places = listOf(MapPlaceSuggestion(id = "ridge", title = "Ridge", coordinate = GeoCoordinate(47.55, 12.92)))
+    )
+
+    @BindValue
+    @JvmField
+    val placeSearchSource: MapPlaceSearchSource = places
+
     @Inject
     lateinit var communitySessionStore: CommunitySessionStore
 
@@ -90,6 +102,42 @@ class CommunitySearchResizeJourneyTest {
         communitySessionStore.stopBrowsing()
         communitySessionStore.clearTitleSearch()
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    @Test
+    fun anOpenPlaceSearchSurvivesBothLayoutChangesAndATabletTurnWithoutAnotherRequest() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            openSearchAndType("Ridge")
+            val suggestion = hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0))
+            composeRule.waitUntilExactlyOneExists(suggestion, WAIT_MILLIS)
+
+            for (window in listOf(UNFOLDED, "w1000dp-h800dp-land", PORTRAIT)) {
+                mapCameraTracker.updateVisibleRegion(null)
+                mapCameraTracker.update(MapCameraState(center = GeoCoordinate(47.1, 13.2), zoom = 12.0))
+                RuntimeEnvironment.setQualifiers(window)
+                scenario.recreate()
+                composeRule.waitUntilExactlyOneExists(suggestion, WAIT_MILLIS)
+                composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsFocused()
+                assertThat(places.suggestRequests.map { it.first }).containsExactly("Ridge")
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = UNFOLDED)
+    fun returningFromAResultInTheSidePanelDoesNotReopenSearch() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use {
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Almbach")
+            waitForMatch(ALMBACHKLAMM)
+            composeRule.onNodeWithTag(ALMBACHKLAMM).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsNotFocused()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_RESULTS).assertDoesNotExist()
+        }
     }
 
     @Test

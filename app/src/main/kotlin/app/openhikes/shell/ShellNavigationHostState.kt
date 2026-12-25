@@ -484,7 +484,8 @@ internal fun ShellNavControllers.dismissSearchFocus(clearFocus: () -> Unit) {
 }
 
 internal fun ShellNavControllers.openRouteFromSearch(route: OpenHikesRoute, clearFocus: () -> Unit) {
-    clearFocus()
+    // The text may stay for the return, but this ends the active session restored across rotations.
+    dismissSearchFocus(clearFocus)
     navigateHalfSheetIfPeek(route)
 }
 

@@ -104,6 +104,7 @@ class HomeSearchViewModel @Inject constructor(
     private var suggestJob: Job? = null
     private var submitJob: Job? = null
     private var suggestGeneration: Long = 0L
+    private var suggestionGesture: Long? = null
     private var submitGeneration: Long = 0L
 
     private val distanceUnitFlow = userSettingsRepository.userSettings
@@ -260,17 +261,14 @@ class HomeSearchViewModel @Inject constructor(
                     queryFlow.value = currentQuery
                 }
                 if (!isAskedFor) communitySessionStore.searchTitlesNow(trimmed)
-                val currentRegion = mapCameraTracker.currentCommunityRegionOrNull()
-                val matchesCurrent = placeSuggestionsFlow.value.key?.matches(trimmed, currentRegion) == true
-                if (queryPolicy.committedQuery == null && !matchesCurrent) {
+                val continuesSearch = isAskedFor && suggestionGesture == mapCameraTracker.gestureRevision
+                if (queryPolicy.committedQuery == null && !continuesSearch) {
                     schedulePlaceSuggestions(trimmed)
                 }
             }
-        } else {
+        } else if (currentQuery.isBlank()) {
             cancelSuggestTask()
-            if (currentQuery.isBlank()) {
-                hikeSearch.clear()
-            }
+            hikeSearch.clear()
         }
     }
 
@@ -389,22 +387,24 @@ class HomeSearchViewModel @Inject constructor(
     private fun underWay() = activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
 
     private fun schedulePlaceSuggestions(fragment: String) {
-        cancelSuggestTask()
         val initialRegion = mapCameraTracker.currentCommunityRegionOrNull()
         if (placeSuggestionsFlow.value.key?.matches(fragment, initialRegion) == true) {
+            suggestionGesture = mapCameraTracker.gestureRevision
             return
         }
+        cancelSuggestTask()
         clearPlaceSuggestions()
         val token = suggestGeneration
+        val gesture = mapCameraTracker.gestureRevision
+        suggestionGesture = gesture
         suggestJob = viewModelScope.launch {
             delay(PLACE_SUGGEST_DEBOUNCE_MILLIS)
             if (suggestGeneration != token || queryFlow.value.trim() != fragment) return@launch
             val requestRegion = mapCameraTracker.currentCommunityRegionOrNull()
             val suggestions = mapPlaceSearchSource.suggest(query = fragment, biasRegion = requestRegion)
-            val currentRegion = mapCameraTracker.currentCommunityRegionOrNull()
             val stillCurrent = suggestGeneration == token &&
                 queryFlow.value.trim() == fragment &&
-                CommunityQueryPolicy.isEquivalentRegion(requestRegion, currentRegion)
+                gesture == mapCameraTracker.gestureRevision
             if (stillCurrent) {
                 placeSuggestionsFlow.value = PlaceSuggestionSnapshot(
                     key = if (suggestions.isNotEmpty()) {
@@ -457,6 +457,7 @@ class HomeSearchViewModel @Inject constructor(
     }
 
     private fun cancelSuggestTask() {
+        suggestionGesture = null
         suggestGeneration += 1L
         suggestJob?.cancel()
         suggestJob = null

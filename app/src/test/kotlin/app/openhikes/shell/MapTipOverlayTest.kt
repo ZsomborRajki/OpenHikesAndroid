@@ -25,9 +25,12 @@ import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.model.CreationTipsAudience
+import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapBasemapNotice
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,12 +40,50 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-port")
 class MapTipOverlayTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun offlineSearchLeavesTheWalkAndDownloadedMapOfferInReach() {
+        var used = false
+        val notices = MutableStateFlow<MapBasemapNotice?>(MapBasemapNotice.OfferDownloadedMap(MapStyleId.OPENFREEMAP))
+        val tips = MutableStateFlow(FirstRunTipsState())
+        composeRule.setContent {
+            TipControlsHost(
+                width = 411.dp,
+                height = 891.dp,
+                tipsFlow = tips,
+                sheetDetent = SheetDetent.PEEK,
+                communityChrome = MapCommunityChromeState(
+                    searchPill = MapCommunitySearchPillState(
+                        isVisible = true,
+                        isEnabled = true,
+                        isSearching = false,
+                        notice = CuratedTrailNotice.Offline
+                    )
+                ),
+                walkChrome = walkJustStarted(),
+                basemapChrome = MapBasemapChromeState(
+                    noticeFlow = notices,
+                    onUseDownloadedMap = { used = true }
+                )
+            )
+        }
+        val search = composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE).assertIsDisplayed()
+        val walk = composeRule.onNodeWithTag(OpenHikesTestTags.WALK_STARTED_PILL).assertIsDisplayed()
+        val offer = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION).assertIsDisplayed()
+        assertThat(walk.getUnclippedBoundsInRoot().top).isGreaterThan(search.getUnclippedBoundsInRoot().bottom)
+        assertThat(offer.getUnclippedBoundsInRoot().top).isGreaterThan(walk.getUnclippedBoundsInRoot().bottom)
+        offer.performTouchInput { click(center) }
+        composeRule.runOnIdle { assertThat(used).isTrue() }
+    }
 
     @Test
     fun communitySearchPillRemainsTappableWhenCreationTipIsDue() {
@@ -299,17 +340,19 @@ class MapTipOverlayTest {
         height: Dp,
         tipsFlow: StateFlow<FirstRunTipsState>,
         shellLayout: ShellLayout = ShellLayout.BOTTOM_SHEET,
+        sheetDetent: SheetDetent = SheetDetent.HALF,
         sidePanelEdge: Dp = 0.dp,
         communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
         walkChrome: MapWalkChromeState = MapWalkChromeState(),
+        basemapChrome: MapBasemapChromeState = MapBasemapChromeState(),
         showsCommunityChip: Boolean = false
     ) {
         OpenHikesTheme(dynamicColor = false) {
             Box(modifier = Modifier.size(width = width, height = height)) {
                 MapFloatingControls(
                     shellLayout = shellLayout,
-                    sheetDetent = SheetDetent.HALF,
-                    sheetTopOffsetProvider = { 440f },
+                    sheetDetent = sheetDetent,
+                    sheetTopOffsetProvider = { if (sheetDetent == SheetDetent.PEEK) 800f else 440f },
                     sidePanelEdge = sidePanelEdge,
                     overlayState = MapOverlayState(),
                     showAttributionDialog = false,
@@ -318,6 +361,7 @@ class MapTipOverlayTest {
                     topChromeInset = if (shellLayout == ShellLayout.BOTTOM_SHEET) TOP_CHROME_INSET else 0.dp,
                     communityChrome = communityChrome,
                     walkChrome = walkChrome,
+                    basemapChrome = basemapChrome,
                     tipChrome = MapTipChromeState(tipsStateFlow = tipsFlow),
                     onOpenMapModes = {},
                     onOpenAttributionDialog = {},

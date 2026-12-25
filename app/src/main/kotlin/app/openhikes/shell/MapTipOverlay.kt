@@ -251,8 +251,8 @@ private fun BoxScope.AreaSearchMapTipOverlay(
     onDismiss: () -> Unit
 ) {
     if (containerWidth - topStartPadding - MapTrailingControlsClearance < minBubbleWidth) return
-    val baseUnderPill = topPadding + SearchThisAreaPillClearance
-    val extraTop = maxOf(if (hasNotice) MapTipNoticeClearance else 0.dp, leadingClearance)
+    val minimum = SearchThisAreaPillClearance + if (hasNotice) MapTipNoticeClearance else 0.dp
+    val extraTop = maxOf(minimum, leadingClearance)
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
@@ -260,7 +260,7 @@ private fun BoxScope.AreaSearchMapTipOverlay(
             .fillMaxWidth()
             .padding(
                 start = topStartPadding,
-                top = baseUnderPill + extraTop,
+                top = topPadding + extraTop,
                 end = MapTrailingControlsClearance
             )
     ) {

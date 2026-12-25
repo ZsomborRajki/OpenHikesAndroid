@@ -1196,6 +1196,7 @@ class MapShellViewModel internal constructor(
     )
 
     fun onUserCameraGesture() {
+        mapCameraTracker.onUserCameraGesture()
         myLocationCoordinator.onUserCameraGesture()
         launchCamera.onHikerMovedMap()
     }
