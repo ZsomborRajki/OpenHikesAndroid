@@ -169,8 +169,7 @@ class MapShellBasemapTest {
             assertThat(
                 resolveStatusBarUsesLightIcons(
                     mapStyleId = styleId,
-                    shellLayout = ShellLayout.BOTTOM_SHEET,
-                    sheetDetent = SheetDetent.PEEK,
+                    isSheetBehindStatusBar = false,
                     fillsEntireWindow = false,
                     isPhotoViewerCoveringMap = false,
                     isSystemDark = false
