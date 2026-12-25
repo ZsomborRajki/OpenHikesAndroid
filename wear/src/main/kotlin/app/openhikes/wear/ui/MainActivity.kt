@@ -39,6 +39,7 @@ import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.record.WatchRecordingState
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * The watch app's single activity, holding a small stack of screens: home, the hike this watch
@@ -47,6 +48,9 @@ import dagger.hilt.android.AndroidEntryPoint
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var notificationRefusal: WatchNotificationRefusal
+
     private var openRequest by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,7 +58,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openRequest = screenRequested(intent)
         setContent {
             WatchRoot {
-                WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
+                WatchApp(notificationRefusal, openRequest = openRequest, onOpenHandled = { openRequest = null })
             }
         }
     }
@@ -109,7 +113,12 @@ internal fun WatchRoot(
 }
 
 @Composable
-private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel: TrailsViewModel = hiltViewModel()) {
+private fun WatchApp(
+    notificationRefusal: WatchNotificationRefusal,
+    openRequest: String?,
+    onOpenHandled: () -> Unit,
+    viewModel: TrailsViewModel = hiltViewModel()
+) {
     var stack by rememberSaveable { mutableStateOf(listOf(HOME)) }
     val shelf by viewModel.shelf.collectAsStateWithLifecycle()
     val following by viewModel.following.collectAsStateWithLifecycle()
@@ -122,7 +131,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val distanceUnit = watchDistanceUnit()
     OnEachShowing(viewModel::onShown)
     if (stack.last() == HOME && openRequest == null) OnEachShowing(viewModel::onHomeShown)
-    NotificationPermissionRequest(onAnswered = viewModel::onNotificationsAnswered)
+    NotificationPermissionRequest(notificationRefusal, onAnswered = viewModel::onNotificationsAnswered)
     LaunchedEffect(openRequest) {
         if (openRequest != null) {
             stack = listOf(HOME, openRequest)
@@ -472,12 +481,15 @@ fun PhoneRecordingRoute(
  * opens. [onAnswered] posts what had to wait for it: the notification of an interrupted hike.
  */
 @Composable
-internal fun NotificationPermissionRequest(onAnswered: () -> Unit) {
+internal fun NotificationPermissionRequest(refusal: WatchNotificationRefusal, onAnswered: () -> Unit) {
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onAnswered() }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) refusal.rememberRefusal()
+        onAnswered()
+    }
     LaunchedEffect(Unit) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!granted && !refusal.wasRefused()) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
