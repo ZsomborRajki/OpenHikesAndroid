@@ -3,11 +3,15 @@ package app.openhikes.shell
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
@@ -26,7 +30,6 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -40,7 +43,6 @@ import app.openhikes.feature.places.PlacesAroundScreen
 import app.openhikes.feature.places.PlacesAroundUiState
 import app.openhikes.feature.places.SelectedAroundCard
 import com.google.common.truth.Truth.assertThat
-import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,18 +100,11 @@ class MapBottomSheetPlaceReturnTest {
         row(LOW_ROW).assertIsFocused()
     }
 
-    @After
-    fun restoreKeyboardMode() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-    }
-
     @Test
     fun aSheetCanStillBeLoweredOnceTalkBackIsAtTheRowAgain() {
-        // Robolectric starts in keyboard mode, where the focused row must stay in view.
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         turnTalkBackOn()
         detent = SheetDetent.EXPANDED
-        showPlaces()
+        showPlaces(TouchScreen)
         row(LOW_ROW).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_CLOSE).performClick()
         row(LOW_ROW).assertIsFocused()
@@ -154,32 +149,40 @@ class MapBottomSheetPlaceReturnTest {
         setEnabledAccessibilityServiceList(listOf(AccessibilityServiceInfo()))
     }
 
-    private fun showPlaces() {
+    private object TouchScreen : InputModeManager {
+        override val inputMode = InputMode.Touch
+        override fun requestInputMode(inputMode: InputMode): Boolean = false
+    }
+
+    private fun showPlaces(inputMode: InputModeManager? = null) {
         composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                MapBottomSheet(
-                    detent = detent,
-                    onDetentChange = { detent = it },
-                    onSheetTopOffsetChange = {}
-                ) { _ ->
-                    PlacesAroundScreen(
-                        uiState = PlacesAroundUiState(
-                            phase = PlacesAroundPhase.FOUND,
-                            listing = TrailPlaceAroundListing.from(held = emptyList(), candidates = rows),
-                            selectedCard = rows.firstOrNull { it.id == openPlace }
-                                ?.let { SelectedAroundCard(row = it, isOnHike = false) }
-                        ),
-                        onBack = {},
-                        onSelectReach = {},
-                        onToggleSymbol = { _, _ -> },
-                        onRetrySearch = {},
-                        onOpenPlace = { openPlace = it },
-                        onAddPlace = {},
-                        onCloseCard = { openPlace = null },
-                        onShareCard = {},
-                        onOpenUrl = {},
-                        onDismissSaveRefusal = {}
-                    )
+            val mode = inputMode ?: LocalInputModeManager.current
+            CompositionLocalProvider(LocalInputModeManager provides mode) {
+                OpenHikesTheme(dynamicColor = false) {
+                    MapBottomSheet(
+                        detent = detent,
+                        onDetentChange = { detent = it },
+                        onSheetTopOffsetChange = {}
+                    ) { _ ->
+                        PlacesAroundScreen(
+                            uiState = PlacesAroundUiState(
+                                phase = PlacesAroundPhase.FOUND,
+                                listing = TrailPlaceAroundListing.from(held = emptyList(), candidates = rows),
+                                selectedCard = rows.firstOrNull { it.id == openPlace }
+                                    ?.let { SelectedAroundCard(row = it, isOnHike = false) }
+                            ),
+                            onBack = {},
+                            onSelectReach = {},
+                            onToggleSymbol = { _, _ -> },
+                            onRetrySearch = {},
+                            onOpenPlace = { openPlace = it },
+                            onAddPlace = {},
+                            onCloseCard = { openPlace = null },
+                            onShareCard = {},
+                            onOpenUrl = {},
+                            onDismissSaveRefusal = {}
+                        )
+                    }
                 }
             }
         }
