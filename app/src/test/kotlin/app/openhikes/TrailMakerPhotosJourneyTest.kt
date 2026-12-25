@@ -82,13 +82,7 @@ class TrailMakerPhotosJourneyTest {
             composeRule.runOnIdle {
                 renderer.simulateCameraMove(MapCameraState(center = GeoCoordinate(47.7215, 12.8300), zoom = 14.0))
             }
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON))
-            composeRule.onNodeWithTag(
-                OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
-            ).performSemanticsAction(SemanticsActions.OnClick)
-            composeRule.waitUntilMainLooperShows {
-                renderer.lastTrailDraftOverlay.value?.photoPins?.size == 2
-            }
+            searchForPhotos(renderer)
             val pins = requireNotNull(renderer.lastTrailDraftOverlay.value?.photoPins)
             assertThat(pins.map { it.count }).containsExactly(1, 3)
             val group = pins.single { it.count == 3 }
@@ -123,17 +117,12 @@ class TrailMakerPhotosJourneyTest {
             }
             // The chip reflects a tap immediately. Only the saved preference changes what the
             // next search asks for. With photos as the only source, the button tells us when.
-            val searchArea = hasTestTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON)
-            composeRule.waitUntilDoesNotExist(searchArea, JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP) and isSelected()
             )
-            composeRule.waitUntilExactlyOneExists(searchArea, JOURNEY_WAIT_MILLIS)
-            composeRule.onNodeWithTag(
-                OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
-            ).performSemanticsAction(SemanticsActions.OnClick)
-            composeRule.waitUntilMainLooperShows { renderer.lastTrailDraftOverlay.value?.photoPins?.size == 2 }
+            searchForPhotos(renderer)
 
             // Leaving the maker takes them off the map.
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_BACK).performClick()
@@ -142,6 +131,13 @@ class TrailMakerPhotosJourneyTest {
                 renderer.lastTrailDraftOverlay.value?.photoPins.isNullOrEmpty()
             }
         }
+    }
+
+    private fun searchForPhotos(renderer: FakeTrailMapRenderer) {
+        val searchArea = OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
+        composeRule.waitUntilExactlyOneExists(hasTestTag(searchArea), JOURNEY_WAIT_MILLIS)
+        composeRule.onNodeWithTag(searchArea).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntilMainLooperShows { renderer.lastTrailDraftOverlay.value?.photoPins?.size == 2 }
     }
 
     private fun openTrailMaker() {
