@@ -58,6 +58,7 @@ fun PlacesNearbyRoute(
     onAddOwnPlace: (GeoCoordinate) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhoto: (String) -> Unit = {},
+    isOnTop: Boolean = true,
     viewModel: PlacesNearbyViewModel = hiltViewModel<PlacesNearbyViewModel, PlacesNearbyViewModel.Factory>(
         key = "${hikeId.value}:nearby"
     ) { factory ->
@@ -106,6 +107,7 @@ fun PlacesNearbyRoute(
         },
         onOpenPhoto = onOpenPhoto,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
+        isOnTop = isOnTop,
         modifier = modifier
     )
 }
@@ -130,7 +132,8 @@ fun PlacesNearbyScreen(
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    isOnTop: Boolean = true
 ) {
     Box(
         modifier = modifier
@@ -140,7 +143,8 @@ fun PlacesNearbyScreen(
         val selected = uiState.selectedCard
         val listReturn = rememberPlaceListReturn()
         if (selected != null) {
-            BackHandler(onBack = onCloseCard)
+            // While another screen fades in over this one, Back is for that screen already.
+            BackHandler(enabled = isOnTop, onBack = onCloseCard)
             PlaceAroundCardOverlay(
                 row = selected.row,
                 isOnHike = selected.isOnHike,
@@ -157,17 +161,19 @@ fun PlacesNearbyScreen(
                 onOpenPhoto = onOpenPhoto
             )
         } else {
-            PlacesNearbyListContent(
-                uiState = uiState,
-                listReturn = listReturn,
-                onBack = onBack,
-                onToggleSymbol = onToggleSymbol,
-                onRetryFilterSave = onRetryFilterSave,
-                onDismissFilterSaveError = onDismissFilterSaveError,
-                onRetry = onRetry,
-                onOpenPlace = onOpenPlace,
-                onAddPlace = onAddPlace
-            )
+            ReturningPlaceList(listReturn, itemOf = uiState::listItemOf) {
+                PlacesNearbyListContent(
+                    uiState = uiState,
+                    listReturn = listReturn,
+                    onBack = onBack,
+                    onToggleSymbol = onToggleSymbol,
+                    onRetryFilterSave = onRetryFilterSave,
+                    onDismissFilterSaveError = onDismissFilterSaveError,
+                    onRetry = onRetry,
+                    onOpenPlace = onOpenPlace,
+                    onAddPlace = onAddPlace
+                )
+            }
         }
     }
 
@@ -192,7 +198,6 @@ private fun PlacesNearbyListContent(
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
 ) {
-    LaunchedEffect(listReturn) { listReturn.onListShown(uiState::listItemOf) }
     Column(modifier = Modifier.fillMaxSize()) {
         SheetHeader(
             title = stringResource(R.string.places_screen_title_nearby),
@@ -207,6 +212,7 @@ private fun PlacesNearbyListContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .then(listReturn.modifier)
         ) {
             item(key = "chips") {
                 TrailPlaceKindChips(
@@ -248,11 +254,11 @@ private fun PlacesNearbyListContent(
 }
 
 /**
- * The item of the list that holds the row of [placeId], in the order [PlacesNearbyListContent] draws
+ * The item of the list that holds the row of [rowKey], in the order [PlacesNearbyListContent] draws
  * them: the kinds, a filter that could not be saved, the status, and the places.
  */
-private fun PlacesNearbyUiState.listItemOf(placeId: String): Int? {
-    if (entries.none { it.id == placeId }) return null
+private fun PlacesNearbyUiState.listItemOf(rowKey: String): Int? {
+    if (entries.none { it.entry.rowKey == rowKey }) return null
     return if (failedFilterSymbols.isEmpty()) ITEMS_ABOVE_PLACES else ITEMS_ABOVE_PLACES + 1
 }
 
@@ -272,7 +278,7 @@ private fun PlacesNearbyEntriesCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             uiState.entries.forEachIndexed { index, item ->
-                key(item.id) {
+                key(item.entry.rowKey) {
                     if (index > 0) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }

@@ -9,12 +9,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -22,11 +25,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.PlacesNearbyEntry
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -45,8 +50,11 @@ class PlacesNearbyListPlaceTest {
     val composeRule = createComposeRule()
 
     private var huts by mutableStateOf((1..HUT_COUNT).toList())
+    private var added by mutableStateOf(emptySet<Int>())
     private var failedFilters by mutableStateOf(emptySet<TrailPlaceSymbol>())
     private var openHut by mutableStateOf<Int?>(null)
+    private var height by mutableStateOf(TALL)
+    private val sheetScroll = SheetScroll()
     private var timesLeft = 0
     private lateinit var backDispatcher: OnBackPressedDispatcher
 
@@ -101,6 +109,35 @@ class PlacesNearbyListPlaceTest {
     }
 
     @Test
+    fun aPlaceAddedFromItsCardIsFoundAgain() {
+        composeRule.setContent { Screen() }
+        val before = composeRule.scrollToHut(TWENTIETH_HUT).requestFocus().getUnclippedBoundsInRoot()
+        open(TWENTIETH_HUT)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD).assertDoesNotExist()
+        close()
+
+        composeRule.hutRow(TWENTIETH_HUT).assertIsDisplayed().assertIsFocused()
+        assertThat(composeRule.hutRow(TWENTIETH_HUT).getUnclippedBoundsInRoot()).isEqualTo(before)
+    }
+
+    @Test
+    fun aRowCutOffAtTheEdgeComesBackWholeWithoutMovingASheet() {
+        composeRule.setContent { Screen() }
+        composeRule.hutRow(TWENTIETH_HUT).performScrollTo()
+        height = TALL - CUT_OFF
+        composeRule.hutRow(TWENTIETH_HUT).performTouchInput { click(topCenter + Offset(0f, TAP_INSET.toPx())) }
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD).assertIsDisplayed()
+        sheetScroll.deltas.clear()
+
+        close()
+
+        assertThat(composeRule.hutRow(TWENTIETH_HUT).getUnclippedBoundsInRoot().bottom).isAtMost(height)
+        assertThat(sheetScroll.deltas).isEmpty()
+    }
+
+    @Test
     fun aRowThatNearerHutsFoundMeanwhilePushedAwayComesBackIntoView() {
         huts = (LATER_HUTS..HUT_COUNT).toList()
         composeRule.setContent { Screen() }
@@ -145,19 +182,21 @@ class PlacesNearbyListPlaceTest {
                 PlacesNearbyScreen(
                     uiState = PlacesNearbyUiState(
                         failedFilterSymbols = failedFilters,
-                        entries = huts.map { PlacesNearbyEntry(entry = hut(it), meters = it * 100.0) },
-                        selectedCard = openHut?.let { SelectedAroundCard(row = hut(it).row, isOnHike = false) }
+                        entries = hutsNearby(huts, added),
+                        selectedCard = openHut?.let { number ->
+                            SelectedAroundCard(row = hut(number, number in added), isOnHike = number in added)
+                        }
                     ),
                     onBack = { timesLeft++ },
                     onToggleSymbol = { _, _ -> },
                     onRetry = {},
-                    onOpenPlace = { openHut = it.substringAfter("hut-").toInt() },
-                    onAddPlace = {},
+                    onOpenPlace = { openHut = hutNumber(it) },
+                    onAddPlace = { added = added + hutNumber(it) },
                     onCloseCard = { openHut = null },
                     onShareCard = {},
                     onOpenUrl = {},
                     onDismissSaveRefusal = {},
-                    modifier = Modifier.height(800.dp)
+                    modifier = Modifier.height(height).nestedScroll(sheetScroll)
                 )
             }
         }
@@ -165,5 +204,8 @@ class PlacesNearbyListPlaceTest {
 
     private companion object {
         const val LATER_HUTS = 13
+        val TALL: Dp = 800.dp
+        val CUT_OFF: Dp = 30.dp
+        val TAP_INSET: Dp = 8.dp
     }
 }

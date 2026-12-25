@@ -234,7 +234,7 @@ internal fun TrailPlaceAroundListRow(
     overrideDistanceMeters: Double? = entry.row.anchor?.distanceAlongRouteMeters
 ) {
     val addedDescription = stringResource(R.string.places_on_this_hike)
-    val rowReturn = rememberPlaceRowReturn(entry.id, listReturn)
+    val rowReturn = rememberPlaceRowReturn(entry.rowKey, listReturn)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

@@ -6,7 +6,10 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,7 +27,9 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,6 +56,8 @@ class FocusReturnTest {
     val composeRule = createComposeRule()
 
     private var covered by mutableStateOf(false)
+    private var inputMode by mutableStateOf(InputMode.Keyboard)
+    private var listHeight by mutableStateOf(TILE_SIZE * 2)
     private lateinit var focusManager: FocusManager
 
     @Test
@@ -136,6 +143,25 @@ class FocusReturnTest {
         composeRule.onNodeWithTag(SECOND_TILE).assertIsNotFocused()
     }
 
+    @Test
+    fun aListLetsTheRowTalkBackWasLedToGoOutOfViewAndFollowsTheKeyboardAfterwards() {
+        turnTalkBackOn()
+        showList(inputMode = InputMode.Touch)
+        composeRule.onNodeWithTag(SECOND_TILE).performClick()
+        composeRule.waitForIdle()
+        covered = false
+        composeRule.onNodeWithTag(SECOND_TILE).assertIsFocused()
+
+        listHeight = TILE_SIZE
+        composeRule.onNodeWithTag(FIRST_TILE).assertIsDisplayed()
+
+        inputMode = InputMode.Keyboard
+        composeRule.onNodeWithTag(FIRST_TILE).requestFocus()
+        composeRule.onNodeWithTag(SECOND_TILE).requestFocus()
+        composeRule.onNodeWithTag(SECOND_TILE).assertIsFocused().assertIsDisplayed()
+        composeRule.onNodeWithTag(FIRST_TILE).assertIsNotDisplayed()
+    }
+
     /** Two tiles on a screen that a second screen replaces, as the back stack swaps them. */
     private fun showScreens(inputMode: InputMode = InputMode.Keyboard) = setContent(inputMode) {
         val holder = rememberSaveableStateHolder()
@@ -154,14 +180,19 @@ class FocusReturnTest {
         if (covered) {
             Text("Card")
         } else {
-            Column { TILES.forEach { tag -> Tile(tag, rememberRowFocusReturn(tag, opened)) } }
+            RowFocusReturnList(opened) {
+                Column(modifier = Modifier.height(listHeight).verticalScroll(rememberScrollState())) {
+                    TILES.forEach { tag -> Tile(tag, rememberRowFocusReturn(tag, opened)) }
+                }
+            }
         }
     }
 
     private fun setContent(inputMode: InputMode, content: @Composable () -> Unit) {
+        this.inputMode = inputMode
         composeRule.setContent {
             focusManager = LocalFocusManager.current
-            CompositionLocalProvider(LocalInputModeManager provides FixedInputMode(inputMode), content = content)
+            CompositionLocalProvider(LocalInputModeManager provides FixedInputMode(this.inputMode), content = content)
         }
     }
 
@@ -170,7 +201,7 @@ class FocusReturnTest {
         Text(
             text = tag,
             modifier = Modifier
-                .size(48.dp)
+                .size(TILE_SIZE)
                 .then(focusReturn.modifier)
                 .clickable {
                     focusReturn.opening()
@@ -208,6 +239,7 @@ class FocusReturnTest {
     private companion object {
         const val FIRST_TILE = "first"
         const val SECOND_TILE = "second"
+        val TILE_SIZE = 48.dp
         val TILES = listOf(FIRST_TILE, SECOND_TILE)
     }
 }

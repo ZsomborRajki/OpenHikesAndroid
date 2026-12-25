@@ -287,10 +287,31 @@ enum class TrailPlaceReach(val meters: Double) {
 
 /**
  * Entry in *Places Around Trail* / *Places Nearby* indicating whether the hike already holds the place.
+ *
+ * [rowKey] is what its row in the list goes by. A place added to the hike is another [id] from then
+ * on, and only its OpenStreetMap element stays, so [listed] keys a row by that: the row stays the
+ * same one as its place is added, and so does the hiker's place in the list.
  */
-data class TrailPlaceAroundEntry(val row: TrailPlaceRow, val isAdded: Boolean) {
+data class TrailPlaceAroundEntry(val row: TrailPlaceRow, val isAdded: Boolean, val rowKey: String = row.id) {
     val id: String
         get() = row.id
+
+    companion object {
+        /**
+         * The places the hike holds and those a search found, for one list, no two under one
+         * [rowKey]: a place with no element, as the hiker's own, goes by its id, and so does every
+         * place but the first of one element, those the hike holds coming first.
+         */
+        fun listed(held: List<TrailPlaceRow>, candidates: List<TrailPlaceRow>): List<TrailPlaceAroundEntry> {
+            val elements = HashSet<String>()
+            fun entry(row: TrailPlaceRow, isAdded: Boolean) = TrailPlaceAroundEntry(
+                row = row,
+                isAdded = isAdded,
+                rowKey = row.place.osm?.elementKey?.takeIf(elements::add) ?: row.id
+            )
+            return held.map { entry(it, isAdded = true) } + candidates.map { entry(it, isAdded = false) }
+        }
+    }
 }
 
 /**
@@ -305,9 +326,7 @@ data class TrailPlaceAroundListing(
 
     companion object {
         fun from(held: List<TrailPlaceRow>, candidates: List<TrailPlaceRow>): TrailPlaceAroundListing {
-            val entries = held.map { TrailPlaceAroundEntry(row = it, isAdded = true) } +
-                candidates.map { TrailPlaceAroundEntry(row = it, isAdded = false) }
-            val sorted = entries.sortedWith(
+            val sorted = TrailPlaceAroundEntry.listed(held, candidates).sortedWith(
                 compareBy<TrailPlaceAroundEntry>(
                     { it.row.anchor?.distanceAlongRouteMeters ?: Double.POSITIVE_INFINITY },
                     { it.row.offRouteMeters ?: Double.POSITIVE_INFINITY }

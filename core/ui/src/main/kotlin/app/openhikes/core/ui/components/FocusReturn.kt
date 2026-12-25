@@ -2,9 +2,12 @@ package app.openhikes.core.ui.components
 
 import android.view.View
 import android.view.accessibility.AccessibilityManager
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -50,14 +53,16 @@ class FocusReturn internal constructor(
     private val view: View
 ) {
     private val requester = FocusRequester()
-    private val viewport = BringIntoViewRequester()
     private var focused = false
     private var takesFocusOnTouchScreen = false
+        set(value) {
+            if (field != value) opened.isFocusForTalkBack = value
+            field = value
+        }
     private val isTalkBackLed get() = leadsTalkBack && view.isExploredByTouch()
 
     /** Follows the control's focus, and takes it back after the other screen closes. */
     val modifier: Modifier = Modifier
-        .bringIntoViewRequester(viewport)
         .focusRequester(requester)
         .focusProperties { if (takesFocusOnTouchScreen) canFocus = true }
         .onFocusChanged { state ->
@@ -76,11 +81,14 @@ class FocusReturn internal constructor(
         if (isTalkBackLed) {
             // TalkBack is told of a focus that moves to a control it knows of, not of a control
             // that comes with it. It learns of those on screen in a message Compose has queued.
-            viewport.bringIntoView()
             view.awaitQueuedMessages()
             takesFocusOnTouchScreen = true
         }
         if (!requester.requestFocus()) takesFocusOnTouchScreen = false
+    }
+
+    internal fun onGone() {
+        takesFocusOnTouchScreen = false
     }
 }
 
@@ -97,6 +105,9 @@ private suspend fun View.awaitQueuedMessages() = suspendCancellableCoroutine { c
 @Stable
 class FocusReturnKey internal constructor(state: MutableState<String?>) {
     internal var value by state
+
+    /** A row has focus on a touch screen, where it takes none by itself, for TalkBack to follow it there. */
+    internal var isFocusForTalkBack = false
 
     /** Focus goes back to no control. */
     fun clear() {
@@ -119,6 +130,11 @@ fun rememberFocusReturn(): FocusReturn =
  * A [FocusReturn] for the row [key] of a list that leaves composition, saved state and all, while
  * something it opened is shown. Remember [opened] above the list, one for all of its rows, and clear
  * it when the row that was opened is no longer listed as the list comes back.
+ *
+ * The list has all of that row in view by the time it is first drawn. TalkBack is not told of focus
+ * on a row it cannot see, and a row that is out of view or cut off scrolls into it as it takes focus,
+ * which a sheet the list is in would take for the hiker's scrolling and rise. Put the list in a
+ * [RowFocusReturnList] for the same reason.
  */
 @Composable
 fun rememberRowFocusReturn(key: String, opened: FocusReturnKey): FocusReturn =
@@ -129,7 +145,30 @@ private fun rememberFocusReturn(key: String, opened: FocusReturnKey, leadsTalkBa
     val view = LocalView.current
     val focusReturn = remember(key, opened, view) { FocusReturn(key, opened, leadsTalkBack, view) }
     LaunchedEffect(focusReturn) { focusReturn.restore() }
+    DisposableEffect(focusReturn) { onDispose { focusReturn.onGone() } }
     return focusReturn
+}
+
+/**
+ * Holds the list whose rows give focus back through [opened].
+ *
+ * A list scrolls to keep what has focus in view as it gets shorter, and a sheet the list is in takes
+ * that for the hiker's scrolling and rises. A row that has focus only so that TalkBack went there
+ * would keep the hiker from ever lowering the sheet past it, so the list lets that row go out of
+ * view. TalkBack scrolls to what it reads by itself. Focus from a keyboard is followed as anywhere.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RowFocusReturnList(opened: FocusReturnKey, content: @Composable () -> Unit) {
+    val platformSpec = LocalBringIntoViewSpec.current
+    val spec = remember(opened, platformSpec) { RowFocusReturnSpec(opened, platformSpec) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
+private class RowFocusReturnSpec(private val opened: FocusReturnKey, private val platformSpec: BringIntoViewSpec) :
+    BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        if (opened.isFocusForTalkBack) 0f else platformSpec.calculateScrollDistance(offset, size, containerSize)
 }
 
 private const val SINGLE_CONTROL = "control"

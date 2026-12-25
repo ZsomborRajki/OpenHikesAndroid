@@ -65,6 +65,7 @@ fun PlacesAroundRoute(
     onAddOwnPlace: (GeoCoordinate) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhoto: (String) -> Unit = {},
+    isOnTop: Boolean = true,
     viewModel: PlacesAroundViewModel = hiltViewModel<PlacesAroundViewModel, PlacesAroundViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -113,6 +114,7 @@ fun PlacesAroundRoute(
         },
         onOpenPhoto = onOpenPhoto,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
+        isOnTop = isOnTop,
         modifier = modifier
     )
 }
@@ -138,7 +140,8 @@ fun PlacesAroundScreen(
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    isOnTop: Boolean = true
 ) {
     Box(
         modifier = modifier
@@ -148,7 +151,8 @@ fun PlacesAroundScreen(
         val selected = uiState.selectedCard
         val listReturn = rememberPlaceListReturn()
         if (selected != null) {
-            BackHandler(onBack = onCloseCard)
+            // While another screen fades in over this one, Back is for that screen already.
+            BackHandler(enabled = isOnTop, onBack = onCloseCard)
             PlaceAroundCardOverlay(
                 row = selected.row,
                 isOnHike = selected.isOnHike,
@@ -165,18 +169,20 @@ fun PlacesAroundScreen(
                 onOpenPhoto = onOpenPhoto
             )
         } else {
-            PlacesAroundListContent(
-                uiState = uiState,
-                listReturn = listReturn,
-                onBack = onBack,
-                onSelectReach = onSelectReach,
-                onToggleSymbol = onToggleSymbol,
-                onRetryFilterSave = onRetryFilterSave,
-                onDismissFilterSaveError = onDismissFilterSaveError,
-                onRetrySearch = onRetrySearch,
-                onOpenPlace = onOpenPlace,
-                onAddPlace = onAddPlace
-            )
+            ReturningPlaceList(listReturn, itemOf = uiState::listItemOf) {
+                PlacesAroundListContent(
+                    uiState = uiState,
+                    listReturn = listReturn,
+                    onBack = onBack,
+                    onSelectReach = onSelectReach,
+                    onToggleSymbol = onToggleSymbol,
+                    onRetryFilterSave = onRetryFilterSave,
+                    onDismissFilterSaveError = onDismissFilterSaveError,
+                    onRetrySearch = onRetrySearch,
+                    onOpenPlace = onOpenPlace,
+                    onAddPlace = onAddPlace
+                )
+            }
         }
     }
 
@@ -202,7 +208,6 @@ private fun PlacesAroundListContent(
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
 ) {
-    LaunchedEffect(listReturn) { listReturn.onListShown(uiState::listItemOf) }
     Column(modifier = Modifier.fillMaxSize()) {
         SheetHeader(
             title = stringResource(R.string.places_screen_title_around),
@@ -217,6 +222,7 @@ private fun PlacesAroundListContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .then(listReturn.modifier)
         ) {
             item(key = "filters") {
                 PlacesAroundFiltersHeader(
@@ -249,14 +255,14 @@ private fun PlacesAroundListContent(
 }
 
 /**
- * The item of the list that holds the row of [placeId], in the order [PlacesAroundListContent] draws
+ * The item of the list that holds the row of [rowKey], in the order [PlacesAroundListContent] draws
  * them: the filters, a filter that could not be saved, the status, and the sections.
  */
-private fun PlacesAroundUiState.listItemOf(placeId: String): Int? {
+private fun PlacesAroundUiState.listItemOf(rowKey: String): Int? {
     val onTrailItem = if (failedFilterSymbols.isEmpty()) ITEMS_ABOVE_SECTIONS else ITEMS_ABOVE_SECTIONS + 1
     return when {
-        listing.onTrail.any { it.id == placeId } -> onTrailItem
-        listing.nearby.any { it.id == placeId } -> if (listing.onTrail.isEmpty()) onTrailItem else onTrailItem + 1
+        listing.onTrail.any { it.rowKey == rowKey } -> onTrailItem
+        listing.nearby.any { it.rowKey == rowKey } -> if (listing.onTrail.isEmpty()) onTrailItem else onTrailItem + 1
         else -> null
     }
 }
@@ -487,7 +493,7 @@ private fun PlacesAroundSectionCard(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 entries.forEachIndexed { index, entry ->
-                    key(entry.id) {
+                    key(entry.rowKey) {
                         if (index > 0) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
