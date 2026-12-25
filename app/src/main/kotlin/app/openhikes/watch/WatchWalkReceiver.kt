@@ -13,6 +13,7 @@ import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableLinkReceiver
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyWatch
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
@@ -157,13 +158,13 @@ class WatchWalkReceiver(
     /** Answers one offer or chunk; one at a time. */
     suspend fun handle(message: WearableMessage) {
         lock.withLock {
-            if (!isNearby(message.sourceNodeId)) return
+            if (!link.isNearbyWatch(message.sourceNodeId)) return
             val answer = when (message.path) {
                 WatchLinkPaths.WALK_OFFER -> WatchWalkTransferCodec.decodeOffer(message.payload)?.let { answer(it) }
                 WatchLinkPaths.WALK_CHUNK -> WatchWalkTransferCodec.decodeChunk(message.payload)?.let { answer(it) }
                 else -> null
             } ?: return
-            if (isNearby(message.sourceNodeId)) {
+            if (link.isNearbyWatch(message.sourceNodeId)) {
                 link.send(message.sourceNodeId, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
             }
         }
@@ -272,8 +273,6 @@ class WatchWalkReceiver(
             WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)
         }
     }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 
     companion object {
         /** Hex digits of the digest a hike's id carries: 64 bits tell one walk's versions apart. */

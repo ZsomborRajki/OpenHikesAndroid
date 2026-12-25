@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +54,7 @@ import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.legalPages
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -82,7 +82,7 @@ internal fun SettingsCategoryRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val libraryBackup = viewModel.libraryBackup.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
     val pickers = if (category == SettingsCategory.BACKUP) rememberBackupPickers(viewModel) else null
     if (category == SettingsCategory.HEALTH_PHOTOS) {
         HealthConnectPrompts(
@@ -125,7 +125,7 @@ internal fun SettingsCategoryRoute(
         onRetrySave = viewModel::onRetrySave,
         onDismissSaveError = viewModel::onDismissSaveError,
         onOpenOfflineMaps = onOpenOfflineMaps,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onBackUpLibrary = pickers?.backUp ?: {},
         onRestoreLibrary = pickers?.restore ?: {},
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
@@ -152,7 +152,7 @@ private fun HealthConnectPrompts(
     onAnswered: (Boolean) -> Unit,
     onHandled: (Long) -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
     val healthConnectPermissions = rememberLauncherForActivityResult(contract, onAnswered)
     LaunchedEffect(prompt) {
         if (prompt == null) return@LaunchedEffect
@@ -163,7 +163,7 @@ private fun HealthConnectPrompts(
                 onAnswered(false)
             }
             HealthConnectPrompt.Kind.UPDATE_PROVIDER ->
-                runCatching { uriHandler.openUri(HealthConnectLinks.PROVIDER_UPDATE_URL) }
+                openLink(HealthConnectLinks.PROVIDER_UPDATE_URL)
         }
         onHandled(prompt.id)
     }

@@ -212,12 +212,7 @@ internal class DefaultHikeReminderController @Inject constructor(
             warnings.resetRecording()
             endAutoPauseLocked()
             enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
-            val validAnchor = anchor != null &&
-                anchor.latitude.isFinite() &&
-                anchor.longitude.isFinite() &&
-                anchor.latitude in MIN_LATITUDE..MAX_LATITUDE &&
-                anchor.longitude in MIN_LONGITUDE..MAX_LONGITUDE
-            if (!isEnabled || !validAnchor) {
+            if (!isEnabled || anchor == null) {
                 pausedRecording = null
                 false
             } else {
@@ -747,16 +742,6 @@ internal class DefaultHikeReminderController @Inject constructor(
         fix.horizontalAccuracyMeters.isFinite() &&
             fix.horizontalAccuracyMeters > 0.0 &&
             fix.horizontalAccuracyMeters <= HikeReminderPolicy.MAXIMUM_FIX_ACCURACY_METERS &&
-            fix.latitude.isFinite() &&
-            fix.longitude.isFinite() &&
-            fix.latitude in MIN_LATITUDE..MAX_LATITUDE &&
-            fix.longitude in MIN_LONGITUDE..MAX_LONGITUDE &&
+            GeoCoordinate.isOnGlobe(fix.latitude, fix.longitude) &&
             fix.timestampEpochMillis >= pausedAtEpochMillis
-
-    private companion object {
-        const val MIN_LATITUDE = -90.0
-        const val MAX_LATITUDE = 90.0
-        const val MIN_LONGITUDE = -180.0
-        const val MAX_LONGITUDE = 180.0
-    }
 }

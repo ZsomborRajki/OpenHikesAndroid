@@ -6,6 +6,7 @@ import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyPhone
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailArrival
 import app.openhikes.core.model.WatchTrailReceipt
@@ -89,7 +90,7 @@ class WatchTrailRepository @Inject constructor(
             WatchLinkPaths.TRAIL -> WatchLinkCodec.decodeTrail(message.payload)?.let { arrived ->
                 // Asked before taking the mutex; the receipt itself goes out under it, after the
                 // shelf is checked, so no change can slip between the check and the answer.
-                val nearby = isNearby(message.sourceNodeId)
+                val nearby = link.isNearbyPhone(message.sourceNodeId)
                 mutex.withLock {
                     val current = loadedLocked() ?: return@withLock
                     val (next, arrival) = synchronized(followLock) {
@@ -179,6 +180,4 @@ class WatchTrailRepository @Inject constructor(
             written
         }
     }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
 }

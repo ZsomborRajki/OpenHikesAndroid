@@ -84,8 +84,6 @@ data class HikeHealthSession(
 
     companion object {
         const val MINIMUM_PAUSE_MILLIS = 1_000L
-        private const val MAX_LATITUDE = 90.0
-        private const val MAX_LONGITUDE = 180.0
 
         /**
          * The session [hike] owes Health Connect, or `null` for a hike that is no session: one still
@@ -138,7 +136,7 @@ data class HikeHealthSession(
         private fun routePoints(route: List<RouteCoordinate>): List<HealthRoutePoint> {
             var lastTime = Long.MIN_VALUE
             return route
-                .filter { it.timestampEpochMillis != null && it.hasValidPosition() }
+                .filter { it.timestampEpochMillis != null && it.isOnGlobe }
                 .sortedBy { it.timestampEpochMillis }
                 .mapNotNull { point ->
                     val time = point.timestampEpochMillis ?: return@mapNotNull null
@@ -152,8 +150,5 @@ data class HikeHealthSession(
                     )
                 }
         }
-
-        private fun RouteCoordinate.hasValidPosition(): Boolean =
-            latitude in -MAX_LATITUDE..MAX_LATITUDE && longitude in -MAX_LONGITUDE..MAX_LONGITUDE
     }
 }

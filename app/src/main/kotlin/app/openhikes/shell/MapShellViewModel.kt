@@ -1202,14 +1202,10 @@ class MapShellViewModel internal constructor(
     /** Where the camera points now: the map's accessibility action drops its pin here. */
     fun mapCenter(): GeoCoordinate = cameraStateFlow.value.center
 
-    /**
-     * [openUrl] may throw when no app can open the link; a credit link that goes nowhere must not
-     * crash the map, so the failure is swallowed.
-     */
     internal fun createAttributionActions(openUrl: (String) -> Unit): ShellAttributionActions = ShellAttributionActions(
         onOpenAttributionDialog = ::onOpenAttributionDialog,
         onDismissAttributionDialog = ::onDismissAttributionDialog,
-        onOpenUrl = { url -> runCatching { openUrl(url) } }
+        onOpenUrl = openUrl
     )
 
     internal fun createPlacesRuntime(

@@ -1,5 +1,6 @@
 package app.openhikes.core.common.backup
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.LibraryBackupFailure
 import java.io.ByteArrayOutputStream
@@ -46,7 +47,7 @@ data class LibraryArchiveLimits(
  * originals keyed by their path inside the folder (`photos/1.jpeg`), as [ArchivedPhoto.file] names them.
  */
 class StagedArchiveHike(val recordFile: File?, val photoFiles: Map<String, File>) {
-    fun photoFileFor(path: String?): File? = path?.let(LibraryArchiveReader::relativePath)?.let(photoFiles::get)
+    fun photoFileFor(path: String?): File? = path?.let(ArchivePath::insideOrNull)?.let(photoFiles::get)
 }
 
 sealed interface LibraryArchiveReadResult {
@@ -62,14 +63,13 @@ sealed interface LibraryArchiveReadResult {
  *   zipped again still reads; there must be exactly one, and only the `hikes/` folder beside it counts.
  * - An unknown format or a newer version stops the read as soon as the manifest is seen.
  * - Entry names are never used as paths on disk: records and photos are staged under generated
- *   names, which rules out zip-slip. `__MACOSX/` resource forks and hidden files are skipped.
+ *   names, which rules out zip-slip. `__MACOSX/` resource forks and hidden files are skipped
+ *   ([ArchivePath]).
  */
 object LibraryArchiveReader {
     private const val STREAM_BUFFER_BYTES = 64 * 1024
-    private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
     private const val RECORD_DEPTH = 3
     private const val PHOTO_DEPTH = 4
-    private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
     fun read(
         input: InputStream,
@@ -82,24 +82,6 @@ object LibraryArchiveReader {
     } catch (_: IllegalArgumentException) {
         // ZipInputStream rejects entry names that are not valid in its charset this way.
         LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
-    }
-
-    /**
-     * [path] as clean `/`-separated segments, or `null` for anything that could reach outside the
-     * archive's own tree: a URI, an absolute path, or a `..` segment.
-     */
-    fun relativePath(path: String): String? {
-        val trimmed = path.trim().replace('\\', '/')
-        val segments = trimmed.split('/').filter { it.isNotEmpty() && it != "." }
-        val isOutside = URI_SCHEME.containsMatchIn(trimmed) || trimmed.startsWith("/") || segments.contains("..")
-        return if (isOutside || segments.isEmpty()) null else segments.joinToString("/")
-    }
-
-    /** [name]'s segments, or `null` for a path leaving the archive, a resource fork, or a hidden file. */
-    private fun entrySegments(name: String): List<String>? {
-        val segments = relativePath(name)?.split('/') ?: return null
-        val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY || segments.last().startsWith(".")
-        return if (isSkipped) null else segments
     }
 
     /** A hike folder's place in the archive: the folder holding `hikes/`, and the folder's own name. */
@@ -130,7 +112,7 @@ object LibraryArchiveReader {
                 failure = if (entryCount > limits.maxEntries) {
                     LibraryBackupFailure.TOO_LARGE
                 } else {
-                    val segments = if (entry.isDirectory) null else entrySegments(entry.name)
+                    val segments = if (entry.isDirectory) null else ArchivePath.ofEntryOrNull(entry.name)?.split('/')
                     readEntry(zip, segments)
                 }
             }

@@ -108,3 +108,41 @@ internal fun thumseeAddress(): Address = Address(Locale.US).apply {
     longitude = THUMSEE.longitude
     setAddressLine(0, "Thumsee 1, 83435 Bad Reichenhall, Germany")
 }
+
+/**
+ * Three museums, each as Google's geocoder answered for its address on 2026-12-25: the house number
+ * as the feature's name, the street's own name, and the line in the country's order.
+ */
+internal fun berchtesgadenAddress(): Address = thumseeAddress().apply {
+    featureName = "7"
+    thoroughfare = "Hanielstraße"
+    subThoroughfare = "7"
+    postalCode = "83471"
+    locality = "Berchtesgaden"
+    countryCode = "DE"
+    setAddressLine(0, "Hanielstraße 7, 83471 Berchtesgaden, Germany")
+}
+
+internal fun budapestAddress(): Address = thumseeAddress().apply {
+    featureName = "14-16"
+    thoroughfare = "Múzeum körút"
+    subThoroughfare = "14-16"
+    postalCode = "1088"
+    locality = "Budapest"
+    adminArea = null
+    countryCode = "HU"
+    countryName = "Hungary"
+    setAddressLine(0, "Budapest, Múzeum krt. 14-16, 1088 Hungary")
+}
+
+internal fun newYorkAddress(): Address = thumseeAddress().apply {
+    featureName = "1071"
+    thoroughfare = "5th Avenue"
+    subThoroughfare = "1071"
+    postalCode = "10128"
+    locality = "New York"
+    adminArea = "New York"
+    countryCode = "US"
+    countryName = "United States"
+    setAddressLine(0, "1071 5th Ave, New York, NY 10128, USA")
+}

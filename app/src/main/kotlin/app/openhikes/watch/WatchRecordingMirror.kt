@@ -6,6 +6,7 @@ import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.common.watch.isNearbyWatch
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -108,14 +109,14 @@ class WatchRecordingMirror @Inject constructor(
     private suspend fun handle(message: WearableMessage) {
         // A request or a press from a node that is not nearby is not answered at all: the answer
         // would carry the hike's name and figures over whatever route reaches it.
-        if (!isNearby(message.sourceNodeId)) return
+        if (!link.isNearbyWatch(message.sourceNodeId)) return
         when (message.path) {
             WatchLinkPaths.RECORDING_REQUEST -> if (WatchLinkCodec.isRecordingRequest(message.payload)) {
                 consider(WatchMirrorTrigger.WATCH_REQUEST)
             }
             WatchLinkPaths.COMMAND -> WatchLinkCodec.decodeCommand(message.payload)?.let { command ->
                 val outcome = perform(command)
-                if (isNearby(message.sourceNodeId)) {
+                if (link.isNearbyWatch(message.sourceNodeId)) {
                     link.send(
                         message.sourceNodeId,
                         WatchLinkPaths.COMMAND_OUTCOME,
@@ -125,8 +126,6 @@ class WatchRecordingMirror @Inject constructor(
             }
         }
     }
-
-    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 
     private suspend fun perform(command: WatchRecordingCommand): WatchCommandOutcome {
         val state = recordingController.state.value

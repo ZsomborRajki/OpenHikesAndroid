@@ -90,6 +90,47 @@ class StopPlaceSearchSourceTest {
     }
 
     @Test
+    fun aStopOnAStreetIsNamedInTheCountrysOwnOrder() = runTest {
+        val source = sourceWith(TestTileNetworkPolicy())
+
+        val names = listOf(berchtesgadenAddress(), budapestAddress(), newYorkAddress()).map { address ->
+            geocoder.addresses = listOf(address)
+            source.reverseName(THUMSEE)
+        }
+
+        assertThat(names).containsExactly(
+            "Hanielstraße 7, Berchtesgaden",
+            "Múzeum körút 14-16, Budapest",
+            "1071 5th Avenue, New York"
+        ).inOrder()
+    }
+
+    @Test
+    fun anAddressFoundForAStopIsNamedByItsStreet() = runTest {
+        geocoder.addresses = listOf(berchtesgadenAddress(), budapestAddress(), newYorkAddress())
+
+        val names = sourceWith(TestTileNetworkPolicy()).search("Museum", null).places().map { it.name }
+
+        assertThat(names).containsExactly("Hanielstraße 7", "Múzeum körút 14-16", "1071 5th Avenue").inOrder()
+    }
+
+    @Test
+    fun aStopWhereTheGeocoderKnowsOnlyTheAreaStaysUnnamed() = runTest {
+        val source = sourceWith(TestTileNetworkPolicy())
+        val areas = listOf("83435", "Bad Reichenhall", "Bavaria").map { area ->
+            geocoder.addresses = listOf(
+                thumseeAddress().apply {
+                    featureName = area
+                    postalCode = "83435"
+                }
+            )
+            source.reverseName(THUMSEE)
+        }
+
+        assertThat(areas).containsExactly(null, null, null)
+    }
+
+    @Test
     fun lookupsQueuedBeforeTheNetworkDropsNeverReachTheGeocoder() = runTest {
         val policy = TestTileNetworkPolicy(TileNetworkConditions(isOnline = true))
         val io = HeldDispatcher()

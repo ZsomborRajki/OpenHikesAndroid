@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
@@ -50,6 +49,7 @@ import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -264,8 +264,8 @@ private fun rememberCommunityChrome(
 
 @Composable
 private fun rememberAttributionActions(shellViewModel: MapShellViewModel): ShellAttributionActions {
-    val uriHandler = LocalUriHandler.current
-    return remember(shellViewModel, uriHandler) { shellViewModel.createAttributionActions(uriHandler::openUri) }
+    val openLink = rememberLinkOpener()
+    return remember(shellViewModel, openLink) { shellViewModel.createAttributionActions(openLink) }
 }
 
 /**

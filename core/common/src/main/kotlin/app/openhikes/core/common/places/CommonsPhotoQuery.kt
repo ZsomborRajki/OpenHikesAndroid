@@ -225,8 +225,6 @@ object CommonsPhotoQuery {
     private val busyCodes: Set<String> = setOf("cirrussearch-too-busy-error", "maxlag", "ratelimited")
     private val json = Json { ignoreUnknownKeys = true }
     private const val EXTMETADATA_FILTER = "Artist|DateTimeOriginal|LicenseShortName|LicenseUrl|Restrictions"
-    private const val MAX_LATITUDE = 90.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun geosearchUrl(center: GeoCoordinate, radiusMeters: Double): String {
         val radius = radiusMeters.roundToInt().coerceIn(
@@ -388,10 +386,7 @@ object CommonsPhotoQuery {
         val valid = pageId != null &&
             lat != null &&
             lon != null &&
-            lat.isFinite() &&
-            lon.isFinite() &&
-            lat in -MAX_LATITUDE..MAX_LATITUDE &&
-            lon in -MAX_LONGITUDE..MAX_LONGITUDE
+            GeoCoordinate.isOnGlobe(lat, lon)
         return if (valid) {
             CommonsPhotoCandidate(
                 pageId = pageId,

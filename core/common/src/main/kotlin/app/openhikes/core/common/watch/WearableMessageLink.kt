@@ -17,9 +17,9 @@ class WearableMessage(val sourceNodeId: String, val path: String, val payload: B
  * What "nearby" buys, and what it does not: the Data Layer marks a node nearby while it has a
  * direct Bluetooth or Wi-Fi connection, and a message to a nearby node goes over that link. The API
  * does not let a sender pin the route, though, so a link that drops between the check and the send
- * can still carry one message over Google's encrypted relay. Callers therefore check nearness right
- * before every send and on every message received, which narrows that window to a moment; they
- * never answer a node only because it asked.
+ * can still carry one message over Google's encrypted relay. Callers therefore check nearness
+ * ([isNearbyWatch], [isNearbyPhone]) right before every send and on every message received, which
+ * narrows that window to a moment; they never answer a node only because it asked.
  *
  * A device without Play services, or without a paired watch, simply has no peers.
  */
@@ -39,6 +39,21 @@ interface WearableMessageLink {
      */
     suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean
 }
+
+/** Whether [nodeId] is a watch with OpenHikes that is nearby at this moment. */
+suspend fun WearableMessageLink.isNearbyWatch(nodeId: String): Boolean =
+    isNearby(nodeId, WatchLinkPaths.WATCH_CAPABILITY)
+
+/** Whether [nodeId] is a phone with OpenHikes that is nearby at this moment. */
+suspend fun WearableMessageLink.isNearbyPhone(nodeId: String): Boolean =
+    isNearby(nodeId, WatchLinkPaths.PHONE_CAPABILITY)
+
+/**
+ * The one check that lets a message go to a node, or one from it be acted on. The link is asked anew
+ * each time, so an answer is good for the next send only and is never kept for a later one.
+ */
+private suspend fun WearableMessageLink.isNearby(nodeId: String, capability: String): Boolean =
+    nodeId in nearbyPeers(capability)
 
 /**
  * Receives what the link delivers while the receiving app may not be running: the peer's messages

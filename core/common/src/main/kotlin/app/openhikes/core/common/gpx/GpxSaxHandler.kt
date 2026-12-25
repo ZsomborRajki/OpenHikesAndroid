@@ -1,5 +1,6 @@
 package app.openhikes.core.common.gpx
 
+import app.openhikes.core.common.archive.ArchivePath
 import app.openhikes.core.model.PlausibleTimestamp
 import app.openhikes.core.model.TrailPlaceOsm
 import java.time.Instant
@@ -184,7 +185,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
                 if (point.firstHttpsLinkHref == null && trimmed.startsWith("https://")) {
                     point.firstHttpsLinkHref = trimmed
                 }
-                if (point.firstRelativeLinkHref == null && !URI_SCHEME.containsMatchIn(trimmed)) {
+                if (point.firstRelativeLinkHref == null && !ArchivePath.isUri(trimmed)) {
                     point.firstRelativeLinkHref = trimmed
                 }
             }
@@ -368,7 +369,6 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
         private const val ELEM_ELEVATION = "ele"
         private const val ELEM_TIME = "time"
         private const val ELEM_SYMBOL = "sym"
-        private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
         internal fun parseIsoTimestamp(raw: String): Long? {
             val trimmed = raw.trim()

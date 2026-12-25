@@ -63,7 +63,7 @@ internal class HikingRoutesTileProvider @Inject constructor(
     private val signMeasure = HikingRouteSignRenderer(density = 1f)
 
     override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<Geometry, JsonObject> =
-        loadTile(TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt()))
+        loadTile(tile.toTileAddress())
 
     /** The tile at [address], drawn in a turn that ends with the coroutine this is called in ([takeTurn]). */
     suspend fun loadTile(address: TileAddress): FeatureCollection<Geometry, JsonObject> {
