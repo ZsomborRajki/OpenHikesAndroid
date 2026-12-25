@@ -68,6 +68,16 @@ class WatchWalkBackgroundRetrierTest {
     /** Runs once, as a check of the sender's has refreshed what it goes by: only its last lookup is left. */
     private var afterNextRefresh: () -> Unit = {}
 
+    /** The real check, telling [afterNextRefresh]. */
+    private inner class CheckWithHook(private val check: WatchWalkRecordingCheck) : WatchWalkRecordingCheck by check {
+        override suspend fun refreshIfUnknown() {
+            check.refreshIfUnknown()
+            val hook = afterNextRefresh
+            afterNextRefresh = {}
+            hook()
+        }
+    }
+
     /**
      * The phone, in reach unless told otherwise. Its app answers an ask for its reading only while
      * it records, as the real one does, and stores every walk offered to it unless it cannot now.
@@ -134,13 +144,7 @@ class WatchWalkBackgroundRetrierTest {
         val scope = CoroutineScope(backgroundScope.coroutineContext + job)
         val io = UnconfinedTestDispatcher(testScheduler)
         mirror = PhoneRecordingRepository(phone, clock, scope)
-        val check = WatchAndPhoneRecordingCheck({ recorder }, mirror)
-        val recordingCheck = object : WatchWalkRecordingCheck by check {
-            override suspend fun refreshIfUnknown() {
-                check.refreshIfUnknown()
-                afterNextRefresh.also { afterNextRefresh = {} }()
-            }
-        }
+        val recordingCheck = CheckWithHook(WatchAndPhoneRecordingCheck({ recorder }, mirror))
         sender = WatchWalkSender(phone, outbox, FakeWatchWalkRetryScheduler(), recordingCheck, 1L, io, scope)
         receiver = PhoneLinkReceiver(mirror, sender)
         val follow = TrailFollowController(
