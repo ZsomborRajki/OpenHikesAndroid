@@ -26,8 +26,15 @@ class PhotoStagingManagerTest {
     @Test
     fun aSweepDeletesWhatAnEarlierProcessStagedAndNothingElseInTheCache() = runTest {
         val leftBehind = aProcess().stageTwoOfEach()
-        val others = listOf("shared_hikes/1-a/hike.zip", "mirror-notes.txt", "photo.jpeg")
-            .map { path -> File(context.cacheDir, path).withBytes() }
+        // Another app may still read a shared hike, a file picker may still be open over a GPX
+        // snapshot, and a launch without its library shows the photos of its stand-in.
+        val others = listOf(
+            "shared_hikes/1-a/hike.zip",
+            "gpx_save_snapshots/8127c27f-db07-4c63-ab8f-5370218a756e.gpx",
+            "${LibraryHikePhotoStore.TEMPORARY_DIRECTORY_NAME}/photo.jpeg",
+            "mirror-notes.txt",
+            "photo.jpeg"
+        ).map { path -> File(context.cacheDir, path).withBytes() }
 
         aProcess().sweepAbandoned()
 
@@ -35,7 +42,7 @@ class PhotoStagingManagerTest {
         assertThat(others.filterNot(File::exists)).isEmpty()
     }
 
-    /** An import or a camera photo can be under way by the time the launch, or a second window, sweeps. */
+    /** An import, a save or a camera photo can be under way by the time the launch, or a second window, sweeps. */
     @Test
     fun whatThisProcessStagedOutlivesEverySweepItAsksFor() = runTest {
         val leftBehind = aProcess().stageTwoOfEach()
@@ -60,6 +67,7 @@ class PhotoStagingManagerTest {
             launch { manager.sweepAbandoned() }
             runCurrent()
             launch { givenOut += manager.newArchiveDirectoryPath() }
+            launch { givenOut += manager.newArchiveSavePath() }
             launch { givenOut += manager.newGalleryCopyPath() }
             runCurrent()
 
@@ -68,7 +76,7 @@ class PhotoStagingManagerTest {
         }
         runCurrent()
 
-        assertThat(givenOut).hasSize(2)
+        assertThat(givenOut).hasSize(3)
         assertThat(leftBehind.filter(File::exists)).isEmpty()
     }
 
@@ -94,9 +102,9 @@ class PhotoStagingManagerTest {
     private fun TestScope.aProcess(ioDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)) =
         PhotoStagingManager(context, ioDispatcher)
 
-    /** The files of two archives and two camera photos, as an import and the gallery's copy write them. */
+    /** The files of two imports, two saves and two camera photos, as each of them writes its own. */
     private suspend fun PhotoStagingManager.stageTwoOfEach(): List<File> = List(2) {
-        listOf(File(newArchiveDirectoryPath(), "photo-0"), newGalleryCopyPath())
+        listOf(File(newArchiveDirectoryPath(), "photo-0"), newArchiveSavePath(), newGalleryCopyPath())
     }.flatten().map { it.withBytes() }
 
     private fun File.withBytes(): File = apply {

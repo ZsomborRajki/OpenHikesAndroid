@@ -603,9 +603,9 @@ class MapShellViewModel internal constructor(
     init {
         // The Commons photos a dead process left behind hold nothing of the library, so they go
         // whether or not this launch opens it; this process's are in use. So do its copies of photos
-        // on their way into the library or the gallery, those of a library backup or restore
-        // (checkUnfinished), and the photos of its Add Place forms, once none of those can come back
-        // (sweepAbandonedPlacePhotos).
+        // on their way into the library, the gallery or a saved archive, those of a library backup or
+        // restore (checkUnfinished), and the photos of its Add Place forms, once none of those can
+        // come back (sweepAbandonedPlacePhotos).
         communityStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
         photoStagingManager?.let { manager -> viewModelScope.launch { manager.sweepAbandoned() } }
         libraryBackupRepository?.checkUnfinished()

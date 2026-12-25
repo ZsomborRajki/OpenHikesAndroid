@@ -361,7 +361,9 @@ decision diverges them:
     included) refuse the whole archive. The photos are staged in
     `cacheDir/hike_archive_import/`. What an import that Android ended left
     there is deleted at the next launch, or by the next import if that comes
-    first, before any archive is staged (`PhotoStagingManager`).
+    first, before any archive is staged (`PhotoStagingManager`). A save to a
+    file is staged whole in `cacheDir/hike_archive_staging/` before the file is
+    opened, and what an ended one left goes the same way.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated
