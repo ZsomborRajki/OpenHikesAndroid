@@ -752,8 +752,18 @@ class MapShellViewModel internal constructor(
 
     private data class ResolvedRouteLayers(
         val selectedRoutes: List<MapRouteOverlay>,
-        val libraryLines: List<MapLibraryLineOverlay>
-    )
+        val libraryLines: List<MapLibraryLineOverlay>,
+        val coloring: RouteColoring?
+    ) {
+        // Settings and route layers reach the map independently. Never draw the old colors
+        // while the first answer for a new setting is on its way.
+        fun routesFor(setting: RouteColoring): List<MapRouteOverlay> {
+            if (coloring == null || coloring == setting) return selectedRoutes
+            return selectedRoutes.mapIndexed { index, route ->
+                if (index == 0) route.copy(shadedStretches = emptyList()) else route
+            }
+        }
+    }
 
     private data class SelectedShadingKey(
         val hikeId: HikeId,
@@ -814,11 +824,17 @@ class MapShellViewModel internal constructor(
                         old?.hasZeroSurveyedDifficulty == new?.hasZeroSurveyedDifficulty
                 }
                 .transformLatest<SelectedShadingKey?, RouteShading?> { key ->
-                    emit(null)
-                    if (key == null) return@transformLatest
-                    if (key.coloring == RouteColoring.DIFFICULTY && key.hasZeroSurveyedDifficulty) {
+                    if (key == null || (key.coloring == RouteColoring.DIFFICULTY && key.hasZeroSurveyedDifficulty)) {
+                        emit(null)
                         return@transformLatest
                     }
+                    val previous = routeShadingState.shading.value
+                    emit(
+                        previous?.takeIf {
+                            it.coloring == key.coloring &&
+                                it.describes(key.hikeId, key.routeRevision, key.elevationRevision)
+                        }
+                    )
                     val stretches = withContext(defaultDispatcher) {
                         computeRouteShading(key.route, key.coloring)
                     }
@@ -918,7 +934,8 @@ class MapShellViewModel internal constructor(
         }
         ResolvedRouteLayers(
             selectedRoutes = selectedOverlays + previewOverlays,
-            libraryLines = visibleLibraryLines.map { it.toMapLibraryLineOverlay() }
+            libraryLines = visibleLibraryLines.map { it.toMapLibraryLineOverlay() },
+            coloring = shading?.coloring?.takeIf { selectedOverlays.isNotEmpty() }
         )
     }.flowOn(defaultDispatcher)
 
@@ -957,7 +974,7 @@ class MapShellViewModel internal constructor(
             showsHikingRoutes = settings.showsHikingRoutes,
             distanceUnit = settings.distanceUnit,
             attribution = MapAttribution.forStyle(displayedStyleId, settings.showsHikingRoutes),
-            routes = routeLayers.selectedRoutes,
+            routes = routeLayers.routesFor(settings.routeColoring),
             libraryLines = routeLayers.libraryLines,
             countryOutlines = activeClaim?.countryOutlines.orEmpty()
         )

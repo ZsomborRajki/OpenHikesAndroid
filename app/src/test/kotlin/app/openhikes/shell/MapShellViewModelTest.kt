@@ -38,10 +38,6 @@ import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TemperatureUnit
-import app.openhikes.core.model.TrailGraph
-import app.openhikes.core.model.TrailGraphEdge
-import app.openhikes.core.model.TrailGraphEdgeId
-import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.WalkTimeLeftMark
@@ -393,43 +389,44 @@ class MapShellViewModelTest {
         chromeJob.cancel()
     }
 
-    private fun steepRidgeShadingFixture(): Triple<Hike, Hike, FakeTrailGraphProvider> {
-        val route = List(25) { index ->
-            RouteCoordinate(
-                latitude = 47.70 + (index * 25.0) / 111_320.0,
-                longitude = 12.83,
-                elevationMeters = 500.0 + index * 25.0 * 0.25
-            )
+    @Test
+    fun difficultyStaysOnTheSameRouteWhileTheMapLooksItUpAgainAfterBackgrounding() = runTest {
+        val (hike, _, graph) = steepRidgeShadingFixture()
+        val resume = CompletableDeferred<Unit>()
+        val provider = FakeTrailGraphProvider(assembledOverride = { points ->
+            if (graph.assembledGraphCalls > 0) resume.await()
+            graph.assembledGraph(points)
+        })
+        val settings = FakeUserSettingsRepository()
+        settings.setRouteColoring(RouteColoring.DIFFICULTY)
+        val claims = MapClaimCoordinator()
+        val shell = createShellViewModel(
+            hikes = listOf(hike),
+            claimCoordinator = claims,
+            editOverlayState = RouteEditOverlayState(),
+            userSettingsRepository = settings,
+            trailGraphProvider = provider
+        )
+        claims.registerClaim(MapClaim(routeKey = HikeDetailRoute(hike.id), depth = 1, selectedHikeId = hike.id))
+        val first = launch(UnconfinedTestDispatcher(testScheduler)) { shell.chromeUiState.collect {} }
+        advanceUntilIdle()
+        val before = shell.chromeUiState.value.overlayState.routes.single().shadedStretches
+        assertThat(before).isNotEmpty()
+        first.cancel()
+        advanceUntilIdle()
+
+        val returned = launch(UnconfinedTestDispatcher(testScheduler)) {
+            shell.chromeUiState.collect {
+                assertThat(it.overlayState.routes.single().shadedStretches).isEqualTo(before)
+            }
         }
-        val gradedHike = Hike(
-            id = HikeId("h-shade"),
-            title = "Steep Ridge",
-            distanceMeters = 600.0,
-            dateEpochMillis = 10_000L,
-            route = route
-        )
-        val ungradedHike = gradedHike.copy(
-            id = HikeId("h-ungraded"),
-            title = "Ungraded Path",
-            difficultyMetersByGrade = mapOf("unmapped" to 600.0)
-        )
-        val graph = TrailGraph(
-            nodes = listOf(
-                TrailGraphNode(1L, route.first().latitude, route.first().longitude),
-                TrailGraphNode(2L, route.last().latitude, route.last().longitude)
-            ),
-            edges = listOf(
-                TrailGraphEdge(
-                    id = TrailGraphEdgeId(50L, 0),
-                    fromNodeId = 1L,
-                    toNodeId = 2L,
-                    lengthMeters = 600.0,
-                    highway = "path",
-                    sacScale = "alpine_hiking"
-                )
-            )
-        )
-        return Triple(gradedHike, ungradedHike, FakeTrailGraphProvider(graph = graph, cachedGraph = graph))
+        advanceUntilIdle()
+        assertThat(provider.assembledGraphCalls).isEqualTo(2)
+        assertThat(graph.assembledGraphCalls).isEqualTo(1)
+        resume.complete(Unit)
+        advanceUntilIdle()
+        assertThat(graph.assembledGraphCalls).isEqualTo(2)
+        returned.cancel()
     }
 
     @Test
