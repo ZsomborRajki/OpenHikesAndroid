@@ -1,5 +1,6 @@
 package app.openhikes.feature.routeedit
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -198,7 +199,9 @@ class RouteEditChecksTest {
         val list = composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN)
         list.performScrollToKey("checks")
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_CHECKS_CARD).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_CHECK_SHOW).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_CHECK_SHOW)
+            .assertContentDescriptionEquals("Show section 1 on map")
+            .performClick()
         assertThat(focusedId).isEqualTo(check.id)
 
         composeRule.onNodeWithTag(OpenHikesTestTags.REVIEW_CHOICE_GPS).performClick()

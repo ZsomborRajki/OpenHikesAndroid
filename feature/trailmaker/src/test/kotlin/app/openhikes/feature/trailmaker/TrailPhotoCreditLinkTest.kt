@@ -5,7 +5,12 @@ import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -73,6 +78,18 @@ class TrailPhotoCreditLinkTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_TITLE).assertIsDisplayed()
         assertThat(shadowOf(application).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun theCreditIsSpokenOnlyOnItsButtonEvenWithoutTheFile() {
+        showCardWindow()
+
+        for (words in listOf("Clara Berg", "CC BY-SA 4.0")) {
+            val credit = hasText(words, substring = true) or hasContentDescription(words, substring = true)
+            composeRule.onAllNodes(credit).assertCountEquals(1)
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_CREDIT)
+                .assertHasClickAction().assert(credit)
+        }
     }
 
     @Test

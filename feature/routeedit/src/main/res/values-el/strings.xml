@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Επιλέξτε μικρότερο τμήμα ή αναιρέστε πρώτα μια παλαιότερη αλλαγή.</string>
     <string name="route_edit_checks_section">Τμήματα για έλεγχο</string>
     <string name="route_edit_checks_looks_good">Είναι σωστό</string>
-    <string name="route_edit_checks_show_on_map">Εμφάνιση τμήματος στον χάρτη</string>
+    <string name="route_edit_checks_show_on_map">Εμφάνιση τμήματος %1$d στον χάρτη</string>
     <string name="route_edit_checks_locked_footnote">Για να επιλέξετε κάτι διαφορετικό σε ένα τμήμα, αναιρέστε πρώτα τις αλλαγές στη διαδρομή.</string>
     <string name="route_edit_check_prompt_snapped">Το επισημασμένο τμήμα μετακινήθηκε πάνω σε χαρτογραφημένο μονοπάτι.</string>
     <string name="route_edit_check_prompt_ambiguous">Το επισημασμένο τμήμα έχει περισσότερες από μία πιθανές διαδρομές.</string>

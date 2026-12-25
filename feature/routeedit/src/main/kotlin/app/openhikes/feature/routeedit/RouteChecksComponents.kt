@@ -97,6 +97,7 @@ internal fun RouteChecksCard(
                     }
                     RouteCheckSectionItem(
                         item = item,
+                        sectionNumber = index + 1,
                         distanceUnit = distanceUnit,
                         enabled = enabled && !lockedBySteps,
                         onFocus = { onFocusCheck(item.check.id) },
@@ -141,6 +142,7 @@ internal fun RouteLooksGoodButton(enabled: Boolean, onClick: () -> Unit, modifie
 @Composable
 private fun RouteCheckSectionItem(
     item: RouteCheckDisplayItem,
+    sectionNumber: Int,
     distanceUnit: DistanceUnit,
     enabled: Boolean,
     onFocus: () -> Unit,
@@ -171,7 +173,7 @@ private fun RouteCheckSectionItem(
             ) {
                 Icon(
                     painter = painterResource(OpenHikesIcons.Map),
-                    contentDescription = stringResource(R.string.route_edit_checks_show_on_map),
+                    contentDescription = stringResource(R.string.route_edit_checks_show_on_map, sectionNumber),
                     tint = if (item.isFocused) {
                         MaterialTheme.colorScheme.primary
                     } else {

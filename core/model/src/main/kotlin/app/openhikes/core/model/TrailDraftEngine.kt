@@ -83,7 +83,7 @@ class TrailDraftEngine {
         get() = _slots.none { it.waypointIndex == null }
 
     val isEmpty: Boolean
-        get() = _waypoints.isEmpty()
+        get() = StoredTrailDraft.isEmpty(_waypoints, _places)
 
     val isRouting: Boolean
         get() = _legs.any { it.snap.isRouting }

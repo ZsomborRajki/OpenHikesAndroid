@@ -241,7 +241,7 @@ class TrailMakerViewModel @Inject constructor(
         graph = trailGraphProvider,
         ground = trailStopGround,
         dispatcher = defaultDispatcher,
-        onChanged = ::commitLineAndRoute
+        onChanged = ::onDrawingChanged
     )
 
     private val canMutateDraft: Boolean
@@ -1639,6 +1639,16 @@ class TrailMakerViewModel @Inject constructor(
         placeSources.overlayState.clearClaim(TrailMakerRoute)
         publishedPlaces = null
         publishUiState()
+    }
+
+    /** Matching can split the leg under an open card. Keep its preview and Add Stop on the same leg. */
+    private fun onDrawingChanged() {
+        val pin = droppedPin
+        if (pin?.legEnds != null && engine.legIndex(pin.legEnds) == null) {
+            val nearest = engine.nearestLeg(pin.coordinate)
+            droppedPin = pin.copy(legEnds = nearest?.let { engine.legs[it.index].ends })
+        }
+        commitLineAndRoute()
     }
 
     private fun commitLineAndRoute() {

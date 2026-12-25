@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Cél kiválasztása</string>
     <string name="trail_stop_add">Megálló hozzáadása</string>
     <string name="trail_stop_delete_description">%1$s eltávolítása</string>
-    <string name="trail_stop_move_up">Mozgatás felfelé</string>
-    <string name="trail_stop_move_down">Mozgatás lefelé</string>
+    <string name="trail_stop_move_up">%1$s mozgatása felfelé</string>
+    <string name="trail_stop_move_down">%1$s mozgatása lefelé</string>
     <string name="trail_stop_along_route">%1$s az útvonal mentén</string>
     <string name="trail_draft_empty_hint">Válasszon fent kiindulópontot és célt, vagy tartsa nyomva a térképet.</string>
     <string name="trail_draft_try_again">Újrapróbálkozás</string>
@@ -67,7 +67,7 @@
     <string name="trail_search_offline">Nem sikerült helyeket keresni. Úgy tűnik, offline van.</string>
     <string name="trail_search_busy">Nem sikerült helyeket keresni. A térképes keresőszolgáltatás foglalt. Próbálja újra egy pillanat múlva.</string>
     <string name="trail_search_unavailable">Nem sikerült helyeket keresni. Próbálja újra egy pillanat múlva.</string>
-    <string name="trail_search_remove_recent_description">Legutóbbi hely eltávolítása</string>
+    <string name="trail_search_remove_recent_description">%1$s eltávolítása a legutóbbi helyek közül</string>
     <string name="trail_place_dropped_pin">Leszúrt gombostű</string>
     <string name="trail_place_add_stop">Megálló hozzáadása</string>
     <string name="trail_place_remove_stop">Megálló eltávolítása</string>

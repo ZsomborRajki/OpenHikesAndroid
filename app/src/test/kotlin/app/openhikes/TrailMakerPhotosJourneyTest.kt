@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -102,6 +103,8 @@ class TrailMakerPhotosJourneyTest {
             composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_CREDIT, useUnmergedTree = true)
                 .assertIsDisplayed()
             composeRule.waitUntilExactlyOneExists(hasTestTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO))
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO)
+                .assertContentDescriptionEquals("Photo")
             composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT).performClick()
             composeRule.waitUntilExactlyOneExists(hasText("Photo 2 of 3"))
 

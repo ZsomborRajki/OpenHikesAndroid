@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Kies een korter stuk, of maak eerst een eerdere wijziging ongedaan.</string>
     <string name="route_edit_checks_section">Te controleren gedeelten</string>
     <string name="route_edit_checks_looks_good">Ziet er goed uit</string>
-    <string name="route_edit_checks_show_on_map">Toon gedeelte op kaart</string>
+    <string name="route_edit_checks_show_on_map">Toon gedeelte %1$d op de kaart</string>
     <string name="route_edit_checks_locked_footnote">Maak eerst de wijzigingen aan de route ongedaan om voor een gedeelte anders te kiezen.</string>
     <string name="route_edit_check_prompt_snapped">Het gemarkeerde gedeelte is naar een in kaart gebracht pad verplaatst.</string>
     <string name="route_edit_check_prompt_ambiguous">Het gemarkeerde gedeelte heeft meer dan één aannemelijke route.</string>

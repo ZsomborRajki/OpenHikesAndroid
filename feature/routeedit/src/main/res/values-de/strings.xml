@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Wähle ein kürzeres Teilstück oder mache zuerst eine frühere Änderung rückgängig.</string>
     <string name="route_edit_checks_section">Zu prüfende Abschnitte</string>
     <string name="route_edit_checks_looks_good">Sieht gut aus</string>
-    <string name="route_edit_checks_show_on_map">Abschnitt auf der Karte zeigen</string>
+    <string name="route_edit_checks_show_on_map">Abschnitt %1$d auf der Karte zeigen</string>
     <string name="route_edit_checks_locked_footnote">Um für einen Abschnitt anders zu wählen, mache zuerst die Änderungen an der Route rückgängig.</string>
     <string name="route_edit_check_prompt_snapped">Der hervorgehobene Abschnitt wurde auf einen kartierten Weg verschoben.</string>
     <string name="route_edit_check_prompt_ambiguous">Für den hervorgehobenen Abschnitt gibt es mehr als eine plausible Route.</string>

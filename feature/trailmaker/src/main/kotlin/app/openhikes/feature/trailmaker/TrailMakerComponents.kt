@@ -302,8 +302,8 @@ private fun TrailStopRowBody(
     val a11yActions = if (enabled) {
         stopRowReorderActions(
             row = row,
-            moveUpLabel = stringResource(R.string.trail_stop_move_up),
-            moveDownLabel = stringResource(R.string.trail_stop_move_down),
+            moveUpLabel = stringResource(R.string.trail_stop_move_up, headingText),
+            moveDownLabel = stringResource(R.string.trail_stop_move_down, headingText),
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown
         )
@@ -422,7 +422,7 @@ private fun StopTrailingControls(
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ArrowUpward),
-                contentDescription = stringResource(R.string.trail_stop_move_up),
+                contentDescription = stringResource(R.string.trail_stop_move_up, stopTitle),
                 modifier = Modifier.size(SmallIconSize)
             )
         }
@@ -437,7 +437,7 @@ private fun StopTrailingControls(
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ArrowDownward),
-                contentDescription = stringResource(R.string.trail_stop_move_down),
+                contentDescription = stringResource(R.string.trail_stop_move_down, stopTitle),
                 modifier = Modifier.size(SmallIconSize)
             )
         }

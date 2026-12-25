@@ -49,7 +49,7 @@
     <string name="route_edit_refusal_too_much_message">Vyberte kratší úsek, nebo nejdřív vraťte některou dřívější změnu.</string>
     <string name="route_edit_checks_section">Úseky ke kontrole</string>
     <string name="route_edit_checks_looks_good">Vypadá dobře</string>
-    <string name="route_edit_checks_show_on_map">Zobrazit úsek na mapě</string>
+    <string name="route_edit_checks_show_on_map">Zobrazit úsek %1$d na mapě</string>
     <string name="route_edit_checks_locked_footnote">Chcete-li u úseku zvolit jinak, nejdřív vraťte změny trasy.</string>
     <string name="route_edit_check_prompt_snapped">Zvýrazněný úsek byl přesunut na zmapovanou cestu.</string>
     <string name="route_edit_check_prompt_ambiguous">Pro zvýrazněný úsek existuje víc pravděpodobných tras.</string>

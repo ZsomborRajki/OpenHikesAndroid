@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -200,6 +202,10 @@ class TrailMakerScreenTest {
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("walking")).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointMoveDown(1))
+            .assertContentDescriptionEquals("Move Thumsee down")
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointMoveUp(2))
+            .assertContentDescriptionEquals("Move Kaitl up")
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(2)).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
@@ -405,6 +411,7 @@ class TrailMakerScreenTest {
             }
         }
 
+        composeRule.onNodeWithContentDescription("Remove Listsee from recent places").assertExists()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_SHEET).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT).assertDoesNotExist()
         composeRule.onNodeWithText("Thumsee, Bavaria").assertIsDisplayed()

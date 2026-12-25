@@ -18,6 +18,8 @@ import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceCorridorSearch
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailStopPlacementHint
+import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -131,6 +133,39 @@ class TrailMakerDrawingViewModelTest {
         val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(maker.uiState.value.savedHikeId)).first())
         assertThat(saved.route.size).isGreaterThan(3)
         assertThat(saved.route.all { it.longitude == 12.0 }).isTrue()
+    }
+
+    @Test
+    fun aPinOnTheStrokeStaysBetweenStopsWhenMatchingSplitsItsLegWithTheCardOpen() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                gate.await()
+                AssembledTrailGraph(graph, null, true)
+            })
+        )
+        ground.along = { line ->
+            val hut = TrailPoint("hut", HikeId("none"), line[line.size / 2].coordinate, name = "Hut")
+            TrailPlaceCorridorSearch.kept(listOf(hut), line, emptyList())
+        }
+        val handler = requireNotNull(overlayState.interactionHandler)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        handler.onStroke(stroke)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        advanceUntilIdle()
+        val spot = GeoCoordinate(47.0025, 12.00005)
+        handler.onDropPin(spot, TrailLegEnds(start, end))
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(draft.currentStoredDraft.waypoints[1].name).isEqualTo("Hut")
+        assertThat(maker.uiState.value.placeCard?.placementHint)
+            .isEqualTo(TrailStopPlacementHint.Between(TrailStopRole.Start, TrailStopRole.Stop(1)))
+        maker.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+        assertThat(draft.currentStoredDraft.waypoints[1].coordinate).isEqualTo(spot)
+        assertThat(draft.currentStoredDraft.waypoints.last().coordinate).isEqualTo(end)
     }
 
     @Test

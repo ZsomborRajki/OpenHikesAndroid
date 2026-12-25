@@ -21,8 +21,8 @@
     <string name="trail_stop_choose_destination">Επιλογή προορισμού</string>
     <string name="trail_stop_add">Προσθήκη στάσης</string>
     <string name="trail_stop_delete_description">Αφαίρεση «%1$s»</string>
-    <string name="trail_stop_move_up">Μετακίνηση πάνω</string>
-    <string name="trail_stop_move_down">Μετακίνηση κάτω</string>
+    <string name="trail_stop_move_up">Μετακίνηση πάνω, %1$s</string>
+    <string name="trail_stop_move_down">Μετακίνηση κάτω, %1$s</string>
     <string name="trail_stop_along_route">Στα %1$s της διαδρομής</string>
     <string name="trail_draft_empty_hint">Επιλέξτε αφετηρία και προορισμό παραπάνω ή πατήστε παρατεταμένα τον χάρτη.</string>
     <string name="trail_draft_try_again">Νέα δοκιμή</string>
@@ -67,7 +67,7 @@
     <string name="trail_search_offline">Δεν ήταν δυνατή η αναζήτηση μερών. Φαίνεται ότι είστε εκτός σύνδεσης.</string>
     <string name="trail_search_busy">Δεν ήταν δυνατή η αναζήτηση μερών. Η υπηρεσία αναζήτησης χαρτών είναι απασχολημένη. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="trail_search_unavailable">Δεν ήταν δυνατή η αναζήτηση μερών. Δοκιμάστε ξανά σε λίγο.</string>
-    <string name="trail_search_remove_recent_description">Αφαίρεση πρόσφατου μέρους</string>
+    <string name="trail_search_remove_recent_description">Αφαίρεση από τα πρόσφατα μέρη, %1$s</string>
     <string name="trail_place_dropped_pin">Τοποθετημένη πινέζα</string>
     <string name="trail_place_add_stop">Προσθήκη στάσης</string>
     <string name="trail_place_remove_stop">Αφαίρεση στάσης</string>
