@@ -40,9 +40,9 @@
         <item quantity="many">Відновлено %1$s (%2$d точок GPS) з попереднього сеансу. Поновіть запис або зупиніть його, щоб зберегти.</item>
         <item quantity="other">Відновлено %1$s (%2$d точки GPS) з попереднього сеансу. Поновіть запис або зупиніть його, щоб зберегти.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Енергозбереження й висока температура обмежують оновлення GPS.</string>
-    <string name="recording_notice_low_power">Енергозбереження обмежує оновлення GPS.</string>
-    <string name="recording_notice_thermal">Висока температура пристрою обмежує оновлення GPS.</string>
+    <string name="recording_notice_low_power_and_hot">Енергозбереження й висока температура збільшують інтервал між оновленнями GPS.</string>
+    <string name="recording_notice_low_power">Енергозбереження збільшує інтервал між оновленнями GPS.</string>
+    <string name="recording_notice_thermal">Висока температура пристрою збільшує інтервал між оновленнями GPS.</string>
     <string name="recording_notice_stationary">Ви досі на стежці — GPS опитується рідше, щоб заощадити заряд.</string>
     <string name="recording_notice_auto_paused">Автопауза під час зупинки. Запис поновиться автоматично, коли ви підете далі.</string>
     <string name="recording_failure_location_denied">Для запису походу потрібен дозвіл на доступ до геопозиції.</string>

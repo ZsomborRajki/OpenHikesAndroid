@@ -659,8 +659,9 @@ decision diverges them:
   which, and what happens when Android refuses. `LocationsKeptOnPhone` holds the
   locations it checks back from whatever would send them on.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
-  reminders off. Adapt location interval/accuracy under Battery Saver or thermal
-  throttling. Do not tick UI timers or redraw map overlays while backgrounded.
+  reminders off. Keep high accuracy and no minimum distance while recording.
+  Space fixes one second apart, three under Battery Saver or severe heat,
+  and five when stationary. Do not tick UI timers or redraw map overlays while backgrounded.
 - **Hike reminder buttons:** A reminder names the recording or walk it is about,
   and its button acts on that one alone, after restoring what an earlier process
   left open: a reminder outlives the process that posted it. If what was left

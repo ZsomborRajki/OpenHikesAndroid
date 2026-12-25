@@ -38,9 +38,9 @@
         <item quantity="many">Se han restaurado %1$s (%2$d puntos GPS) de tu sesión anterior. Reanuda la grabación o detenla para guardarla.</item>
         <item quantity="other">Se han restaurado %1$s (%2$d puntos GPS) de tu sesión anterior. Reanuda la grabación o detenla para guardarla.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Ahorro de batería y la temperatura alta están limitando las actualizaciones del GPS.</string>
-    <string name="recording_notice_low_power">Ahorro de batería está limitando las actualizaciones del GPS.</string>
-    <string name="recording_notice_thermal">La temperatura alta del dispositivo está limitando las actualizaciones del GPS.</string>
+    <string name="recording_notice_low_power_and_hot">El ahorro de batería y la temperatura alta aumentan el intervalo entre las actualizaciones del GPS.</string>
+    <string name="recording_notice_low_power">El ahorro de batería aumenta el intervalo entre las actualizaciones del GPS.</string>
+    <string name="recording_notice_thermal">La temperatura alta del dispositivo aumenta el intervalo entre las actualizaciones del GPS.</string>
     <string name="recording_notice_stationary">Sigues en el sendero: se reduce la frecuencia del GPS para ahorrar batería.</string>
     <string name="recording_notice_auto_paused">En pausa automática mientras estás parado. La grabación se reanuda sola cuando sigues andando.</string>
     <string name="recording_failure_location_denied">Se necesita permiso de ubicación para grabar una excursión.</string>

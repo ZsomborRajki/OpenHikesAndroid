@@ -38,9 +38,9 @@
         <item quantity="few">Vraćeno je %1$s (%2$d GPS točke) iz prethodne sesije. Nastavite snimanje ili ga zaustavite kako biste spremili.</item>
         <item quantity="other">Vraćeno je %1$s (%2$d GPS točaka) iz prethodne sesije. Nastavite snimanje ili ga zaustavite kako biste spremili.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Štednja baterije i visoka temperatura ograničavaju GPS ažuriranja.</string>
-    <string name="recording_notice_low_power">Štednja baterije ograničava GPS ažuriranja.</string>
-    <string name="recording_notice_thermal">Visoka temperatura uređaja ograničava GPS ažuriranja.</string>
+    <string name="recording_notice_low_power_and_hot">Štednja baterije i visoka temperatura produljuju razmak između GPS ažuriranja.</string>
+    <string name="recording_notice_low_power">Štednja baterije produljuje razmak između GPS ažuriranja.</string>
+    <string name="recording_notice_thermal">Visoka temperatura uređaja produljuje razmak između GPS ažuriranja.</string>
     <string name="recording_notice_stationary">Još ste na stazi – GPS se rjeđe očitava radi uštede baterije.</string>
     <string name="recording_notice_auto_paused">Automatski pauzirano dok stojite. Snimanje se automatski nastavlja kad krenete dalje.</string>
     <string name="recording_failure_location_denied">Za snimanje ture potrebno je dopuštenje za lokaciju.</string>

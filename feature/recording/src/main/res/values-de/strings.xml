@@ -36,9 +36,9 @@
         <item quantity="one">%1$s (%2$d GPS-Punkt) aus deiner letzten Sitzung wiederhergestellt. Setze die Aufzeichnung fort oder beende sie zum Speichern.</item>
         <item quantity="other">%1$s (%2$d GPS-Punkte) aus deiner letzten Sitzung wiederhergestellt. Setze die Aufzeichnung fort oder beende sie zum Speichern.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Energiesparmodus und hohe Temperatur reduzieren die GPS-Aktualisierungen.</string>
-    <string name="recording_notice_low_power">Der Energiesparmodus reduziert die GPS-Aktualisierungen.</string>
-    <string name="recording_notice_thermal">Die hohe Gerätetemperatur reduziert die GPS-Aktualisierungen.</string>
+    <string name="recording_notice_low_power_and_hot">Energiesparmodus und hohe Temperatur verlängern das Intervall zwischen GPS-Aktualisierungen.</string>
+    <string name="recording_notice_low_power">Der Energiesparmodus verlängert das Intervall zwischen GPS-Aktualisierungen.</string>
+    <string name="recording_notice_thermal">Die hohe Gerätetemperatur verlängert das Intervall zwischen GPS-Aktualisierungen.</string>
     <string name="recording_notice_stationary">Noch auf dem Weg – GPS seltener abgefragt, um Akku zu sparen.</string>
     <string name="recording_notice_auto_paused">Im Stillstand automatisch angehalten. Die Aufzeichnung läuft automatisch weiter, sobald du weitergehst.</string>
     <string name="recording_failure_location_denied">Zum Aufzeichnen einer Wanderung ist die Standortberechtigung erforderlich.</string>

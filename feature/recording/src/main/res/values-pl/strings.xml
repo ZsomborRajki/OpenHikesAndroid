@@ -40,9 +40,9 @@
         <item quantity="many">Przywrócono %1$s (%2$d punktów GPS) z poprzedniej sesji. Wznów nagrywanie lub zatrzymaj je, aby zapisać.</item>
         <item quantity="other">Przywrócono %1$s (%2$d punktu GPS) z poprzedniej sesji. Wznów nagrywanie lub zatrzymaj je, aby zapisać.</item>
     </plurals>
-    <string name="recording_notice_low_power_and_hot">Oszczędzanie baterii i wysoka temperatura ograniczają aktualizacje GPS.</string>
-    <string name="recording_notice_low_power">Oszczędzanie baterii ogranicza aktualizacje GPS.</string>
-    <string name="recording_notice_thermal">Wysoka temperatura urządzenia ogranicza aktualizacje GPS.</string>
+    <string name="recording_notice_low_power_and_hot">Oszczędzanie baterii i wysoka temperatura wydłużają odstęp między aktualizacjami GPS.</string>
+    <string name="recording_notice_low_power">Oszczędzanie baterii wydłuża odstęp między aktualizacjami GPS.</string>
+    <string name="recording_notice_thermal">Wysoka temperatura urządzenia wydłuża odstęp między aktualizacjami GPS.</string>
     <string name="recording_notice_stationary">Nadal na szlaku – rzadsze odczyty GPS, aby oszczędzać baterię.</string>
     <string name="recording_notice_auto_paused">Automatyczna przerwa na postoju. Nagrywanie wznowi się samo, gdy ruszysz dalej.</string>
     <string name="recording_failure_location_denied">Do nagrywania wędrówki potrzebne jest uprawnienie do lokalizacji.</string>
