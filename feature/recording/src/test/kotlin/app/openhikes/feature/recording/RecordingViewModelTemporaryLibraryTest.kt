@@ -52,6 +52,7 @@ class RecordingViewModelTemporaryLibraryTest {
         }
         val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart() }
         val viewModel = recordingViewModel(controller, entryCoordinator)
+        viewModel.takeStartsWhileResumed()
         val collector = launch { viewModel.uiState.collect {} }
 
         advanceUntilIdle()

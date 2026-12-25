@@ -1445,6 +1445,9 @@ class MapShellViewModel internal constructor(
         walkSwitchCoordinator.onRecordInsteadFromOffTrail(expectedWalk, onProceedToRecording)
     }
 
+    /** Only after the tile or shortcut has passed foregroundStartHandoff in MainActivity. */
+    internal fun startFromTrustedHandoff() = recordingStart.startAndShow(carrying = null)
+
     fun onConsumeProceedToRecordingRequest(token: Long) {
         recordingStart.consumeScreenRequest(token)
     }

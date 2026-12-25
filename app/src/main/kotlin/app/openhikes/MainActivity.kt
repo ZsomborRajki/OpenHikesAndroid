@@ -358,8 +358,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             when (recordingCommandCoordinator.foregroundStartHandoff()) {
                 RecordingStartHandoff.START -> {
-                    if (startsRecording) recordingEntryCoordinator.requestAutoStart()
-                    openRecordingRequestCount += 1
+                    if (startsRecording) {
+                        shellViewModel.startFromTrustedHandoff()
+                    } else {
+                        openRecordingRequestCount += 1
+                    }
                 }
                 RecordingStartHandoff.SHOW_RECORDING -> openRecordingRequestCount += 1
                 RecordingStartHandoff.CONFIRM_WALK_END -> openWalkConflictRequestCount += 1

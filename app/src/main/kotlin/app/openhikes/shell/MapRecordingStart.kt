@@ -22,8 +22,9 @@ import kotlinx.coroutines.launch
 internal data class ProceedToRecordingRequest(val token: Long)
 
 /**
- * Begins the recording a tap on the map asks for, with Record, *End Hike and Record* or *Record
- * Instead*, and has the recording screen opened, which shows what comes of it.
+ * Begins the recording a tap on the map, the tile or the launcher shortcut asks for, and opens
+ * the recording screen to show what comes of it. The tile and shortcut land here only after
+ * QuickSettingsRecordingCoordinator.foregroundStartHandoff has settled recovery and checked for a walk.
  *
  * ## One start for one tap
  *

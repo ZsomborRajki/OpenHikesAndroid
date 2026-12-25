@@ -75,6 +75,7 @@ class RecordingViewModelTest {
             motionSensorAccess = FakeMotionSensorAccess(),
             savedState = SavedStateHandle()
         )
+        viewModel.takeStartsWhileResumed()
         val store = ViewModelStore().apply { put("rec", viewModel) }
         val collector = launch { viewModel.uiState.collect {} }
 
@@ -128,6 +129,7 @@ class RecordingViewModelTest {
             motionSensorAccess = FakeMotionSensorAccess(),
             savedState = SavedStateHandle()
         )
+        viewModel.takeStartsWhileResumed()
         val store = ViewModelStore().apply { put("rec", viewModel) }
         val collector = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
@@ -164,6 +166,7 @@ class RecordingViewModelTest {
             motionSensorAccess = FakeMotionSensorAccess(),
             savedState = SavedStateHandle()
         )
+        viewModel.takeStartsWhileResumed()
         val store = ViewModelStore().apply { put("rec", viewModel) }
 
         advanceUntilIdle()

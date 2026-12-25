@@ -134,7 +134,7 @@ class MapRecordingStartTest {
     }
 
     @Test
-    fun aTilesStartIsLeftAloneByTheScreenItOpensAndCloses() = runTest {
+    fun aRequestFromAnotherShellIsLeftAloneWhenThisScreenCloses() = runTest {
         val start = mapStart()
         entry.requestAutoStart()
 

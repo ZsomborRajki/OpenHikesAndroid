@@ -60,6 +60,7 @@ class RecordingLocationRequestViewModelTest {
         )
         val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
         val viewModel = viewModel(SavedStateHandle(), entryCoordinator)
+        viewModel.takeStartsWhileResumed()
         advanceUntilIdle()
 
         viewModel.onAction(RecordingAction.Start)
@@ -78,6 +79,7 @@ class RecordingLocationRequestViewModelTest {
         val gate = MapFocusGate()
         val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
         val viewModel = viewModel(SavedStateHandle(), entryCoordinator, gate)
+        viewModel.takeStartsWhileResumed()
         advanceUntilIdle()
         assertThat(viewModel.locationRequests.takeQuestion()).isTrue()
 
@@ -90,6 +92,28 @@ class RecordingLocationRequestViewModelTest {
         viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
         advanceUntilIdle()
         assertThat(controller.startSeeds).containsExactly(seed)
+    }
+
+    @Test
+    fun aClosingEntryLeavesTheQuestionToTheScreenOpenedForIt() = runTest {
+        val entry = RecordingEntryCoordinator()
+        val closing = viewModel(SavedStateHandle(), entry)
+        val starts = closing.takeStartsWhileResumed()
+        advanceUntilIdle()
+        starts.cancel()
+        entry.requestAutoStart()
+        advanceUntilIdle()
+        assertThat(entry.pendingAutoStart.value).isTrue()
+        assertThat(closing.locationRequests.request.value).isNull()
+
+        val opened = viewModel(SavedStateHandle(), entry)
+        opened.takeStartsWhileResumed()
+        advanceUntilIdle()
+        assertThat(opened.locationRequests.request.value).isNotNull()
+        assertThat(entry.pendingAutoStart.value).isFalse()
+        opened.onAction(RecordingAction.PermissionResult(grantedFine = true))
+        advanceUntilIdle()
+        assertThat(controller.startCount).isEqualTo(1)
     }
 
     private fun viewModel(

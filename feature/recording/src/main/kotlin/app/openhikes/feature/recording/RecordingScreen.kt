@@ -30,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -76,6 +77,10 @@ fun RecordingRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dialogs = viewModel.dialogs.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
+    LifecycleResumeEffect(viewModel) {
+        val starts = viewModel.takeStartsWhileResumed()
+        onPauseOrDispose { starts.cancel() }
+    }
     RecordingRouteEffects(
         uiState = uiState,
         locationRequests = viewModel.locationRequests,
