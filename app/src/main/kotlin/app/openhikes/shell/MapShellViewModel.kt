@@ -382,7 +382,6 @@ class MapShellViewModel internal constructor(
 
     /** Where the map opens, or `null` while that is still being read from disk. */
     val initialCameraState: StateFlow<MapCameraState?> = launchCamera.initialCamera
-    val latestCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
     val isMapRotated: StateFlow<Boolean> = cameraStateFlow
         .map { it.isRotatedOrTilted }
         .distinctUntilChanged()

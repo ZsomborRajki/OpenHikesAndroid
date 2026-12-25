@@ -212,7 +212,7 @@ class QuickSettingsRecordingCoordinatorTest {
 
         assertThat(firstTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
         assertThat(recording.state.value.sessionId).isEqualTo("rec-1")
-        assertThat(coordinator.currentControlState(storedSnapshot = null))
+        assertThat(coordinator.currentPresentation(storedSnapshot = null).controlState)
             .isEqualTo(HikeRecordingControlState.SAVE_FAILED)
 
         val secondTap = coordinator.toggleRecording()
@@ -222,7 +222,8 @@ class QuickSettingsRecordingCoordinatorTest {
         assertThat(recording.state.value.canRetrySave).isTrue()
 
         assertThat(recording.retrySave().isSuccess).isTrue()
-        assertThat(coordinator.currentControlState(storedSnapshot = null)).isEqualTo(HikeRecordingControlState.IDLE)
+        assertThat(coordinator.currentPresentation(storedSnapshot = null).controlState)
+            .isEqualTo(HikeRecordingControlState.IDLE)
     }
 
     @Test
@@ -255,8 +256,9 @@ class QuickSettingsRecordingCoordinatorTest {
             updatedAtEpochMillis = 1_750_000_100_000L
         )
 
-        assertThat(coordinator.currentControlState(storedSnapshot = null)).isEqualTo(HikeRecordingControlState.IDLE)
-        assertThat(coordinator.currentControlState(storedSnapshot = storedPaused))
+        assertThat(coordinator.currentPresentation(storedSnapshot = null).controlState)
+            .isEqualTo(HikeRecordingControlState.IDLE)
+        assertThat(coordinator.currentPresentation(storedSnapshot = storedPaused).controlState)
             .isEqualTo(HikeRecordingControlState.PAUSED)
     }
 
@@ -282,7 +284,7 @@ class QuickSettingsRecordingCoordinatorTest {
             updateDispatcher = dispatcher
         )
 
-        assertThat(coordinator.currentControlState(staleA)).isEqualTo(HikeRecordingControlState.RECORDING)
+        assertThat(coordinator.currentPresentation(staleA).controlState).isEqualTo(HikeRecordingControlState.RECORDING)
 
         val outcome = coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.RECORDING)
 
@@ -290,7 +292,7 @@ class QuickSettingsRecordingCoordinatorTest {
         assertThat(store.loadRecording()).isNull()
         assertThat(dispatcher.trailUpdates).isEqualTo(1)
         assertThat(dispatcher.tileUpdates).isEqualTo(1)
-        assertThat(coordinator.currentControlState(staleA)).isEqualTo(HikeRecordingControlState.IDLE)
+        assertThat(coordinator.currentPresentation(staleA).controlState).isEqualTo(HikeRecordingControlState.IDLE)
 
         // Now that the tile shows Start, the next tap starts normally.
         assertThat(coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.IDLE))
@@ -535,7 +537,6 @@ class QuickSettingsRecordingCoordinatorTest {
             val id = stateFlow.value.sessionId ?: return null
             return SettledRecordingStop(sessionId = id, step = nextStopStep)
         }
-        override suspend fun suggestedTitle(): String = "Morning Hike"
         override suspend fun suggestedTitleForSession(expectedSessionId: String): String = "Morning Hike"
         override suspend fun stop(
             customName: String?,

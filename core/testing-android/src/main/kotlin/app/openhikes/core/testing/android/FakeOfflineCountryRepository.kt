@@ -2,6 +2,7 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.OfflineDownloadExecutionResult
+import app.openhikes.core.data.OfflineDownloadExecutionStep
 import app.openhikes.core.data.OfflineRemovalOutcome
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineCountriesState
@@ -272,9 +273,13 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
         }
     }
 
-    override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult {
+    override suspend fun runScheduledDownloadStep(
+        countryId: String,
+        waitedForTryAt: Long?
+    ): OfflineDownloadExecutionStep {
         val current = stateFlow.value
-        val download = current.downloads[countryId] ?: return OfflineDownloadExecutionResult.CANCELLED
+        val download = current.downloads[countryId]
+            ?: return OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.CANCELLED)
         val previous = current.installed[countryId]
         val sameBuild = previous != null && previous.country.build == download.country.build
         val record = InstalledCountryRecord(
@@ -289,6 +294,6 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
                 downloads = it.downloads - countryId
             )
         }
-        return OfflineDownloadExecutionResult.COMPLETED
+        return OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.COMPLETED, download.attemptId)
     }
 }

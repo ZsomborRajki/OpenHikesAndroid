@@ -99,27 +99,6 @@ internal object OpenHikesLabelStyle {
     /** The point names placed under the hiking routes' signs, with the town's other details. */
     val DETAILS = MEDICAL + LODGING + FOOD + keys(OpenHikesLabelCategory.BUS_STOP) + PARKING + POINTS + AREAS
 
-    /**
-     * The groups each look is chosen by. MapLibre refuses a `match` that names a category twice,
-     * and refuses the whole layer with it, so no category may stand in two groups of one look.
-     */
-    val SIZE_GROUPS = listOf(MAJOR_PLACES, PLACES, MINOR_PLACES, WATER, PARKS)
-    val INK_GROUPS = listOf(
-        MINOR_PLACES,
-        WATER,
-        PARKS,
-        HUTS,
-        SUMMITS_AND_VIEWS,
-        TRANSIT,
-        MEDICAL,
-        LODGING,
-        FOOD,
-        PARKING,
-        POINTS,
-        AREAS
-    )
-    val FACE_GROUPS = listOf(MAJOR_PLACES, WATER)
-
     /** Sizes at [SIZE_ZOOM_LOW], [SIZE_ZOOM_MID] and [SIZE_ZOOM_HIGH]. */
     val MAJOR_PLACE_SIZES = Triple(12.sp, 15.sp, 18.sp)
     val PLACE_SIZES = Triple(11.sp, 13.sp, 15.sp)

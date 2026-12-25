@@ -39,7 +39,6 @@ internal object OpenHikesRoadStyle {
     val RAILWAY_DASH_PATTERN: List<Number> = listOf(8.0, 8.0)
 
     /** Light rail, narrow gauge, funicular, and monorail tracks. */
-    val RAILWAY_LIGHT_DETAILS: List<String> = listOf("light_rail", "narrow_gauge", "funicular", "monorail")
     val RAILWAY_LIGHT_WIDTHS: List<Pair<Int, Float>> = listOf(10 to 0.75f, 12 to 1.0f, 13 to 2.0f)
 
     /** Tram tracks. */

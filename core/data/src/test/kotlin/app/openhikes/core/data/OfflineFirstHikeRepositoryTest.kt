@@ -429,13 +429,6 @@ class OfflineFirstHikeRepositoryTest {
             delegate.upsert(entity)
         }
 
-        override suspend fun upsertAll(entities: List<HikeLocalStateEntity>) {
-            if (failUpsert) {
-                throw SQLiteException("Simulated local DB write failure")
-            }
-            delegate.upsertAll(entities)
-        }
-
         override suspend fun insertIgnore(entity: HikeLocalStateEntity): Long {
             if (failUpsert) {
                 throw SQLiteException("Simulated local DB write failure")

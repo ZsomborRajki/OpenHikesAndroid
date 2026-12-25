@@ -43,9 +43,6 @@ interface FollowServiceStarter {
      * foreground says so through [TrailFollowController.onServiceRefused].
      */
     fun start(sessionId: Long = 0L): Boolean
-
-    /** The follow is over. The system's service stops itself on [TrailFollowController.state]. */
-    fun stop()
 }
 
 /**
@@ -155,10 +152,7 @@ class TrailFollowController @Inject constructor(
             // or one the write under way drops, is never followed or pinned. The service, started
             // for nothing, stops itself.
             val trail = trails.startFollowing(hikeId) { it.isFollowable }
-            if (trail == null) {
-                service.stop()
-                return@synchronized false
-            }
+            if (trail == null) return@synchronized false
             noteNotFollowed()
             pendingPromotionId = sessionId
             refusableHikeId = hikeId
@@ -243,7 +237,6 @@ class TrailFollowController @Inject constructor(
         mutablePosition.value = null
         mutableTrail.value = null
         trails.stopFollowing()
-        service.stop()
     }
 
     /** Turned off, a warning on screen goes too. */
@@ -273,7 +266,6 @@ class TrailFollowController @Inject constructor(
             if (follower.reading.hasReachedEnd) {
                 // The end of the trail: nothing more to match, so the location and the service go.
                 following.fixes?.cancel()
-                service.stop()
             }
         }
     }

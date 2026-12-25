@@ -70,14 +70,12 @@ class RouteBlobCodecTest {
         assertThrows(IllegalArgumentException::class.java) {
             RouteBlobCodec.decode(truncated)
         }
-        assertThat(RouteBlobCodec.decodeOrEmpty(truncated)).isEmpty()
         assertThat(RouteBlobCodec.decodeChunksOrEmpty(listOf(truncated))).isEmpty()
 
         val wrongVersion = byteArrayOf(99, 0, 0, 0, 0)
         assertThrows(IllegalArgumentException::class.java) {
             RouteBlobCodec.decode(wrongVersion)
         }
-        assertThat(RouteBlobCodec.decodeOrEmpty(wrongVersion)).isEmpty()
     }
 
     @Test

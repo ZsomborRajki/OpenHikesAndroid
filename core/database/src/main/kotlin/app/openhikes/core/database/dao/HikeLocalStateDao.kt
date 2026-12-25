@@ -32,9 +32,6 @@ interface HikeLocalStateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: HikeLocalStateEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(entities: List<HikeLocalStateEntity>)
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(entity: HikeLocalStateEntity): Long
 

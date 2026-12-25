@@ -721,7 +721,7 @@ class MapShellViewModelTest {
 
         assertThat(shellVm.initialCameraState.value)
             .isEqualTo(MapCameraState(center = cached, zoom = MapLaunchCamera.HIKER_ZOOM))
-        assertThat(shellVm.latestCameraState.value.center).isEqualTo(cached)
+        assertThat(shellVm.mapCenter()).isEqualTo(cached)
         assertThat(claimCoordinator.pendingCameraCommand.value).isNull()
         assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(0)
     }

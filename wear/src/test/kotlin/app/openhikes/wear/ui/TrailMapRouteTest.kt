@@ -101,8 +101,6 @@ class TrailMapRouteTest {
 
     private object AlwaysStarts : FollowServiceStarter {
         override fun start(sessionId: Long) = true
-
-        override fun stop() = Unit
     }
 
     private object NoCompass : WatchCompass {

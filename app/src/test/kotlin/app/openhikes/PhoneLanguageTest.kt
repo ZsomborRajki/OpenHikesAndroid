@@ -43,6 +43,16 @@ class PhoneLanguageTest {
         assertThat(packagedTags - allowedTags.toSet()).isEmpty()
     }
 
+    @Test
+    fun spokenWarningsUseThePackagedTranslationForEveryDeclaredLanguage() {
+        for (tag in packagedLocaleConfig()) {
+            val localized = localizedContext(tag)
+            val message = app.openhikes.core.location.R.string.junction_warnings_enabled_announcement
+            assertWithMessage(tag).that(JunctionCueFormatter.warningsEnabledAnnouncement(localized))
+                .isEqualTo(localized.getString(message))
+        }
+    }
+
     // Robolectric omits the manifest's localeConfig pointer from ApplicationInfo.
     private fun packagedLocaleConfig(): List<String> = context.resources.getXml(R.xml.locales_config).use { config ->
         buildList {

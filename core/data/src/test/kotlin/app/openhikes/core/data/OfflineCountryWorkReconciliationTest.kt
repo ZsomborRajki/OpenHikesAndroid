@@ -91,7 +91,8 @@ class OfflineCountryWorkReconciliationTest {
 
             // Reconnecting unmetered Wi-Fi lets the existing queued work finish exactly once.
             harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
             assertThat(reopened.state.value.installed.keys).containsExactly("AT")
             assertThat(reopened.state.value.downloads).isEmpty()
@@ -135,13 +136,15 @@ class OfflineCountryWorkReconciliationTest {
             }
             harness.assertDownloadingWithNothingToWaitFor(reopened)
             harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
             server.manifest = OfflineCountryManifest(1, listOf(buildCountry("AT", "20261201", update)))
             reopened.refreshCatalog()
             reopened.downloadCountry("AT")
             harness.assertDownloadingWithNothingToWaitFor(reopened)
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(reopened.state.value.installed["AT"]?.country?.build).isEqualTo("20261201")
         } finally {
             harness.archives.close()
@@ -169,7 +172,7 @@ class OfflineCountryWorkReconciliationTest {
             harness.executor.maxAttemptBytes = sliceBudget
             harness.repository.refreshCatalog()
             harness.repository.downloadCountry("AT")
-            assertThat(harness.repository.runScheduledDownload("AT"))
+            assertThat(harness.repository.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
             val partialFile = harness.store.partialFileFor(austria.files.single())
             assertThat(partialFile.length()).isEqualTo(sliceBudget)
@@ -193,7 +196,8 @@ class OfflineCountryWorkReconciliationTest {
 
             // Remaining slice resumes from byte 40 and installs cleanly.
             harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
-            assertThat(reopenedRunning.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopenedRunning.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.recordedStartOffsets.last()).isEqualTo(sliceBudget)
             assertThat(reopenedRunning.state.value.installed.keys).containsExactly("AT")
         } finally {
@@ -229,7 +233,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
             assertThat(reopened.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
             assertThat(harness.scheduler.enqueuedIds).hasSize(1)
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
             assertThat(server.transferCount).isEqualTo(0)
 
             // Seed a partial file and fail retry's enqueue: partial bytes stay intact for the next retry.
@@ -246,7 +250,8 @@ class OfflineCountryWorkReconciliationTest {
             harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
             reopened.retryDownload("AT")
             assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.recordedStartOffsets.single()).isEqualTo(32L)
             assertThat(reopened.state.value.installed.keys).containsExactly("AT")
         } finally {
@@ -386,7 +391,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
 
             assertThat(
-                harness.repository.runScheduledDownload("AT")
+                harness.repository.runScheduledDownloadStep("AT").result
             ).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
             assertThat(harness.repository.state.value.installed["AT"]?.country?.build).isEqualTo("20261201")
@@ -439,7 +444,8 @@ class OfflineCountryWorkReconciliationTest {
 
             // The original request runs when Wi-Fi returns and installs exactly once, without a new request.
             harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
             assertThat(harness.scheduler.enqueuedIds).containsExactly("AT", "DE")
             assertThat(reopened.state.value.installed.keys).containsExactly("AT")
@@ -468,7 +474,7 @@ class OfflineCountryWorkReconciliationTest {
             harness.executor.maxAttemptBytes = sliceBudget
             harness.repository.refreshCatalog()
             harness.repository.downloadCountry("AT")
-            assertThat(harness.repository.runScheduledDownload("AT"))
+            assertThat(harness.repository.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
             val askedFor = harness.scheduler.enqueuedIds.toList()
             harness.scheduler.failingLookups = Int.MAX_VALUE
@@ -484,7 +490,8 @@ class OfflineCountryWorkReconciliationTest {
 
             reopened.retryDownload("AT")
             assertThat(harness.scheduler.enqueuedIds).hasSize(askedFor.size + 1)
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.recordedStartOffsets.last()).isEqualTo(sliceBudget)
             assertThat(reopened.state.value.installed.keys).containsExactly("AT")
         } finally {
@@ -545,7 +552,8 @@ class OfflineCountryWorkReconciliationTest {
             val reopened = harness.newRepository()
             reopened.ensurePrepared()
             assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             reopened.start()
             assertThat(server.transferCount).isEqualTo(1)
             assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
@@ -573,12 +581,13 @@ class OfflineCountryWorkReconciliationTest {
             harness.executor.maxAttemptBytes = sliceBudget
             harness.repository.refreshCatalog()
             harness.repository.downloadCountry("AT")
-            assertThat(harness.repository.runScheduledDownload("AT"))
+            assertThat(harness.repository.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
 
             // The next slice hits an unusable range response, a terminal failure.
             server.failNextTransfer = true
-            assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(harness.repository.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.FAILED)
             assertThat(harness.repository.state.value.downloads["AT"]?.failure)
                 .isEqualTo(OfflineDownloadFailure.CONNECTION)
             val transfersAtFailure = server.transferCount
@@ -591,7 +600,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(restored?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
             assertThat(restored?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
             assertThat(restored?.writtenBytes).isEqualTo(sliceBudget)
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
             assertThat(server.transferCount).isEqualTo(transfersAtFailure)
             val partialFile = harness.store.partialFileFor(file)
             assertThat(partialFile.length()).isEqualTo(sliceBudget)
@@ -599,7 +608,8 @@ class OfflineCountryWorkReconciliationTest {
             // Only the hiker's retry transfers again, from the kept partial bytes.
             harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
             reopened.retryDownload("AT")
-            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(reopened.runScheduledDownloadStep("AT").result)
+                .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.recordedStartOffsets.last()).isEqualTo(sliceBudget)
             assertThat(reopened.state.value.installed.keys).containsExactly("AT")
         } finally {
@@ -661,7 +671,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(repo.state.value.downloads["DE"]?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
             assertThat(repo.state.value.downloads["DE"]?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
             assertThat(harness.scheduler.enqueuedIds).isEmpty()
-            assertThat(repo.runScheduledDownload("DE")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(repo.runScheduledDownloadStep("DE").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
             assertThat(server.transferCount).isEqualTo(0)
         } finally {
             harness.archives.close()

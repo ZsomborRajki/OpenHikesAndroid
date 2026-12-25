@@ -60,7 +60,7 @@ class OfflineCountryInstallSyncTest {
         }
         onSyncDirectory = { steps += step(it) }
 
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         assertThat(steps).containsExactly(
             Step("AT-20261201.pmtiles", installed = EARLIER_FILES, listedBuild = EARLIER),
@@ -77,7 +77,7 @@ class OfflineCountryInstallSyncTest {
         val refused = device.store.stagedFileFor(newerFile(OfflineFileRole.DETAIL))
         onSyncFile = { if (it == refused) throw SyncFailedException("No space left on device") }
 
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
 
         assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.SPACE)
         assertThat(repository.state.value.downloads["AT"]?.stagedRoles).containsExactly(OfflineFileRole.BASEMAP)
@@ -89,7 +89,7 @@ class OfflineCountryInstallSyncTest {
         onSyncFile = {}
         val transfersBefore = device.server.transferCount
         repository.retryDownload("AT")
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(device.server.transferCount).isEqualTo(transfersBefore + 1)
         assertThat(listedBuild()).isEqualTo(NEWER)
         assertThat(installedFiles()).isEqualTo(NEWER_FILES)
@@ -109,7 +109,7 @@ class OfflineCountryInstallSyncTest {
         val revision = device.archives.archiveRevision.value
         repository.downloadCountry("AT")
 
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
 
         assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.DAMAGED)
         assertThat(repository.state.value.installed["AT"]?.country?.build).isEqualTo(EARLIER)
@@ -137,7 +137,7 @@ class OfflineCountryInstallSyncTest {
             }
         }
 
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
         assertThat(staged.readBytes()).isEqualTo(device.archive)
         assertThat(repository.failureOf("AT")).isNull()
     }
@@ -157,7 +157,7 @@ class OfflineCountryInstallSyncTest {
         }
 
         val startup = async { repository.start() }
-        val worker = async { repository.runScheduledDownload("AT") }
+        val worker = async { repository.runScheduledDownloadStep("AT").result }
         startup.await()
         worker.await()
 
@@ -180,7 +180,7 @@ class OfflineCountryInstallSyncTest {
             answered += tap.isCompleted
         }
 
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         assertThat(answered).containsExactly(true, true)
     }

@@ -257,10 +257,6 @@ class OpenHikesReliefContourTileProviderTest {
         }
 
         override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer = answerFor(tile)
-
-        override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = answerFor(tile)
-
-        override suspend fun holdsSquares(tile: TileAddress): Boolean = true
     }
 
     private class FakeTileNetworkPolicy(allowInteractive: Boolean) : TileNetworkPolicy {

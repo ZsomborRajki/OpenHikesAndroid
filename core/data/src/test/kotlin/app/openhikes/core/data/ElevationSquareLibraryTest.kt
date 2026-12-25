@@ -275,7 +275,8 @@ class ElevationSquareLibraryTest {
         override suspend fun extendCountry(countryId: String) = Unit
         override suspend fun trimCountry(countryId: String) = OfflineRemovalOutcome.NothingToRemove
         override suspend fun retryRemoval(removal: OfflineRemoval) = OfflineRemovalOutcome.NothingToRemove
-        override suspend fun runScheduledDownload(countryId: String) = OfflineDownloadExecutionResult.COMPLETED
+        override suspend fun runScheduledDownloadStep(countryId: String, waitedForTryAt: Long?) =
+            OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.COMPLETED)
     }
 
     private fun squaresFor(coord: GeoCoordinate): Set<ElevationSquare> =

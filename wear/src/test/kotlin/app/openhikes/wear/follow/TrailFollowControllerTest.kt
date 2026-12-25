@@ -81,7 +81,6 @@ class TrailFollowControllerTest {
     }
 
     private class FakeService : FollowServiceStarter {
-        var running = false
         var refuses = false
         var lastSessionId: Long? = null
         var duringStart: (() -> Unit)? = null
@@ -90,12 +89,7 @@ class TrailFollowControllerTest {
             lastSessionId = sessionId
             duringStart?.invoke()
             if (refuses) return false
-            running = true
             return true
-        }
-
-        override fun stop() {
-            running = false
         }
     }
 
@@ -279,7 +273,6 @@ class TrailFollowControllerTest {
 
         assertThat(controller.start("hike-1")).isFalse()
         assertThat(controller.state.value).isNull()
-        assertThat(service.running).isFalse()
     }
 
     @Test
@@ -311,7 +304,6 @@ class TrailFollowControllerTest {
         val controller = controller(keptTrails())
 
         assertThat(controller.start("other")).isFalse()
-        assertThat(service.running).isFalse()
     }
 
     @Test
@@ -321,7 +313,7 @@ class TrailFollowControllerTest {
 
         assertThat(controller.start("hike-1")).isTrue()
         runCurrent()
-        assertThat(service.running).isTrue()
+        assertThat(service.lastSessionId).isNotNull()
         assertThat(trails.followingHikeId).isEqualTo("hike-1")
 
         var at = 0.0
@@ -548,7 +540,6 @@ class TrailFollowControllerTest {
         }
 
         assertThat(controller.state.value?.reading?.hasReachedEnd).isTrue()
-        assertThat(service.running).isFalse()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
     }
 
@@ -563,7 +554,6 @@ class TrailFollowControllerTest {
         runCurrent()
 
         assertThat(controller.state.value).isNull()
-        assertThat(service.running).isFalse()
         assertThat(trails.followingHikeId).isNull()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
     }
@@ -579,7 +569,6 @@ class TrailFollowControllerTest {
         runCurrent()
 
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
-        assertThat(service.running).isFalse()
     }
 
     @Test
@@ -595,7 +584,7 @@ class TrailFollowControllerTest {
         runCurrent()
 
         assertThat(controller.state.value?.hikeId).isEqualTo("hike-2")
-        assertThat(service.running).isTrue()
+        assertThat(service.lastSessionId).isNotNull()
         assertThat(trails.followingHikeId).isEqualTo("hike-2")
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(1)
     }
@@ -610,7 +599,6 @@ class TrailFollowControllerTest {
         runCurrent()
 
         assertThat(controller.state.value).isNull()
-        assertThat(service.running).isFalse()
         assertThat(trails.followingHikeId).isNull()
     }
 
@@ -653,13 +641,11 @@ class TrailFollowControllerTest {
 
         assertThat(controller.state.value).isNull()
         assertThat(controller.locationLostHikeId.value).isEqualTo("hike-1")
-        assertThat(service.running).isFalse()
         assertThat(trails.followingHikeId).isNull()
 
         location.isOn = true
         runCurrent()
         assertThat(controller.state.value).isNull()
-        assertThat(service.running).isFalse()
     }
 
     @Test
@@ -688,7 +674,6 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value).isNull()
         assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-1")
         assertThat(trails.followingHikeId).isNull()
-        assertThat(service.running).isFalse()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
         assertThat(taps).isEmpty()
 
@@ -699,7 +684,7 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value?.hikeId).isEqualTo("hike-1")
         assertThat(controller.serviceRefusedHikeId.value).isNull()
         assertThat(trails.followingHikeId).isEqualTo("hike-1")
-        assertThat(service.running).isTrue()
+        assertThat(service.lastSessionId).isNotNull()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(1)
     }
 
@@ -723,7 +708,7 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value?.hikeId).isEqualTo("hike-2")
         assertThat(controller.serviceRefusedHikeId.value).isNull()
         assertThat(trails.followingHikeId).isEqualTo("hike-2")
-        assertThat(service.running).isTrue()
+        assertThat(service.lastSessionId).isNotNull()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(1)
 
         // A late refusal matching the active follow ends it and reports the refusal.
@@ -733,7 +718,6 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value).isNull()
         assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-2")
         assertThat(trails.followingHikeId).isNull()
-        assertThat(service.running).isFalse()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
     }
 
@@ -752,7 +736,6 @@ class TrailFollowControllerTest {
 
         assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-1")
         assertThat(trails.followingHikeId).isNull()
-        assertThat(service.running).isFalse()
     }
 
     @Test
@@ -787,7 +770,6 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value).isNull()
         assertThat(controller.serviceRefusedHikeId.value).isNull()
         assertThat(trails.followingHikeId).isNull()
-        assertThat(service.running).isFalse()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
     }
 

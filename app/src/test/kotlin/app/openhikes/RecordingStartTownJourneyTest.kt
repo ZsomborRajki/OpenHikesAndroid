@@ -93,11 +93,11 @@ class RecordingStartTownJourneyTest {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             startRecordingAndWalk()
             composeRule.waitUntilMainLooperShows {
-                runBlocking { recordingController.suggestedTitle() }.startsWith("$TOWN – ")
+                recordingController.currentOffer().startsWith("$TOWN – ")
             }
             // Asked once, about where the walk began.
             assertThat(townSource.askedStarts).containsExactly(GeoCoordinate(FIRST_LATITUDE, LONGITUDE))
-            val offered = runBlocking { recordingController.suggestedTitle() }
+            val offered = recordingController.currentOffer()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
@@ -118,7 +118,7 @@ class RecordingStartTownJourneyTest {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             startRecordingAndWalk()
             composeRule.waitUntilMainLooperShows { townSource.askedStarts.isNotEmpty() }
-            val offered = runBlocking { recordingController.suggestedTitle() }
+            val offered = recordingController.currentOffer()
             assertThat(offered).doesNotContain(TOWN)
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()

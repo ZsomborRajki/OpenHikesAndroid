@@ -40,6 +40,7 @@ import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +50,54 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WalkShareCardRendererTest {
+    /**
+     * Renders the route box alone onto a transparent bitmap at 1 px per logical unit for
+     * deterministic rendering verification (e.g. confirming paused transfers are never drawn).
+     */
+    private fun renderRouteBoxBitmap(
+        shape: WalkShareRouteShape,
+        style: WalkShareBoxStyle,
+        colorArgb: Int,
+        metric: Float = 1f
+    ): Bitmap {
+        val drawing = WalkShareBoxDrawing.Route(
+            metric = metric,
+            style = style,
+            shape = shape,
+            colors = WalkShareTrailColors(
+                lineArgb = colorArgb,
+                casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY)
+            )
+        )
+        val total = ceil(drawing.size.width).toInt().coerceAtLeast(1)
+        val bitmap = createBitmap(total, total, Bitmap.Config.ARGB_8888)
+        drawing.draw(Canvas(bitmap), WalkShareLayout.BACKING_OPACITY.toFloat())
+        return bitmap
+    }
+
+    /**
+     * Renders the elevation box alone onto a transparent bitmap at 1 px per logical unit, for
+     * verifying that a pause or a gap between GPX segments is never drawn across.
+     */
+    private fun renderElevationBoxBitmap(shape: WalkShareElevationShape, colorArgb: Int, metric: Float = 1f): Bitmap {
+        val drawing = WalkShareBoxDrawing.Elevation(
+            metric = metric,
+            style = WalkShareBoxStyle.BARE,
+            shape = shape,
+            colors = WalkShareTrailColors(
+                lineArgb = colorArgb,
+                casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY)
+            )
+        )
+        val bitmap = createBitmap(
+            ceil(drawing.size.width).toInt().coerceAtLeast(1),
+            ceil(drawing.size.height).toInt().coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888
+        )
+        drawing.draw(Canvas(bitmap), WalkShareLayout.BACKING_OPACITY.toFloat())
+        return bitmap
+    }
+
     private val captions: Map<WalkShareStat, String> = mapOf(
         WalkShareStat.DISTANCE to "Distance",
         WalkShareStat.ASCENT to "Ascent",
@@ -335,7 +384,7 @@ class WalkShareCardRendererTest {
             ),
             walked = emptyList()
         )
-        val bitmap = WalkShareCardRenderer.renderElevationBoxBitmap(shape, Color.WHITE, metric = 2f)
+        val bitmap = renderElevationBoxBitmap(shape, Color.WHITE, metric = 2f)
         val padding = WalkShareCardMetrics.BARE_PADDING * 2f
         val width = WalkShareCardMetrics.ELEVATION_WIDTH * 2f
         fun column(share: Float): List<Int> {
@@ -411,7 +460,7 @@ class WalkShareCardRendererTest {
 
         for (walked in listOf(false, true)) {
             val shape = WalkShareRouteShape.fromProfile(profile, walk, trailMatchesWalk = walked)
-            val bitmap = WalkShareCardRenderer.renderRouteBoxBitmap(
+            val bitmap = renderRouteBoxBitmap(
                 shape = shape,
                 style = WalkShareBoxStyle.BARE,
                 colorArgb = Color.WHITE,

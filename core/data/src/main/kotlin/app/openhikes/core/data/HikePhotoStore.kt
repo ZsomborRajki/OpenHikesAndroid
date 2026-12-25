@@ -52,8 +52,6 @@ interface HikePhotoStore {
         gracePeriodMillis: Long = ORPHAN_GRACE_PERIOD_MILLIS
     ): Int
 
-    fun isRemoved(photoId: String): Boolean
-
     companion object {
         const val DIRECTORY_NAME = LibraryStorage.PHOTO_DIRECTORY_NAME
         const val THUMBNAILS_DIR_NAME = "thumbnails"
@@ -185,8 +183,6 @@ internal class DiskHikePhotoStore(
             archiveWrites.unlock()
         }
     }
-
-    override fun isRemoved(photoId: String): Boolean = removedIds.contains(photoId)
 
     private suspend fun readCachedDiskThumbnail(photo: HikePhoto): ByteArray? = withContext(ioDispatcher) {
         val file = File(thumbnailsDir, photo.thumbnailFileName)

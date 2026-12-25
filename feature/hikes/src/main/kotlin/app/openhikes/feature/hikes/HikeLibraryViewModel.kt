@@ -291,10 +291,6 @@ class HikeLibraryViewModel @Inject constructor(
         orderActions.trySend(OrderAction.Move(nextIds))
     }
 
-    fun onImportGpxUri(uriString: String) {
-        onImportGpxUris(listOf(uriString))
-    }
-
     /**
      * Imports the files picked in one trip to the picker, one after another, and hands every hike
      * they kept to [GpxImportLandings] as one landing once the last is done or the hiker stops.

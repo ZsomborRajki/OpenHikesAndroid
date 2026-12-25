@@ -233,8 +233,6 @@ class WatchRecorderClockChangeTest {
                 tapper = {},
                 service = object : FollowServiceStarter {
                     override fun start(sessionId: Long) = true
-
-                    override fun stop() = Unit
                 },
                 junctionWarnings = { flowOf(true) },
                 clock = hikeClock,

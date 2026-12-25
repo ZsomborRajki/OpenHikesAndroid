@@ -119,7 +119,7 @@ internal fun OfflineCountryRepository.failureOf(countryId: String) = state.value
 internal suspend fun OfflineCountryRepository.failAsDamaged(countryId: String) {
     refreshCatalog()
     downloadCountry(countryId)
-    assertThat(runScheduledDownload(countryId)).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+    assertThat(runScheduledDownloadStep(countryId).result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
     assertThat(failureOf(countryId)).isEqualTo(OfflineDownloadFailure.DAMAGED)
 }
 

@@ -37,28 +37,6 @@ internal data class ResolvedSpeechLanguage(
  * with a matching installed TTS voice so spoken text, distance units, and voice always agree.
  */
 internal object JunctionSpeechLocaleSelector {
-    val SUPPORTED_LOCALE_TAGS: List<String> = listOf(
-        "en-US",
-        "de",
-        "fr",
-        "es",
-        "it",
-        "ru",
-        "pl",
-        "uk",
-        "ro",
-        "nl",
-        "hr",
-        "tr",
-        "el",
-        "hu",
-        "cs",
-        "pt-BR",
-        "pt-PT",
-        "sv",
-        "ja"
-    )
-
     private const val SCORE_EXACT_VARIANT = 4
     private const val SCORE_EXACT_COUNTRY = 3
     private const val SCORE_CATALOG_COUNTRY = 2

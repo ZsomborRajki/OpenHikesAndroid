@@ -410,22 +410,6 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         return moved || addedPause
     }
 
-    fun pullBounds(
-        aroundMeters: Double,
-        reachMeters: Double,
-        runDistanceRange: ClosedFloatingPointRange<Double>? = null
-    ): ClosedFloatingPointRange<Double>? = line?.takeIf { !isSelectingStretch && canMakeSteps }?.let { currentLine ->
-        RouteEditPull.bounds(
-            line = currentLine,
-            aroundMeters = aroundMeters,
-            reachMeters = reachMeters,
-            keptRange = startMeters..max(startMeters, endMeters),
-            junctionMeters = junctionMeters,
-            runDistanceRange = runDistanceRange,
-            forks = lineForks
-        )
-    }
-
     fun beginPull(coordinate: GeoCoordinate, reachMeters: Double): Boolean {
         val currentLine = line?.takeIf { !isSelectingStretch && canMakeSteps } ?: return false
         val pull = RouteEditPull.begin(

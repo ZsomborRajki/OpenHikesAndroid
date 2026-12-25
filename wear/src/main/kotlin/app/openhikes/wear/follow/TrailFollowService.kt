@@ -85,8 +85,8 @@ class TrailFollowService : Service() {
     /**
      * Every start enters the foreground before anything else, even when the follow already ended:
      * a service started with `startForegroundService` that stops before `startForeground` takes
-     * the app down. That is also why the app never stops it from outside
-     * ([SystemFollowServiceStarter.stop]): it stops itself once the follow is over, with the id of
+     * the app down. That is also why the app never stops it from outside.
+     * Instead, it stops itself once the follow is over, with the id of
      * its latest start, so a follow started meanwhile keeps it.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -262,6 +262,4 @@ class SystemFollowServiceStarter @Inject constructor(@ApplicationContext private
     } catch (_: SecurityException) {
         false
     }
-
-    override fun stop() = Unit
 }

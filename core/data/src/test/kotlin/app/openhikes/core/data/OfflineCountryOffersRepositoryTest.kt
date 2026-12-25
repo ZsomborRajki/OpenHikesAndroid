@@ -76,7 +76,7 @@ class OfflineCountryOffersRepositoryTest {
         repo.setIncludesElevation(false)
         repo.downloadCountry("SI")
         assertThat(repo.state.value.downloads["SI"]?.roles).containsExactly(OfflineFileRole.BASEMAP)
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["SI"]?.hasElevation).isFalse()
 
         repo.setIncludesElevation(true)
@@ -84,7 +84,7 @@ class OfflineCountryOffersRepositoryTest {
         assertThat(repo.state.value.addition("SI")?.extras).containsExactly(OfflineCountryExtra.ELEVATION)
         repo.extendCountry("SI")
         assertThat(repo.state.value.downloads["SI"]?.roles).containsExactly(OfflineFileRole.ELEVATION)
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["SI"]?.hasElevation).isTrue()
         assertThat(readOfflineHeight(repo, harness.archives, dispatcher)).isWithin(1e-6).of(295.0)
 
@@ -137,7 +137,7 @@ class OfflineCountryOffersRepositoryTest {
             .inOrder()
 
         repo.extendCountry("SI")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["SI"]?.hasDetail).isTrue()
         assertThat(repo.state.value.installed["SI"]?.hasElevation).isTrue()
 
@@ -175,7 +175,7 @@ class OfflineCountryOffersRepositoryTest {
         repo.extendCountry("SI")
 
         harness.server.failingFileNames.add("SI-elevation-20261117.pmtiles")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         val detailFile = listed.files.first { it.role == OfflineFileRole.DETAIL }
         assertThat(harness.store.stagedFileFor(detailFile).isFile).isTrue()
 
@@ -188,7 +188,7 @@ class OfflineCountryOffersRepositoryTest {
         assertThat(pendingOnDisk.single().roles).containsExactly(OfflineFileRole.ELEVATION)
 
         harness.server.failingFileNames.add("SI-elevation-20261117.pmtiles")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         repo.setIncludesElevation(false)
         repo.retryDownload("SI")
         assertThat(repo.state.value.downloads).isEmpty()
@@ -215,7 +215,7 @@ class OfflineCountryOffersRepositoryTest {
         repo.refreshCatalog()
         repo.extendCountry("SI")
         harness.server.failingFileNames.add("SI-detail-20261117.pmtiles")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
 
         harness.server.manifest = OfflineCountryManifest(1, listOf(newerBuild))
         repo.retryDownload("SI")
@@ -357,7 +357,7 @@ class OfflineCountryOffersRepositoryTest {
         val repo = harness.repository
         repo.refreshCatalog()
         repo.downloadCountry("SI")
-        assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         harness.server.manifest = OfflineCountryManifest(1, listOf(newer))
         repo.refreshCatalog()

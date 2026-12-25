@@ -71,7 +71,7 @@ class DefaultOfflineCountryRepositoryTest {
         repo.refreshCatalog()
         repo.downloadCountry("AT")
         assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(harness.archives.maximumBasemapZoom.value).isEqualTo(15)
         assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(basemapTile)
         assertThat(harness.archives.readBasemapTile(TileAddress(15, 17_540, 11_420))).isEqualTo(detailTile)
@@ -127,7 +127,7 @@ class DefaultOfflineCountryRepositoryTest {
 
         assertBatterySaverWifiAndDamagedSha256Rejections(harness, austria)
         repo.downloadCountry("DE")
-        assertThat(repo.runScheduledDownload("DE")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("DE").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         val validIndexJson = harness.store.indexFile.readText()
         harness.archives.close()
 
@@ -192,7 +192,7 @@ class DefaultOfflineCountryRepositoryTest {
             assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
             assertThat(repo.state.value.isAvailable).isFalse()
             assertThat(repo.state.value.isPrepared).isFalse()
-            assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+            assertThat(repo.runScheduledDownloadStep("SI").result).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         }
         assertMutationsWhileUnreadableChangeNothing(repo, pendingId = "SI", installedId = "DE")
         assertThat(verifyCount).isEqualTo(0)
@@ -294,8 +294,8 @@ class DefaultOfflineCountryRepositoryTest {
         repo.downloadCountry("CH")
 
         val results = listOf(
-            async { repo.runScheduledDownload("AT") },
-            async { repo.runScheduledDownload("CH") }
+            async { repo.runScheduledDownloadStep("AT").result },
+            async { repo.runScheduledDownloadStep("CH").result }
         ).awaitAll()
         assertThat(results).containsExactly(
             OfflineDownloadExecutionResult.COMPLETED,
@@ -328,7 +328,7 @@ class DefaultOfflineCountryRepositoryTest {
 
         // Brand-new repository without calling start() mimics WorkManager starting a cold process.
         val coldRepo = harness.newRepository()
-        val result = coldRepo.runScheduledDownload("AT")
+        val result = coldRepo.runScheduledDownloadStep("AT").result
         assertThat(result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(coldRepo.state.value.installed.keys).containsExactly("AT")
         harness.archives.close()
@@ -375,7 +375,8 @@ class DefaultOfflineCountryRepositoryTest {
         val harness = createHarness(server, dispatcher)
         harness.repository.refreshCatalog()
         harness.repository.downloadCountry("AT")
-        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(harness.repository.runScheduledDownloadStep("AT").result)
+            .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
 
         // Simulate reopening Offline Maps when the manifest host is unreachable.
         server.nextManifestError = IOException("Host unreachable")
@@ -412,7 +413,7 @@ class DefaultOfflineCountryRepositoryTest {
 
         // First slice stops cleanly at 64 bytes and asks worker to continue without backoff.
         assertThat(
-            harness.repository.runScheduledDownload("AT")
+            harness.repository.runScheduledDownloadStep("AT").result
         ).isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
         val partialFile = harness.store.partialFileFor(austria.files.first())
         assertThat(partialFile.length()).isEqualTo(64L)
@@ -425,7 +426,7 @@ class DefaultOfflineCountryRepositoryTest {
             harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
         }
         assertThat(
-            harness.repository.runScheduledDownload("AT")
+            harness.repository.runScheduledDownloadStep("AT").result
         ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         val paused = harness.repository.state.value.downloads.getValue("AT")
         assertThat(paused.phase).isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
@@ -439,7 +440,7 @@ class DefaultOfflineCountryRepositoryTest {
         server.onMidChunk = null
         val pausedLength = partialFile.length()
         assertThat(
-            harness.repository.runScheduledDownload("AT")
+            harness.repository.runScheduledDownloadStep("AT").result
         ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         assertThat(partialFile.length()).isEqualTo(pausedLength)
 
@@ -457,7 +458,7 @@ class DefaultOfflineCountryRepositoryTest {
 
         // Once Battery Saver is off, the scheduled retry resumes from the partial file with no Try Again.
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
-        assertThat(relaunched.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(relaunched.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(relaunched.state.value.installed.keys).containsExactly("AT")
         assertThat(relaunched.state.value.downloads).isEmpty()
         harness.archives.close()
@@ -482,14 +483,15 @@ class DefaultOfflineCountryRepositoryTest {
         // Wi-Fi arrives while Battery Saver is on: the queued download pauses instead of failing.
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
         assertThat(
-            harness.repository.runScheduledDownload("AT")
+            harness.repository.runScheduledDownloadStep("AT").result
         ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         assertThat(harness.repository.state.value.downloads["AT"]?.phase)
             .isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
         assertThat(server.transferCount).isEqualTo(0)
 
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
-        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(harness.repository.runScheduledDownloadStep("AT").result)
+            .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(harness.repository.state.value.installed.keys).containsExactly("AT")
         harness.archives.close()
     }
@@ -513,7 +515,7 @@ class DefaultOfflineCountryRepositoryTest {
             )
         }
         assertThat(
-            harness.repository.runScheduledDownload("AT")
+            harness.repository.runScheduledDownloadStep("AT").result
         ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         server.onMidChunk = null
         assertThat(harness.repository.state.value.downloads["AT"]?.phase)
@@ -533,7 +535,8 @@ class DefaultOfflineCountryRepositoryTest {
 
         // A retry WorkManager had already queued finds nothing to resume once the device cools.
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true))
-        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
+        assertThat(harness.repository.runScheduledDownloadStep("AT").result)
+            .isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
         assertThat(harness.repository.state.value.installed).isEmpty()
         assertThat(server.transferCount).isEqualTo(1)
         harness.archives.close()
@@ -571,7 +574,7 @@ class DefaultOfflineCountryRepositoryTest {
 
         repo.refreshCatalog()
         repo.downloadCountry("AT")
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(harness.archives.elevationSquares(listOf(square))).isEmpty()
 
         server.manifest = OfflineCountryManifest(version = 1, countries = listOf(austriaWithElevation, germanyNewer))
@@ -583,12 +586,12 @@ class DefaultOfflineCountryRepositoryTest {
         repo.extendCountry("AT")
         assertThat(repo.state.value.downloads["AT"]?.files?.map { it.role })
             .containsExactly(OfflineFileRole.ELEVATION)
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["AT"]?.hasElevation).isTrue()
         assertThat(harness.archives.elevationSquares(listOf(square))[square]).isEqualTo(olderPayload)
 
         repo.downloadCountry("DE")
-        assertThat(repo.runScheduledDownload("DE")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("DE").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(repo.state.value.installed["DE"]?.hasElevation).isTrue()
         assertThat(harness.archives.elevationSquares(listOf(square))[square]).isEqualTo(newerPayload)
         harness.archives.close()
@@ -623,7 +626,7 @@ class DefaultOfflineCountryRepositoryTest {
         assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
 
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.DAMAGED)
         assertThat(harness.store.stagedFileFor(austria.files.first()).exists()).isFalse()
     }

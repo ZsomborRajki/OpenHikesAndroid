@@ -87,33 +87,11 @@ object OpenHikesIcons {
 
     @DrawableRes val PoiWater: Int = R.drawable.ic_poi_water_24
 
-    @DrawableRes val PoiToilets: Int = R.drawable.ic_poi_toilets_24
-
-    @DrawableRes val PoiBench: Int = R.drawable.ic_poi_bench_24
-
     @DrawableRes val PoiShelter: Int = R.drawable.ic_poi_shelter_24
 
     @DrawableRes val PoiViewpoint: Int = R.drawable.ic_poi_viewpoint_24
 
-    @DrawableRes val PoiPeak: Int = R.drawable.ic_poi_peak_24
-
-    @DrawableRes val PoiSaddle: Int = R.drawable.ic_poi_saddle_24
-
     @DrawableRes val PoiParking: Int = R.drawable.ic_poi_parking_24
-
-    @DrawableRes val PoiHospital: Int = R.drawable.ic_poi_hospital_24
-
-    @DrawableRes val PoiPharmacy: Int = R.drawable.ic_poi_pharmacy_24
-
-    @DrawableRes val PoiTrain: Int = R.drawable.ic_poi_train_24
-
-    @DrawableRes val PoiBus: Int = R.drawable.ic_poi_bus_24
-
-    @DrawableRes val PoiHotel: Int = R.drawable.ic_poi_hotel_24
-
-    @DrawableRes val PoiRestaurant: Int = R.drawable.ic_poi_restaurant_24
-
-    @DrawableRes val PoiCafe: Int = R.drawable.ic_poi_cafe_24
 
     @DrawableRes val VolumeUp: Int = R.drawable.ic_volume_up_24
 

@@ -301,10 +301,6 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         walksState.update { list -> list.filterNot { it.id == walk.id } + walk }
     }
 
-    fun seedOpenWalkForTest(record: TrailWalkRecord) {
-        openWalksByHike.update { it + (HikeId(record.hikeId) to record) }
-    }
-
     override fun observeHike(hikeId: HikeId): Flow<Hike?> =
         hikesState.map { list -> list.firstOrNull { it.id == hikeId } }
 

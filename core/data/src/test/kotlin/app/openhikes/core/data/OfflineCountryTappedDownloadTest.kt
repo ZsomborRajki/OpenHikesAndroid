@@ -59,7 +59,7 @@ class OfflineCountryTappedDownloadTest {
         assertThat(repository.phaseOf("AT")).isEqualTo(OfflineDownloadPhase.STARTING)
         // The failed attempt's request, run again meanwhile, transfers nothing.
         val transfersBefore = device.server.transferCount
-        assertThat(repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         assertThat(device.server.transferCount).isEqualTo(transfersBefore)
         assertThat(device.scheduler.enqueuedIds).containsExactly("AT")
 

@@ -359,7 +359,7 @@ class MapShellSelectedRouteTest {
 
         assertThat(shell.defaultAddPlaceCoordinate(lake)).isEqualTo(middle)
         // Of a hike the library does not hold, the map's own center.
-        assertThat(shell.defaultAddPlaceCoordinate(HikeId("gone"))).isEqualTo(shell.latestCameraState.value.center)
+        assertThat(shell.defaultAddPlaceCoordinate(HikeId("gone"))).isEqualTo(shell.mapCenter())
     }
 
     @Test

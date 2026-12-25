@@ -61,10 +61,9 @@ class DefaultReliefSquaresSourceTest {
         assertThat(remote.fetchedSquares.size).isEqualTo(remote.fetchedSquares.distinct().size)
         assertThat(remote.fetchedSquares).containsExactlyElementsIn(allSquares)
 
-        // Repeated calls and heldHeights answer from memory without hitting remote again.
+        // Repeated online and offline calls answer from memory without hitting remote again.
         val beforeCount = remote.fetchedSquares.size
-        assertThat(source.holdsSquares(alpsTile)).isTrue()
-        assertThat(source.heldHeights(alpsTile)).isInstanceOf(ReliefHeightsAnswer.Heights::class.java)
+        assertThat(source.heights(alpsTile, allowNetwork = false)).isInstanceOf(ReliefHeightsAnswer.Heights::class.java)
         assertThat(source.heights(alpsTile, allowNetwork = true)).isInstanceOf(ReliefHeightsAnswer.Heights::class.java)
         assertThat(remote.fetchedSquares.size).isEqualTo(beforeCount)
     }
@@ -84,7 +83,6 @@ class DefaultReliefSquaresSourceTest {
         val offlineAnswer = source.heights(alpsTile, allowNetwork = false)
         assertThat(offlineAnswer).isInstanceOf(ReliefHeightsAnswer.Heights::class.java)
         assertThat(remote.fetchedSquares).isEmpty()
-        assertThat(source.holdsSquares(alpsTile)).isTrue()
     }
 
     @Test
@@ -94,7 +92,7 @@ class DefaultReliefSquaresSourceTest {
         val remote = StubElevationSquareDataSource(cachedSquares = disk)
         val source = createSource(remote = remote)
 
-        val held = source.heldHeights(alpsTile) as ReliefHeightsAnswer.Heights
+        val held = source.heights(alpsTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
         assertThat(held.heights.heights.all { it == 0f }).isTrue()
         assertThat(remote.fetchedSquares).isEmpty()
     }
@@ -120,7 +118,6 @@ class DefaultReliefSquaresSourceTest {
         val row = partial.heights.copyOfRange(midRow * partial.width, (midRow + 1) * partial.width)
         assertThat(row.first()).isWithin(0.01f).of(900f)
         assertThat(row.last().isNaN()).isTrue()
-        assertThat(source.holdsSquares(edgeTile)).isFalse()
 
         // Supply the missing squares: transient failure was not cached, so retry succeeds.
         for (sq in eastSquares) {
@@ -157,8 +154,7 @@ class DefaultReliefSquaresSourceTest {
         val source = createSource(remote = remote, archives = archives)
 
         assertThat(source.heights(wide, allowNetwork = true)).isEqualTo(ReliefHeightsAnswer.Unshaded)
-        assertThat(source.heldHeights(wide)).isEqualTo(ReliefHeightsAnswer.Unshaded)
-        assertThat(source.holdsSquares(wide)).isFalse()
+        assertThat(source.heights(wide, allowNetwork = false)).isEqualTo(ReliefHeightsAnswer.Unshaded)
         assertThat(remote.fetchedSquares).isEmpty()
 
         assertThat(source.heights(alpsTile, allowNetwork = true))
@@ -228,7 +224,7 @@ class DefaultReliefSquaresSourceTest {
             val subsequent = source.heights(alpsTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
             assertThat(centerHeightMeters(subsequent)).isWithin(1f).of(1400f)
             val childTile = TileAddress(z = alpsTile.z + 1, x = alpsTile.x * 2, y = alpsTile.y * 2)
-            val childSubsequent = source.heldHeights(childTile) as ReliefHeightsAnswer.Heights
+            val childSubsequent = source.heights(childTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
             assertThat(centerHeightMeters(childSubsequent)).isWithin(1f).of(1400f)
         } finally {
             poolDispatcher.close()
@@ -271,7 +267,7 @@ class DefaultReliefSquaresSourceTest {
         val afterStaleFetch = source.heights(alpsTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
         assertThat(centerHeightMeters(afterStaleFetch)).isWithin(1f).of(1400f)
         val childTile = TileAddress(z = alpsTile.z + 1, x = alpsTile.x * 2, y = alpsTile.y * 2)
-        val childAfterStaleFetch = source.heldHeights(childTile) as ReliefHeightsAnswer.Heights
+        val childAfterStaleFetch = source.heights(childTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
         assertThat(centerHeightMeters(childAfterStaleFetch)).isWithin(1f).of(1400f)
     }
 

@@ -29,7 +29,6 @@ import app.openhikes.core.model.drawnCenter
 import java.io.ByteArrayOutputStream
 import java.time.ZoneId
 import java.util.Locale
-import kotlin.math.ceil
 
 /**
  * Visual metric constants shared between the interactive Compose editor and the high-resolution
@@ -206,54 +205,6 @@ object WalkShareCardRenderer {
             )
             canvas.withTranslation(frame.minX.toFloat(), frame.minY.toFloat()) { drawing.draw(this, opacity) }
         }
-    }
-
-    /**
-     * Renders the route box alone onto a transparent bitmap at 1 px per logical unit for
-     * deterministic rendering verification (e.g. confirming paused transfers are never drawn).
-     */
-    fun renderRouteBoxBitmap(
-        shape: WalkShareRouteShape,
-        style: WalkShareBoxStyle,
-        colorArgb: Int,
-        metric: Float = 1f
-    ): Bitmap {
-        val drawing = WalkShareBoxDrawing.Route(
-            metric = metric,
-            style = style,
-            shape = shape,
-            colors = WalkShareTrailColors(
-                lineArgb = colorArgb,
-                casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY)
-            )
-        )
-        val total = ceil(drawing.size.width).toInt().coerceAtLeast(1)
-        val bitmap = createBitmap(total, total, Bitmap.Config.ARGB_8888)
-        drawing.draw(Canvas(bitmap), WalkShareLayout.BACKING_OPACITY.toFloat())
-        return bitmap
-    }
-
-    /**
-     * Renders the elevation box alone onto a transparent bitmap at 1 px per logical unit, for
-     * verifying that a pause or a gap between GPX segments is never drawn across.
-     */
-    fun renderElevationBoxBitmap(shape: WalkShareElevationShape, colorArgb: Int, metric: Float = 1f): Bitmap {
-        val drawing = WalkShareBoxDrawing.Elevation(
-            metric = metric,
-            style = WalkShareBoxStyle.BARE,
-            shape = shape,
-            colors = WalkShareTrailColors(
-                lineArgb = colorArgb,
-                casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY)
-            )
-        )
-        val bitmap = createBitmap(
-            ceil(drawing.size.width).toInt().coerceAtLeast(1),
-            ceil(drawing.size.height).toInt().coerceAtLeast(1),
-            Bitmap.Config.ARGB_8888
-        )
-        drawing.draw(Canvas(bitmap), WalkShareLayout.BACKING_OPACITY.toFloat())
-        return bitmap
     }
 
     private fun drawPhotoLayer(canvas: Canvas, photo: Bitmap, frame: WalkSharePhotoFrame, exportSize: WalkShareSize) {

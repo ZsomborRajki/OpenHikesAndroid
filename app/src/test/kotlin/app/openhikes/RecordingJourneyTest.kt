@@ -203,7 +203,7 @@ class RecordingJourneyTest {
             emitTwoWalkedFixes()
             composeRule.waitUntilAtLeastOneExists(hasText("Recording"), timeoutMillis = WAIT_TIMEOUT_MILLIS)
 
-            val expectedTitle = runBlocking { recordingController.suggestedTitle() }
+            val expectedTitle = recordingController.currentOffer()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
@@ -373,4 +373,8 @@ class RecordingJourneyTest {
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
+}
+
+internal fun RecordingController.currentOffer(): String = runBlocking {
+    checkNotNull(suggestedTitleForSession(checkNotNull(state.value.sessionId)))
 }

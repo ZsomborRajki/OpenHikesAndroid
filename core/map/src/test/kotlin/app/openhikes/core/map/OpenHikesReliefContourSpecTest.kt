@@ -13,6 +13,10 @@ import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
 
 class OpenHikesReliefContourSpecTest {
+    private fun activeLabelBand(zoom: Double) = OpenHikesReliefContourSpec.labelZoomBands.singleOrNull {
+        it.isVisibleAt(zoom)
+    }
+
     @Test
     fun mapLibreTileSelectionMatchesContourLinesAndLabelsAtEveryFractionalAndOverzoomedZoom() {
         var step = 110 // 11.0 to 20.5 in 0.1 steps
@@ -71,10 +75,10 @@ class OpenHikesReliefContourSpecTest {
 
         assertThat(indexHeights).contains(1100.0)
         assertThat(indexHeights).doesNotContain(1050.0)
-        assertThat(OpenHikesReliefContourSpec.activeLabelBand(14.0)?.canonicalZoom).isEqualTo(14)
-        assertThat(OpenHikesReliefContourSpec.activeLabelBand(14.6)?.canonicalZoom).isEqualTo(14)
-        assertThat(OpenHikesReliefContourSpec.activeLabelBand(15.0)?.canonicalZoom).isEqualTo(15)
-        assertThat(OpenHikesReliefContourSpec.activeLabelBand(18.4)?.canonicalZoom)
+        assertThat(activeLabelBand(14.0)?.canonicalZoom).isEqualTo(14)
+        assertThat(activeLabelBand(14.6)?.canonicalZoom).isEqualTo(14)
+        assertThat(activeLabelBand(15.0)?.canonicalZoom).isEqualTo(15)
+        assertThat(activeLabelBand(18.4)?.canonicalZoom)
             .isEqualTo(OpenHikesReliefContourSpec.CONTOURS_MAX_ZOOM)
     }
 

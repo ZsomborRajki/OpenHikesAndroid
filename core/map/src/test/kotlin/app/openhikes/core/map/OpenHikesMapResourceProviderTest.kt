@@ -179,10 +179,6 @@ class OpenHikesMapResourceProviderTest {
     private object NoReliefSquares : ReliefSquaresSource {
         override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer =
             ReliefHeightsAnswer.Unshaded
-
-        override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = ReliefHeightsAnswer.Unshaded
-
-        override suspend fun holdsSquares(tile: TileAddress): Boolean = false
     }
 
     private companion object {

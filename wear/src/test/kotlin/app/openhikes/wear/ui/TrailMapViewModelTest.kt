@@ -64,8 +64,6 @@ class TrailMapViewModelTest {
         val trails = WatchTrailRepository(link, InMemoryWatchTrailStore(shelf), clock, backgroundScope)
         val service = object : FollowServiceStarter {
             override fun start(sessionId: Long) = true
-
-            override fun stop() = Unit
         }
         val hikeClock = HikeClock(clock)
         follow = TrailFollowController(trails, location, {}, service, { flowOf(true) }, hikeClock, backgroundScope)

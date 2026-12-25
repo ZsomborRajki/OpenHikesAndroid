@@ -136,20 +136,12 @@ interface OfflineCountryRepository {
      */
     suspend fun retryRemoval(removal: OfflineRemoval): OfflineRemovalOutcome
 
-    suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult
-
     /**
      * Runs [countryId]'s download until its next stop. [waitedForTryAt] names the planned try whose
      * wait WorkManager has kept. Any other run, while a try is still to come, transfers nothing and
      * hands over to that try for what is left of its wait.
      */
-    suspend fun runScheduledDownloadStep(
-        countryId: String,
-        waitedForTryAt: Long? = null
-    ): OfflineDownloadExecutionStep = OfflineDownloadExecutionStep(
-        result = runScheduledDownload(countryId),
-        attemptId = state.value.downloads[countryId]?.attemptId
-    )
+    suspend fun runScheduledDownloadStep(countryId: String, waitedForTryAt: Long? = null): OfflineDownloadExecutionStep
 
     /**
      * Submits a worker's continuation (the next slice, or the next try) through [enqueue] only

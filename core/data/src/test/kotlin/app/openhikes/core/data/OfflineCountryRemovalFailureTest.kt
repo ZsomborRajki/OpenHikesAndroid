@@ -176,7 +176,7 @@ class OfflineCountryRemovalFailureTest {
         val outcome = repo.cancelDownload("AT") as OfflineRemovalOutcome.Failed
 
         // The download it failed to stop lands.
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         harness.allow(PENDING)
 
         assertThat(repo.retryRemoval(outcome.removal)).isEqualTo(OfflineRemovalOutcome.NothingToRemove)
@@ -272,7 +272,7 @@ class OfflineCountryRemovalFailureTest {
 
     private suspend fun install(repo: DefaultOfflineCountryRepository, countryId: String) {
         repo.downloadCountry(countryId)
-        assertThat(repo.runScheduledDownload(countryId)).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repo.runScheduledDownloadStep(countryId).result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
     }
 
     private fun TestScope.harness(countries: List<OfflineCountry>): Harness {
