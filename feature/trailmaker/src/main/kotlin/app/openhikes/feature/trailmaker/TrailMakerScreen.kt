@@ -41,6 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.withStateAtLeast
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
@@ -131,7 +132,9 @@ fun TrailMakerRoute(
 
     LaunchedEffect(uiState.pendingPlaceShare) {
         val pending = uiState.pendingPlaceShare ?: return@LaunchedEffect
-        val opened = openPlaceShareSheet(context, pending.title, pending.body, chooserTitle)
+        val opened = lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {
+            openPlaceShareSheet(context, pending.title, pending.body, chooserTitle)
+        }
         viewModel.onAction(TrailMakerAction.PlaceShareSheetResult(opened))
     }
 
@@ -395,6 +398,9 @@ private fun TrailMakerOverlays(
     onSharePlace: (String, String) -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
+    // A predictive Back preview draws this screen while the one above it still owns the window.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    if (!lifecycle.isAtLeast(Lifecycle.State.RESUMED)) return
     TrailMakerDialogs(
         uiState = uiState,
         nameDraft = nameDraft,

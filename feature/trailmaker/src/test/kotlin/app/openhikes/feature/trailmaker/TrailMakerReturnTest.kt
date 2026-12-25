@@ -7,10 +7,12 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -362,6 +364,30 @@ class TrailMakerReturnTest {
         assertThat(backStack.toList())
             .containsExactly(MapHomeRoute, RecordingRoute, HikeDetailRoute(savedHikes().single().id))
             .inOrder()
+    }
+
+    @Test
+    fun aHeldBackSwipeKeepsTheNameQuestionCoveredAndFinishingItRestoresTheTypedName() {
+        openTrailMaker()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).performClick()
+        val name = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME)
+        name.performTextInput("Hut loop")
+        composeRule.runOnIdle { navigator.returnTo(askedHike) }
+        composeRule.waitForIdle()
+
+        previewBack()
+        name.assertDoesNotExist()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        composeRule.waitForIdle()
+        name.assertDoesNotExist()
+        assertThat(backStack.lastOrNull()).isEqualTo(askedHike)
+        assertThat(viewModel.nameDraft.value).isEqualTo("Hut loop")
+
+        previewBack()
+        name.assertDoesNotExist()
+        pressBack()
+        assertTrailMakerIsOpen()
+        name.assertIsDisplayed().assertTextContains("Hut loop")
     }
 
     @Test

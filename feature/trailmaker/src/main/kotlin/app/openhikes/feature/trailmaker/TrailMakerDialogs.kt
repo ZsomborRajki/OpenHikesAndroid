@@ -38,9 +38,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
@@ -102,12 +99,8 @@ internal fun TrailMakerDialogs(
             onDismiss = { onAction(TrailMakerAction.DismissRefusal) }
         )
     }
-    // Not while a Back still held shows this screen under the one opened over it.
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    if (lifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
-        uiState.savePathWarning?.let { snap ->
-            TrailPathWarningDialog(snap = snap, nameSaveStart = nameSaveStart, onAction = onAction)
-        }
+    uiState.savePathWarning?.let { snap ->
+        TrailPathWarningDialog(snap = snap, nameSaveStart = nameSaveStart, onAction = onAction)
     }
     uiState.closeFailure?.let { failure ->
         TrailCloseFailureDialog(
