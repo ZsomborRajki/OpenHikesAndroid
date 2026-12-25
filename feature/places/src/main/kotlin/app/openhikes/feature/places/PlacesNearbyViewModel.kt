@@ -1,6 +1,7 @@
 package app.openhikes.feature.places
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HikeRepository
@@ -85,7 +86,8 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
-    private val photoCaptureController: PhotoCaptureController
+    private val photoCaptureController: PhotoCaptureController,
+    savedState: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -100,7 +102,9 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val routeKey = PlacesNearbyRoute(hikeId, initialLatitude, initialLongitude)
 
     private val searchState = MutableStateFlow(NearbySearchState())
-    private val selectedIdState = MutableStateFlow<String?>(null)
+
+    // A photo covers the card with another entry. Only keep its ID, then resolve against live rows.
+    private val selectedIdState = savedState.getMutableStateFlow<String?>("selectedPlaceId", null)
     private val selectedWikidata = SelectedPlaceWikidataLookup(viewModelScope, wikidataPlaceLookup)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val shareState = MutableStateFlow(PlaceShareState())
@@ -182,6 +186,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             wikidata = sel.wikidata,
             hikePhotos = hike?.photos.orEmpty()
         )
+        selectedWikidata.restoreIfNeeded(selectedCard)
         publishMapClaim(
             heldRows = heldRows,
             candidates = candidates,
