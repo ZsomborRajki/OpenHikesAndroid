@@ -450,6 +450,7 @@ private fun RecordingGlanceContent(
     )
     val foot = glanceFoot(size, sizeClass, footer)
     Box(modifier = modifier.semantics { contentDescription = spoken }) {
+        GlanceTrailGrid()
         GlanceTrailMap(
             size = size,
             foot = foot,
@@ -534,6 +535,7 @@ private fun TrailGlanceContent(
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)
     val foot = glanceFoot(size, sizeClass, footer, snapshot)
     Box(modifier = modifier.semantics { contentDescription = spoken }) {
+        GlanceTrailGrid()
         GlanceTrailMap(size, foot, tintColor, trail = snapshot)
         GlanceRibbon(snapshot = snapshot, tintColor = tintColor, foot = foot)
         Column(
@@ -577,7 +579,19 @@ private fun GlanceWeatherLabel(weather: SharedWeatherReading?, units: RegionalUn
     }
 }
 
-/** The launcher tints the grid. A trail's casing depends on its tint, and a recording needs none. */
+/** A separate layer so the launcher can tint the grid on a theme change. */
+@Composable
+private fun GlanceTrailGrid() {
+    Image(
+        provider = ImageProvider(TrailWidgetBitmapRenderer.gridMask()),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+        modifier = GlanceModifier.fillMaxSize()
+    )
+}
+
+/** A trail's casing depends on its tint, and a recording needs none. */
 @Composable
 private fun GlanceTrailMap(
     size: DpSize,
@@ -608,13 +622,6 @@ private fun GlanceTrailMap(
         casingArgb = trail?.let { trailCasing(tint) },
         markEnds = trail != null,
         position = trail?.widgetPosition
-    )
-    Image(
-        provider = ImageProvider(TrailWidgetBitmapRenderer.gridMask()),
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-        modifier = GlanceModifier.fillMaxSize()
     )
     Image(
         provider = ImageProvider(line),
