@@ -311,9 +311,17 @@ internal class RecordingRecoverySupport(
         onParkPausedSensors()
     }
 
-    /** Any refusal leaves the recovered hike paused, including an unexpected service failure. */
-    private suspend fun tryEnsureServiceStarted(): Boolean =
-        unforeseenAsFailure { Result.success(serviceBridge.ensureStarted()) }.isSuccess
+    /** Only Android’s two refusals mean pause. Other errors must reach [RecordingStarts]. */
+    private suspend fun tryEnsureServiceStarted(): Boolean = try {
+        serviceBridge.ensureStarted()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IllegalStateException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
 }
 
 /**

@@ -211,7 +211,7 @@ class RecordingLocationRegistrationFailureTest {
     }
 
     @Test
-    fun anUnexpectedServiceFailureNeverClaimsTheRecordingResumed() = runTest {
+    fun aServiceRefusalNeverClaimsTheRecordingResumed() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val journalDir = tempFolder.newFolder()
         val first = createHarness(dispatcher, journalDir = journalDir)
@@ -227,7 +227,7 @@ class RecordingLocationRegistrationFailureTest {
         try {
             second.serviceBridge.onEnsureStarted = {
                 assertThat(second.controller.state.value.recoveryState).isNotEqualTo(RecordingRecoveryState.Resumed)
-                throw IllegalArgumentException("Unexpected service refusal")
+                throw SecurityException("Service refused")
             }
             second.controller.recoverOpenSession()
             val state = second.controller.state.value
