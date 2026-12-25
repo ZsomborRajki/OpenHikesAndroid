@@ -12,9 +12,9 @@ package app.openhikes.core.model
  * checks the digest (a mismatch starts the walk over), reads the walk, and stores it; only then
  * does it answer [WatchWalkAnswer.Stored], and only that answer lets the watch delete its copy.
  *
- * The phone never shows a walk it holds only part of, and keeps the hike under the walk's id, so a
- * walk sent again after a lost answer, delivered twice, or sent while an earlier send of it is
- * still arriving ends as one hike.
+ * The phone never shows a walk it holds only part of, and keeps the hike under an id made of the
+ * walk's id and digest, so a walk sent again after a lost answer, delivered twice, or sent while an
+ * earlier send of it is still arriving ends as one hike.
  */
 data class WatchWalkOffer(val walkId: String, val digest: String, val byteCount: Int, val chunkCount: Int) {
     val isConsistent: Boolean

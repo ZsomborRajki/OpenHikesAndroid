@@ -70,8 +70,9 @@ object WatchLinkPaths {
 }
 
 /**
- * Strict schema-v1 JSON codec for every phone-to-watch payload. The only encoder and decoder of
- * the link, with one function pair per payload.
+ * Strict schema-v1 JSON codec for the link's payloads, with one function pair for each. Only the
+ * pictures of a trail's map ([WatchTrailMapCodec]) and the walks recorded on the watch
+ * ([WatchWalkTransferCodec]) have a codec of their own.
  *
  * Rejects unsupported schema versions, unknown states and actions, non-finite or negative figures,
  * blank command ids, and oversized payloads, so a message from a mismatched app version is

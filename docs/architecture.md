@@ -911,308 +911,55 @@ decision diverges them:
 ## Wear OS companion (`:wear`)
 
 The watch is a second application module (`openhikes.android.wear.application`)
-with the phone's SDK floor (`minSdk 35`, Wear OS 5.1+), the same package name
-(the Data Layer only connects apps that share one and a signing key), and no
-Gradle Managed Devices. It was built in three slices: the first mirrors and
-drives the phone's recording, the second follows a trail sent from the phone
-with junction haptics, and the third records a hike on the watch alone with its
-own crash-safe journal and hands it to the phone's library.
+with the phone's SDK floor (`minSdk 35`, Wear OS 5.1+) and the same package
+name: the Data Layer only connects apps that share one and a signing key. The
+rules it keeps to are in [AGENTS.md](../AGENTS.md); how and why each part works
+is in the KDoc of the types named here.
 
 - **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
-  (`:core:wearable`), to `Node.isNearby` peers found by capability
-  (`res/values/wear.xml` in each app, matching `WatchLinkPaths`). No
-  `DataClient`, no cloud node, no account. Without Play services the link has
-  no peers and the phone app is unaffected.
-- **Paths (`WatchLinkPaths`, encoded by `WatchLinkCodec` unless another codec is
-  named):**
-  `recording` (phone push, latest wins, dropped when out of reach),
-  `recording/request` (watch asks and opens a watching lease), `command` and
-  `command/outcome` (a press and its answer, matched on the command id, never
-  retried), `trail` (phone sends one hike's `WatchTrail`, ≤ 96 KiB),
-  `trail/received` (the watch's receipt, before the phone says "Sent"),
-  `trail/check` (the watch names its kept trails and revisions) answered by a
-  refreshed `trail` or `trail/gone`, `trail/map/request` (the watch asks for a
-  block of a kept trail's map) answered by one `trail/map/picture` for each
-  square (both encoded by `WatchTrailMapCodec`), and the walk transfer (encoded by
-  `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
-  `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
-  offer what it keeps). `settings` tells the watch whether the phone's
-  Auto-Pause and Junction Warnings switches are on, and which unit the phone
-  shows distances in (`WatchSettingsLink`): as the phone app starts, when one
-  changes, and at each `recording/request`, `trail/received`, `trail/check`, and
-  `walk/offer`. The watch keeps each as it last heard it (`KeptPhoneSetting`,
-  in `noBackupFilesDir`), a message that leaves one out changes nothing of it,
-  and until the watch has heard the switches they are as the phone's start out:
-  Auto-Pause on, Junction Warnings off. Only
-  the walk transfer and `trail/map/request` start a phone app that is not running, so a watch that was out of
-  reach of a change can hold the old settings until then, or until the phone app
-  next runs. A new region starts it by itself (`LocaleChangedReceiver`), so a
-  watch in reach hears of a new unit with the phone app closed too.
-- **One distance unit on the watch (`WatchDistanceUnitSource`):** every figure
-  there is measured in meters and drawn in the unit of `settings`, whatever
-  unit came with a `recording` reading or a `trail`: the watch's own hike, the
-  phone's, the kept trails, the one followed, the tile, the watch face, the
-  ongoing activities, and what TalkBack reads. A new unit redraws them all. A
-  phone app from before `settings` said the unit still names one with each
-  reading of a hike under way and each trail, so the newer of those stands in
-  (`WatchDistanceUnit`), the reading's until the watch app's process ends; a
-  watch that has never heard from a phone uses its own region's. The tile, the
-  watch face, and the notifications never wait for the unit behind the link or
-  another message: one in `settings` counts at once, and the kept trails are
-  waited for a second at most.
-- **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
-  process runs (always, while a recording does), no exported component. Pause
-  and resume go to `RecordingController` against the session; Stop goes through
-  `QuickSettingsRecordingCoordinator.stopActiveRecording`, so a short hike with
-  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. A Resume that
-  Android refuses, as it can with the app closed, is answered the same way and
-  leaves the recording paused. There is no Start: a `location` foreground service
-  cannot start from the background.
-- **When the phone sends (`WatchMirrorPublication`):** state changes at once;
-  figures at the 20 s floor only while the watch is looking (a 90 s lease the
-  app renews every 60 s and a tile glance opens); an unchanged walk every
-  5 minutes as a keepalive. A command forgets the baseline. The first idle
-  push after an active recording marks its end in the existing message, even
-  if the watch missed every active reading. Earlier watches read it as an
-  ordinary idle push.
-- **Watch half:** `:core:wearable`'s `DataLayerListenerService` (Play services'
-  bound listener) hands messages to `PhoneLinkReceiver`, which feeds
-  `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
-  the app screen, the tile, and the ongoing activity draw from. A reading
-  expires after two missed keepalives; silence after a request means nothing is
-  recording; an unanswered press ends as `PHONE_UNREACHABLE` and keeps the
-  running hike on screen. Asked again, the phone's last answer stays on every
-  surface until the next one replaces it, unless it is as old as an expired
-  reading; that an ask is out (`isAwaitingAnswer`) is kept apart from it, and
-  the watch's own Start waits for that answer.
-- **On the watch face (`HikeComplicationService`):** a complication in short
-  text, long text, and a ranged value, from the same three states as the app
-  and the tile. `WatchGlanceOrder` (`:core:model`) is the one order for the
-  tile and the complication: the watch's recording, the phone's, a follow on
-  the watch (which the tile does not show), then a hike that waits on the
-  hiker. The face is given figures and a state, never a position, trail name,
-  or title, since it can be another developer's. `WatchComplicationSync` asks
-  the system for an update when `WatchGlanceAsk` says so: at once for a change
-  of state, otherwise no more than every five minutes, Android's limit. The
-  request is a broadcast on every version of Wear OS
-  (`SystemComplicationRefresher` says why the library stays at 1.2.1 for that).
-  Between requests the face counts the clock itself. Every glance under way
-  ends on the face by itself (30 minutes for the watch's own hike, renewed by
-  an alarm while the app lives; 6 hours while paused; the phone's reading when
-  it expires) and gives way to a way into the app, which is also all that a
-  face without timelines shows. Each start of the process asks once, so a
-  restart or an app update leaves nothing old.
-- **Sent trails:** `WatchTrailPackaging` (`:core:model`) simplifies the
-  route per walked piece (Douglas–Peucker at 2, 4, 8, then 16 m, pause ends
-  always kept, coordinates rounded to 5 decimals) to at most 2,000 points, and
-  refuses a trail that still doesn't fit rather than splitting it across
-  messages. Junctions are mapped from the full route onto the simplified line.
-  `WatchTrailShelf` decides on the watch: newest send wins, doubles and older
-  copies change nothing, a refresh never brings back a trail the hiker
-  removed (removals are remembered for a day), at most 10 trails.
-  `FileWatchTrailStore` keeps it in one file in `noBackupFilesDir`, deleted when
-  empty. The phone's library stays the authority: it keeps no list of what it
-  sent.
-- **A trail's map (`WatchTrailMap`, `:core:model`):** Wear OS maps take no tile
-  overlays and `:wear` has no renderer, so the phone draws the map and the watch
-  keeps pictures of it: web-map squares of 384 px, a few over the whole trail
-  and one row along its walked line at the finest zoom, up to 16, that stays
-  within 160 pictures. Both sides work the same squares out from the line that
-  was sent, so none are listed. The watch (`WatchTrailMapRepository`) asks for
-  what it lacks a block at a time (`WatchMapBlock`, at most 4 × 4 squares,
-  which the phone draws in one go), waits for each block's answers, goes on to
-  the next trail after two blocks in a row the phone could not draw, and ends
-  the round when the phone goes quiet or out of reach, which it checks before
-  each block; the next round starts when a trail arrives, the app opens, the
-  phone comes back, or a picture arrives that no round waits for (Android had
-  closed the app), and skips what is held. A round nobody asked for waits while
-  either device records. On the phone, `WatchTrailMapReceiver` queues expedited
-  work for each watch (`WatchTrailMapWorker`), because Android freezes a
-  background process long before a block is drawn; `WatchTrailMapDrawer`
-  answers only for squares of a hike in the library, with
-  `TrailMapPictureRenderer`'s dark look, in WebP of about 8 KB. A 5.5 km trail
-  comes to about 45 pictures and 360 KB. `FileWatchMapPictureStore` keeps them
-  in `noBackupFilesDir/trail-maps`, by square, so trails share them, and
-  squares no kept trail needs are deleted.
-- **Following on the watch:** `WatchTrailFollower` (`:core:model`) applies the
-  phone's own rules (`LocationFixPolicy`, `RouteProfile`, `TrailWalkCoverage`,
-  `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
-  inside a `location` foreground service (`TrailFollowService`, not exported)
-  that runs only while following and stops at the trail's end. Following
-  records nothing. It taps before junctions only with the phone's Junction
-  Warnings switch on (`WatchJunctionWarningsSwitch`); the next junction is on
-  screen either way. A position more than 30 s old is not where the hiker is
-  (`WatchFollowPosition.isStaleAt`): the follow screen and the map then say they
-  are finding it, and name no turn, until the next fix. Its ongoing activity
-  steps aside while the phone or the watch records. `TrailMapScreen` shows the
-  hiker on the trail's map with their heading (`WatchCompass`, listened to only
-  there, lit). It draws the line even with no pictures, never joins it across a
-  pause, names the map's sources whenever a picture is drawn (their full credits
-  end the two screens it opens from), and with the wrist down shows thin lines
-  on black, moving the hiker, or the dashed ring where they last were, at the
-  ambient tick.
-- **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
-  Start to Stop. Start asks the phone first and refuses while it records or has
-  not answered (`WatchStartRefusal`), so there are never two owners of one
-  walk. Fixes come from the follow's source and cadence, pass the phone's
-  `RecordingFixPolicy` (`WatchRecordingSession`, `:core:model`), and are
-  appended to `FileWatchJournalStore` (`noBackupFilesDir/recording`, one JSON
-  line each) before the walk counts them; a pause is a journal entry, never
-  distance, and the walk's start, each resume, and the first point after the watch's
-  wall clock was changed mark the hike clock. Writer and readers share one rule for a point
-  (`WatchWalk.isValidPoint`, a course of 360 kept as 0). Reading never changes
-  the file: a torn last line is left out, a whole line that no longer reads
-  costs that record alone, and the point after it always starts a new piece of
-  line, since the lost record may have been a pause. A journal found at launch is an interrupted
-  walk to continue (the gap becomes a pause), save, or discard; one that cannot
-  be read is never taken for none. `WatchRecordingService` (`location`, not
-  exported) carries an ongoing activity whose stopwatch runs from the walk's
-  clock, and stops itself when the walk is no longer active. Start and Continue
-  start it on the tap, before waiting for the phone, and Resume again; a start
-  Android refuses begins nothing and says so, and a service lost under a walk
-  pauses it and says why, so a walk is never shown recording without it. With
-  Location off in the watch's settings, Start, Continue, Resume and Follow begin
-  nothing, say so, and offer the setting; switched off under a walk, it ends the
-  fixes, which pauses the walk and ends a follow. Neither goes on by itself when
-  Location is back. A pause,
-  whoever asks for it, stops the clock at once, before the disk has answered, and
-  no later fix counts; one the full storage would not take is tried again until
-  it is written, and Resume writes it first, so no fix follows an unwritten
-  pause. A walk whose hiker stands still pauses itself and resumes when they walk
-  on, by the phone's `AutoPauseWatch` over positions alone (`WatchAutoPause`), so
-  a rest breaks the same walk at the same places on either device
-  (`AutoPauseWalkFixture` holds both recorders to it). That pause alone keeps the
-  fixes coming, at the recording's pace, and is its own journal entry, dated from
-  the stop: the points kept since are taken back. Its end is journaled in one
-  write with the ground walked until the rule was sure of it; while a full disk
-  refuses that write the walk stays paused and holds the ground (the last 64
-  fixes), which joins the walk however the wait ends. A journal that outlives a
-  Stop without the record of such a pause is still known for the kept walk's
-  (`WatchWalk.coversJournal`), so one hike never becomes two. The screen offers
-  Resume and Stop during it, as the phone's does. It becomes the hiker's, which
-  only Resume ends, when a tap on Pause meets it, when the service or Location
-  goes, and at once when the switch is turned off. The switch is the phone's
-  (`PhoneAutoPauseSwitch`), on until the phone has said otherwise, as with a phone
-  app from before it did. The climb and the average speed under the distance are
-  the phone's `RecordingDistanceAccumulator` over the watch's own fixes, brought up
-  to date by each fix, so they are the saved hike's; the watch has no barometer
-  reading, and a figure it cannot say yet is a dash, never 0. A start, a pause, a
-  resume, and a stop, also those the walk makes by itself, are each confirmed by one
-  tap (`RecordingWristTapper`) once it has happened: a start or resume when the
-  journal has it and its service is in the foreground, a pause as it begins, a stop
-  when the walk is kept. The tap is left out while a junction warning plays. With
-  the wrist down the figures wait for the ambient tick, as the clock does
-  (`atAmbientCadence`). Stop always asks,
-  writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
-  and only then lets the journal go. The sender never offers a walk the
-  recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none
-  until the journal is read, and never the walk recorded, saved, or waited on.
-- **Hand-over (`WatchWalkSender` → `WatchWalkReceiver`):** gzipped JSON
-  (`WatchWalkCodec`) named by its SHA-256, offered then sent in 48 KiB chunks,
-  each answered by the phone with the next index it wants, so a lost message or
-  a restart on either side resumes where it stopped. The phone (`:app`, woken
-  by a manifest listener for `walk/offer` and `walk/chunk`) stages chunks
-  in `noBackupFilesDir/watch-walks`, checks the digest, and saves the walk with
-  `HikeRepository.saveWatchWalk`, as a hike whose id is the walk's id and
-  digest (`WatchWalkReceiver.hikeIdOf`), in one transaction that does nothing
-  if the hike exists. A ledger of stored versions (id and digest, synced before
-  the answer) answers a resend `stored` even after the hike was deleted; the
-  same id with other bytes is another version and becomes a hike of its own,
-  never `stored` for the first. An intent written before the save, settled by
-  whether the hike exists at the next offer or launch, makes every crash point
-  end in one hike and a remembered version. Only `stored`
-  lets the watch delete its copy; `unavailable` (the library is not durable or
-  the save failed) keeps it for the next round (60 s, doubling to 30 min, while
-  the watch app's process lives; the background retry below; and whenever the
-  phone comes back in reach or asks); `rejected` (a walk the
-  phone cannot read or that is too short) keeps it on the watch, shown, with
-  its rejection written beside it (`WatchWalkRejection`: the walk's digest,
-  the phone app's version the answer named, and the watch app's version), and
-  those bytes are not offered again until the phone asks for walks
-  (`WALK_REQUEST`, naming its app's version) from another version, the watch
-  app is updated, or the hiker taps Try again; Discard hike, confirmed,
-  deletes it. Storing a walk changes no
-  recording, writes nothing to Health Connect, and asks for no Play rating.
-- **When a walk is offered:** a round runs when the hiker or the phone asks for
-  one: the watch app on screen (once a showing, `OnEachShowing`: not again for
-  a recomposition or a configuration change), Stop (or Save) on the watch, the
-  phone asking (`walk/request`, as its app starts with a durable library), and
-  the hiker's Try again. It also runs when nobody asked: the phone coming back
-  in reach (Play services wakes the listener), either device stopping its
-  recording, the process's own retry (60 s, doubling to 30 min, while the
-  process lives), and an attempt of the background retry. A watch Stop that
-  saves a hike uses its existing asked-for round. A short or unsaved Stop
-  starts an automatic round for earlier waiting hikes. The phone's marked idle
-  push can start a round even in a fresh watch process. Earlier phones'
-  idle pushes can do the same when they replace a running or paused reading.
-  Order and dedupe use the phone's reading time. An idle refresh without a
-  stop, an expired reading, and a lost connection provide no stop signal.
-  The recorder letting go of a walk a round had to leave
-  behind runs that round again, asked for if it was. The watch app's process
-  starting is not a reason for a round: the tile, the phone's pushes, and the
-  background retry start it far more often than a walk waits.
-- **Never in the middle of a recording, unless asked:** a round nobody asked
-  for asks `WatchWalkRecordingCheck` before each of its messages, the first
-  among them, whether a recording is under way on the watch (recording, paused,
-  or a Start waiting on the phone) or on the phone (the mirror, or the phone's
-  answer to `recording/request` when this process has heard nothing), and
-  sends nothing more once one is; it ends as a round that left its walks
-  unsent, so the process's own retry and the background retry try again later.
-  A round the hiker or the phone asked for does not ask, as before this retry:
-  opening the watch app, Stop, Try again, or the phone's app starting sends a
-  waiting walk during a recording on either device, since storing a walk
-  changes no recording.
-- **Background retry (`WatchWalkBackgroundRetry`, `:core:model`):** one unique
-  WorkManager work (`WorkManagerWatchWalkRetryScheduler`, `REPLACE`), whose
-  attempts (`WatchWalkRetryWorker`, through a Hilt entry point) run only while
-  the battery is not low, with no network constraint (the link to the phone is
-  not a network). *The bound:* each attempt that finds a walk waiting that a
-  round would offer, with attempts left, counts one against every such walk,
-  by its id and the digest of its bytes (`WatchWalkRetryCount`, written beside
-  the walk in the outbox before the attempt looks any further, and deleted with
-  the walk), whatever it then finds: no phone, a recording, a failed send, or a
-  process ended mid-attempt. A version of a walk gets at most four, however
-  often the retry is armed again and whoever arms it, so a phone whose app
-  keeps dying and asking buys no more wake-ups. A walk past its bound is never
-  the reason for a timed attempt, but still goes in any round that runs,
-  including when a recording ends. *The schedule:* a round about to offer a
-  walk with attempts left to a phone in reach starts it over just before its
-  first message, so a process that is frozen or ends mid-send, or after a
-  failed send or a lost or `unavailable` answer, still tries again; attempts then come about 5, 15, 35,
-  and 75 minutes in (a 5-minute initial delay, then exponential back-off from
-  10 minutes, which WorkManager caps at 5 hours). These are minimums, counted
-  from the end of each run, that Doze and the standby bucket stretch. While an
-  attempt runs, a round started meanwhile leaves the schedule to it: the attempt
-  reads the walks again after its round and goes on while any has attempts
-  left, at the schedule's next, longer, wait; one that settled its outcome
-  before reading them (no phone, nothing due, its count not written) arms the
-  schedule as it ends instead. A round that leaves no walk with
-  attempts left lets the work go, unless an attempt runs. Each attempt waits for
-  the recorder to read its journal and checks, at run time and cheapest first:
-  a walk with attempts left (the disk), a phone in reach (no message
-  otherwise), and then, in its round, no recording under way. WorkManager starts
-  on demand (`OpenHikesWatchApplication` is its `Configuration.Provider`, and
-  the manifest removes its startup initializer).
-- **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
-  (no foreground service: mirroring holds no sensor) whose stopwatch runs from
-  the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,
-  distance, and trail, the trail only when the whole line fits the screen and
-  font size the request names (`TileDetailLine`, an estimate that errs toward
-  the distance alone, since ProtoLayout cannot measure text), and offers Pause
-  or Resume through one-use clickable ids
-  (`TileClickTokens`); Stop asks for confirmation in the app. Its title says
-  which device records, and the watch's own walk, when there is one, is the one
-  it shows. With neither recording, a walk of the watch's that waits on the
-  hiker (interrupted when the app died, unreadable, or not saved) shows there,
-  and the tile opens the app on it, one tap from Continue and Save; a tile
-  request in a fresh process reads the journal first. It is also in a
-  notification that opens the Record screen (`NotificationInterruptedHikeSurface`),
-  up until the hiker has chosen: it alerts once for each such walk, and a later
-  process start puts it back silently. While a failing disk leaves open whether
-  the walk is settled already, none is posted; one the hiker did not allow is
-  posted once they do. `InterruptedHikeCheckReceiver` starts the
-  process for it after a restart of the watch and after an app update. No
-  ongoing activity is posted for such a walk: nothing records.
+  (`:core:wearable`), to nearby peers found by capability
+  (`res/values/wear.xml` in each app). Without Play services the link has no
+  peers and the phone app is unaffected. `DataLayerListenerService`
+  (`:core:wearable`) hands each app's `WearableLinkReceiver`s what must reach
+  it while it is not running.
+- **Paths:** `WatchLinkPaths` says what each one carries and which start a phone
+  app that is not running. `WatchLinkCodec` encodes the messages, except those
+  of a trail's map (`WatchTrailMapCodec`) and of a walk handed over
+  (`WatchWalkTransferCodec`).
+- **Settings:** the watch has none of its own. `WatchSettingsLink` (`:app`)
+  tells it the phone's Auto-Pause and Junction Warnings switches and distance
+  unit, and `KeptPhoneSetting` keeps each as last heard. Every figure on the
+  watch is drawn in the one unit of `WatchDistanceUnitSource`.
+- **The phone's recording:** `WatchRecordingMirror` (`:app`) sends readings of
+  it when `WatchMirrorPublication` says so, and takes the watch's presses to the
+  recorder. On the watch, `PhoneRecordingRepository` holds the one
+  `WatchPhoneLinkState` that every surface draws from.
+- **Tile, watch face, and notifications:** `WatchGlanceOrder` decides which of
+  the things under way the tile (`PhoneRecordingTileService`) and the watch face
+  complication (`HikeComplicationService`) show. `WatchSurfacesSync` keeps the
+  tile, the ongoing activity of the phone's hike, and the notification of a hike
+  that waits on the hiker current; `WatchComplicationSync` does so for the
+  complication.
+- **Sent trails:** `WatchTrailLink` (`:app`) sends a hike's line, simplified by
+  `WatchTrailPackaging` to fit one message. `WatchTrailShelf` decides which
+  copies the watch keeps, and `FileWatchTrailStore` keeps them on disk.
+- **A trail's map:** the watch cannot draw one, so the phone sends it pictures.
+  `WatchTrailMap` works out which ones a trail needs, `WatchTrailMapRepository`
+  asks for those the watch lacks, and `WatchTrailMapDrawer` (`:app`) draws them.
+- **Following a trail:** `TrailFollowController` feeds the watch's own fixes to
+  `WatchTrailFollower`, which goes by the phone's rules, while
+  `TrailFollowService` keeps them coming. `TrailMapScreen` shows the hiker on
+  the trail's map.
+- **Recording on the watch:** `WatchRecorder` owns the walk from Start to Stop,
+  with `WatchRecordingService` in the foreground. `WatchRecordingSession`
+  applies the phone's recording rules and `WatchAutoPause` its auto-pause.
+  `FileWatchJournalStore` is the crash-safe journal, and a stopped walk waits in
+  `FileWatchWalkOutbox`.
+- **Hand-over:** `WatchWalkSender` decides when the waiting walks go and sends
+  them in chunks (`WatchWalkTransfer`); `WatchWalkReceiver` (`:app`) makes each
+  one hike, however often it arrives. `WatchQueueHold` keeps back a walk the
+  recorder may still change, and `WatchWalkBackgroundRetry` bounds the retries
+  that outlive the watch app's process.
 
 ---
 

@@ -21,9 +21,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The [WatchGlance] of what goes on right now, read from the same three states the watch's app and
- * its tile draw: the watch's own recording, the phone's, and the trail followed on the watch, in the
- * unit they draw them in.
+ * The [WatchGlance] of what goes on right now, read from the same three states the watch's app
+ * draws, in the unit it draws them in: the watch's own recording, the phone's, and the trail followed
+ * on the watch, which the tile leaves out.
  */
 class WatchGlances(
     private val repository: PhoneRecordingRepository,

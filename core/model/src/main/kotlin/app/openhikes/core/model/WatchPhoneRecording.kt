@@ -50,7 +50,8 @@ enum class WatchPhoneRecordingState(val wireKey: String) {
  * is put back. The watch compares it only with other times of the same phone's, never with its
  * own clock. [distanceUnit] says nothing in an idle reading, and is not what the watch draws in once
  * the phone's settings have given it one ([WatchDistanceUnit]). [recordingEnded] marks the idle push
- * after an active reading. An ordinary idle answer does not mark a stop.
+ * after an active reading. An ordinary idle answer does not mark a stop. A watch app from before the
+ * mark ignores it and reads an ordinary idle push.
  */
 data class WatchPhoneRecording(
     val state: WatchPhoneRecordingState,
