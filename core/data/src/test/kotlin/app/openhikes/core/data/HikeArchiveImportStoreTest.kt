@@ -769,8 +769,6 @@ class HikeArchiveImportStoreTest {
             return result.importedHikes.single().id
         }
 
-        suspend fun exportGpx(hikeId: HikeId): String = repo.saveGpx(hikeId, fileIo)
-
         suspend fun exportArchive(hikeId: HikeId): GpxFilePayload {
             repo.exportHikeArchiveToUri(hikeId, EXPORT_URI).getOrThrow()
             return GpxFilePayload(
@@ -778,6 +776,8 @@ class HikeArchiveImportStoreTest {
                 bytes = fileIo.writtenArchiveByUri.getValue(EXPORT_URI)
             )
         }
+
+        suspend fun exportGpx(hikeId: HikeId): String = repo.saveGpx(hikeId, fileIo)
 
         @Suppress("LongParameterList")
         suspend fun insertCommonsPhoto(
