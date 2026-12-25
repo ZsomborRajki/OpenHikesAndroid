@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
@@ -127,6 +128,7 @@ class PlaceSearchesLeftBehindTest {
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState()
     ): PlacesAroundViewModel {
         val viewModel = PlacesAroundViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = HIKE.id.value,
             hikeRepository = FakeHikeRepository(listOf(HIKE)),
             userSettingsRepository = settings,
@@ -145,6 +147,7 @@ class PlaceSearchesLeftBehindTest {
 
     private fun TestScope.placesNearby(): PlacesNearbyViewModel {
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = HIKE.id.value,
             initialLatitude = HERE.latitude,
             initialLongitude = HERE.longitude,

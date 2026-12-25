@@ -101,7 +101,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val photoCaptureController: PhotoCaptureController,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    savedState: SavedStateHandle = SavedStateHandle()
+    savedState: SavedStateHandle
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {

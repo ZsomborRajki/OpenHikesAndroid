@@ -87,7 +87,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val photoCaptureController: PhotoCaptureController,
-    savedState: SavedStateHandle = SavedStateHandle()
+    savedState: SavedStateHandle
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {

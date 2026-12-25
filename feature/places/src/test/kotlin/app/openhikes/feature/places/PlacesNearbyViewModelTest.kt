@@ -78,6 +78,7 @@ class PlacesNearbyViewModelTest {
         val here = GeoCoordinate(47.7188, 12.8311)
         val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) }
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             initialLatitude = here.latitude,
             initialLongitude = here.longitude,
@@ -125,6 +126,7 @@ class PlacesNearbyViewModelTest {
         val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 10.0)) }
         val overlayState = TrailPlacesOverlayState()
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             initialLatitude = here.latitude,
             initialLongitude = here.longitude,
@@ -379,6 +381,7 @@ class PlacesNearbyViewModelTest {
         val overlayState = TrailPlacesOverlayState()
         val savedOwn = TrailPoint(id = "own-1", hikeId = hikeId, coordinate = here, name = "Boathouse")
         val viewModel = PlacesNearbyViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             initialLatitude = here.latitude,
             initialLongitude = here.longitude,
@@ -502,6 +505,7 @@ class PlacesNearbyViewModelTest {
         pointSource: FakeTrailPointSource,
         overlayState: TrailPlacesOverlayState
     ) = PlacesNearbyViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hikeId.value,
         initialLatitude = here.latitude,
         initialLongitude = here.longitude,
@@ -611,6 +615,7 @@ class PlacesNearbyViewModelTest {
         cameraTracker: MapCameraTracker,
         overlayState: TrailPlacesOverlayState
     ) = PlacesNearbyViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = CORNER_HIKE.value,
         initialLatitude = opening.latitude,
         initialLongitude = opening.longitude,
