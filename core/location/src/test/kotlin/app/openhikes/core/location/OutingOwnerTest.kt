@@ -43,9 +43,9 @@ class OutingOwnerTest {
             RecordingSessionState(phase = RecordingPhase.RECOVERING) to RecordingClaim.UNSETTLED,
             session(RecordingPhase.RECOVERING) to RecordingClaim.UNSETTLED,
             session(RecordingPhase.WAITING_FOR_FIX) to RecordingClaim.UNSETTLED,
-            session(RecordingPhase.FAILED) to RecordingClaim.UNSETTLED,
+            session(RecordingPhase.FAILED) to RecordingClaim.DRAFT,
             // As its failure leaves one that never ran, once the hiker has dismissed it.
-            session(RecordingPhase.PAUSED) to RecordingClaim.UNSETTLED,
+            session(RecordingPhase.PAUSED) to RecordingClaim.DRAFT,
             session(RecordingPhase.WAITING_FOR_FIX).copy(hasRun = true) to RecordingClaim.THERE,
             session(RecordingPhase.RECORDING).copy(hasRun = true) to RecordingClaim.THERE,
             session(RecordingPhase.PAUSED).copy(hasRun = true) to RecordingClaim.THERE,
@@ -55,6 +55,7 @@ class OutingOwnerTest {
         for ((state, claim) in claims) {
             owner.recorderIs(MutableStateFlow(state)) { false }
             assertWithMessage("$state").that(owner.claim).isEqualTo(claim)
+            assertWithMessage("$state").that(owner.mayWalk()).isEqualTo(claim == RecordingClaim.NONE)
         }
     }
 

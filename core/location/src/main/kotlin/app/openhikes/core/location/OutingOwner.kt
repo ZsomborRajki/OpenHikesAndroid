@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.RecordingPhase
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -14,10 +15,12 @@ internal enum class RecordingClaim {
 
     /**
      * It has not run, and may yet come to nothing: the journal is being looked at, or Android has
-     * still to give a start the service and location, or would not. No walk begins beside it, and
-     * none ends for it.
+     * still to give a start the service and location. No walk begins beside it, and none ends for it.
      */
     UNSETTLED,
+
+    /** A draft that never ran. An existing walk can take GPS back, but no new walk may begin. */
+    DRAFT,
 
     /**
      * It runs, or did and is not over ([RecordingSessionState.hasRun]): the outing is a recording,
@@ -87,9 +90,14 @@ internal class OutingOwner @Inject constructor(private val service: RecordingSer
     val claim: RecordingClaim
         get() = recording.value.claim()
 
-    /** [claim] as it changes, for the walk engine, which is built after the recorder it is given. */
+    /**
+     * A failed retry can take the walk's request and give it up again between two reads of the
+     * recorder's state. Deliver even consecutive drafts so the walk asks again, also on dismissal.
+     */
     val claims: Flow<RecordingClaim>
-        get() = recording.map { it.claim() }.distinctUntilChanged()
+        get() = recording.map { it.claim() }.distinctUntilChanged { previous, next ->
+            previous == next && next != RecordingClaim.DRAFT
+        }
 
     /** Called by the recorder as it is built, with its [state] and whether a start has yet to show there. */
     fun recorderIs(state: StateFlow<RecordingSessionState>, isStartPending: () -> Boolean) {
@@ -154,5 +162,6 @@ internal class OutingOwner @Inject constructor(private val service: RecordingSer
 private fun RecordingSessionState.claim(): RecordingClaim = when {
     !isActive -> RecordingClaim.NONE
     hasRun -> RecordingClaim.THERE
+    phase == RecordingPhase.FAILED || phase == RecordingPhase.PAUSED -> RecordingClaim.DRAFT
     else -> RecordingClaim.UNSETTLED
 }
