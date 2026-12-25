@@ -25,6 +25,7 @@ import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.model.WatchWalkOffer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
@@ -193,9 +194,7 @@ class WatchRecordingRouteTest {
         // The disk fails just after it took the hike: the list is still the one read before the Stop.
         journal.beforeRemove = { outbox.failListing = true }
 
-        tap(WatchTestTags.RECORD_STOP)
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP_CONFIRM).performClick()
-        composeRule.waitForIdle()
+        stop()
 
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
         assertThat(link.sentTo(WatchLinkPaths.WALK_OFFER)).isEmpty()
@@ -204,21 +203,55 @@ class WatchRecordingRouteTest {
         outbox.failListing = false
         link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
         sender.send()
-        val sent = link.sentTo(WatchLinkPaths.WALK_OFFER).single()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
 
         // The phone's answer is enough, though the list cannot be read again after it.
         outbox.failListing = true
+        answerTheOffer { WatchWalkAnswer.Stored(it.walkId, it.digest) }
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(SENT_NOTE)
+    }
+
+    @Test
+    fun aHikeThePhoneCannotTakeIsSaidSoOnTheStopUntilAnUpdatedPhoneAsksForIt() {
+        show()
+        tap(WatchTestTags.RECORD_START)
+        walk(metersNorth = 0.0)
+        walk(metersNorth = 10.0)
+        stop()
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
+        sender.send()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
+
+        answerTheOffer { WatchWalkAnswer.Rejected(it.walkId, it.digest, phoneVersion = 1L) }
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(REJECTED_NOTE)
+
+        val updated = WatchWalkTransferCodec.encodeWalkRequest(2L)
+        sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, updated))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
+
+        answerTheOffer { WatchWalkAnswer.Stored(it.walkId, it.digest) }
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(SENT_NOTE)
+    }
+
+    /** The phone gives its [answer] to the one offer sent to it since it last answered. */
+    private fun answerTheOffer(answer: (WatchWalkOffer) -> WatchWalkAnswer) {
+        val sent = link.sentTo(WatchLinkPaths.WALK_OFFER).single()
+        link.clearSent()
         val offer = checkNotNull(WatchWalkTransferCodec.decodeOffer(sent.payload))
-        val answer = WatchWalkTransferCodec.encodeAnswer(WatchWalkAnswer.Stored(offer.walkId, offer.digest))
-        sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_ANSWER, answer))
-        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals("Sent to your phone.")
+        val payload = WatchWalkTransferCodec.encodeAnswer(answer(offer))
+        sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_ANSWER, payload))
     }
 
     /** Five seconds on, a fix [metersNorth] of the start. */
     private fun walk(metersNorth: Double) {
         clock.advanceBy(Duration.ofSeconds(5))
         location.fixes.tryEmit(fixAt(clock.nowEpochMillis(), metersNorth))
+        composeRule.waitForIdle()
+    }
+
+    private fun stop() {
+        tap(WatchTestTags.RECORD_STOP)
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP_CONFIRM).performClick()
         composeRule.waitForIdle()
     }
 
@@ -235,5 +268,8 @@ class WatchRecordingRouteTest {
     private companion object {
         const val PHONE = "phone"
         const val WAITING_NOTE = "Waiting for your phone. It’ll go across on its own."
+        const val SENT_NOTE = "Sent to your phone."
+        const val REJECTED_NOTE = "Your phone couldn’t take a hike from this watch, so it stays here. " +
+            "Update OpenHikes on your phone, then try again."
     }
 }

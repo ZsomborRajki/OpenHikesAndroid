@@ -44,6 +44,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * they may be called sent. A walk missing from [waitingIds] is not: the list may have been read
  * before the walk was kept, or could not be read since. A stored walk is still among [waitingIds]
  * while the watch has not deleted it.
+ *
+ * Both answers of the phone are about one version of a walk: neither is told of another that the
+ * recorder kept in its place ([WatchWalkSender.kept]).
  */
 data class WaitingWalks(
     val isLoaded: Boolean = false,
@@ -171,6 +174,15 @@ class WatchWalkSender @Inject constructor(
      */
     private val rejectionMutex = Mutex()
 
+    /**
+     * Held from the start of a read of the outbox until what it found is published, and by [kept]:
+     * a read begun before a change never publishes over one begun after it, whose round would then
+     * leave a walk behind for a refusal that is gone. The innermost of the locks that suspend:
+     * nothing that holds it takes [rejectionMutex] or calls the recorder, whose own may be held
+     * around it.
+     */
+    private val readMutex = Mutex()
+
     val waiting: StateFlow<WaitingWalks> = mutableWaiting.asStateFlow()
 
     /**
@@ -207,6 +219,32 @@ class WatchWalkSender @Inject constructor(
             (previous.releases(next) && heldBack) to heldBackAsked
         }
         if (runAgain) startRound(asked)
+    }
+
+    /**
+     * The recorder kept a walk under [walkId], perhaps in place of a version the phone has already
+     * answered about. That answer is no longer told, of this walk or of another that the same Save
+     * put right ([WatchWalkOutbox.put]). The recorder says so before it shows the kept walk, and it is
+     * settled from the walks themselves, because the list may not be readable now.
+     *
+     * A refusal of the very version still here stands. One of [walkId] that cannot be checked now is
+     * told again once the list is read, if it stands.
+     */
+    suspend fun kept(walkId: String) {
+        readMutex.withLock {
+            val refused = synchronized(lock) {
+                // Whatever waits there now is offered again, and the phone says anew whether it has it.
+                mutableWaiting.update { it.copy(storedIds = it.storedIds - walkId) }
+                rejectedDigests
+            }
+            val standing = withContext(ioDispatcher) {
+                refused.filter { (id, digest) ->
+                    val here = outbox.readOrNull(id)?.let(WatchWalkCodec::digest)
+                    if (here == null) id != walkId else here == digest
+                }
+            }
+            if (standing.size < refused.size) synchronized(lock) { publish(lastRead, standing) }
+        }
     }
 
     override fun receive(message: WearableMessage) {
@@ -295,7 +333,7 @@ class WatchWalkSender @Inject constructor(
                     if (rejection != null && which(rejection)) runCatching { outbox.clearRejection(walk.walkId) }
                 }
             }
-            synchronized(lock) { rejectedThisRun.clear() }
+            synchronized(lock) { rejectedThisRun.values.removeAll(which) }
         }
         reload()
     }
@@ -631,7 +669,10 @@ class WatchWalkSender @Inject constructor(
     suspend fun reload(): List<WaitingWalk> = readWaiting() ?: synchronized(lock) { lastRead }
 
     /** [reload], or `null` when the outbox could not be listed; a round that gets it ends unsent. */
-    private suspend fun readWaiting(): List<WaitingWalk>? {
+    private suspend fun readWaiting(): List<WaitingWalk>? = readMutex.withLock { readAndPublish() }
+
+    /** [readWaiting]'s read itself; under [readMutex]. */
+    private suspend fun readAndPublish(): List<WaitingWalk>? {
         val fallbackRejections = synchronized(lock) { rejectedThisRun.toMap() }
         val read = withContext(ioDispatcher) {
             try {
@@ -656,28 +697,32 @@ class WatchWalkSender @Inject constructor(
             return null
         }
         val (walks, rejected) = read
-        val ids = walks.map { it.walkId }
         // Published under [lock], so it never overwrites the hiker's dismissal of the failure note.
         synchronized(lock) {
             outboxUnread = false
             lastRead = walks
             digests.clear()
-            rejectedDigests = rejected
-            if (discardFailedWalkId != null && discardFailedWalkId !in rejected) {
-                discardFailedWalkId = null
-                discardFailedNoted = false
-            }
-            mutableWaiting.value = WaitingWalks(
-                isLoaded = true,
-                waitingIds = ids,
-                storedIds = mutableWaiting.value.storedIds,
-                rejectedIds = rejected.keys,
-                startedAtById = walks.associate { it.walkId to it.startedAtEpochMillis },
-                discardFailedWalkId = discardFailedWalkId,
-                discardFailed = discardFailedNoted && discardFailedWalkId != null
-            )
+            publish(walks, rejected)
         }
         return walks
+    }
+
+    /** Shows [walks] as waiting, those in [rejected] as refused in the version named; under [readMutex] and [lock]. */
+    private fun publish(walks: List<WaitingWalk>, rejected: Map<String, String>) {
+        rejectedDigests = rejected
+        if (discardFailedWalkId != null && discardFailedWalkId !in rejected) {
+            discardFailedWalkId = null
+            discardFailedNoted = false
+        }
+        mutableWaiting.value = WaitingWalks(
+            isLoaded = true,
+            waitingIds = walks.map { it.walkId },
+            storedIds = mutableWaiting.value.storedIds,
+            rejectedIds = rejected.keys,
+            startedAtById = walks.associate { it.walkId to it.startedAtEpochMillis },
+            discardFailedWalkId = discardFailedWalkId,
+            discardFailed = discardFailedNoted && discardFailedWalkId != null
+        )
     }
 
     private companion object {

@@ -29,7 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** What the screen says of a hike kept at Stop: that it waits for the phone, or was sent. */
+/** What the screen says of a hike kept at Stop: that it waits for the phone, was sent, or was refused. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
 class WatchKeptHikeScreenTest {
@@ -102,6 +102,58 @@ class WatchKeptHikeScreenTest {
         assertReadOut(SENT_NOTE)
     }
 
+    @Test
+    fun aWalkThePhoneCannotTakeSaysSoUntilItIsOfferedAgain() {
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
+        showKept()
+        assertReadOut(WAITING_NOTE)
+
+        waiting = waiting.copy(rejectedIds = setOf("walk-1"))
+        assertReadOut(REJECTED_NOTE)
+
+        // The phone's app was updated, or the hiker tried again: the refusal no longer stands.
+        waiting = waiting.copy(rejectedIds = emptySet())
+        assertReadOut(WAITING_NOTE)
+        waiting = WaitingWalks(isLoaded = true, storedIds = setOf("walk-1"))
+        assertReadOut(SENT_NOTE)
+    }
+
+    @Test
+    fun aWalkRefusedBeforeTheScreenOpensSaysSoFromTheStart() {
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"), rejectedIds = setOf("walk-1"))
+        showKept()
+
+        assertReadOut(REJECTED_NOTE)
+    }
+
+    @Test
+    fun anotherWalkThePhoneCannotTakeSaysNothingOfThisOne() {
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("walk-0", "walk-1"),
+            rejectedIds = setOf("walk-0")
+        )
+        showKept()
+        assertReadOut(WAITING_NOTE)
+
+        waiting = waiting.copy(waitingIds = listOf("walk-0"), storedIds = setOf("walk-1"))
+        assertReadOut(SENT_NOTE)
+    }
+
+    /** The phone stored an earlier version, and refused the one that is on the watch now. */
+    @Test
+    fun aRefusedVersionIsNotCalledSentForAnEarlierOneThePhoneHas() {
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("walk-1"),
+            storedIds = setOf("walk-1"),
+            rejectedIds = setOf("walk-1")
+        )
+        showKept()
+
+        assertReadOut(REJECTED_NOTE)
+    }
+
     /** The note says [words], and TalkBack reads them out as they come. */
     private fun assertReadOut(words: String) {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS)
@@ -112,5 +164,7 @@ class WatchKeptHikeScreenTest {
     private companion object {
         const val WAITING_NOTE = "Waiting for your phone. It’ll go across on its own."
         const val SENT_NOTE = "Sent to your phone."
+        const val REJECTED_NOTE = "Your phone couldn’t take a hike from this watch, so it stays here. " +
+            "Update OpenHikes on your phone, then try again."
     }
 }
