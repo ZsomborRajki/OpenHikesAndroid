@@ -47,16 +47,15 @@ class HikePhotoArchiveBuilderTest {
 
         // Without explicit approval for the missing file p-3, building refuses and reports exact counts.
         val refused = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
-            HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = readBytes, zoneId = ZoneOffset.UTC)
+            writeHikeArchive(hike = hike, readPhotoBytes = readBytes)
         }
         assertThat(refused.availability.includedPhotoIds).containsExactly("p-1", "p-2")
         assertThat(refused.availability.missingPhotoIds).containsExactly("p-3")
         assertThat(refused.availability.isPartial).isTrue()
 
-        val archive = HikePhotoArchiveBuilder.build(
+        val archive = writeHikeArchive(
             hike = hike,
             readPhotoBytes = readBytes,
-            zoneId = ZoneOffset.UTC,
             allowedMissingPhotoIds = setOf("p-3")
         )
 
@@ -86,7 +85,7 @@ class HikePhotoArchiveBuilderTest {
     }
 
     @Test
-    fun writeStreamingStreamsPhotosOneAtATimeAndMatchesBuildEntries() {
+    fun writingStreamsPhotosOneAtATimeAndLeavesOutNoEntry() {
         val hike = sampleArchiveHike()
         val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
         val fakePng = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
@@ -98,36 +97,34 @@ class HikePhotoArchiveBuilderTest {
         assertThat(expectedFileName).isEqualTo("Thumsee Loop-2026-07-10.zip")
 
         val output = ByteArrayOutputStream()
-        HikePhotoArchiveBuilder.writeStreaming(
+        HikePhotoArchiveBuilder.prepareArchive(
             hike = hike,
             stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC),
             hasPhoto = { photo -> bytesById.containsKey(photo.id) },
-            openPhotoStream = { photo ->
-                bytesById[photo.id]?.let { bytes ->
-                    val nowOpen = openStreams.incrementAndGet()
-                    maxConcurrentOpen.accumulateAndGet(nowOpen, ::maxOf)
-                    object : FilterInputStream(ByteArrayInputStream(bytes)) {
-                        override fun close() {
-                            super.close()
-                            openStreams.decrementAndGet()
-                        }
+            allowedMissingPhotoIds = setOf("p-3")
+        ).writeTo(output) { photo ->
+            bytesById[photo.id]?.let { bytes ->
+                val nowOpen = openStreams.incrementAndGet()
+                maxConcurrentOpen.accumulateAndGet(nowOpen, ::maxOf)
+                object : FilterInputStream(ByteArrayInputStream(bytes)) {
+                    override fun close() {
+                        super.close()
+                        openStreams.decrementAndGet()
                     }
                 }
-            },
-            output = output,
-            allowedMissingPhotoIds = setOf("p-3")
-        )
+            }
+        }
 
         assertThat(openStreams.get()).isEqualTo(0)
         assertThat(maxConcurrentOpen.get()).isEqualTo(1)
         val streamedEntries = unzip(output.toByteArray())
-        val builtArchive = HikePhotoArchiveBuilder.build(
-            hike = hike,
-            readPhotoBytes = { photo -> bytesById[photo.id] },
-            zoneId = ZoneOffset.UTC,
-            allowedMissingPhotoIds = setOf("p-3")
+        assertThat(streamedEntries.keys).containsExactly(
+            "Thumsee Loop-2026-07-10/Thumsee Loop-2026-07-10.gpx",
+            "Thumsee Loop-2026-07-10/Photos/photo-1.jpeg",
+            "Thumsee Loop-2026-07-10/Photos/photo-2.png",
+            "Thumsee Loop-2026-07-10/Credits.txt",
+            "Thumsee Loop-2026-07-10/Credits.json"
         )
-        assertThat(streamedEntries.keys).isEqualTo(unzip(builtArchive.zipBytes).keys)
         assertThat(streamedEntries["Thumsee Loop-2026-07-10/Photos/photo-1.jpeg"]).isEqualTo(fakeJpeg)
         assertThat(streamedEntries["Thumsee Loop-2026-07-10/Photos/photo-2.png"]).isEqualTo(fakePng)
     }
@@ -141,7 +138,7 @@ class HikePhotoArchiveBuilderTest {
         val hike = bareHike(pointCount = 2).copy(title = "Hill", photos = listOf(p1, p2))
 
         // 2 of 2 available: succeeds without approval.
-        val full = HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { fakeJpeg }, zoneId = ZoneOffset.UTC)
+        val full = writeHikeArchive(hike = hike, readPhotoBytes = { fakeJpeg })
         assertThat(unzip(full.zipBytes).keys).containsExactly(
             "Hill-2026-07-10/Hill-2026-07-10.gpx",
             "Hill-2026-07-10/Photos/photo-1.jpeg",
@@ -155,10 +152,9 @@ class HikePhotoArchiveBuilderTest {
         assertThat(oneMissing.availability.includedPhotoIds).containsExactly("u-1")
         assertThat(oneMissing.availability.missingPhotoIds).containsExactly("u-2")
 
-        val partial = HikePhotoArchiveBuilder.build(
+        val partial = writeHikeArchive(
             hike = hike,
             readPhotoBytes = { if (it.id == "u-1") fakeJpeg else null },
-            zoneId = ZoneOffset.UTC,
             allowedMissingPhotoIds = setOf("u-2")
         )
         assertThat(unzip(partial.zipBytes).keys).containsExactly(
@@ -206,10 +202,9 @@ class HikePhotoArchiveBuilderTest {
 
         // Ordinary photo on disk + place-only marker: complete without partial approval, marker kept in GPX.
         val mixedHike = bareHike(pointCount = 2).copy(title = "Mixed", photos = listOf(marker, ordinary))
-        val mixedArchive = HikePhotoArchiveBuilder.build(
+        val mixedArchive = writeHikeArchive(
             hike = mixedHike,
-            readPhotoBytes = { if (it.id == "real-1") fakeJpeg else null },
-            zoneId = ZoneOffset.UTC
+            readPhotoBytes = { if (it.id == "real-1") fakeJpeg else null }
         )
         val entries = unzip(mixedArchive.zipBytes)
         assertThat(entries.keys).containsExactly(
@@ -316,7 +311,7 @@ class HikePhotoArchiveBuilderTest {
             )
         }
         assertThrows(HikeArchiveTooLargeException::class.java) {
-            HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { fakeJpeg }, zoneId = ZoneOffset.UTC)
+            writeHikeArchive(hike = hike, readPhotoBytes = { fakeJpeg })
         }
     }
 
@@ -336,14 +331,12 @@ class HikePhotoArchiveBuilderTest {
         assertThat(HikeArchiveLimits.fitsArchive(hike)).isTrue()
 
         val out = ByteArrayOutputStream()
-        HikePhotoArchiveBuilder.writeStreaming(
+        HikePhotoArchiveBuilder.prepareArchive(
             hike = hike,
             stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC),
             hasPhoto = { true },
-            photoByteCount = { fakeJpeg.size.toLong() },
-            openPhotoStream = { ByteArrayInputStream(fakeJpeg) },
-            output = out
-        )
+            photoByteCount = { fakeJpeg.size.toLong() }
+        ).writeTo(out) { ByteArrayInputStream(fakeJpeg) }
 
         val staging = temporaryFolder.newFolder("staging-250k")
         val read = HikeArchiveReader.read(ByteArrayInputStream(out.toByteArray()), staging)
@@ -378,14 +371,12 @@ class HikePhotoArchiveBuilderTest {
         assertThat(HikeArchiveLimits.fitsArchive(overByOnePoint)).isFalse()
 
         val out = ByteArrayOutputStream()
-        HikePhotoArchiveBuilder.writeStreaming(
+        HikePhotoArchiveBuilder.prepareArchive(
             hike = atLimit,
             stem = HikePhotoArchiveBuilder.archiveStem(atLimit, ZoneOffset.UTC),
             hasPhoto = { true },
-            photoByteCount = { fakeJpeg.size.toLong() },
-            openPhotoStream = { ByteArrayInputStream(fakeJpeg) },
-            output = out
-        )
+            photoByteCount = { fakeJpeg.size.toLong() }
+        ).writeTo(out) { ByteArrayInputStream(fakeJpeg) }
         val contents = (
             HikeArchiveReader.read(
                 ByteArrayInputStream(out.toByteArray()),
@@ -398,14 +389,12 @@ class HikePhotoArchiveBuilderTest {
 
         val streamOut = ByteArrayOutputStream()
         assertThrows(HikeArchiveTooLargeException::class.java) {
-            HikePhotoArchiveBuilder.writeStreaming(
+            HikePhotoArchiveBuilder.prepareArchive(
                 hike = overByOnePoint,
                 stem = HikePhotoArchiveBuilder.archiveStem(overByOnePoint, ZoneOffset.UTC),
                 hasPhoto = { true },
-                photoByteCount = { fakeJpeg.size.toLong() },
-                openPhotoStream = { ByteArrayInputStream(fakeJpeg) },
-                output = streamOut
-            )
+                photoByteCount = { fakeJpeg.size.toLong() }
+            ).writeTo(streamOut) { ByteArrayInputStream(fakeJpeg) }
         }
         assertThat(streamOut.size()).isEqualTo(0)
     }
@@ -419,14 +408,12 @@ class HikePhotoArchiveBuilderTest {
         val overCap = exactCap + 1L
 
         val okOut = ByteArrayOutputStream()
-        HikePhotoArchiveBuilder.writeStreaming(
+        HikePhotoArchiveBuilder.prepareArchive(
             hike = hike,
             stem = "exact",
             hasPhoto = { true },
-            photoByteCount = { null },
-            openPhotoStream = { ZeroStream(exactCap) },
-            output = okOut
-        )
+            photoByteCount = { null }
+        ).writeTo(okOut) { ZeroStream(exactCap) }
         val staging = temporaryFolder.newFolder("staging-64m")
         val read = HikeArchiveReader.read(ByteArrayInputStream(okOut.toByteArray()), staging)
         assertThat(read).isInstanceOf(GpxParseResult.Success::class.java)
@@ -435,27 +422,23 @@ class HikePhotoArchiveBuilderTest {
         // With declared size, preflight rejects before touching the output stream.
         val preflightOut = ByteArrayOutputStream()
         assertThrows(HikeArchiveTooLargeException::class.java) {
-            HikePhotoArchiveBuilder.writeStreaming(
+            HikePhotoArchiveBuilder.prepareArchive(
                 hike = hike,
                 stem = "over-declared",
                 hasPhoto = { true },
-                photoByteCount = { overCap },
-                openPhotoStream = { ZeroStream(overCap) },
-                output = preflightOut
-            )
+                photoByteCount = { overCap }
+            ).writeTo(preflightOut) { ZeroStream(overCap) }
         }
         assertThat(preflightOut.size()).isEqualTo(0)
 
         // Without declared size, bounded streaming aborts before writing past the cap.
         assertThrows(HikeArchiveTooLargeException::class.java) {
-            HikePhotoArchiveBuilder.writeStreaming(
+            HikePhotoArchiveBuilder.prepareArchive(
                 hike = hike,
                 stem = "over-streamed",
                 hasPhoto = { true },
-                photoByteCount = { null },
-                openPhotoStream = { ZeroStream(overCap) },
-                output = ByteArrayOutputStream()
-            )
+                photoByteCount = { null }
+            ).writeTo(ByteArrayOutputStream()) { ZeroStream(overCap) }
         }
     }
 
@@ -463,7 +446,7 @@ class HikePhotoArchiveBuilderTest {
     fun includesCreditsInAggregateLimitAtAndJustOverBoundary() {
         val hike = sampleCreditedArchiveHike()
         val bytesById = mapOf("p-1" to ByteArray(128) { 0x11 }, "p-2" to ByteArray(256) { 0x22 })
-        val entries = unzip(HikePhotoArchiveBuilder.build(hike, { bytesById[it.id] }, ZoneOffset.UTC).zipBytes)
+        val entries = unzip(writeHikeArchive(hike, { bytesById[it.id] }).zipBytes)
         val exactTotalBytes = entries.values.sumOf { it.size.toLong() }
         assertThat(entries.entries.single { it.key.endsWith("Credits.txt") }.value).isNotEmpty()
 
@@ -471,15 +454,13 @@ class HikePhotoArchiveBuilderTest {
         val overByOneLimits = HikeArchiveLimits(maxTotalBytes = exactTotalBytes - 1L)
         val stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC)
         val okOut = ByteArrayOutputStream()
-        HikePhotoArchiveBuilder.writeStreaming(
+        HikePhotoArchiveBuilder.prepareArchive(
             hike = hike,
             stem = stem,
             hasPhoto = { bytesById.containsKey(it.id) },
             photoByteCount = { bytesById[it.id]?.size?.toLong() },
-            openPhotoStream = { bytesById[it.id]?.let(::ByteArrayInputStream) },
-            output = okOut,
             limits = exactLimits
-        )
+        ).writeTo(okOut) { bytesById[it.id]?.let(::ByteArrayInputStream) }
         assertThat(
             HikeArchiveReader.read(
                 ByteArrayInputStream(okOut.toByteArray()),
@@ -497,14 +478,12 @@ class HikePhotoArchiveBuilderTest {
             )
         }
         assertThrows(HikeArchiveTooLargeException::class.java) {
-            HikePhotoArchiveBuilder.writeStreaming(
+            HikePhotoArchiveBuilder.prepareArchive(
                 hike = hike,
                 stem = stem,
                 hasPhoto = { bytesById.containsKey(it.id) },
-                openPhotoStream = { bytesById[it.id]?.let(::ByteArrayInputStream) },
-                output = ByteArrayOutputStream(),
                 limits = overByOneLimits
-            )
+            ).writeTo(ByteArrayOutputStream()) { bytesById[it.id]?.let(::ByteArrayInputStream) }
         }
     }
 
@@ -551,14 +530,14 @@ class HikePhotoArchiveBuilderTest {
     fun failsInsteadOfSilentlyDroppingPhotoWhenStreamVanishesMidWrite() {
         val hike = sampleArchiveHike()
         val vanished = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
-            HikePhotoArchiveBuilder.writeStreaming(
+            HikePhotoArchiveBuilder.prepareArchive(
                 hike = hike,
                 stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC),
                 hasPhoto = { it.id != "p-3" },
-                openPhotoStream = { if (it.id == "p-1") ByteArrayInputStream(byteArrayOf(1, 2, 3)) else null },
-                output = ByteArrayOutputStream(),
                 allowedMissingPhotoIds = setOf("p-3")
-            )
+            ).writeTo(ByteArrayOutputStream()) { photo ->
+                ByteArrayInputStream(byteArrayOf(1, 2, 3)).takeIf { photo.id == "p-1" }
+            }
         }
         // The approved p-3 and the vanished p-2 are both reported, so the hiker is asked again.
         assertThat(vanished.availability.includedPhotoIds).containsExactly("p-1")

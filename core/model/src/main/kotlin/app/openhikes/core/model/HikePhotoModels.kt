@@ -163,17 +163,3 @@ data class PhotoMapPin(val photo: HikePhoto, val photoIds: List<String>, val coo
         }
     }
 }
-
-/**
- * Result of building a `.zip` archive bundling a hike's GPX track, original photo files, and
- * attribution credits (for Wikimedia Commons copies).
- */
-data class ExportedHikeArchive(val fileName: String, val zipBytes: ByteArray) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ExportedHikeArchive) return false
-        return fileName == other.fileName && zipBytes.contentEquals(other.zipBytes)
-    }
-
-    override fun hashCode(): Int = 31 * fileName.hashCode() + zipBytes.contentHashCode()
-}

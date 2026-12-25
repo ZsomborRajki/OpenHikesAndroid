@@ -83,11 +83,6 @@ class FakePhotoFileIo : PhotoFileIo {
         }
     }
 
-    override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> {
-        writtenByUri[uriString] = bytes
-        return Result.success(Unit)
-    }
-
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
         runCatching {
             val out = ByteArrayOutputStream()

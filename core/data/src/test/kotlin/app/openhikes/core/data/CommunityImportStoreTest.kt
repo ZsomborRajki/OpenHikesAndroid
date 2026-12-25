@@ -470,9 +470,6 @@ class CommunityImportStoreTest {
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
             bundledGpxFixtureSource = object : BundledGpxFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
             },

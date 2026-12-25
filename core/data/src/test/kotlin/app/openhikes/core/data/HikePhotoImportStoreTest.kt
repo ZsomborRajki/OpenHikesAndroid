@@ -479,12 +479,10 @@ class HikePhotoImportStoreTest {
         val uri = "content://exports/too-many-points.zip"
         val preflight = repo.prepareHikeArchiveFileName(saved.id)
         val toUri = repo.exportHikeArchiveToUri(saved.id, uri)
-        val inMemory = repo.exportHikeArchive(saved.id)
         val share = repo.prepareShareFile(saved.id, HikeExportFormat.PHOTO_ARCHIVE)
 
         assertThat(preflight.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
         assertThat(toUri.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
-        assertThat(inMemory.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
         assertThat(share.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
 
         assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(uri)
@@ -523,7 +521,7 @@ class HikePhotoImportStoreTest {
         File(cacheDir, ShareFileStore.HIKES_DIR).deleteRecursively()
         val overUri = "content://exports/over-64m.zip"
 
-        assertRejectsTooLarge(repo, hikeId, overUri, includeInMemory = true)
+        assertRejectsTooLarge(repo, hikeId, overUri)
         assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(overUri)
         assertThat(fileIo.deletedUris).contains(overUri)
         assertThat(File(cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
@@ -552,7 +550,9 @@ class HikePhotoImportStoreTest {
         File(photosDir, licensed.fileName).writeBytes(SeededPhotoGenerator.generateJpeg(10))
         portableDb.hikePhotoDao().insert(licensed.toEntity())
 
-        val exactTotal = uncompressedArchiveBytes(repo.exportHikeArchive(hikeId).getOrThrow().zipBytes)
+        val fittingUri = "content://exports/with-credits.zip"
+        repo.exportHikeArchiveToUri(hikeId, fittingUri).getOrThrow()
+        val exactTotal = uncompressedArchiveBytes(fileIo.writtenArchiveByUri.getValue(fittingUri))
         repo.singleHikeArchiveLimits = HikeArchiveLimits(maxTotalBytes = exactTotal)
         assertThat(repo.prepareHikeArchiveFileName(hikeId).isSuccess).isTrue()
         assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).isSuccess).isTrue()
@@ -561,7 +561,7 @@ class HikePhotoImportStoreTest {
         File(cacheDir, ShareFileStore.HIKES_DIR).deleteRecursively()
         repo.singleHikeArchiveLimits = HikeArchiveLimits(maxTotalBytes = exactTotal - 1L)
         val creditsOverflowUri = "content://exports/over-credits.zip"
-        assertRejectsTooLarge(repo, hikeId, creditsOverflowUri, includeInMemory = false)
+        assertRejectsTooLarge(repo, hikeId, creditsOverflowUri)
         assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(creditsOverflowUri)
         assertThat(fileIo.deletedUris).contains(creditsOverflowUri)
         assertThat(File(cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
