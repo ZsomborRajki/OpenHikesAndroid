@@ -63,7 +63,7 @@ class HikeDeletedBehindAClosedScreenTest {
     fun theWalkEndsWhenTheHikesOwnScreenDeletedIt() = runTest {
         val screen = detailViewModel()
 
-        assertThatTheWalkEnds(screen) { screen.onConfirmDelete {} }
+        assertThatTheWalkEnds(screen) { screen.onConfirmDelete() }
     }
 
     @Test
@@ -72,7 +72,7 @@ class HikeDeletedBehindAClosedScreenTest {
         val row = library.hikes.first().single()
         list.onRequestDelete(row)
 
-        assertThatTheWalkEnds(list) { list.onConfirmDelete {} }
+        assertThatTheWalkEnds(list) { list.onConfirmDelete() }
     }
 
     private suspend fun TestScope.assertThatTheWalkEnds(screen: ViewModel, confirmDelete: () -> Unit) {

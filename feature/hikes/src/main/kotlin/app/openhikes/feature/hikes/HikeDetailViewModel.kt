@@ -1164,7 +1164,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 askedEndWalkKey = null
                 showEndWalkDialogState.value = false
             }
-            HikeWalkAction.ConfirmEndWalk -> handleConfirmEndWalk(onOpenWalkSummary)
+            HikeWalkAction.ConfirmEndWalk -> handleConfirmEndWalk()
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
             HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> controlSaves.save(HikeControl.FOLLOW_TRAIL, action.enabled)
@@ -1240,7 +1240,9 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private fun handleConfirmEndWalk(onOpenWalkSummary: (HikeId, String) -> Unit) {
+    internal val savedWalks = HikeNavigationResults<String>()
+
+    private fun handleConfirmEndWalk() {
         val expectedWalk = askedEndWalkKey
             ?: trailWalkController.sessionState.value.activeWalkKey?.takeIf { it.hikeId == hikeId }
         askedEndWalkKey = null
@@ -1250,7 +1252,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             when (val end = trailWalkController.endWalk(expectedWalk)) {
                 is TrailWalkEnd.Kept -> {
                     trailWalkController.consumeLastEndedWalk(end.walk.id)
-                    onOpenWalkSummary(hikeId, end.walk.id)
+                    savedWalks.publish(end.walk.id)
                     // *End and Save Hike* once the walk covered its trail is a finish.
                     appReviewPrompt.walkWasEndedAndSaved(end.walk)
                 }
@@ -1413,7 +1415,9 @@ class HikeDetailViewModel @AssistedInject constructor(
         showDeleteDialogState.value = false
     }
 
-    fun onConfirmDelete(onDeleted: (HikeId) -> Unit) {
+    internal val deletedHikes = HikeNavigationResults<HikeId>()
+
+    fun onConfirmDelete() {
         showDeleteDialogState.value = false
         viewModelScope.launch {
             // Also when this screen closes meanwhile: the walk along a hike that is gone ends with it.
@@ -1423,7 +1427,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             if (result.isSuccess) {
                 routeHighlightState.clearIfHike(hikeId)
                 clearActionError()
-                onDeleted(hikeId)
+                deletedHikes.publish(hikeId)
             } else {
                 showActionError(HikeDetailError.DELETE_FAILED)
             }

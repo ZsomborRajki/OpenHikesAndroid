@@ -134,13 +134,12 @@ class HikeDetailViewModelTest {
         val repo = FakeHikeRepository(listOf(hike))
         val walkController = FakeTrailWalkController(autoFollowStore = repo)
         val viewModel = createViewModel(hike = hike, repo = repo, walkController = walkController)
-        val openedSummaries = mutableListOf<Pair<HikeId, String>>()
 
         viewModel.uiState.test {
             awaitItem()
             advanceUntilIdle()
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { id, walkId -> openedSummaries.add(id to walkId) }
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> error("Stale callback") }
             advanceUntilIdle()
             assertThat(expectMostRecentItem().walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
 
@@ -164,16 +163,16 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().showEndWalkDialog).isTrue()
 
-            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { id, walkId -> openedSummaries.add(id to walkId) }
+            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { _, _ -> error("Stale callback") }
             advanceUntilIdle()
             assertThat(expectMostRecentItem().showEndWalkRefusedDialog).isTrue()
-            assertThat(openedSummaries).isEmpty()
+            assertThat(viewModel.savedWalks.pending.value).isEmpty()
 
             viewModel.onWalkAction(HikeWalkAction.DismissEndRefused) { _, _ -> }
-            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { id, walkId -> openedSummaries.add(id to walkId) }
+            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { _, _ -> error("Stale callback") }
             advanceUntilIdle()
-            assertThat(openedSummaries).hasSize(1)
-            assertThat(openedSummaries.single().first).isEqualTo(hike.id)
+            assertThat(viewModel.savedWalks.take()).isNotNull()
+            assertThat(viewModel.savedWalks.take()).isNull()
 
             cancelAndIgnoreRemainingEvents()
         }

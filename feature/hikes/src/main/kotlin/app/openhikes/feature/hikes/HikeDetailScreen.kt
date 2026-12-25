@@ -93,6 +93,8 @@ fun HikeDetailRoute(
         factory.create(hikeId.value)
     }
 ) {
+    NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
+    NavigateAfterWork(viewModel.savedWalks) { onOpenWalkSummary(hikeId, it) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     val titleDraft = viewModel.titleDraft.collectAsCurrentValue()
@@ -141,7 +143,7 @@ fun HikeDetailRoute(
         onCommitRename = viewModel::onCommitRename,
         onCancelRename = viewModel::onCancelRename,
         onRequestDelete = viewModel::onRequestDelete,
-        onConfirmDelete = { viewModel.onConfirmDelete(onHikeDeleted) },
+        onConfirmDelete = viewModel::onConfirmDelete,
         onCancelDelete = viewModel::onCancelDelete,
         modifier = modifier,
         walkProgressFlow = viewModel.walkProgress,

@@ -280,7 +280,6 @@ class HikeLibraryViewModelTest {
             savedState = SavedStateHandle()
         )
 
-        val deletedIds = mutableListOf<HikeId>()
         viewModel.uiState.test {
             val loaded = awaitItem().let { if (it.hikes.isEmpty()) awaitItem() else it }
             val target = loaded.hikes.single()
@@ -293,21 +292,21 @@ class HikeLibraryViewModelTest {
             repo.nextDeleteFailure = IOException("Locked")
             viewModel.onRequestDelete(target)
             awaitItem()
-            viewModel.onConfirmDelete { deletedIds.add(it) }
+            viewModel.onConfirmDelete()
             advanceUntilIdle()
             val errorState = expectMostRecentItem()
             assertThat(errorState.actionError).isEqualTo(HikeLibraryViewModel.DELETE_ERROR_KEY)
-            assertThat(deletedIds).isEmpty()
+            assertThat(viewModel.deletedHikes.pending.value).isEmpty()
 
             viewModel.onDismissActionError()
             awaitItem()
             viewModel.onRequestDelete(target)
             awaitItem()
-            viewModel.onConfirmDelete { deletedIds.add(it) }
+            viewModel.onConfirmDelete()
             advanceUntilIdle()
             val afterDelete = expectMostRecentItem()
             assertThat(afterDelete.hikes).isEmpty()
-            assertThat(deletedIds).containsExactly(sampleHike.id)
+            assertThat(viewModel.deletedHikes.pending.value).containsExactly(sampleHike.id)
             assertThat(highlightState.highlight.value).isNull()
 
             cancelAndIgnoreRemainingEvents()

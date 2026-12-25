@@ -66,7 +66,6 @@ class HikeDetailWalkEndReviewPromptTest {
     @Test
     fun endAndSaveHikeOnceTheWalkCoveredItsTrailAsksOnce() = runTest {
         val viewModel = createViewModel()
-        val opened = mutableListOf<String>()
 
         viewModel.uiState.test {
             awaitItem()
@@ -76,11 +75,11 @@ class HikeDetailWalkEndReviewPromptTest {
             viewModel.onWalkAction(HikeWalkAction.RequestEndWalk) { _, _ -> }
             advanceUntilIdle()
             assertThat(reviewPrompt.asked).isEmpty() // asking whether to end is not a finish
-            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { _, walkId -> opened.add(walkId) }
+            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { _, _ -> }
             advanceUntilIdle()
 
             // The summary opens all the same: nothing waits on the store.
-            assertThat(opened).hasSize(1)
+            assertThat(viewModel.savedWalks.pending.value).hasSize(1)
             assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.TRAIL_FINISHED)
             cancelAndIgnoreRemainingEvents()
         }
