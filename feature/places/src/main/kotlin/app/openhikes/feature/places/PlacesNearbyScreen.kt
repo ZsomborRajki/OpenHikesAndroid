@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +46,8 @@ import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
+private const val ITEMS_ABOVE_PLACES = 2
+
 @Suppress("LongParameterList")
 @Composable
 fun PlacesNearbyRoute(
@@ -54,6 +58,7 @@ fun PlacesNearbyRoute(
     onAddOwnPlace: (GeoCoordinate) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhoto: (String) -> Unit = {},
+    isOnTop: Boolean = true,
     viewModel: PlacesNearbyViewModel = hiltViewModel<PlacesNearbyViewModel, PlacesNearbyViewModel.Factory>(
         key = "${hikeId.value}:nearby"
     ) { factory ->
@@ -102,6 +107,7 @@ fun PlacesNearbyRoute(
         },
         onOpenPhoto = onOpenPhoto,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
+        isOnTop = isOnTop,
         modifier = modifier
     )
 }
@@ -126,7 +132,8 @@ fun PlacesNearbyScreen(
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    isOnTop: Boolean = true
 ) {
     Box(
         modifier = modifier
@@ -134,7 +141,10 @@ fun PlacesNearbyScreen(
             .testTag(OpenHikesTestTags.PLACES_NEARBY_SCREEN)
     ) {
         val selected = uiState.selectedCard
+        val listReturn = rememberPlaceListReturn()
         if (selected != null) {
+            // While another screen fades in over this one, Back is for that screen already.
+            BackHandler(enabled = isOnTop, onBack = onCloseCard)
             PlaceAroundCardOverlay(
                 row = selected.row,
                 isOnHike = selected.isOnHike,
@@ -151,16 +161,19 @@ fun PlacesNearbyScreen(
                 onOpenPhoto = onOpenPhoto
             )
         } else {
-            PlacesNearbyListContent(
-                uiState = uiState,
-                onBack = onBack,
-                onToggleSymbol = onToggleSymbol,
-                onRetryFilterSave = onRetryFilterSave,
-                onDismissFilterSaveError = onDismissFilterSaveError,
-                onRetry = onRetry,
-                onOpenPlace = onOpenPlace,
-                onAddPlace = onAddPlace
-            )
+            ReturningPlaceList(listReturn, itemOf = uiState::listItemOf) {
+                PlacesNearbyListContent(
+                    uiState = uiState,
+                    listReturn = listReturn,
+                    onBack = onBack,
+                    onToggleSymbol = onToggleSymbol,
+                    onRetryFilterSave = onRetryFilterSave,
+                    onDismissFilterSaveError = onDismissFilterSaveError,
+                    onRetry = onRetry,
+                    onOpenPlace = onOpenPlace,
+                    onAddPlace = onAddPlace
+                )
+            }
         }
     }
 
@@ -176,6 +189,7 @@ fun PlacesNearbyScreen(
 @Composable
 private fun PlacesNearbyListContent(
     uiState: PlacesNearbyUiState,
+    listReturn: PlaceListReturn,
     onBack: () -> Unit,
     onToggleSymbol: (TrailPlaceSymbol, Boolean) -> Unit,
     onRetryFilterSave: () -> Unit,
@@ -192,11 +206,13 @@ private fun PlacesNearbyListContent(
             navigationTestTag = OpenHikesTestTags.PLACES_NEARBY_BACK
         )
         LazyColumn(
+            state = listReturn.listState,
             contentPadding = PaddingValues(PlaceScreenPadding),
             verticalArrangement = Arrangement.spacedBy(PlaceSectionSpacing),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .then(listReturn.modifier)
         ) {
             item(key = "chips") {
                 TrailPlaceKindChips(
@@ -220,6 +236,7 @@ private fun PlacesNearbyListContent(
                 item(key = "list") {
                     PlacesNearbyEntriesCard(
                         uiState = uiState,
+                        listReturn = listReturn,
                         onOpenPlace = onOpenPlace,
                         onAddPlace = onAddPlace
                     )
@@ -236,9 +253,19 @@ private fun PlacesNearbyListContent(
     }
 }
 
+/**
+ * The item of the list that holds the row of [rowKey], in the order [PlacesNearbyListContent] draws
+ * them: the kinds, a filter that could not be saved, the status, and the places.
+ */
+private fun PlacesNearbyUiState.listItemOf(rowKey: String): Int? {
+    if (entries.none { it.entry.rowKey == rowKey }) return null
+    return if (failedFilterSymbols.isEmpty()) ITEMS_ABOVE_PLACES else ITEMS_ABOVE_PLACES + 1
+}
+
 @Composable
 private fun PlacesNearbyEntriesCard(
     uiState: PlacesNearbyUiState,
+    listReturn: PlaceListReturn,
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
 ) {
@@ -251,16 +278,19 @@ private fun PlacesNearbyEntriesCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             uiState.entries.forEachIndexed { index, item ->
-                if (index > 0) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                key(item.entry.rowKey) {
+                    if (index > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    TrailPlaceAroundListRow(
+                        entry = item.entry,
+                        distanceUnit = uiState.distanceUnit,
+                        listReturn = listReturn,
+                        overrideDistanceMeters = item.meters,
+                        onOpen = { onOpenPlace(item.id) },
+                        onAdd = { onAddPlace(item.id) }
+                    )
                 }
-                TrailPlaceAroundListRow(
-                    entry = item.entry,
-                    distanceUnit = uiState.distanceUnit,
-                    overrideDistanceMeters = item.meters,
-                    onOpen = { onOpenPlace(item.id) },
-                    onAdd = { onAddPlace(item.id) }
-                )
             }
         }
     }
