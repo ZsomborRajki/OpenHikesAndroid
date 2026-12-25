@@ -101,6 +101,16 @@ class HikePlaceDetailViewModelTest {
             assertThat(cmd?.center).isEqualTo(ownPlace.coordinate)
 
             val claim = overlayState.claims.value.values.single()
+            viewModel.onStartEdit()
+            viewModel.onEditNameChange("New boathouse")
+            claim.handler?.onTapPlacePin(otherPlace.id)
+            advanceUntilIdle()
+            val editing = expectMostRecentItem()
+            assertThat(editing.pendingOpenPlaceId).isNull()
+            assertThat(editing.isEditing).isTrue()
+            assertThat(viewModel.editName.value).isEqualTo("New boathouse")
+
+            viewModel.onCancelEdit()
             claim.handler?.onTapPlacePin(otherPlace.id)
             advanceUntilIdle()
             assertThat(expectMostRecentItem().pendingOpenPlaceId).isEqualTo(otherPlace.id)
