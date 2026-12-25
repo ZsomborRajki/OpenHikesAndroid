@@ -653,7 +653,8 @@ decision diverges them:
   only begins a bounded confirmation on GPS, and the walk starts once the hiker
   sets off. Starting the service from a closed app rests on behavior that
   Android does not document for apps; `BackgroundTrailTracker`'s KDoc says
-  which, and what happens when Android refuses.
+  which, and what happens when Android refuses. `LocationsKeptOnPhone` holds the
+  locations it checks back from whatever would send them on.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

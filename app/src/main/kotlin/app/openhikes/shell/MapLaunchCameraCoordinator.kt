@@ -10,6 +10,7 @@ import app.openhikes.core.model.MapLaunchCamera
 import app.openhikes.core.model.MapLaunchOpening
 import app.openhikes.core.model.MapViewpoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,10 +28,10 @@ import kotlinx.coroutines.launch
  * [MapLaunchCamera]: on the hiker when their position is already known, else where the map was
  * last left, else the default spot.
  *
- * [initialCamera] stays `null` until that is known. It is known at once for a named start, a
- * fresh [knownHikerCoordinate], or a launch with nothing saved to read; otherwise only after the saved
- * spot is read from disk, a few milliseconds the map waits for rather than opening on the default
- * spot and jumping.
+ * [initialCamera] stays `null` until that is known. It is known at once for a named start; otherwise
+ * only after [knownHikerCoordinate], which may wait for the hiker's settings, and, without one, the
+ * saved spot are read from disk, a few milliseconds the map waits for rather than opening on the
+ * default spot and jumping.
  *
  * When the map could not open on the hiker, the first fix the shell finds at launch
  * ([onHikerLocated]) may still glide it there, once. Any camera command, a hand on the map, or
@@ -42,7 +43,7 @@ import kotlinx.coroutines.launch
  */
 internal class MapLaunchCameraCoordinator(
     launchConfig: LaunchConfig,
-    knownHikerCoordinate: GeoCoordinate?,
+    knownHikerCoordinate: suspend () -> GeoCoordinate?,
     private val mapViewpointRepository: MapViewpointRepository?,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val isFollowingHiker: () -> Boolean,
@@ -64,18 +65,15 @@ internal class MapLaunchCameraCoordinator(
             mapClaimCoordinator.pendingCameraCommand.filterNotNull().first()
             hasFramedSomething = true
         }
-        val namedStart = launchConfig.mapStart
-        val hiker = knownHikerCoordinate.takeIf { namedStart == null }
-        val savedSpotSource = mapViewpointRepository?.takeIf {
-            remembersViewpoint && namedStart == null && hiker == null
-        }
-        if (savedSpotSource == null) {
-            open(MapLaunchCamera.opening(namedStart, MapCameraState.DEFAULT_ZOOM, hiker, saved = null))
-        } else {
-            scope.launch {
-                val saved = savedSpotSource.lastViewpoint()
-                open(MapLaunchCamera.opening(null, MapCameraState.DEFAULT_ZOOM, fixBeforeOpening, saved))
+        // Undispatched, so a map that has nothing to wait for is open before its first frame.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val namedStart = launchConfig.mapStart
+            val hiker = if (namedStart == null) knownHikerCoordinate() else null
+            val savedSpotSource = mapViewpointRepository?.takeIf {
+                remembersViewpoint && namedStart == null && hiker == null
             }
+            val saved = savedSpotSource?.lastViewpoint()
+            open(MapLaunchCamera.opening(namedStart, MapCameraState.DEFAULT_ZOOM, hiker ?: fixBeforeOpening, saved))
         }
     }
 

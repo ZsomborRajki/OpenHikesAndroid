@@ -11,6 +11,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -72,7 +74,8 @@ class TypedText internal constructor(
 }
 
 /**
- * The [TypedText] of a field. Its text, cursor and undo history survive the activity's recreation.
+ * The [TypedText] of a field. Its text, cursor and undo history survive the activity's recreation,
+ * a history too long to save ([TypedTextSaver]) excepted.
  *
  * [ownerText] must read what the owner holds at that moment, never a state built from it later, which
  * would pass for a change the owner made: use [collectAsCurrentValue] on the flow that [onTextChange]
@@ -82,7 +85,7 @@ class TypedText internal constructor(
 fun rememberTypedText(ownerText: () -> String, onTextChange: (String) -> Unit): TypedText {
     val currentOwnerText by rememberUpdatedState(ownerText)
     val currentOnTextChange by rememberUpdatedState(onTextChange)
-    val state = rememberSaveable(saver = TextFieldState.Saver) {
+    val state = rememberSaveable(saver = TypedTextSaver) {
         TextFieldState(Snapshot.withoutReadObservation(ownerText))
     }
     val typed = remember(state) { TypedText(state, { currentOwnerText() }, { currentOnTextChange(it) }) }
@@ -91,6 +94,32 @@ fun rememberTypedText(ownerText: () -> String, onTextChange: (String) -> Unit): 
         snapshotFlow { arrayOf(state.text, currentOwnerText()) }.collect { typed.settle() }
     }
     return typed
+}
+
+/**
+ * Saves a field for the activity's recreation without letting a long pasted text into the saved state,
+ * which Android takes in one transaction of at most about a megabyte and ends the app over a larger
+ * one. A field over [MAX_SAVED_CHARACTERS] goes without its undo history, which repeats every text
+ * pasted or replaced. If its text alone is longer, nothing is saved, and the field starts again from
+ * what the owner holds: all of it after a rotation, and after a new start as much as the owner keeps.
+ */
+private object TypedTextSaver : Saver<TextFieldState, Any> {
+    /** Room for the longest text the app stores, a hike's or a place's note, and an edit or two of it. */
+    private const val MAX_SAVED_CHARACTERS = 16_384
+
+    override fun SaverScope.save(value: TextFieldState): Any? =
+        saveIfShort(value) ?: saveIfShort(TextFieldState(value.text.toString(), value.selection))
+
+    override fun restore(value: Any): TextFieldState? = TextFieldState.Saver.restore(value)
+
+    private fun SaverScope.saveIfShort(field: TextFieldState): Any? =
+        with(TextFieldState.Saver) { save(field) }?.takeIf { saved -> charactersIn(saved) <= MAX_SAVED_CHARACTERS }
+
+    private fun charactersIn(saved: Any?): Int = when (saved) {
+        is CharSequence -> saved.length
+        is Iterable<*> -> saved.sumOf(::charactersIn)
+        else -> 0
+    }
 }
 
 /**

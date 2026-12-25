@@ -8,6 +8,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -46,6 +48,7 @@ class TypedTextTest {
     private val told = mutableListOf<String>()
     private lateinit var typed: TypedText
     private lateinit var view: View
+    private lateinit var saveable: SaveableStateRegistry
 
     @Test
     fun lettersTypedBeforeTheOwnerAnswersAllStay() {
@@ -170,6 +173,39 @@ class TypedTextTest {
         field().assertTextEquals("")
     }
 
+    /** Android ends an app whose saved state is too large, so a long text is left to its owner alone. */
+    @Test
+    fun aLongTextIsNotSavedAndComesBackFromTheOwner() {
+        val pasted = "Schön, aber steil. ".repeat(20_000)
+        val recreation = StateRestorationTester(composeRule)
+        recreation.setContent { Field() }
+        type(pasted)
+
+        assertThat(savedCharacters()).isLessThan(SAVED_CHARACTERS)
+        recreation.emulateSavedInstanceStateRestore()
+
+        field().assertTextEquals(pasted)
+        assertThat(told).containsExactly(pasted)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aLongUndoHistoryIsNotSavedAndTheTextKeepsItsCursor() {
+        val recreation = StateRestorationTester(composeRule)
+        recreation.setContent { Field() }
+        type("Schön, aber steil. ".repeat(20_000))
+        field().performTextReplacement("Thumsee")
+        field().performTextInputSelection(TextRange(4))
+        assertThat(typed.state.undoState.canUndo).isTrue()
+
+        assertThat(savedCharacters()).isLessThan(SAVED_CHARACTERS)
+        recreation.emulateSavedInstanceStateRestore()
+
+        field().assertTextEquals("Thumsee")
+        assertThat(typed.state.selection).isEqualTo(TextRange(4))
+        assertThat(typed.state.undoState.canUndo).isFalse()
+    }
+
     @Test
     fun recreationWithAnOwnerThatStartedOverShowsWhatTheOwnerHolds() {
         val recreation = StateRestorationTester(composeRule)
@@ -272,6 +308,7 @@ class TypedTextTest {
     @Composable
     private fun Field() {
         view = LocalView.current
+        saveable = requireNotNull(LocalSaveableStateRegistry.current)
         val current = owner.collectAsCurrentValue()
         typed = rememberTypedText(
             ownerText = { answer.let { current() } },
@@ -287,6 +324,15 @@ class TypedTextTest {
         )
     }
 
+    /** How much text an activity being saved now would keep of the field. */
+    private fun savedCharacters(): Int = composeRule.runOnIdle { charactersIn(saveable.performSave().values) }
+
+    private fun charactersIn(saved: Any?): Int = when (saved) {
+        is CharSequence -> saved.length
+        is Iterable<*> -> saved.sumOf(::charactersIn)
+        else -> 0
+    }
+
     private fun field() = composeRule.onNodeWithTag(FIELD)
 
     private fun type(text: String) = field().performTextInput(text)
@@ -299,5 +345,8 @@ class TypedTextTest {
 
     private companion object {
         const val FIELD = "field"
+
+        /** Far less than the megabyte or so that Android shares among everything the app saves. */
+        const val SAVED_CHARACTERS = 20_000
     }
 }

@@ -114,7 +114,7 @@ class OpenHikesNavigatorTest {
         // The rest is closed, so leaving Trail Maker now or later leads to the recording.
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute, TrailMakerRoute).inOrder()
         assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
-        navigator.onBackRequestTaken()
+        navigator.onBackRequestTaken(TrailMakerRoute)
         assertThat(navigator.backRequestedOn).isNull()
 
         // A screen opened over it withdraws a request it has not taken.
@@ -217,6 +217,22 @@ class OpenHikesNavigatorTest {
     }
 
     @Test
+    fun aScreenThatClosedForARequestDoesNotEndItForTheNextOne() {
+        val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, RecordingRoute, form, TrailMakerRoute)
+        val navigator = OpenHikesNavigator(backStack)
+        navigator.returnTo(RecordingRoute)
+
+        navigator.pop()
+        navigator.onBackRequestTaken(TrailMakerRoute)
+        assertThat(navigator.backRequestedOn).isEqualTo(form)
+
+        navigator.onBackRequestTaken(form)
+        assertThat(navigator.backRequestedOn).isNull()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute, form).inOrder()
+    }
+
+    @Test
     fun aRequestKeepsToItsScreenWhenAFinishedOneBelowGivesWay() {
         val saved = HikeDetailRoute(HikeId("saved"))
         val form = AddHikePlaceRoute(HikeId("saved"), 47.7, 12.8)
@@ -242,6 +258,32 @@ class OpenHikesNavigatorTest {
     }
 
     @Test
+    fun aScreenToOpenNextOpensOverTheOneReturnedToAndUnderTheOneThatHoldsItUp() {
+        val trail = HikeDetailRoute(HikeId("h-1"))
+        val summary = WalkSummaryRoute(HikeId("h-1"), "walk")
+        val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
+
+        for (open in listOf(listOf(trail), listOf(trail, MapModesRoute), emptyList())) {
+            val backStack = NavBackStack<NavKey>(MapHomeRoute, *open.toTypedArray())
+            val navigator = OpenHikesNavigator(backStack)
+            navigator.returnTo(trail, next = summary)
+            assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, summary).inOrder()
+            assertThat(navigator.backRequestedOn).isNull()
+            assertThat(navigator.returnedTo).isNull()
+        }
+
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, trail, MapModesRoute, form)
+        val navigator = OpenHikesNavigator(backStack)
+        navigator.returnTo(trail, next = summary)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, trail, summary, form).inOrder()
+        assertThat(navigator.backRequestedOn).isEqualTo(form)
+
+        navigator.pop()
+        assertThat(navigator.currentRoute).isEqualTo(summary)
+        assertThat(navigator.backRequestedOn).isNull()
+    }
+
+    @Test
     fun aScreenBroughtBackFromUnderOthersIsToldSoUntilItTakesNote() {
         val form = AddHikePlaceRoute(HikeId("h-1"), 47.7, 12.8)
         val backStack = NavBackStack<NavKey>(MapHomeRoute, TrailMakerRoute)
@@ -257,7 +299,7 @@ class OpenHikesNavigatorTest {
         navigator.navigate(WeatherDetailRoute)
         navigator.returnTo(TrailMakerRoute)
         assertThat(navigator.returnedTo).isEqualTo(TrailMakerRoute)
-        navigator.onBackRequestTaken()
+        navigator.onBackRequestTaken(TrailMakerRoute)
         assertThat(navigator.returnedTo).isNull()
 
         // A screen that held the request up is left first.
@@ -272,7 +314,7 @@ class OpenHikesNavigatorTest {
         assertThat(navigator.returnedTo).isNull()
         navigator.navigate(form)
         navigator.returnTo(RecordingRoute)
-        navigator.onBackRequestTaken()
+        navigator.onBackRequestTaken(form)
         navigator.pop()
         assertThat(navigator.returnedTo).isNull()
     }

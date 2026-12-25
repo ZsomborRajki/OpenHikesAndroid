@@ -1,5 +1,7 @@
 package app.openhikes.feature.places
 
+import androidx.lifecycle.SavedStateHandle
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
@@ -46,20 +48,26 @@ internal fun thumseeLoop(hikeId: HikeId, places: List<TrailPoint> = emptyList())
     places = places
 )
 
-internal fun hikePlaceDetailViewModel(hikeId: HikeId, place: TrailPoint, dispatcher: CoroutineDispatcher) =
-    HikePlaceDetailViewModel(
-        rawHikeId = hikeId.value,
-        photoPinWords = EnglishPhotoPinWords,
-        placeId = place.id,
-        hikeRepository = FakeHikeRepository(listOf(thumseeLoop(hikeId, places = listOf(place)))),
-        userSettingsRepository = FakeUserSettingsRepository(),
-        wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-        mapClaimCoordinator = MapClaimCoordinator(),
-        trailPlacesOverlayState = TrailPlacesOverlayState(),
-        trailPhotosOverlayState = TrailPhotosOverlayState(),
-        photoCaptureController = PhotoCaptureController(),
-        defaultDispatcher = dispatcher
-    )
+internal fun hikePlaceDetailViewModel(
+    hikeId: HikeId,
+    place: TrailPoint,
+    dispatcher: CoroutineDispatcher,
+    hikes: HikeRepository = FakeHikeRepository(listOf(thumseeLoop(hikeId, places = listOf(place)))),
+    savedState: SavedStateHandle = SavedStateHandle()
+) = HikePlaceDetailViewModel(
+    rawHikeId = hikeId.value,
+    photoPinWords = EnglishPhotoPinWords,
+    placeId = place.id,
+    hikeRepository = hikes,
+    userSettingsRepository = FakeUserSettingsRepository(),
+    wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+    mapClaimCoordinator = MapClaimCoordinator(),
+    trailPlacesOverlayState = TrailPlacesOverlayState(),
+    trailPhotosOverlayState = TrailPhotosOverlayState(),
+    photoCaptureController = PhotoCaptureController(),
+    defaultDispatcher = dispatcher,
+    savedState = savedState
+)
 
 internal fun placesAroundViewModel(hikeId: HikeId, dispatcher: CoroutineDispatcher) = PlacesAroundViewModel(
     rawHikeId = hikeId.value,

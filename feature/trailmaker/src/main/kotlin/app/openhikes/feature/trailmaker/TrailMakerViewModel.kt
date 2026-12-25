@@ -78,6 +78,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -546,8 +548,8 @@ class TrailMakerViewModel @Inject constructor(
      * Back from the header arrow, the system, or a request that goes back past Trail Maker. A kept
      * drawing leaves as it always has. One on temporary storage would be gone without a word, so it
      * asks the same question as Close, and one whose last change was refused by storage leaves as
-     * Keep for Later does, once it is written. While a save or a close is under way Back is not
-     * answered, and returns false; see [TrailMakerUiState.holdsBack].
+     * Keep for Later does, once it is written. While a save or a close is under way, the one this
+     * begins included, Back is not answered yet, and returns false; see [TrailMakerUiState.holdsBack].
      *
      * [onBack] is called before this returns or not at all: a close that takes longer ends in
      * [TrailMakerUiState.closeCompleted], since the activity may be another one by then.
@@ -564,7 +566,7 @@ class TrailMakerViewModel @Inject constructor(
             }
             else -> leave(TrailMakerExit.KeepForLater)
         }
-        return isAnswered
+        return isAnswered && !isClosing
     }
 
     /** The screen has shown why a save or a close stopped; see [TrailMakerUiState.hasUnseenStop]. */
@@ -1074,20 +1076,34 @@ class TrailMakerViewModel @Inject constructor(
     private fun startMyLocationLookup(needsOneShot: Boolean) {
         myLocationJob = viewModelScope.launch {
             launch {
-                locationFeed.fixes.collect { fix ->
+                // The search can stay open while the app is closed and an arrival is confirmed on this
+                // feed: those fixes stay on the phone, and a picked place does not.
+                locationFeed.fixes.filter { locationFeed.mayLeavePhone(it) }.collect { fix ->
                     val coord = runCatching { GeoCoordinate(fix.latitude, fix.longitude) }.getOrNull() ?: return@collect
                     publishResolvedMyLocation(coord)
                 }
             }
             if (needsOneShot) {
-                val fresh = locationFeed.requestCurrentCoordinate()
-                if (fresh != null) {
-                    publishResolvedMyLocation(fresh)
-                } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
-                    val active = stopSearchFlow.value ?: return@launch
-                    stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
-                }
+                lookUpMyLocation()
+                // Leaving the app ends a lookup, so a search still without a position looks again once
+                // its screen, which listens only while it shows, is back.
+                stopSearchFlow.subscriptionCount
+                    .map { it > 0 }
+                    .distinctUntilChanged()
+                    .dropWhile { isShown -> isShown }
+                    .filter { isShown -> isShown }
+                    .collect { if (myLocationCoordinate == null) lookUpMyLocation() }
             }
+        }
+    }
+
+    private suspend fun lookUpMyLocation() {
+        val fresh = locationFeed.requestCurrentCoordinate()
+        if (fresh != null) {
+            publishResolvedMyLocation(fresh)
+        } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
+            val active = stopSearchFlow.value ?: return
+            stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
         }
     }
 

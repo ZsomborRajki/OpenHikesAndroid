@@ -15,9 +15,15 @@ import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
+import app.openhikes.core.ui.navigation.AddHikePlaceRoute
+import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.MapHomeRoute
+import app.openhikes.core.ui.navigation.MapModesRoute
+import app.openhikes.core.ui.navigation.RecordingRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -26,7 +32,8 @@ import org.junit.Test
 /**
  * A recording saved from the name question the map's activity controls put up asks for the store's
  * rating prompt, and so does a walk their *End and Save Hike* kept
- * once it covered its trail. A failed save, a discard, and a walk ended partway ask nothing.
+ * once it covered its trail. A failed save, a discard, and a walk ended partway ask nothing, and
+ * neither does anything saved while a form is open, which may put up a question of the app's own.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MapActivityCapsuleReviewPromptTest {
@@ -98,6 +105,54 @@ class MapActivityCapsuleReviewPromptTest {
 
         assertThat(coordinator.endingEvent.value).isNotNull()
         assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.TRAIL_FINISHED)
+    }
+
+    @Test
+    fun nothingIsAskedWhileAFormIsOpenEvenACoveredOneAndNothingIsMadeUpForOnceItCloses() = runTest {
+        val recorder = FakeRecordingController()
+        val walkController = FakeTrailWalkController()
+        val coordinator = MapActivityCapsuleCoordinator(recorder, walkController, this, reviewPrompt)
+        val trailId = HikeId("ridge-loop")
+        val addPlace = AddHikePlaceRoute(trailId, 47.7, 12.8)
+
+        coordinator.onScreensShown(listOf(MapHomeRoute, HikeDetailRoute(trailId), addPlace))
+        endFinishedWalk(coordinator, walkController, trailId)
+        assertThat(coordinator.endingEvent.value).isNotNull()
+        coordinator.onScreensShown(listOf(MapHomeRoute, RecordingRoute, addPlace, MapModesRoute))
+        saveRecording(coordinator, recorder)
+        coordinator.onScreensShown(listOf(MapHomeRoute, HikeDetailRoute(trailId)))
+        advanceUntilIdle()
+        assertThat(reviewPrompt.asked).isEmpty()
+
+        endFinishedWalk(coordinator, walkController, trailId)
+        saveRecording(coordinator, recorder)
+        assertThat(reviewPrompt.asked)
+            .containsExactly(AppReviewMoment.TRAIL_FINISHED, AppReviewMoment.RECORDING_NAMED)
+            .inOrder()
+    }
+
+    private suspend fun TestScope.endFinishedWalk(
+        coordinator: MapActivityCapsuleCoordinator,
+        walkController: FakeTrailWalkController,
+        trailId: HikeId
+    ) {
+        walkController.startByHand(trailId)
+        walkController.nextEndResult = TrailWalkEnd.Kept(walk(trailId, covering = 960.0, of = 1_000.0))
+        coordinator.onStopRequested(walkControls(walkController))
+        coordinator.onWalkEndConfirmed()
+        advanceUntilIdle()
+    }
+
+    private suspend fun TestScope.saveRecording(
+        coordinator: MapActivityCapsuleCoordinator,
+        recorder: FakeRecordingController
+    ) {
+        startDrawableRecording(recorder)
+        coordinator.onStopRequested(recordingControls(recorder))
+        advanceUntilIdle()
+        coordinator.onRecordingSaveConfirmed()
+        advanceUntilIdle()
+        assertThat(recorder.state.value.phase).isEqualTo(RecordingPhase.IDLE)
     }
 
     private fun walk(trailId: HikeId, covering: Double, of: Double) = HikeWalk(
