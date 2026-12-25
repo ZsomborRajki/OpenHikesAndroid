@@ -145,6 +145,14 @@
     <string name="route_style_section_line">Ligne</string>
     <string name="route_style_line_width">Épaisseur de ligne</string>
     <string name="route_style_pattern_label">Motif</string>
+    <string name="route_style_color_green">vert</string>
+    <string name="route_style_color_orange">orange</string>
+    <string name="route_style_color_blue">bleu</string>
+    <string name="route_style_color_red">rouge</string>
+    <string name="route_style_color_amber">ambre</string>
+    <string name="route_style_color_purple">violet</string>
+    <string name="route_style_color_teal">bleu sarcelle</string>
+    <string name="route_style_color_indigo">indigo</string>
     <string name="route_style_color_swatch_description">Choisir la couleur d’itinéraire %1$s</string>
     <string name="route_style_border_default">Bordure par défaut de la carte</string>
     <string name="route_style_border_none">Sans bordure</string>

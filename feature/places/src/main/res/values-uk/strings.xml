@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Додати фото</string>
     <string name="places_photos_empty_hint">Ще немає фото цього місця. Зробіть фото тут або додайте кілька з фототеки.</string>
     <string name="places_adder_photos_hint">Додайте фото зараз, щоб зберегти їх разом із цим місцем.</string>
-    <string name="places_adder_remove_staged_photo">Вилучити фото</string>
+    <string name="places_adder_remove_staged_photo">Вилучити фото %1$d з %2$d</string>
     <string name="places_save_refused_title">Не вдалося зберегти</string>
     <string name="places_save_refused_message">OpenHikes не вдалося зберегти зміну. Спробуйте ще раз.</string>
     <string name="places_photo_attach_failed_title">Місце збережено, фото не всі</string>
