@@ -69,7 +69,8 @@ private val SheetBelowSearchGap = 8.dp
 /**
  * Layout measurements shared by the map viewport and the chrome around it. [topChromeInset] is
  * the height of the home search and chips or the hike detail chips. [sheetExpandedTop] is where
- * the fully expanded sheet stops so those controls stay usable above it.
+ * the fully expanded sheet stops so those controls stay usable above it, and so also what tells
+ * [SyncMapStatusBarAppearance] whether that sheet or the map lies behind the status bar.
  *
  * [viewportPadding] covers what hides the map for good: the top chrome, the side panel, and the
  * peeking sheet. [cameraFocusPadding] is the rest of a sheet raised above its peek, which camera
@@ -125,7 +126,6 @@ internal fun OpenHikesShellStage(
     val hikeRow = navHostState.hikeDetailMapActions
     var hikeInset by remember(hikeRow) { mutableStateOf(HomeChipRowDefaultExtent) }
     val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
-    SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
         modifier = modifier
@@ -137,6 +137,8 @@ internal fun OpenHikesShellStage(
         var panelEdge by remember(maxWidth, shellLayout) { mutableStateOf<Dp?>(null) }
         val homeTopInset = topSearchExtent + homeChipsExtent
         val metrics = rememberViewportChromeMetrics(shellLayout, navHostState, panelEdge, homeTopInset, hikeInset)
+        val mapStyleId = chromeUiState.overlayState.mapStyleId
+        SyncMapStatusBarAppearance(mapStyleId, shellLayout, navHostState, metrics.sheetExpandedTop)
 
         ShellMapLayer(
             trailMapRenderer = trailMapRenderer,
@@ -156,7 +158,7 @@ internal fun OpenHikesShellStage(
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
-            mapStyleId = chromeUiState.overlayState.mapStyleId,
+            mapStyleId = mapStyleId,
             navHostState = navHostState,
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
