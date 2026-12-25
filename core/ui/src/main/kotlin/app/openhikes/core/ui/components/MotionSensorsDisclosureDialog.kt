@@ -1,9 +1,6 @@
 package app.openhikes.core.ui.components
 
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,17 +32,12 @@ fun MotionSensorsDisclosureDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.MOTION_SENSORS_DISCLOSURE),
         icon = { Icon(painter = painterResource(OpenHikesIcons.DirectionsWalk), contentDescription = null) },
         title = { Text(text = stringResource(R.string.motion_sensors_disclosure_title)) },
-        text = {
-            Text(
-                text = stringResource(R.string.motion_sensors_disclosure_body),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            )
-        },
+        text = { Text(text = stringResource(R.string.motion_sensors_disclosure_body)) },
         confirmButton = {
             TextButton(
                 onClick = onContinue,

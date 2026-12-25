@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val CreditTouchTarget = 48.dp
@@ -64,7 +64,7 @@ internal fun CommonsLicenseCreditPill(
 /** A Commons photo's author and license, with links to its Commons page and the license. */
 @Composable
 internal fun CommonsLicenseDialog(credit: CommonsPhotoCredit, onOpenUrl: (String) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.community_photo_license_dialog_title)) },
         text = {

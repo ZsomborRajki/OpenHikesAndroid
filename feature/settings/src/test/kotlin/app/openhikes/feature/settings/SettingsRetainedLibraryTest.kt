@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +18,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsRetainedLibraryTest {
@@ -24,6 +27,8 @@ class SettingsRetainedLibraryTest {
     val composeRule = createComposeRule()
 
     @Test
+    @Config(qualifiers = "w320dp-h360dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun removingOriginalLibraryFilesRequiresConfirmation() {
         var retainedLibrary by mutableStateOf(RetainedLibraryState())
         var removalRequests = 0
@@ -55,7 +60,9 @@ class SettingsRetainedLibraryTest {
         retainedLibrary = RetainedLibraryState(hasFiles = true)
 
         composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).performScrollTo().performClick()
-        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Permanently remove the original databases", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed().performClick()
         assertThat(removalRequests).isEqualTo(0)
 
         composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).performClick()

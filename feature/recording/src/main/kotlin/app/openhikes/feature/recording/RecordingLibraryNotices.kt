@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -35,6 +34,7 @@ import app.openhikes.core.location.KeptRecordingSummary
 import app.openhikes.core.location.KeptRecordingWait
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -226,7 +226,7 @@ private fun KeptRecordingButtons(
 @Composable
 internal fun KeptRecordingDiscardDialog(kept: KeptRecording, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val summary = kept.summary
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.recording_kept_discard_title)) },
         text = {

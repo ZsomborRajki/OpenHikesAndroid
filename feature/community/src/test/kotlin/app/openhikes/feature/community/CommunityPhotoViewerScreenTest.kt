@@ -4,14 +4,19 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.GeoCoordinate
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +52,22 @@ class CommunityPhotoViewerScreenTest {
 
     private val spinner = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
     private val unavailableNotice = hasText("Couldn’t display this photo.")
+
+    @Test
+    @Config(qualifiers = "w320dp-h360dp", fontScale = 2f)
+    fun bothCreditLinksScrollIntoReachWithCloseStillInSight() {
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                CommonsLicenseDialog(photo.credit, onOpenUrl = { opened += it }, onDismiss = {})
+            }
+        }
+
+        composeRule.onNodeWithText("View on Wikimedia Commons").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("View License (CC BY-SA 4.0)").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
+        assertThat(opened).containsExactly(photo.credit.license.sourceUrl, photo.credit.license.url).inOrder()
+    }
 
     @Test
     fun aPageStillReadingItsPictureShowsASpinnerAndNotTheNotice() {
