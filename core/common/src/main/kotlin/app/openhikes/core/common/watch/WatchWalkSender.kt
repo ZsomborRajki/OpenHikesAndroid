@@ -174,6 +174,15 @@ class WatchWalkSender @Inject constructor(
      */
     private val rejectionMutex = Mutex()
 
+    /**
+     * Held from the start of a read of the outbox until what it found is published, and by [kept]:
+     * a read begun before a change never publishes over one begun after it, whose round would then
+     * leave a walk behind for a refusal that is gone. The innermost of the locks that suspend:
+     * nothing that holds it takes [rejectionMutex] or calls the recorder, whose own may be held
+     * around it.
+     */
+    private val readMutex = Mutex()
+
     val waiting: StateFlow<WaitingWalks> = mutableWaiting.asStateFlow()
 
     /**
@@ -222,20 +231,19 @@ class WatchWalkSender @Inject constructor(
      * told again once the list is read, if it stands.
      */
     suspend fun kept(walkId: String) {
-        val refused = synchronized(lock) {
-            // Whatever waits there now is offered again, and the phone says anew whether it has it.
-            mutableWaiting.update { it.copy(storedIds = it.storedIds - walkId) }
-            rejectedDigests
-        }
-        val replaced = withContext(ioDispatcher) {
-            refused.filter { (id, digest) ->
-                val here = outbox.readOrNull(id)?.let(WatchWalkCodec::digest)
-                if (here == null) id == walkId else here != digest
+        readMutex.withLock {
+            val refused = synchronized(lock) {
+                // Whatever waits there now is offered again, and the phone says anew whether it has it.
+                mutableWaiting.update { it.copy(storedIds = it.storedIds - walkId) }
+                rejectedDigests
             }
-        }
-        synchronized(lock) {
-            val standing = rejectedDigests.filterNot { (id, digest) -> replaced[id] == digest }
-            if (standing.size < rejectedDigests.size) publish(lastRead, standing)
+            val standing = withContext(ioDispatcher) {
+                refused.filter { (id, digest) ->
+                    val here = outbox.readOrNull(id)?.let(WatchWalkCodec::digest)
+                    if (here == null) id != walkId else here == digest
+                }
+            }
+            if (standing.size < refused.size) synchronized(lock) { publish(lastRead, standing) }
         }
     }
 
@@ -325,7 +333,7 @@ class WatchWalkSender @Inject constructor(
                     if (rejection != null && which(rejection)) runCatching { outbox.clearRejection(walk.walkId) }
                 }
             }
-            synchronized(lock) { rejectedThisRun.clear() }
+            synchronized(lock) { rejectedThisRun.values.removeAll(which) }
         }
         reload()
     }
@@ -661,7 +669,10 @@ class WatchWalkSender @Inject constructor(
     suspend fun reload(): List<WaitingWalk> = readWaiting() ?: synchronized(lock) { lastRead }
 
     /** [reload], or `null` when the outbox could not be listed; a round that gets it ends unsent. */
-    private suspend fun readWaiting(): List<WaitingWalk>? {
+    private suspend fun readWaiting(): List<WaitingWalk>? = readMutex.withLock { readAndPublish() }
+
+    /** [readWaiting]'s read itself; under [readMutex]. */
+    private suspend fun readAndPublish(): List<WaitingWalk>? {
         val fallbackRejections = synchronized(lock) { rejectedThisRun.toMap() }
         val read = withContext(ioDispatcher) {
             try {
@@ -696,7 +707,7 @@ class WatchWalkSender @Inject constructor(
         return walks
     }
 
-    /** Shows [walks] as waiting, those in [rejected] as refused in the version named; under [lock]. */
+    /** Shows [walks] as waiting, those in [rejected] as refused in the version named; under [readMutex] and [lock]. */
     private fun publish(walks: List<WaitingWalk>, rejected: Map<String, String>) {
         rejectedDigests = rejected
         if (discardFailedWalkId != null && discardFailedWalkId !in rejected) {

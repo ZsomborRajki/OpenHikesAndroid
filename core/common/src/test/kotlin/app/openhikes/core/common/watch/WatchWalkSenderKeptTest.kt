@@ -3,7 +3,12 @@ package app.openhikes.core.common.watch
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.testing.WatchWalkFixtures
 import com.google.common.truth.Truth.assertThat
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -20,15 +25,24 @@ class WatchWalkSenderKeptTest {
     )
     private val other = WatchWalkFixtures.walk(id = "other", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L)
 
-    /** A sender whose phone refused each of [walks]. */
+    /** A sender whose phone refused each of [walks]; its reads of the disk take their turn. */
     private fun TestScope.refusing(vararg walks: WatchWalk): WatchWalkSender {
         walks.forEach(fixture.outbox::put)
         fixture.phone.verdict = { fixture.rejected(it, 7L) }
-        val sender = fixture.started(this)
+        val sender = fixture.started(this, ioDispatcher = StandardTestDispatcher(testScheduler))
         sender.send()
         runCurrent()
         assertThat(sender.waiting.value.rejectedIds).containsExactlyElementsIn(walks.map { it.id })
         return sender
+    }
+
+    /** A read by [sender] that has the walks as they are now, and tells of them only once released. */
+    private fun TestScope.startedReading(sender: WatchWalkSender): HeldDispatcher {
+        val held = HeldDispatcher()
+        backgroundScope.launch(held) { sender.reload() }
+        held.hold()
+        runCurrent()
+        return held
     }
 
     @Test
@@ -109,6 +123,46 @@ class WatchWalkSenderKeptTest {
     }
 
     @Test
+    fun aReadBegunBeforeTheSaveDoesNotBringTheRefusalBackAsItEnds() = runTest {
+        val sender = refusing(shorter)
+        val slow = startedReading(sender)
+        fixture.outbox.put(longer)
+
+        backgroundScope.launch {
+            sender.kept(longer.id)
+            sender.reload()
+        }
+        runCurrent()
+        slow.release()
+        runCurrent()
+
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+    }
+
+    /** The old read ends, at the latest, just as the round has found the phone and is about to send. */
+    @Test
+    fun theNewVersionIsSentThoughAReadBegunBeforeTheSaveEndsMeanwhile() = runTest {
+        val sender = refusing(shorter)
+        val slow = startedReading(sender)
+        fixture.outbox.put(longer)
+        fixture.phone.verdict = null
+        fixture.phone.beforePeers = { slow.release() }
+
+        backgroundScope.launch {
+            sender.kept(longer.id)
+            sender.reload()
+            sender.send()
+        }
+        runCurrent()
+        slow.release()
+        runCurrent()
+
+        assertThat(fixture.phone.stored).containsExactly("walk-1", longer)
+        assertThat(sender.waiting.value.storedIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+    }
+
+    @Test
     fun aVersionKeptAfterThePhoneStoredAnEarlierOneIsNotCalledStored() = runTest {
         fixture.outbox.put(shorter)
         val sender = fixture.started(this)
@@ -121,5 +175,26 @@ class WatchWalkSenderKeptTest {
         sender.kept(longer.id)
 
         assertThat(sender.waiting.value.storedIds).isEmpty()
+    }
+
+    /** Runs what it is given at once, and from [hold] on only when it is [release]d. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val held = mutableListOf<Runnable>()
+        private var isHolding = false
+
+        fun hold() {
+            isHolding = true
+        }
+
+        fun release() {
+            isHolding = false
+            val due = held.toList()
+            held.clear()
+            due.forEach(Runnable::run)
+        }
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (isHolding) held += block else block.run()
+        }
     }
 }
