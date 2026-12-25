@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -81,10 +82,11 @@ class ElevationEnrichmentJourneyTest {
             addStopViaMapDrop(renderer, GeoCoordinate(47.724008, 12.829098))
 
             // After the 2-second settle debounce, Trail Maker displays live climb and enables Elevation coloring.
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_CLIMB),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
+            // The route header is one node that says its figures in a line, so the climb it shows is unmerged.
+            composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
+                composeRule.onAllNodesWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLIMB, useUnmergedTree = true)
+                    .fetchSemanticsNodes().size == 1
+            }
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("on_map")
             composeRule.onNodeWithTag(OpenHikesTestTags.routeColoringOption("elevation"))
                 .performScrollTo()

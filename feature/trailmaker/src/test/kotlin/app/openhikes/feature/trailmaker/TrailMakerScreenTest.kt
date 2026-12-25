@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
@@ -170,7 +171,14 @@ class TrailMakerScreenTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 TrailMakerScreen(
-                    uiState = sampleFilledUiState(),
+                    uiState = sampleFilledUiState().copy(
+                        elevationSummary = RouteElevationSummary(
+                            lowMeters = 527.0,
+                            highMeters = 700.0,
+                            gainMeters = 173.0,
+                            lossMeters = 45.0
+                        )
+                    ),
                     onBack = {},
                     onCloseRequested = {},
                     onDiscardTrail = {},
@@ -184,6 +192,12 @@ class TrailMakerScreenTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
+        composeRule.onNodeWithText("Route")
+            .assertTextEquals("Route")
+            .assert(
+                hasStateDescription("2.4 kilometers, 36 minutes, 173 meters of climb, 45 meters of descent")
+            )
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("walking")).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(2)).performClick()
