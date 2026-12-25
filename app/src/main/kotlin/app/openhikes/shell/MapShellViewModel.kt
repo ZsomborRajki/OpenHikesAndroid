@@ -1152,6 +1152,9 @@ class MapShellViewModel internal constructor(
             trailPlacesHandlerProvider = ::trailPlacesHandler,
             trailPhotosOverlayState = trailPhotosOverlay,
             trailPhotosHandlerProvider = ::trailPhotosHandler,
+            onClosePhotoPreview = {
+                trailPhotosOverlayState.closeCallout(mapClaimCoordinator.activeClaim.value?.routeKey)
+            },
             communityOverlayState = communityOverlay,
             communityHandlerProvider = ::communityHandler,
             hikerPositionState = myLocationCoordinator.hikerPosition,

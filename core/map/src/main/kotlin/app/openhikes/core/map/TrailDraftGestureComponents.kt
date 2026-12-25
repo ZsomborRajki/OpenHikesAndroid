@@ -116,6 +116,8 @@ internal fun DraftStopPinSurface(
     val currentScreenToCoord by rememberUpdatedState(screenToCoordinate)
     val currentHandlerProvider by rememberUpdatedState(handlerProvider)
     val currentOnPanLockChanged by rememberUpdatedState(onPanLockChanged)
+    val openStop = markerClick { currentHandlerProvider()?.onTapStopPin(currentPin.id) }
+    val currentOpenStop by rememberUpdatedState(openStop)
     val openDetailsLabel = stringResource(R.string.trail_draft_stop_pin_open_action)
 
     Box(
@@ -124,7 +126,7 @@ internal fun DraftStopPinSurface(
             .size(TrailDraftPinTouchTargetSize)
             .onGloballyPositioned { coords -> topLeftInParent = coords.positionInParent() }
             .focusable()
-            .onKeyEvent { event -> handlePinKeyEvent(event, currentPin.id, currentHandlerProvider) }
+            .onKeyEvent { event -> handlePinKeyEvent(event, openStop) }
             .pointerInput(pin.id) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -138,7 +140,7 @@ internal fun DraftStopPinSurface(
                     )
                     val handler = currentHandlerProvider() ?: return@awaitEachGesture
                     when (outcome) {
-                        DraftHoldOutcome.TAPPED -> handler.onTapStopPin(currentPin.id)
+                        DraftHoldOutcome.TAPPED -> currentOpenStop()
                         DraftHoldOutcome.HELD -> if (handler.onBeginPinDrag(currentPin.index)) {
                             currentOnPanLockChanged(true)
                             try {
@@ -155,7 +157,7 @@ internal fun DraftStopPinSurface(
                 contentDescription = pin.label
                 role = Role.Button
                 onClick(label = openDetailsLabel) {
-                    currentHandlerProvider()?.onTapStopPin(currentPin.id)
+                    openStop()
                     true
                 }
             }
@@ -187,11 +189,7 @@ private fun DraftStopPinBadge(badgeText: String) {
     }
 }
 
-private fun handlePinKeyEvent(
-    event: KeyEvent,
-    pinId: String,
-    handlerProvider: () -> TrailDraftMapInteractionHandler?
-): Boolean {
+private fun handlePinKeyEvent(event: KeyEvent, openStop: () -> Unit): Boolean {
     val isActivationKey = event.key == Key.Enter ||
         event.key == Key.NumPadEnter ||
         event.key == Key.Spacebar ||
@@ -200,7 +198,7 @@ private fun handlePinKeyEvent(
         !isActivationKey -> false
         event.type == KeyEventType.KeyDown -> true
         event.type == KeyEventType.KeyUp -> {
-            handlerProvider()?.onTapStopPin(pinId)
+            openStop()
             true
         }
         else -> false

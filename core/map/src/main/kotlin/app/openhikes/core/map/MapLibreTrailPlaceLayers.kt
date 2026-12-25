@@ -210,7 +210,7 @@ internal fun PlacePinTarget(
                 usablePadding = usablePadding,
                 label = pin.symbol.displayName(pin.name, LocalContext.current)
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = markerClick(onClick))
     ) {
         Surface(
             color = pin.symbol.tintColor().copy(alpha = alpha),

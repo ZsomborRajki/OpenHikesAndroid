@@ -454,7 +454,7 @@ private fun MapOverlayScope.DraftTimeBubble(
         .testTag(testTag)
     if (onClick != null) {
         Surface(
-            onClick = onClick,
+            onClick = markerClick(onClick),
             shape = CircleShape,
             color = containerColor,
             contentColor = contentColor,
@@ -495,7 +495,7 @@ private fun BubbleLabel(label: String) {
 private fun MapOverlayScope.DraftDroppedPinMarker(coordinate: GeoCoordinate, onClick: () -> Unit) {
     val description = stringResource(R.string.trail_draft_dropped_pin_description)
     Surface(
-        onClick = onClick,
+        onClick = markerClick(onClick),
         shape = CircleShape,
         color = Color.Transparent,
         modifier = Modifier

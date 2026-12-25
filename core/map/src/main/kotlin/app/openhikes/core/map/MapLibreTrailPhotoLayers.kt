@@ -68,7 +68,6 @@ private val PhotoCalloutCardElevation = 6.dp
 internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
     trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
     interactionHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
-    tapOrder: MapTapOrder,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     sheetTopProvider: () -> Float
@@ -85,7 +84,6 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
         targets = targets,
         usablePadding = usablePadding,
         onTapPin = { pinId ->
-            tapOrder.onPhotoPinTapped()
             currentHandlerProvider()?.onTapPhotoPin(pinId)
         },
         placement = { coordinate ->
@@ -160,7 +158,7 @@ internal fun PhotoPinTarget(
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (isSelected) stringResource(R.string.trail_photo_pin_close_action) else null,
-                onClick = onClick
+                onClick = markerClick(onClick)
             )
             .semantics { selected = isSelected }
     ) {
@@ -213,7 +211,7 @@ private fun MapOverlayScope.MapPhotoPinCallout(
                 usablePadding = usablePadding,
                 label = item.previewAccessibilityLabel
             )
-            .clickable(role = Role.Button, onClick = onOpenPhoto)
+            .clickable(role = Role.Button, onClick = markerClick(onOpenPhoto))
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),

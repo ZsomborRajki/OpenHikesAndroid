@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.openhikes.core.model.HikerPosition
@@ -54,35 +55,38 @@ fun TrailMapHost(
     placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
     sheetTopProvider: () -> Float = NoSheetTop,
     walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) },
-    isMapCovered: () -> Boolean = MapNeverCovered
+    isMapCovered: () -> Boolean = MapNeverCovered,
+    tapOrder: MapTapOrder = remember { MapTapOrder() }
 ) {
-    renderer.Render(
-        cameraState = cameraState,
-        cameraCommand = cameraCommand,
-        overlayState = overlayState,
-        viewportPadding = viewportPadding,
-        interactions = interactions,
-        onCameraCommandHandled = onCameraCommandHandled,
-        highlightState = highlightState,
-        liveRecordingOverlayState = liveRecordingOverlayState,
-        modifier = modifier,
-        walkCoverageOverlayState = walkCoverageOverlayState,
-        routeEditOverlayState = routeEditOverlayState,
-        routeEditHandlerProvider = routeEditHandlerProvider,
-        trailDraftOverlayState = trailDraftOverlayState,
-        trailDraftHandlerProvider = trailDraftHandlerProvider,
-        trailPlacesOverlayState = trailPlacesOverlayState,
-        trailPlacesHandlerProvider = trailPlacesHandlerProvider,
-        trailPhotosOverlayState = trailPhotosOverlayState,
-        trailPhotosHandlerProvider = trailPhotosHandlerProvider,
-        communityOverlayState = communityOverlayState,
-        communityHandlerProvider = communityHandlerProvider,
-        hikerPositionState = hikerPositionState,
-        hikerTrackingModeState = hikerTrackingModeState,
-        cameraFocusPadding = cameraFocusPadding,
-        placeMarkerState = placeMarkerState,
-        sheetTopProvider = sheetTopProvider,
-        walkTimeLeftState = walkTimeLeftState,
-        isMapCovered = isMapCovered
-    )
+    CompositionLocalProvider(LocalMapTapOrder provides tapOrder) {
+        renderer.Render(
+            cameraState = cameraState,
+            cameraCommand = cameraCommand,
+            overlayState = overlayState,
+            viewportPadding = viewportPadding,
+            interactions = interactions,
+            onCameraCommandHandled = onCameraCommandHandled,
+            highlightState = highlightState,
+            liveRecordingOverlayState = liveRecordingOverlayState,
+            modifier = modifier.observeMarkerTouches(tapOrder),
+            walkCoverageOverlayState = walkCoverageOverlayState,
+            routeEditOverlayState = routeEditOverlayState,
+            routeEditHandlerProvider = routeEditHandlerProvider,
+            trailDraftOverlayState = trailDraftOverlayState,
+            trailDraftHandlerProvider = trailDraftHandlerProvider,
+            trailPlacesOverlayState = trailPlacesOverlayState,
+            trailPlacesHandlerProvider = trailPlacesHandlerProvider,
+            trailPhotosOverlayState = trailPhotosOverlayState,
+            trailPhotosHandlerProvider = trailPhotosHandlerProvider,
+            communityOverlayState = communityOverlayState,
+            communityHandlerProvider = communityHandlerProvider,
+            hikerPositionState = hikerPositionState,
+            hikerTrackingModeState = hikerTrackingModeState,
+            cameraFocusPadding = cameraFocusPadding,
+            placeMarkerState = placeMarkerState,
+            sheetTopProvider = sheetTopProvider,
+            walkTimeLeftState = walkTimeLeftState,
+            isMapCovered = isMapCovered
+        )
+    }
 }
