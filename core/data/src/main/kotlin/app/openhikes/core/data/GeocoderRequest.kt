@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import android.location.Address
 import android.location.Geocoder
+import app.openhikes.core.common.GeocodedAddress
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TileNetworkDecision
@@ -77,6 +78,19 @@ internal fun Address.coordinateOrNull(): GeoCoordinate? {
         null
     }
 }
+
+/** The parts of the address a place is named by. A blank field says as little as a missing one. */
+internal fun Address.toGeocodedAddress(): GeocodedAddress = GeocodedAddress(
+    featureName = featureName.orNullIfBlank(),
+    street = thoroughfare.orNullIfBlank(),
+    houseNumber = subThoroughfare.orNullIfBlank(),
+    town = locality.orNullIfBlank(),
+    region = adminArea.orNullIfBlank(),
+    postalCode = postalCode.orNullIfBlank(),
+    addressLine = getAddressLine(0).orNullIfBlank()
+)
+
+private fun String?.orNullIfBlank(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
 /** The whole address on one line, the way every place search and address card shows it. */
 internal fun Address.fullAddressOrNull(): String? = HikeTitle.bounded(getAddressLine(0))
