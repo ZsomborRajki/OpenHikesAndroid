@@ -49,7 +49,7 @@ class HttpOpenMeteoWeatherDataSource @Inject constructor(
             try {
                 OpenMeteoResponseDecoder.decode(
                     rawJson = body,
-                    fallbackLatitude = coordinate.latitude
+                    fallbackCoordinate = coordinate
                 )
             } catch (error: SerializationException) {
                 throw IOException("Malformed Open-Meteo forecast payload", error)

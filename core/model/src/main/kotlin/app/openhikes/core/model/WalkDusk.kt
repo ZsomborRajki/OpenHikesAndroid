@@ -6,8 +6,8 @@ package app.openhikes.core.model
  * A forecast's is taken wherever there is one for the day: it is what the forecast sheet shows, and
  * the warning should not name another time. Without one the phone works dusk out itself ([SolarDay]),
  * so that nothing has to be asked for a walk that started with the app closed, whose position stays on
- * the phone, or for one with no signal. In the middle latitudes the two are within a minute of each
- * other. A warning is given once per walk, whichever it came from, so a forecast that arrives during
+ * the phone, or for one with no signal. Both use [SolarDay], at the forecast grid point or the trail.
+ * A warning is given once per walk, whichever it came from, so a forecast that arrives during
  * the walk neither repeats nor corrects it.
  *
  * Either way it is the dusk of the sun's own day at the trail that the hiker is in: before the sun's

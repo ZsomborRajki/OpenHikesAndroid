@@ -145,7 +145,7 @@ class SolarDayTest {
             assertSameMinute(
                 "civil dusk at $coordinate",
                 computed.civilDuskEpochMillis,
-                SolarCivilDusk.civilDuskEpochMillis(coordinate.latitude, sunset)
+                SolarCivilDusk.civilDuskEpochMillis(coordinate, sunset)
             )
         }
     }
@@ -211,6 +211,10 @@ class SolarDayTest {
             val dusk = day.civilDusk?.let(day::eveningEpochMillis)
             assertClose("sunset in $named", computed.sunsetEpochMillis, sunset, withinMillis)
             assertClose("civil dusk in $named", computed.civilDuskEpochMillis, dusk, withinMillis)
+            if (sunset != null) {
+                val forecast = SolarCivilDusk.civilDuskEpochMillis(day.coordinate, sunset)
+                assertClose("forecast dusk in $named", forecast, dusk, withinMillis)
+            }
         }
     }
 
