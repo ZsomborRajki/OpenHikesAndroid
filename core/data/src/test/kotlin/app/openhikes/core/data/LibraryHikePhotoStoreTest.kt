@@ -87,8 +87,7 @@ class LibraryHikePhotoStoreTest {
 
         // The launch's own sweep of orphaned photos is the first to ask for the store.
         store(LibraryStorageState.DURABLE, dispatcher).reclaimOrphans(
-            claimedFileNames = setOf(photo.fileName),
-            claimedThumbnailNames = emptySet(),
+            loadPhotos = { listOf(photo) },
             nowEpochMillis = keptFile.lastModified(),
             gracePeriodMillis = 0L
         )
