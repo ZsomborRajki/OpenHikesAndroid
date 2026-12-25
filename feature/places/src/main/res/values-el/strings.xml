@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Προσθήκη φωτογραφιών</string>
     <string name="places_photos_empty_hint">Δεν υπάρχουν ακόμη φωτογραφίες αυτού του μέρους. Τραβήξτε μία εδώ ή προσθέστε από τη βιβλιοθήκη σας.</string>
     <string name="places_adder_photos_hint">Προσθέστε φωτογραφίες τώρα για να τις κρατήσετε μαζί με αυτό το μέρος.</string>
-    <string name="places_adder_remove_staged_photo">Αφαίρεση φωτογραφίας</string>
+    <string name="places_adder_remove_staged_photo">Αφαίρεση φωτογραφίας %1$d από %2$d</string>
     <string name="places_save_refused_title">Αδυναμία αποθήκευσης</string>
     <string name="places_save_refused_message">Το OpenHikes δεν μπόρεσε να αποθηκεύσει την αλλαγή σας αυτήν τη στιγμή. Δοκιμάστε ξανά.</string>
     <string name="places_photo_attach_failed_title">Το μέρος αποθηκεύτηκε, οι φωτογραφίες όχι όλες</string>

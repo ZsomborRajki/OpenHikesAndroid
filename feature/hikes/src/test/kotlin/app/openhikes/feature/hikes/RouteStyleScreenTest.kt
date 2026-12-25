@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertValueEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -70,6 +71,11 @@ class RouteStyleScreenTest {
             }
         }
 
+        val colors = listOf("Green", "Orange", "Blue", "Red", "Amber", "Purple", "Teal", "Indigo")
+        RouteTint.palette.forEachIndexed { index, hex ->
+            composeRule.onNodeWithTag(OpenHikesTestTags.routeColorSwatch(hex))
+                .assertContentDescriptionEquals("Select route color ${colors[index]}")
+        }
         val secondColor = RouteTint.palette[1]
         composeRule.onNodeWithTag(OpenHikesTestTags.routeColorSwatch(secondColor)).performClick()
         assertThat(uiState.tintHex).isEqualTo(secondColor)
@@ -80,6 +86,8 @@ class RouteStyleScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_SCREEN).performScrollToKey("line")
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_WIDTH_SLIDER).performScrollTo().assertIsDisplayed()
+            .assertContentDescriptionEquals("Line Width")
+            .assertValueEquals("3 dp")
         composeRule.onNodeWithTag(OpenHikesTestTags.routePattern(RouteLinePattern.DASHED.id))
             .performScrollTo()
             .performClick()

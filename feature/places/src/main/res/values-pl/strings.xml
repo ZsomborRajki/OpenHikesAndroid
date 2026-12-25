@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Dodaj zdjęcia</string>
     <string name="places_photos_empty_hint">Nie ma jeszcze zdjęć tego miejsca. Zrób jedno tutaj albo dodaj kilka z biblioteki zdjęć.</string>
     <string name="places_adder_photos_hint">Dodaj zdjęcia teraz, aby zachować je przy tym miejscu.</string>
-    <string name="places_adder_remove_staged_photo">Usuń zdjęcie</string>
+    <string name="places_adder_remove_staged_photo">Usuń zdjęcie %1$d z %2$d</string>
     <string name="places_save_refused_title">Nie udało się zapisać</string>
     <string name="places_save_refused_message">OpenHikes nie udało się teraz zapisać zmiany. Spróbuj ponownie.</string>
     <string name="places_photo_attach_failed_title">Miejsce zapisane, zdjęcia niekompletne</string>

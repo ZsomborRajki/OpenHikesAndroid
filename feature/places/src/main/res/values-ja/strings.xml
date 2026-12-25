@@ -25,7 +25,7 @@
     <string name="places_action_add_photos">写真を追加</string>
     <string name="places_photos_empty_hint">この場所の写真はまだありません。ここで撮影するか、ライブラリから追加してください。</string>
     <string name="places_adder_photos_hint">ここで写真を追加すると、この場所に写真を保存できます。</string>
-    <string name="places_adder_remove_staged_photo">写真を削除</string>
+    <string name="places_adder_remove_staged_photo">%2$d枚中%1$d枚目の写真を削除</string>
     <string name="places_save_refused_title">保存できませんでした</string>
     <string name="places_save_refused_message">現在、変更を保存できませんでした。もう一度お試しください。</string>
     <string name="places_photo_attach_failed_title">場所は保存済み、一部の写真は未追加</string>

@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Ajouter des photos</string>
     <string name="places_photos_empty_hint">Aucune photo de ce lieu pour l’instant. Prenez-en une ici, ou ajoutez-en depuis votre photothèque.</string>
     <string name="places_adder_photos_hint">Ajoutez des photos maintenant pour les garder avec ce lieu.</string>
-    <string name="places_adder_remove_staged_photo">Retirer la photo</string>
+    <string name="places_adder_remove_staged_photo">Retirer la photo %1$d sur %2$d</string>
     <string name="places_save_refused_title">Enregistrement impossible</string>
     <string name="places_save_refused_message">OpenHikes n’a pas pu enregistrer votre modification pour le moment. Réessayez.</string>
     <string name="places_photo_attach_failed_title">Lieu enregistré, photos incomplètes</string>

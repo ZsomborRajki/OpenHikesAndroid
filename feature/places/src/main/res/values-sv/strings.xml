@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Lägg till bilder</string>
     <string name="places_photos_empty_hint">Inga bilder av den här platsen än. Ta en här, eller lägg till några från ditt bibliotek.</string>
     <string name="places_adder_photos_hint">Lägg till bilder nu för att spara dem tillsammans med platsen.</string>
-    <string name="places_adder_remove_staged_photo">Ta bort bild</string>
+    <string name="places_adder_remove_staged_photo">Ta bort bild %1$d av %2$d</string>
     <string name="places_save_refused_title">Det gick inte att spara</string>
     <string name="places_save_refused_message">OpenHikes kunde inte spara ändringen just nu. Försök igen.</string>
     <string name="places_photo_attach_failed_title">Platsen sparades utan alla bilder</string>

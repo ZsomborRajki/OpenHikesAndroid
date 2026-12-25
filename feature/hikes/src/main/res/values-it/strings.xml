@@ -145,6 +145,14 @@
     <string name="route_style_section_line">Linea</string>
     <string name="route_style_line_width">Spessore della linea</string>
     <string name="route_style_pattern_label">Motivo</string>
+    <string name="route_style_color_green">verde</string>
+    <string name="route_style_color_orange">arancione</string>
+    <string name="route_style_color_blue">blu</string>
+    <string name="route_style_color_red">rosso</string>
+    <string name="route_style_color_amber">ambra</string>
+    <string name="route_style_color_purple">viola</string>
+    <string name="route_style_color_teal">verde petrolio</string>
+    <string name="route_style_color_indigo">indaco</string>
     <string name="route_style_color_swatch_description">Seleziona il colore del percorso %1$s</string>
     <string name="route_style_border_default">Bordo predefinito della mappa</string>
     <string name="route_style_border_none">Nessun bordo</string>

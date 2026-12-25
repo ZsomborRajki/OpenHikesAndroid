@@ -142,6 +142,14 @@
     <string name="route_style_section_line">Vonal</string>
     <string name="route_style_line_width">Vonalvastagság</string>
     <string name="route_style_pattern_label">Minta</string>
+    <string name="route_style_color_green">Zöld</string>
+    <string name="route_style_color_orange">Narancs</string>
+    <string name="route_style_color_blue">Kék</string>
+    <string name="route_style_color_red">Piros</string>
+    <string name="route_style_color_amber">Borostyánsárga</string>
+    <string name="route_style_color_purple">Lila</string>
+    <string name="route_style_color_teal">Kékeszöld</string>
+    <string name="route_style_color_indigo">Indigókék</string>
     <string name="route_style_color_swatch_description">%1$s útvonalszín kiválasztása</string>
     <string name="route_style_border_default">A térkép alapértelmezett szegélye</string>
     <string name="route_style_border_none">Nincs szegély</string>

@@ -142,6 +142,14 @@
     <string name="route_style_section_line">Linie</string>
     <string name="route_style_line_width">Linienbreite</string>
     <string name="route_style_pattern_label">Muster</string>
+    <string name="route_style_color_green">Grün</string>
+    <string name="route_style_color_orange">Orange</string>
+    <string name="route_style_color_blue">Blau</string>
+    <string name="route_style_color_red">Rot</string>
+    <string name="route_style_color_amber">Bernstein</string>
+    <string name="route_style_color_purple">Lila</string>
+    <string name="route_style_color_teal">Blaugrün</string>
+    <string name="route_style_color_indigo">Indigo</string>
     <string name="route_style_color_swatch_description">Routenfarbe %1$s auswählen</string>
     <string name="route_style_border_default">Standardumrandung der Karte</string>
     <string name="route_style_border_none">Keine Umrandung</string>

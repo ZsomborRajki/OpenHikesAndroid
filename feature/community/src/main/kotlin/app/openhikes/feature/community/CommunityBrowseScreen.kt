@@ -295,7 +295,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityFooterItems(
 
 @Composable
 private fun ActiveHikePinnedCard(banner: ActiveCommunityHikeBanner, distanceUnit: DistanceUnit, onClick: () -> Unit) {
-    val tint = parseHexColorOrDefault(banner.tintHex, MaterialTheme.colorScheme.primary)
+    val tint = parseHexColorOrDefault(banner.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val badgeText = stringResource(
         if (banner.isRecording) R.string.community_active_recording_badge else R.string.community_active_walking_badge
     )
@@ -336,7 +336,7 @@ private fun ActiveHikePinnedCard(banner: ActiveCommunityHikeBanner, distanceUnit
             Surface(
                 shape = RoundedCornerShape(BadgeCornerRadius),
                 color = tint,
-                contentColor = Color.White
+                contentColor = badgeTextColor(tint)
             ) {
                 Text(
                     text = badgeText,
@@ -548,10 +548,11 @@ fun CommunityHikeRow(
 
 @Composable
 private fun SavedHikeBadge(tint: Color) {
+    val ground = savedBadgeBackground(tint, MaterialTheme.colorScheme.surfaceContainerLow)
     Surface(
         shape = RoundedCornerShape(BadgeCornerRadius),
-        color = tint.copy(alpha = 0.18f),
-        contentColor = tint
+        color = ground,
+        contentColor = badgeTextColor(ground)
     ) {
         Text(
             text = stringResource(R.string.community_saved_badge),

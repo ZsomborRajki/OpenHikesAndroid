@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -214,11 +215,15 @@ private fun ColorsSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                RouteTint.palette.forEach { hex ->
+                RouteTint.Swatch.entries.forEach { swatch ->
+                    val hex = swatch.hex
                     ColorSwatchButton(
                         fill = SwatchFill.Solid(parseHexColorOrDefault(hex, Color.Green)),
                         isSelected = selectedTintHex.equals(hex, ignoreCase = true),
-                        description = stringResource(R.string.route_style_color_swatch_description, hex),
+                        description = stringResource(
+                            R.string.route_style_color_swatch_description,
+                            stringResource(swatch.nameResource())
+                        ),
                         onClick = { onTintSelected(hex) },
                         testTag = OpenHikesTestTags.routeColorSwatch(hex)
                     )
@@ -413,6 +418,8 @@ private fun LineSection(
 
 @Composable
 private fun LineWidthBlock(widthDp: Double, onWidthChanged: (Double) -> Unit) {
+    val label = stringResource(R.string.route_style_line_width)
+    val width = stringResource(R.string.route_style_width_value, widthDp.roundToInt())
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -420,12 +427,12 @@ private fun LineWidthBlock(widthDp: Double, onWidthChanged: (Double) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.route_style_line_width),
+                text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(R.string.route_style_width_value, widthDp.roundToInt()),
+                text = width,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -446,6 +453,10 @@ private fun LineWidthBlock(widthDp: Double, onWidthChanged: (Double) -> Unit) {
             onValueChange = { onWidthChanged(it.roundToInt().toDouble()) },
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics {
+                    contentDescription = label
+                    stateDescription = width
+                }
                 .testTag(OpenHikesTestTags.ROUTE_WIDTH_SLIDER)
         )
     }

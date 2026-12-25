@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Voeg foto’s toe</string>
     <string name="places_photos_empty_hint">Nog geen foto’s van deze plaats. Maak er hier een, of voeg er een paar uit je bibliotheek toe.</string>
     <string name="places_adder_photos_hint">Voeg nu foto’s toe om ze bij deze plaats te houden.</string>
-    <string name="places_adder_remove_staged_photo">Verwijder foto</string>
+    <string name="places_adder_remove_staged_photo">Verwijder foto %1$d van %2$d</string>
     <string name="places_save_refused_title">Kon niet bewaren</string>
     <string name="places_save_refused_message">OpenHikes kon je wijziging nu niet bewaren. Probeer het opnieuw.</string>
     <string name="places_photo_attach_failed_title">Plaats bewaard, foto’s onvolledig</string>

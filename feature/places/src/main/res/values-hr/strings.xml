@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Dodaj fotografije</string>
     <string name="places_photos_empty_hint">Još nema fotografija ovog mjesta. Snimite jednu ovdje ili dodajte neke iz medijateke.</string>
     <string name="places_adder_photos_hint">Dodajte fotografije sada kako biste ih zadržali uz ovo mjesto.</string>
-    <string name="places_adder_remove_staged_photo">Ukloni fotografiju</string>
+    <string name="places_adder_remove_staged_photo">Ukloni fotografiju %1$d od %2$d</string>
     <string name="places_save_refused_title">Spremanje nije uspjelo</string>
     <string name="places_save_refused_message">OpenHikes trenutačno nije mogao spremiti vašu promjenu. Pokušajte ponovno.</string>
     <string name="places_photo_attach_failed_title">Mjesto spremljeno, fotografije nepotpune</string>

@@ -26,7 +26,7 @@
     <string name="places_action_add_photos">Přidat fotky</string>
     <string name="places_photos_empty_hint">Toto místo zatím nemá fotky. Vyfoťte ho tady, nebo přidejte fotky z knihovny.</string>
     <string name="places_adder_photos_hint">Přidejte fotky teď, aby zůstaly u tohoto místa.</string>
-    <string name="places_adder_remove_staged_photo">Odstranit fotku</string>
+    <string name="places_adder_remove_staged_photo">Odstranit fotku %1$d z %2$d</string>
     <string name="places_save_refused_title">Uložení se nezdařilo</string>
     <string name="places_save_refused_message">OpenHikes teď nemohl uložit vaši změnu. Zkuste to znovu.</string>
     <string name="places_photo_attach_failed_title">Místo uloženo, fotky neúplné</string>
