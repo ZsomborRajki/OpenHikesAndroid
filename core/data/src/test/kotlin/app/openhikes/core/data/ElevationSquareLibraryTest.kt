@@ -5,7 +5,6 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.elevation.ElevationSquareFile
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.model.ElevationFailure
 import app.openhikes.core.model.ElevationFetchResult
 import app.openhikes.core.model.ElevationSquare
@@ -19,6 +18,7 @@ import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineRemoval
 import app.openhikes.core.network.ElevationSquareDataSource
 import app.openhikes.core.network.ElevationSquaresBatchAnswer
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files

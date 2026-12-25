@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Kartensteuerung einblenden</string>
     <string name="action_record_hike">Wanderung aufzeichnen</string>
     <string name="action_make_trail">Weg erstellen</string>
-    <string name="photo_alert_permission_title">Kamerazugriff erforderlich</string>
-    <string name="photo_alert_permission_message">Erlaube den Kamerazugriff in den Systemeinstellungen, um unterwegs Fotos aufzunehmen.</string>
     <string name="photo_alert_camera_failed_title">Foto konnte nicht gespeichert werden</string>
     <string name="photo_alert_camera_failed_message">OpenHikes konnte das Foto deiner Kamera nicht speichern. Prüfe den freien Speicherplatz und versuche es erneut.</string>
     <string name="photo_alert_library_failed_title">Fotos konnten nicht hinzugefügt werden</string>

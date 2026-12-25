@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Mostra i controlli della mappa</string>
     <string name="action_record_hike">Registra escursione</string>
     <string name="action_make_trail">Crea un sentiero</string>
-    <string name="photo_alert_permission_title">Accesso alla fotocamera necessario</string>
-    <string name="photo_alert_permission_message">Consenti l’accesso alla fotocamera nelle impostazioni di sistema per scattare foto durante l’escursione.</string>
     <string name="photo_alert_camera_failed_title">Impossibile salvare la foto</string>
     <string name="photo_alert_camera_failed_message">OpenHikes non è riuscito a salvare la foto della fotocamera. Controlla lo spazio libero e riprova.</string>
     <string name="photo_alert_library_failed_title">Impossibile aggiungere le foto</string>

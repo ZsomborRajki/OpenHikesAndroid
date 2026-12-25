@@ -293,7 +293,6 @@ class PlacesNearbyViewModel @AssistedInject constructor(
                 depth = INITIAL_CLAIM_DEPTH,
                 hikeId = hikeId,
                 placeId = placeId,
-                showFloatingMapButtons = false,
                 anchorProvider = { coordinate }
             )
         )
@@ -306,7 +305,6 @@ class PlacesNearbyViewModel @AssistedInject constructor(
                 depth = INITIAL_CLAIM_DEPTH,
                 hikeId = hikeId,
                 placeId = placeId,
-                showFloatingMapButtons = false,
                 anchorProvider = { coordinate }
             )
         )

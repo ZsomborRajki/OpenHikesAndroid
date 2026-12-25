@@ -189,8 +189,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 routeKey = routeKey,
                 depth = INITIAL_CLAIM_DEPTH,
                 hikeId = hikeId,
-                placeId = null,
-                showFloatingMapButtons = false
+                placeId = null
             )
         )
         moveMapToPin()

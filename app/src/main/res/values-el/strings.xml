@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Εμφάνιση χειριστηρίων χάρτη</string>
     <string name="action_record_hike">Εγγραφή πεζοπορίας</string>
     <string name="action_make_trail">Δημιουργία μονοπατιού</string>
-    <string name="photo_alert_permission_title">Απαιτείται πρόσβαση στην κάμερα</string>
-    <string name="photo_alert_permission_message">Επιτρέψτε την πρόσβαση στην κάμερα στις ρυθμίσεις συστήματος για να τραβάτε φωτογραφίες στην πεζοπορία σας.</string>
     <string name="photo_alert_camera_failed_title">Αδυναμία αποθήκευσης φωτογραφίας</string>
     <string name="photo_alert_camera_failed_message">Το OpenHikes δεν μπόρεσε να αποθηκεύσει τη φωτογραφία της κάμερας. Ελέγξτε τον ελεύθερο χώρο και δοκιμάστε ξανά.</string>
     <string name="photo_alert_library_failed_title">Αδυναμία προσθήκης φωτογραφιών</string>

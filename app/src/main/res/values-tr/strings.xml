@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Harita denetimlerini göster</string>
     <string name="action_record_hike">Yürüyüşü Kayda Al</string>
     <string name="action_make_trail">Parkur oluştur</string>
-    <string name="photo_alert_permission_title">Kamera Erişimi Gerekli</string>
-    <string name="photo_alert_permission_message">Yürüyüş boyunca fotoğraf çekmek için sistem ayarlarından kamera erişimine izin verin.</string>
     <string name="photo_alert_camera_failed_title">Fotoğraf Kaydedilemedi</string>
     <string name="photo_alert_camera_failed_message">OpenHikes kameradaki fotoğrafı kaydedemedi. Boş alanı denetleyip yeniden deneyin.</string>
     <string name="photo_alert_library_failed_title">Fotoğraflar Eklenemedi</string>

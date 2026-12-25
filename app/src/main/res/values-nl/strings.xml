@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Kaartbediening tonen</string>
     <string name="action_record_hike">Neem wandeling op</string>
     <string name="action_make_trail">Maak een pad</string>
-    <string name="photo_alert_permission_title">Cameratoegang nodig</string>
-    <string name="photo_alert_permission_message">Sta cameratoegang toe in de systeeminstellingen om onderweg foto’s te maken.</string>
     <string name="photo_alert_camera_failed_title">Kon foto niet bewaren</string>
     <string name="photo_alert_camera_failed_message">OpenHikes kon de foto van je camera niet bewaren. Controleer de vrije ruimte en probeer het opnieuw.</string>
     <string name="photo_alert_library_failed_title">Kon foto’s niet toevoegen</string>

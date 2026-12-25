@@ -223,7 +223,6 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                 depth = INITIAL_CLAIM_DEPTH,
                 hikeId = hikeId,
                 placeId = placeId,
-                showFloatingMapButtons = true,
                 anchorProvider = { latestPlaceCoordinate }
             )
         )

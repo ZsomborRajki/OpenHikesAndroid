@@ -1,5 +1,7 @@
 package app.openhikes.core.common.pmtiles
 
+import app.openhikes.core.testing.pmtiles.InMemoryPMTilesByteReader
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Assert.assertThrows

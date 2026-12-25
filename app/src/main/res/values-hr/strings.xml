@@ -32,8 +32,6 @@
     <string name="map_show_controls_action">Prikaži kontrole karte</string>
     <string name="action_record_hike">Snimi turu</string>
     <string name="action_make_trail">Izradi stazu</string>
-    <string name="photo_alert_permission_title">Potreban je pristup kameri</string>
-    <string name="photo_alert_permission_message">Dopustite pristup kameri u postavkama sustava kako biste snimali fotografije tijekom ture.</string>
     <string name="photo_alert_camera_failed_title">Nije moguće spremiti fotografiju</string>
     <string name="photo_alert_camera_failed_message">OpenHikes nije mogao spremiti fotografiju s kamere. Provjerite slobodan prostor i pokušajte ponovno.</string>
     <string name="photo_alert_library_failed_title">Fotografije nije moguće dodati</string>

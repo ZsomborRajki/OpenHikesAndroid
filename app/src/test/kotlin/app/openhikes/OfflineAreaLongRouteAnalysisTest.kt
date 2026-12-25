@@ -4,7 +4,6 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.common.routing.TrailGraphSquareFile
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.model.GeoCoordinate
@@ -20,6 +19,7 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailSurface
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule

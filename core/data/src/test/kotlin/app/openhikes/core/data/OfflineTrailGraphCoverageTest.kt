@@ -2,7 +2,6 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.common.pmtiles.PMTilesWriter
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
@@ -13,6 +12,7 @@ import app.openhikes.core.model.TrailGraphCorridor
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
