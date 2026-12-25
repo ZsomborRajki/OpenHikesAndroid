@@ -67,8 +67,7 @@ private fun EntryProviderScope<NavKey>.registerPlaceDiscoveryEntries(navigator: 
             onAddOwnPlace = { coordinate ->
                 navigator.navigate(AddHikePlaceRoute(route.hikeId, coordinate.latitude, coordinate.longitude))
             },
-            onOpenPhoto = { photoId -> navigator.navigate(HikePhotoViewerRoute(route.hikeId, photoId)) },
-            isOnTop = navigator.currentRoute == route
+            onOpenPhoto = { photoId -> navigator.navigate(HikePhotoViewerRoute(route.hikeId, photoId)) }
         )
     }
     entry<PlacesNearbyRoute> { route ->
@@ -80,8 +79,7 @@ private fun EntryProviderScope<NavKey>.registerPlaceDiscoveryEntries(navigator: 
             onAddOwnPlace = { coordinate ->
                 navigator.navigate(AddHikePlaceRoute(route.hikeId, coordinate.latitude, coordinate.longitude))
             },
-            onOpenPhoto = { photoId -> navigator.navigate(HikePhotoViewerRoute(route.hikeId, photoId)) },
-            isOnTop = navigator.currentRoute == route
+            onOpenPhoto = { photoId -> navigator.navigate(HikePhotoViewerRoute(route.hikeId, photoId)) }
         )
     }
     entry<RecordingAddPlaceRoute> { route ->

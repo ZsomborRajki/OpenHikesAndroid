@@ -97,7 +97,7 @@ internal class PlaceListReturn(
     }
 
     private fun putRowBack(list: LayoutCoordinates) {
-        val row = returningRow?.takeIf { it.isAttached } ?: return
+        val row = returningRow?.takeIf { it.isAttached && list.size.height > 0 } ?: return
         returningTo = null
         returningRow = null
         val lowestTop = (list.size.height - row.size.height).coerceAtLeast(0)

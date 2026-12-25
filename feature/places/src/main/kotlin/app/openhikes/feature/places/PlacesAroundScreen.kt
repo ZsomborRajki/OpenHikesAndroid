@@ -1,6 +1,5 @@
 package app.openhikes.feature.places
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.link.rememberLinkOpener
+import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private const val ITEMS_ABOVE_SECTIONS = 2
@@ -65,7 +65,6 @@ fun PlacesAroundRoute(
     onAddOwnPlace: (GeoCoordinate) -> Unit,
     modifier: Modifier = Modifier,
     onOpenPhoto: (String) -> Unit = {},
-    isOnTop: Boolean = true,
     viewModel: PlacesAroundViewModel = hiltViewModel<PlacesAroundViewModel, PlacesAroundViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -114,7 +113,6 @@ fun PlacesAroundRoute(
         },
         onOpenPhoto = onOpenPhoto,
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
-        isOnTop = isOnTop,
         modifier = modifier
     )
 }
@@ -140,8 +138,7 @@ fun PlacesAroundScreen(
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
-    isOnTop: Boolean = true
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
 ) {
     Box(
         modifier = modifier
@@ -152,7 +149,7 @@ fun PlacesAroundScreen(
         val listReturn = rememberPlaceListReturn()
         if (selected != null) {
             // While another screen fades in over this one, Back is for that screen already.
-            BackHandler(enabled = isOnTop, onBack = onCloseCard)
+            RouteBackHandler(onBack = onCloseCard)
             PlaceAroundCardOverlay(
                 row = selected.row,
                 isOnHike = selected.isOnHike,

@@ -129,6 +129,37 @@ class FocusReturnTest {
     }
 
     @Test
+    fun talkBackWaitsForTheListToHaveRoomBeforeItGetsFocusBack() {
+        turnTalkBackOn()
+        showList(inputMode = InputMode.Touch)
+        composeRule.onNodeWithTag(SECOND_TILE).performClick()
+        composeRule.waitForIdle()
+        listHeight = 0.dp
+        covered = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SECOND_TILE).assertIsNotFocused()
+
+        listHeight = TILE_SIZE * 2
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SECOND_TILE).assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun aKeyboardStillKeepsTheReturnedRowInViewWhileTalkBackIsOn() {
+        turnTalkBackOn()
+        showList(inputMode = InputMode.Keyboard)
+        composeRule.onNodeWithTag(SECOND_TILE).requestFocus()
+        composeRule.onNodeWithTag(SECOND_TILE).performClick()
+        composeRule.waitForIdle()
+        covered = false
+        composeRule.onNodeWithTag(SECOND_TILE).assertIsFocused()
+
+        listHeight = TILE_SIZE
+        composeRule.onNodeWithTag(SECOND_TILE).assertIsDisplayed().assertIsFocused()
+        composeRule.onNodeWithTag(FIRST_TILE).assertIsNotDisplayed()
+    }
+
+    @Test
     fun aRowThatGotFocusBackForTalkBackRefusesItAgainOnceFocusMovesOn() {
         turnTalkBackOn()
         showList(inputMode = InputMode.Touch)

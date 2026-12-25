@@ -1,6 +1,5 @@
 package app.openhikes.feature.community
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -61,6 +60,7 @@ import app.openhikes.core.ui.components.RowReorderMenu
 import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.components.rowMoveAccessibilityActions
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
@@ -151,7 +151,7 @@ fun CommunityBrowseScreen(
     val listings = uiState.listings
     val isReordering = uiState.isReordering
     val canReorder = listings.size > 1
-    BackHandler(enabled = isReordering, onBack = onExitReorderMode)
+    RouteBackHandler(enabled = isReordering, onBack = onExitReorderMode)
     val reorderList = rememberReorderListState(listings, isReordering, onMoveListing)
     LazyColumn(
         state = reorderList.listState,
