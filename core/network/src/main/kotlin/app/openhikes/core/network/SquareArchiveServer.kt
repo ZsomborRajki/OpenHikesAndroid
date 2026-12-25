@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.RetryAfterParser
+import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileSource
 import java.io.IOException
@@ -19,12 +20,27 @@ import okhttp3.Response
 
 /** Why a square could not be read. */
 internal enum class SquareOutage {
-    /** The phone is offline, or the network policy refuses the request. */
     OFFLINE,
+
+    /** Data Saver is on and the network is metered, so nothing was sent. */
+    DATA_SAVER,
 
     /** The server asked to be left alone for a while. */
     RATE_LIMITED,
     UNAVAILABLE
+}
+
+/**
+ * What a square the network policy holds back is told as. Battery Saver, heat, and a metered network
+ * alone hold back prefetching only, and neither [SquareOutage.OFFLINE] nor [SquareOutage.DATA_SAVER]
+ * would be true of them to a reader who joins such a prefetch.
+ */
+internal fun TileNetworkDenialReason.toSquareOutage(): SquareOutage = when (this) {
+    TileNetworkDenialReason.OFFLINE -> SquareOutage.OFFLINE
+    TileNetworkDenialReason.LOW_DATA_MODE -> SquareOutage.DATA_SAVER
+    TileNetworkDenialReason.LOW_POWER_MODE,
+    TileNetworkDenialReason.THERMAL,
+    TileNetworkDenialReason.CELLULAR_SPECULATIVE -> SquareOutage.UNAVAILABLE
 }
 
 /** What became of one square asked of the tile server. */
@@ -212,7 +228,7 @@ internal class SquareArchiveServer(
     private fun request(url: String, purpose: TileNetworkPurpose): Reply = try {
         httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { reply(url, it) }
     } catch (_: IOException) {
-        if (tileNetworkPolicy.decide(purpose).isAllowed) failed(url, mayPass = true) else Reply.Refused(offline(url))
+        policyRefusal(url, purpose)?.let(Reply::Refused) ?: failed(url, mayPass = true)
     }
 
     private fun reply(url: String, response: Response): Reply = when (response.code) {
@@ -242,7 +258,8 @@ internal class SquareArchiveServer(
     private fun failed(url: String, mayPass: Boolean): Reply =
         Reply.Refused(if (mayPass && !leavesEveryFailure) unavailable(url) else leaveAlone(url, unavailable(url)))
 
-    private fun offline(url: String) = SquareAnswer.Failed(SquareOutage.OFFLINE, url)
+    private fun policyRefusal(url: String, purpose: TileNetworkPurpose): SquareAnswer.Failed? =
+        tileNetworkPolicy.decide(purpose).denialReason?.let { SquareAnswer.Failed(it.toSquareOutage(), url) }
 
     private fun unavailable(url: String) = SquareAnswer.Failed(SquareOutage.UNAVAILABLE, url)
 
@@ -253,10 +270,13 @@ internal class SquareArchiveServer(
         return answer
     }
 
-    private fun refusal(url: String, purpose: TileNetworkPurpose): SquareAnswer<Nothing>? = when {
-        !tileNetworkPolicy.decide(purpose).isAllowed -> offline(url)
-        pauseRemainingMillis() > 0L -> SquareAnswer.Failed(SquareOutage.RATE_LIMITED, url)
-        else -> leftAlone[url]?.takeIf { clock.monotonicMillis() < it.untilMillis }?.answer
+    private fun refusal(url: String, purpose: TileNetworkPurpose): SquareAnswer<Nothing>? {
+        val refused = policyRefusal(url, purpose)
+        return when {
+            refused != null -> refused
+            pauseRemainingMillis() > 0L -> SquareAnswer.Failed(SquareOutage.RATE_LIMITED, url)
+            else -> leftAlone[url]?.takeIf { clock.monotonicMillis() < it.untilMillis }?.answer
+        }
     }
 
     /** A square not to be asked for until [untilMillis], and what it is answered with meanwhile. */

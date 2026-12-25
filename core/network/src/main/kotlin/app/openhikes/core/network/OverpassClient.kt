@@ -6,6 +6,7 @@ import app.openhikes.core.common.places.OverpassRemarkException as PlaceOverpass
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
+import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -23,6 +24,7 @@ import okio.BufferedSink
 
 internal enum class OverpassFailure {
     OFFLINE,
+    DATA_SAVER,
     RATE_LIMITED,
 
     /** Time ran out before the whole answer was here; told to the hiker as [UNAVAILABLE] is. */
@@ -31,12 +33,14 @@ internal enum class OverpassFailure {
 
     fun toCuratedTrailOutage(): CuratedTrailOutage = when (this) {
         OFFLINE -> CuratedTrailOutage.OFFLINE
+        DATA_SAVER -> CuratedTrailOutage.DATA_SAVER
         RATE_LIMITED -> CuratedTrailOutage.RATE_LIMITED
         TIMED_OUT, UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
     }
 
     fun toPlaceSearchOutage(): PlaceSearchOutage = when (this) {
         OFFLINE -> PlaceSearchOutage.OFFLINE
+        DATA_SAVER -> PlaceSearchOutage.DATA_SAVER
         RATE_LIMITED -> PlaceSearchOutage.RATE_LIMITED
         TIMED_OUT, UNAVAILABLE -> PlaceSearchOutage.UNAVAILABLE
     }
@@ -105,8 +109,7 @@ internal class OverpassClient @Inject constructor(
         }
     }
 
-    private fun failureWithoutAnswer(whileOnline: OverpassFailure): OverpassFailure =
-        if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) whileOnline else OverpassFailure.OFFLINE
+    private fun failureWithoutAnswer(whileAllowed: OverpassFailure): OverpassFailure = networkRefusal() ?: whileAllowed
 
     /** [overpassHttpClient] with a query's own timeouts, on the same connections and dispatcher. */
     private fun clientWaitingFor(serverTimeoutSeconds: Int): OkHttpClient = overpassHttpClient.newBuilder()
@@ -160,11 +163,19 @@ internal class OverpassClient @Inject constructor(
         OverpassRemarkKind.OTHER -> OverpassFailure.UNAVAILABLE
     }
 
-    private fun currentBlockFailure(): OverpassFailure? = when {
-        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> OverpassFailure.OFFLINE
-        retryDeadline.isCoolingDown() -> OverpassFailure.RATE_LIMITED
-        else -> null
-    }
+    private fun currentBlockFailure(): OverpassFailure? =
+        networkRefusal() ?: OverpassFailure.RATE_LIMITED.takeIf { retryDeadline.isCoolingDown() }
+
+    /** What the network policy holds a request back for now, or `null` when it lets one out. */
+    private fun networkRefusal(): OverpassFailure? =
+        when (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).denialReason) {
+            null -> null
+            TileNetworkDenialReason.OFFLINE -> OverpassFailure.OFFLINE
+            TileNetworkDenialReason.LOW_DATA_MODE -> OverpassFailure.DATA_SAVER
+            TileNetworkDenialReason.LOW_POWER_MODE,
+            TileNetworkDenialReason.THERMAL,
+            TileNetworkDenialReason.CELLULAR_SPECULATIVE -> OverpassFailure.UNAVAILABLE
+        }
 
     private fun Response.retryAfter(): String? = header(OVERPASS_RETRY_AFTER_HEADER) ?: header(RETRY_AFTER_HEADER)
 

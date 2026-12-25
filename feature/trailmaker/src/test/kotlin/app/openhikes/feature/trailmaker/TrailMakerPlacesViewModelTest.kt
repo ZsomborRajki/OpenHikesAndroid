@@ -95,6 +95,22 @@ class TrailMakerPlacesViewModelTest {
         update(MapCameraState(center = GeoCoordinate(47.7200, 12.8320), zoom = SEARCHABLE_ZOOM))
     }
 
+    private fun assertRefusedSearchOffersWhatIsHeld(outage: PlaceSearchOutage, notice: TrailPlaceSearchNotice) =
+        runTest(testDispatcher) {
+            val source = FakeTrailPointSource(
+                placesList = listOf(summit),
+                cachedList = listOf(hut),
+                nextOutage = outage
+            )
+            val viewModel = openMaker(source)
+
+            tapSearchThisArea()
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.places.notice).isEqualTo(notice)
+            assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
+        }
+
     private fun TestScope.openMaker(
         source: TrailPointSource = FakeTrailPointSource(placesList = listOf(hut, spring, summit)),
         draft: FakeTrailDraftRepository = draftRepository,
@@ -215,20 +231,12 @@ class TrailMakerPlacesViewModelTest {
     }
 
     @Test
-    fun offlineSaysOfflineAndOffersWhatTheDeviceAlreadyHolds() = runTest(testDispatcher) {
-        val source = FakeTrailPointSource(
-            placesList = listOf(summit),
-            cachedList = listOf(hut),
-            nextOutage = PlaceSearchOutage.OFFLINE
-        )
-        val viewModel = openMaker(source)
+    fun offlineSaysOfflineAndOffersWhatTheDeviceAlreadyHolds() =
+        assertRefusedSearchOffersWhatIsHeld(PlaceSearchOutage.OFFLINE, TrailPlaceSearchNotice.OFFLINE)
 
-        tapSearchThisArea()
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.OFFLINE)
-        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
-    }
+    @Test
+    fun dataSaverIsNamedAndOffersWhatTheDeviceAlreadyHolds() =
+        assertRefusedSearchOffersWhatIsHeld(PlaceSearchOutage.DATA_SAVER, TrailPlaceSearchNotice.DATA_SAVER)
 
     @Test
     fun anAreaWithNothingMappedSaysSoRatherThanOffline() = runTest(testDispatcher) {

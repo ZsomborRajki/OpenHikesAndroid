@@ -349,6 +349,7 @@ private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: ()
                 text = stringResource(
                     when (outage) {
                         CuratedTrailOutage.OFFLINE -> R.string.community_outage_offline_title
+                        CuratedTrailOutage.DATA_SAVER -> R.string.community_outage_data_saver_title
                         CuratedTrailOutage.RATE_LIMITED -> R.string.community_outage_rate_limited_title
                         CuratedTrailOutage.UNAVAILABLE, null -> R.string.community_preview_failure_title
                     }
@@ -360,6 +361,7 @@ private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: ()
                 text = stringResource(
                     when (outage) {
                         CuratedTrailOutage.OFFLINE -> R.string.community_outage_offline_suggestion
+                        CuratedTrailOutage.DATA_SAVER -> R.string.community_outage_data_saver_suggestion
                         CuratedTrailOutage.RATE_LIMITED -> R.string.community_preview_rate_limited_body
                         CuratedTrailOutage.UNAVAILABLE, null -> R.string.community_preview_failure_body
                     }

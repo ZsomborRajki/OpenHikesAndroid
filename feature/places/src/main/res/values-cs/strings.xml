@@ -82,6 +82,7 @@
     <string name="places_nearby_footer">Místa z OpenStreetMap v oblasti na mapě. Vlastní přidáte podržením prstu na mapě.</string>
     <string name="places_search_failed_title">Hledání se nezdařilo</string>
     <string name="places_outage_offline">Jste offline. Zobrazují se místa, která už jsou v tomto zařízení.</string>
+    <string name="places_outage_data_saver">Spořič dat je zapnutý. Zobrazují se místa, která už jsou v tomto zařízení. Chcete-li vyhledat další místa, vypněte Spořič dat.</string>
     <string name="places_outage_rate_limited">OpenStreetMap je teď přetížený. Zkuste to za chvíli znovu.</string>
     <string name="places_outage_unavailable">OpenStreetMap teď není dostupný.</string>
     <string name="places_recording_mapped_here">Zmapováno zde</string>

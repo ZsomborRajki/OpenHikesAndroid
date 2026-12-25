@@ -80,6 +80,7 @@
     <string name="places_nearby_footer">Μέρη από το OpenStreetMap στην περιοχή του χάρτη. Πατήστε παρατεταμένα τον χάρτη για να προσθέσετε δικό σας.</string>
     <string name="places_search_failed_title">Αδυναμία αναζήτησης</string>
     <string name="places_outage_offline">Είστε εκτός σύνδεσης. Εμφανίζονται τα μέρη που υπάρχουν ήδη σε αυτήν τη συσκευή.</string>
+    <string name="places_outage_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή. Εμφανίζονται τα μέρη που υπάρχουν ήδη σε αυτήν τη συσκευή. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να αναζητήσετε περισσότερα μέρη.</string>
     <string name="places_outage_rate_limited">Το OpenStreetMap είναι φορτωμένο αυτήν τη στιγμή. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="places_outage_unavailable">Δεν ήταν δυνατή η σύνδεση με το OpenStreetMap αυτήν τη στιγμή.</string>
     <string name="places_recording_mapped_here">Χαρτογραφημένα εδώ</string>

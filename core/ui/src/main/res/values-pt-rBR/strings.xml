@@ -269,6 +269,7 @@
     <string name="place_filter_save_failed_single">Não foi possível salvar “%1$s”. Verifique o armazenamento disponível e tente de novo.</string>
     <string name="place_filter_save_failed_multiple">Não foi possível salvar suas alterações. Tente novamente.</string>
     <string name="place_share_failed">Não foi possível compartilhar este lugar.</string>
+    <string name="place_search_data_saver">A Economia de dados está ativada. Desative a Economia de dados para buscar lugares.</string>
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Tentar Novamente</string>
     <string name="community_listing_route_not_loaded">Rota não carregada</string>

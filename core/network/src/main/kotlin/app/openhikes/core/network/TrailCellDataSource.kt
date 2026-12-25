@@ -202,6 +202,7 @@ internal class HttpTrailCellDataSource(
 
     private fun SquareOutage.toCuratedTrailOutage(): CuratedTrailOutage = when (this) {
         SquareOutage.OFFLINE -> CuratedTrailOutage.OFFLINE
+        SquareOutage.DATA_SAVER -> CuratedTrailOutage.DATA_SAVER
         SquareOutage.RATE_LIMITED -> CuratedTrailOutage.RATE_LIMITED
         SquareOutage.UNAVAILABLE -> CuratedTrailOutage.UNAVAILABLE
     }

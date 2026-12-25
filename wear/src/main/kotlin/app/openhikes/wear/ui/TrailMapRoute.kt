@@ -65,7 +65,7 @@ internal fun TrailMapRoute(
             position = position,
             heading = heading,
             onDismissCue = onDismissCue,
-            nowEpochMillis = viewModel::nowEpochMillis,
+            elapsedRealtimeMillis = viewModel::elapsedRealtimeMillis,
             modifier = modifier
         )
     }

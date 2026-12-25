@@ -19,6 +19,7 @@ import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TileNetworkDenialReason
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
@@ -174,10 +175,10 @@ class HttpCommonsPhotoSource @Inject constructor(
     }
 
     /**
-     * Like [photosInArea], but a question that could not be asked says why: refused by the app's
-     * network policy (offline, or Data Saver on a metered network) is offline, a cooldown after
-     * Commons asked us to wait is rate limited, and an area search that went unanswered is
-     * unavailable. Only an answered search that found nothing is an answer of none.
+     * Like [photosInArea], but a question that could not be asked says why: the network policy's own
+     * reason (offline, or Data Saver on a metered network), rate limited during a cooldown after
+     * Commons asked us to wait, and unavailable for an area search that went unanswered. Only an
+     * answered search that found nothing is an answer of none.
      */
     override suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer {
         areaRefusal()?.let { refusal -> return CommonsAreaPhotoAnswer.Unanswered(refusal) }
@@ -192,10 +193,13 @@ class HttpCommonsPhotoSource @Inject constructor(
         }
     }
 
-    private fun areaRefusal(): PlaceSearchOutage? = when {
-        !wikimedia.networkDecision().isAllowed -> PlaceSearchOutage.OFFLINE
-        wikimedia.isCommonsCoolingDown() -> PlaceSearchOutage.RATE_LIMITED
-        else -> null
+    private fun areaRefusal(): PlaceSearchOutage? = when (wikimedia.networkDecision().denialReason) {
+        null -> PlaceSearchOutage.RATE_LIMITED.takeIf { wikimedia.isCommonsCoolingDown() }
+        TileNetworkDenialReason.OFFLINE -> PlaceSearchOutage.OFFLINE
+        TileNetworkDenialReason.LOW_DATA_MODE -> PlaceSearchOutage.DATA_SAVER
+        TileNetworkDenialReason.LOW_POWER_MODE,
+        TileNetworkDenialReason.THERMAL,
+        TileNetworkDenialReason.CELLULAR_SPECULATIVE -> PlaceSearchOutage.UNAVAILABLE
     }
 
     private suspend fun planAreaPhotos(area: CommunitySearchArea): List<CommonsTrailPhoto> {

@@ -16,6 +16,8 @@
     <string name="community_active_walking_badge">Úton</string>
     <string name="community_outage_offline_title">Offline van</string>
     <string name="community_outage_offline_suggestion">Csatlakozzon az internethez, vagy töltse le ezt az országot az Offline térképek között.</string>
+    <string name="community_outage_data_saver_title">Az Adatforgalom-csökkentő be van kapcsolva</string>
+    <string name="community_outage_data_saver_suggestion">Kapcsolja ki az Adatforgalom-csökkentőt, vagy csatlakozzon Wi-Fi-hálózathoz, majd próbálja újra.</string>
     <string name="community_outage_rate_limited_title">Az OpenStreetMap most túlterhelt</string>
     <string name="community_outage_rate_limited_suggestion">Várjon egy kicsit, majd keressen újra ezen a területen.</string>
     <string name="community_outage_unavailable_title">Nem sikerült betölteni a közösségi túrákat</string>

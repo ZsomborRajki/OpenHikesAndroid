@@ -125,7 +125,7 @@ class HttpOverpassPlaceDataSourceTest {
         val refused = saving.queryPlaces(TrailPointQuery.searchBoxes(VALLEY), setOf(TrailPlaceSymbol.SUMMIT))
         val standIn = saving.readCachedPlaces(VALLEY, setOf(TrailPlaceSymbol.SUMMIT), STAND_IN)
 
-        assertThat(refused).isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE))
+        assertThat(refused).isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.DATA_SAVER))
         assertThat(standIn.map { it.name }).containsExactly("Watzmann")
         assertThat(server.requestCount).isEqualTo(1)
     }

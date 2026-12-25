@@ -35,6 +35,7 @@
     <string name="trail_notice_too_far">Πολύ μακριά μεταξύ τους για να ακολουθηθεί μονοπάτι</string>
     <string name="trail_notice_off_network">Έλεγχος πρόσβασης ανάμεσα στις στάσεις και τη διαδρομή</string>
     <string name="trail_notice_offline">Εκτός σύνδεσης – αδυναμία σύνδεσης με το OpenStreetMap</string>
+    <string name="trail_notice_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να βρείτε μονοπάτι εδώ.</string>
     <string name="trail_notice_rate_limited">Το OpenStreetMap είναι φορτωμένο αυτήν τη στιγμή</string>
     <string name="trail_notice_unavailable">Δεν ήταν δυνατή η σύνδεση με το OpenStreetMap αυτήν τη στιγμή</string>
     <string name="trail_close_dialog_title">Κλείσιμο αυτού του μονοπατιού;</string>
@@ -64,7 +65,6 @@
     <string name="trail_search_location_denied">Η πρόσβαση στην τοποθεσία είναι ανενεργή</string>
     <string name="trail_search_failed">Δεν ήταν δυνατή η εύρεση αυτού του μέρους. Δοκιμάστε άλλη αναζήτηση.</string>
     <string name="trail_search_offline">Δεν ήταν δυνατή η αναζήτηση μερών. Φαίνεται ότι είστε εκτός σύνδεσης.</string>
-    <string name="trail_search_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να αναζητήσετε μέρη.</string>
     <string name="trail_search_busy">Δεν ήταν δυνατή η αναζήτηση μερών. Η υπηρεσία αναζήτησης χαρτών είναι απασχολημένη. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="trail_search_unavailable">Δεν ήταν δυνατή η αναζήτηση μερών. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="trail_search_remove_recent_description">Αφαίρεση πρόσφατου μέρους</string>
@@ -103,6 +103,7 @@
 
     <string name="trail_photos_chip">Φωτογραφίες</string>
     <string name="trail_photos_offline">Εκτός σύνδεσης – αδυναμία σύνδεσης με το Wikimedia Commons</string>
+    <string name="trail_photos_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να αναζητήσετε φωτογραφίες.</string>
     <string name="trail_photos_rate_limited">Το Wikimedia Commons είναι φορτωμένο αυτήν τη στιγμή</string>
     <string name="trail_photos_unavailable">Δεν ήταν δυνατή η σύνδεση με το Wikimedia Commons αυτήν τη στιγμή</string>
     <string name="trail_photo_title">Φωτογραφία</string>
