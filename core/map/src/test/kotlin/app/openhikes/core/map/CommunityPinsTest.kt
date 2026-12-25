@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -110,16 +109,15 @@ class CommunityPinsTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 val density = LocalDensity.current
-                CompositionLocalProvider(LocalMapTapOrder provides order) {
-                    Box(modifier = Modifier.size(300.dp).observeMarkerTouches(order)) {
-                        CommunityPins(
-                            overlay,
-                            interactionHandlerProvider = { null },
-                            usablePadding = PaddingValues(top = 56.dp),
-                            sheetTopProvider = { with(density) { sheetTop.toPx() } }
-                        ) { spot ->
-                            Modifier.offset(x = if (spot == west) 20.dp else 120.dp, y = pinTop)
-                        }
+                Box(modifier = Modifier.size(300.dp).observeMarkerTouches(order)) {
+                    CommunityPins(
+                        order,
+                        overlay,
+                        interactionHandlerProvider = { null },
+                        usablePadding = PaddingValues(top = 56.dp),
+                        sheetTopProvider = { with(density) { sheetTop.toPx() } }
+                    ) { spot ->
+                        Modifier.offset(x = if (spot == west) 20.dp else 120.dp, y = pinTop)
                     }
                 }
             }

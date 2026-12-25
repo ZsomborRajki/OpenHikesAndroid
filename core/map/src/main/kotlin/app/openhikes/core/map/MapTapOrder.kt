@@ -1,8 +1,6 @@
 package app.openhikes.core.map
 
 import android.os.SystemClock
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -24,8 +22,6 @@ class MapTapOrder(private val uptimeMillis: () -> Long = SystemClock::uptimeMill
     internal fun isOvertaken(mapTappedAt: Long): Boolean = mapTappedAt < lastMarkerTap
 }
 
-internal val LocalMapTapOrder = staticCompositionLocalOf<MapTapOrder?> { null }
-
 /** Observe the up event while the marker handles it. Canceled touches and pans never count as taps. */
 internal fun Modifier.observeMarkerTouches(order: MapTapOrder): Modifier = pointerInput(order) {
     awaitPointerEventScope {
@@ -38,14 +34,5 @@ internal fun Modifier.observeMarkerTouches(order: MapTapOrder): Modifier = point
                 order.touchUp = null
             }
         }
-    }
-}
-
-@Composable
-internal fun markerClick(onClick: () -> Unit): () -> Unit {
-    val order = LocalMapTapOrder.current
-    return {
-        order?.onMarkerTapped()
-        onClick()
     }
 }

@@ -182,6 +182,7 @@ private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, outli
  */
 @Composable
 internal fun MapOverlayScope.CommunityInteractiveOverlay(
+    tapOrder: MapTapOrder,
     communityOverlayState: StateFlow<MapCommunityOverlay?>,
     interactionHandlerProvider: () -> CommunityMapInteractionHandler?,
     viewportPadding: PaddingValues,
@@ -191,13 +192,14 @@ internal fun MapOverlayScope.CommunityInteractiveOverlay(
     val overlay by communityOverlayState.collectAsStateWithLifecycle()
     val current = overlay?.takeIf { it.hasVisibleContent } ?: return
     val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
-    CommunityPins(current, interactionHandlerProvider, usablePadding, sheetTopProvider) { coordinate ->
+    CommunityPins(tapOrder, current, interactionHandlerProvider, usablePadding, sheetTopProvider) { coordinate ->
         Modifier.placedAt(Position(coordinate.longitude, coordinate.latitude), Alignment.Center)
     }
 }
 
 @Composable
 internal fun CommunityPins(
+    tapOrder: MapTapOrder,
     overlay: MapCommunityOverlay,
     interactionHandlerProvider: () -> CommunityMapInteractionHandler?,
     usablePadding: PaddingValues,
@@ -220,7 +222,10 @@ internal fun CommunityPins(
                     .size(PinTouchTarget)
                     .testTag(tag)
                     .accessibleMapMarker(targets, index, usablePadding, group.spokenLabel),
-                onClick = { currentHandlerProvider()?.onTapAreaPhotoPin(group.groupId) }
+                onClick = {
+                    tapOrder.onMarkerTapped()
+                    currentHandlerProvider()?.onTapAreaPhotoPin(group.groupId)
+                }
             )
         }
     }
@@ -234,7 +239,10 @@ internal fun CommunityPins(
                     .size(PinTouchTarget)
                     .testTag(OpenHikesTestTags.COMMUNITY_HIKE_PIN)
                     .accessibleMapMarker(targets, overlay.areaPhotoGroups.size + index, usablePadding, pin.spokenLabel),
-                onClick = { currentHandlerProvider()?.onTapCommunityPin(pin.listingId) }
+                onClick = {
+                    tapOrder.onMarkerTapped()
+                    currentHandlerProvider()?.onTapCommunityPin(pin.listingId)
+                }
             )
         }
     }
@@ -245,7 +253,7 @@ private fun CommunityTrailPinMarker(item: MapCommunityPinItem, modifier: Modifie
     val pinColor = parseHexColorOrDefault(item.tintHex, MaterialTheme.colorScheme.primary)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.clickable(role = Role.Button, onClick = markerClick(onClick))
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
     ) {
         Surface(
             color = pinColor,
@@ -291,7 +299,7 @@ private fun CommonsPhotoPinMarker(item: MapCommonsPhotoPinItem, modifier: Modifi
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.clickable(role = Role.Button, onClick = markerClick(onClick))
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
     ) {
         AreaCommonsPhotoThumbnail(thumbnail = thumbnail)
         if (item.isGroup) {

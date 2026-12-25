@@ -109,14 +109,18 @@ internal fun DraftStopPinSurface(
     screenToCoordinate: (Offset) -> GeoCoordinate?,
     handlerProvider: () -> TrailDraftMapInteractionHandler?,
     onPanLockChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMarkerTapped: () -> Unit = {}
 ) {
     var topLeftInParent by remember { mutableStateOf(Offset.Zero) }
     val currentPin by rememberUpdatedState(pin)
     val currentScreenToCoord by rememberUpdatedState(screenToCoordinate)
     val currentHandlerProvider by rememberUpdatedState(handlerProvider)
     val currentOnPanLockChanged by rememberUpdatedState(onPanLockChanged)
-    val openStop = markerClick { currentHandlerProvider()?.onTapStopPin(currentPin.id) }
+    val openStop: () -> Unit = {
+        onMarkerTapped()
+        currentHandlerProvider()?.onTapStopPin(currentPin.id)
+    }
     val currentOpenStop by rememberUpdatedState(openStop)
     val openDetailsLabel = stringResource(R.string.trail_draft_stop_pin_open_action)
 

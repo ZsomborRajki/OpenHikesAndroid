@@ -416,7 +416,6 @@ private fun ShellTrailMap(
     val pendingCameraCommand by pendingCameraCommandState.collectAsStateWithLifecycle()
     val tapOrder = remember { MapTapOrder() }
     TrailMapHost(
-        tapOrder = tapOrder,
         renderer = trailMapRenderer,
         modifier = Modifier.mapCameraAccessibilityActions(
             cameraChrome = cameraChrome,
@@ -434,6 +433,7 @@ private fun ShellTrailMap(
         overlayState = overlayState,
         viewportPadding = viewportPadding,
         interactions = MapInteractionEvents(
+            tapOrder = tapOrder,
             onCameraChanged = cameraActions.onCameraChanged,
             onVisibleRegionChanged = cameraActions.onVisibleRegionChanged,
             onMapTap = { coordinate -> cameraActions.onMapTap(coordinate) },

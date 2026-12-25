@@ -66,6 +66,7 @@ private const val CANDIDATE_PIN_ALPHA = 0.62f
 
 @Composable
 internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
+    tapOrder: MapTapOrder,
     mapState: MapState,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
@@ -100,7 +101,10 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
             targets = pinTargets,
             stackIndex = index,
             usablePadding = usablePadding,
-            onClick = { currentHandlerProvider()?.onTapCandidatePin(candidate.id) }
+            onClick = {
+                tapOrder.onMarkerTapped()
+                currentHandlerProvider()?.onTapCandidatePin(candidate.id)
+            }
         )
     }
 
@@ -112,7 +116,10 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
             targets = pinTargets,
             stackIndex = current.candidates.size + index,
             usablePadding = usablePadding,
-            onClick = { currentHandlerProvider()?.onTapPlacePin(pin.id) }
+            onClick = {
+                tapOrder.onMarkerTapped()
+                currentHandlerProvider()?.onTapPlacePin(pin.id)
+            }
         )
     }
 
@@ -210,7 +217,7 @@ internal fun PlacePinTarget(
                 usablePadding = usablePadding,
                 label = pin.symbol.displayName(pin.name, LocalContext.current)
             )
-            .clickable(role = Role.Button, onClick = markerClick(onClick))
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Surface(
             color = pin.symbol.tintColor().copy(alpha = alpha),
