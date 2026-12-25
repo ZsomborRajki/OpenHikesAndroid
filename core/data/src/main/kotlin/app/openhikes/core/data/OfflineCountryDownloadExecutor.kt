@@ -33,7 +33,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Executes resumable, policy-aware file transfers and SHA-256 verification for a single queued
- * offline country download, delegating atomic disk installation back to the repository lock.
+ * offline country download, delegating atomic disk installation back to the repository lock. Verified
+ * files are synced before that lock is taken: a large map can take seconds, and every tap on the list
+ * waits for the lock.
  *
  * A connection error or a `5xx` answer never waits here: the run ends with the try it plans
  * ([OfflineConnectionRetry]) on the download, and WorkManager starts the next run once the wait is
@@ -208,6 +210,11 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val damagedFiles = withContext(ioDispatcher) {
             files.filter { file -> !verifyFile(file, store.stagedFileFor(file)) }
         }
+        val unsyncedFiles = if (damagedFiles.isEmpty()) {
+            withContext(ioDispatcher) { files.filterNot(store::syncStaged) }
+        } else {
+            emptyList()
+        }
         val liveDownload = callbacks.currentDownload(countryId)
         val isCurrent = liveDownload != null &&
             liveDownload.attemptId == download.attemptId &&
@@ -220,6 +227,18 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 download = download,
                 damagedFiles = damagedFiles
             )
+
+            unsyncedFiles.isNotEmpty() -> {
+                val syncedFiles = files - unsyncedFiles.toSet()
+                val hasFailed = callbacks.failDownload(
+                    countryId = countryId,
+                    attemptId = download.attemptId,
+                    failure = OfflineDownloadFailure.SPACE,
+                    writtenBytes = syncedFiles.sumOf { it.byteCount },
+                    stagedRoles = syncedFiles.map { it.role }.toSet()
+                )
+                if (hasFailed) OfflineDownloadExecutionResult.FAILED else OfflineDownloadExecutionResult.CANCELLED
+            }
 
             else -> callbacks.installAndCommit(
                 countryId = countryId,

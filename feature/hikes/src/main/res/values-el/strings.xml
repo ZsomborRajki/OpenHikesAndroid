@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Αναζήτηση μονοπατιών και μερών</string>
-    <string name="hikes_search_clear_description">Εκκαθάριση αναζήτησης</string>
-    <string name="hikes_settings_description">Ρυθμίσεις</string>
     <string name="hikes_import_gpx">Εισαγωγή GPX</string>
     <string name="hikes_importing">Εισαγωγή GPX…</string>
-    <string name="hikes_your_hikes_header">Οι πεζοπορίες σας</string>
     <string name="hikes_sort_content_description">Ταξινόμηση πεζοποριών</string>
     <string name="hikes_sort_newest">Πρώτα τα νεότερα</string>
     <string name="hikes_sort_alphabetical">Όνομα</string>
@@ -58,9 +54,6 @@
     </plurals>
     <string name="hikes_empty_title">Οι πεζοπορίες σας μένουν σε αυτήν τη συσκευή</string>
     <string name="hikes_empty_body">Ιδιωτικές, τοπικές και έτοιμες εκτός σύνδεσης. Εισαγάγετε ένα μονοπάτι GPX για να δείτε τη διαδρομή, το υψομετρικό προφίλ και τα στατιστικά του.</string>
-    <string name="hikes_search_no_results_title">Καμία αποθηκευμένη πεζοπορία για «%1$s»</string>
-    <string name="hikes_search_no_results_body">Δοκιμάστε άλλο όνομα ή καθαρίστε την αναζήτηση για να δείτε όλες τις αποθηκευμένες πεζοπορίες.</string>
-    <string name="hikes_search_clear_button">Εκκαθάριση αναζήτησης</string>
     <string name="hikes_import_error_multiple_tracks">Αυτό το αρχείο GPX περιέχει περισσότερα από ένα ίχνη.</string>
     <string name="hikes_import_error_no_usable_points">Δεν βρέθηκαν χρησιμοποιήσιμα σημεία ίχνους σε αυτό το αρχείο.</string>
     <string name="hikes_import_error_too_large">Αυτό το αρχείο είναι πολύ μεγάλο για εισαγωγή.</string>

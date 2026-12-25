@@ -31,7 +31,6 @@ class CommunityOutageWordsTest {
             OpenHikesTheme(dynamicColor = false) {
                 CommunityBrowseScreen(
                     uiState = CommunityBrowseUiState(phase = CommunityBrowsePhase.FAILED, failureOutage = outage),
-                    searchQuery = "",
                     onSelectListing = {},
                     onOpenActiveHike = {},
                     onRetry = {}

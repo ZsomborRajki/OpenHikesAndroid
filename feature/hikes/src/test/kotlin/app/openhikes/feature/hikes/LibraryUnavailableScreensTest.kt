@@ -118,7 +118,7 @@ class LibraryUnavailableScreensTest {
     @Config(sdk = [36], qualifiers = UNDER_DOCKED_SEARCH, fontScale = 2.0f)
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // Text of its real size.
     fun myHikesSayItToTheEndInALowWindow() {
-        show { MyHikes(HikeLibraryUiState(isLibraryUnavailable = true), showSearchHeader = false) }
+        show { MyHikes(HikeLibraryUiState(isLibraryUnavailable = true)) }
 
         composeRule.assertLibraryNoticeScrollsToItsEnd()
     }
@@ -130,8 +130,7 @@ class LibraryUnavailableScreensTest {
         show {
             MyHikes(
                 uiState = HikeLibraryUiState(isLibraryUnavailable = true),
-                history = LibraryHistoryUiState(isShown = true, content = LibraryHistoryContent.Unavailable),
-                showSearchHeader = false
+                history = LibraryHistoryUiState(isShown = true, content = LibraryHistoryContent.Unavailable)
             )
         }
 
@@ -207,23 +206,13 @@ class LibraryUnavailableScreensTest {
     }
 
     @Composable
-    private fun MyHikes(
-        uiState: HikeLibraryUiState,
-        history: LibraryHistoryUiState = LibraryHistoryUiState(),
-        showSearchHeader: Boolean = true
-    ) {
+    private fun MyHikes(uiState: HikeLibraryUiState, history: LibraryHistoryUiState = LibraryHistoryUiState()) {
         HikeLibraryScreen(
             uiState = uiState,
-            searchQuery = "",
-            onSearchQueryChange = {},
-            onClearSearch = {},
-            onSearchFocusChanged = {},
-            onOpenSettings = {},
             onOpenHike = {},
             onRequestDelete = {},
             onConfirmDelete = {},
             onCancelDelete = {},
-            showSearchHeader = showSearchHeader,
             history = history
         )
     }
