@@ -249,11 +249,7 @@ internal fun CommunityPins(
 }
 
 @Composable
-private fun CommunityTrailPinMarker(
-    item: MapCommunityPinItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun CommunityTrailPinMarker(item: MapCommunityPinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val pinColor = parseHexColorOrDefault(item.tintHex, MaterialTheme.colorScheme.primary)
     Box(
         contentAlignment = Alignment.Center,
@@ -296,11 +292,7 @@ internal fun MapOverlayScope.CommonsPhotoPinMarker(item: MapCommonsPhotoPinItem,
 }
 
 @Composable
-private fun CommonsPhotoPinMarker(
-    item: MapCommonsPhotoPinItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun CommonsPhotoPinMarker(item: MapCommonsPhotoPinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val thumbnail = rememberDecodedLocalFileBitmap(
         path = item.coverFilePath,
         maxEdgePx = with(LocalDensity.current) { AreaPhotoPinSize.roundToPx() }
