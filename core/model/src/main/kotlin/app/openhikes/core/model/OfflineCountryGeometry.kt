@@ -10,8 +10,6 @@ import kotlin.math.hypot
  */
 object OfflineCountryGeometry {
     private const val KM_PER_DEGREE_LAT = 111.32
-    private const val FULL_CIRCLE_DEGREES = 360.0
-    private const val HALF_CIRCLE_DEGREES = 180.0
     private const val RADIANS_PER_DEGREE = PI / 180.0
     private const val FRAME_PADDING_FACTOR = 1.2
     private const val HALF_FACTOR = 0.5
@@ -93,27 +91,21 @@ object OfflineCountryGeometry {
         val clampedLat = from.latitude.coerceIn(bounds.south, bounds.north)
         val clampedLon = from.longitude.coerceIn(bounds.west, bounds.east)
         val dy = (from.latitude - clampedLat) * KM_PER_DEGREE_LAT
-        val dx = wrapDeltaLongitude(from.longitude - clampedLon) * cosLat * KM_PER_DEGREE_LAT
+        val dx = RouteGeometry.normalizedLongitudeDelta(from.longitude - clampedLon) * cosLat * KM_PER_DEGREE_LAT
         return hypot(dx, dy)
     }
 
     private data class LonLat(val lon: Double, val lat: Double)
 
     private fun pointToSegmentDistanceKm(point: LonLat, start: LonLat, end: LonLat, cosLat: Double): Double {
-        val axRel = wrapDeltaLongitude(start.lon - point.lon) * cosLat * KM_PER_DEGREE_LAT
+        val axRel = RouteGeometry.normalizedLongitudeDelta(start.lon - point.lon) * cosLat * KM_PER_DEGREE_LAT
         val ayRel = (start.lat - point.lat) * KM_PER_DEGREE_LAT
-        val bxRel = wrapDeltaLongitude(end.lon - point.lon) * cosLat * KM_PER_DEGREE_LAT
+        val bxRel = RouteGeometry.normalizedLongitudeDelta(end.lon - point.lon) * cosLat * KM_PER_DEGREE_LAT
         val byRel = (end.lat - point.lat) * KM_PER_DEGREE_LAT
         val dx = bxRel - axRel
         val dy = byRel - ayRel
         val lenSq = dx * dx + dy * dy
         val t = if (lenSq > 0.0) (-(axRel * dx + ayRel * dy) / lenSq).coerceIn(0.0, 1.0) else 0.0
         return hypot(axRel + t * dx, ayRel + t * dy)
-    }
-
-    private fun wrapDeltaLongitude(delta: Double): Double {
-        var wrapped = ((delta + HALF_CIRCLE_DEGREES) % FULL_CIRCLE_DEGREES)
-        if (wrapped < 0.0) wrapped += FULL_CIRCLE_DEGREES
-        return wrapped - HALF_CIRCLE_DEGREES
     }
 }

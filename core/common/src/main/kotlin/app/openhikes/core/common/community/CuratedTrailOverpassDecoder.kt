@@ -35,8 +35,6 @@ class OverpassRemarkException(val remark: String, val kind: OverpassRemarkKind =
  */
 object CuratedTrailOverpassDecoder {
     private val json = Json { ignoreUnknownKeys = true }
-    private const val MAX_LATITUDE = 90.0
-    private const val MAX_LONGITUDE = 180.0
 
     fun fromListing(bytes: ByteArray): List<CuratedListing> {
         val elements = parseElements(bytes)
@@ -141,10 +139,7 @@ object CuratedTrailOverpassDecoder {
         val lon = obj?.get("lon")?.asDoubleOrNull()
         val valid = lat != null &&
             lon != null &&
-            lat.isFinite() &&
-            lon.isFinite() &&
-            lat in -MAX_LATITUDE..MAX_LATITUDE &&
-            lon in -MAX_LONGITUDE..MAX_LONGITUDE
+            GeoCoordinate.isOnGlobe(lat, lon)
         return if (valid) GeoCoordinate(latitude = lat, longitude = lon) else null
     }
 

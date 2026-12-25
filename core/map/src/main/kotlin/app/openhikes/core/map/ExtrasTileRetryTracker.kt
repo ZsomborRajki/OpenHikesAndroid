@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import android.os.SystemClock
+import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import kotlinx.coroutines.CancellationException
@@ -84,3 +85,18 @@ internal class ExtrasTileRetryTracker(
 /** The extras at [tile], or why they could not be read: a composed tile is drawn without them. */
 internal suspend fun VectorTileProvider.loadExtras(tile: TileCoordinate): Result<ByteArray> =
     runCatching { loadTile(tile) }.onFailure { if (it is CancellationException) throw it }
+
+/**
+ * The extras tile that holds this tile's extras: itself down to [extrasMaxZoom], the deepest zoom the
+ * extras have, and below that the tile there it lies in, whose extras are cut to it.
+ */
+internal fun TileCoordinate.extrasTile(extrasMaxZoom: Int): TileCoordinate = if (zoomLevel <= extrasMaxZoom) {
+    this
+} else {
+    val shift = (zoomLevel - extrasMaxZoom).coerceAtMost(MAX_PARENT_SHIFT)
+    TileCoordinate(zoomLevel = extrasMaxZoom, x = x shr shift, y = y shr shift)
+}
+
+internal fun TileCoordinate.toTileAddress(): TileAddress = TileAddress(z = zoomLevel, x = x.toInt(), y = y.toInt())
+
+private const val MAX_PARENT_SHIFT = 22

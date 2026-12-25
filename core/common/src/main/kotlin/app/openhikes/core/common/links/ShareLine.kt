@@ -1,16 +1,8 @@
 package app.openhikes.core.common.links
 
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
-import kotlin.math.abs
-
-internal const val MAXIMUM_LATITUDE_DEGREES = 90.0
-internal const val MAXIMUM_LONGITUDE_DEGREES = 180.0
-
-internal fun isOnTheGlobe(latitude: Double, longitude: Double): Boolean = latitude.isFinite() &&
-    longitude.isFinite() &&
-    abs(latitude) <= MAXIMUM_LATITUDE_DEGREES &&
-    abs(longitude) <= MAXIMUM_LONGITUDE_DEGREES
 
 /**
  * The `line` of a shared hike's document: its four fields read together, because each stream must
@@ -35,10 +27,7 @@ internal object ShareLine {
         val coordinates = SharePolyline.decodeCoordinates(points, SharedHikeDocument.MAXIMUM_POINTS)
             ?: refuse("$PATH.points", "is not a polyline, or has more than ${SharedHikeDocument.MAXIMUM_POINTS} points")
         if (coordinates.size < 2) refuse("$PATH.points", "has fewer than two points")
-        if (coordinates.any {
-                !isOnTheGlobe(it.latitude, it.longitude)
-            }
-        ) {
+        if (coordinates.any { !GeoCoordinate.isOnGlobe(it.latitude, it.longitude) }) {
             refuse("$PATH.points", "has a point off the globe")
         }
         val count = coordinates.size

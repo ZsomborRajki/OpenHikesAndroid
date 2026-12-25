@@ -29,12 +29,6 @@ class MapViewpointDataSource @Inject constructor(private val dataStore: DataStor
 private fun MapViewpointPreferences.toViewpointOrNull(): MapViewpoint? {
     val isUsable = hasViewpoint &&
         zoom.isFinite() &&
-        latitude in MIN_LATITUDE..MAX_LATITUDE &&
-        longitude in MIN_LONGITUDE..MAX_LONGITUDE
+        GeoCoordinate.isOnGlobe(latitude, longitude)
     return if (isUsable) MapViewpoint(GeoCoordinate(latitude = latitude, longitude = longitude), zoom) else null
 }
-
-private const val MIN_LATITUDE = -90.0
-private const val MAX_LATITUDE = 90.0
-private const val MIN_LONGITUDE = -180.0
-private const val MAX_LONGITUDE = 180.0

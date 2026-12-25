@@ -181,7 +181,9 @@ class HikeNotificationsHostTest {
             RecordingSessionState(phase = RecordingPhase.WAITING_FOR_FIX, sessionId = "refused")
         )
         composeRule.waitForIdle()
-        recording.simulateFailure(RecordingFailure.LocationUnavailable)
+        // Android refused it, so the engine takes the recording back and only the failure is left.
+        runBlocking { recording.discard() }
+        recording.simulateFailure(RecordingFailure.StartRefused)
         composeRule.waitForIdle()
         assertThat(questions.asked).isEmpty()
 
