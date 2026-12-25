@@ -23,7 +23,6 @@ import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.network.TrailPointsScenarios
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.testing.TrailPhotoTestTags
@@ -122,10 +121,15 @@ class TrailMakerPhotosJourneyTest {
             composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.photoPins.isNullOrEmpty()
             }
+            // The chip reflects a tap immediately. Only the saved preference changes what the
+            // next search asks for. With photos as the only source, the button tells us when.
+            val searchArea = hasTestTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON)
+            composeRule.waitUntilDoesNotExist(searchArea, JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP) and isSelected()
             )
+            composeRule.waitUntilExactlyOneExists(searchArea, JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(
                 OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON
             ).performSemanticsAction(SemanticsActions.OnClick)
@@ -167,7 +171,6 @@ class TrailMakerPhotosJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
             putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
-            putExtra(LaunchConfigReader.EXTRA_TRAIL_POINTS, TrailPointsScenarios.SEEDED)
             putExtra(LaunchConfigReader.EXTRA_COMMUNITY, CommunityScenarios.COMMONS)
         }
     }
