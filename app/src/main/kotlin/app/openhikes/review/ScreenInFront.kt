@@ -18,23 +18,34 @@ import javax.inject.Singleton
  */
 @Singleton
 class ScreenInFront @Inject constructor() {
-    private var resumed: WeakReference<Activity>? = null
+    private class Screen(val activity: Activity, val isFormOpen: () -> Boolean)
 
-    /** The activity in front, or `null` when none of the app's screens is. */
-    val activity: Activity?
-        @MainThread get() = resumed?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+    private var resumed: WeakReference<Screen>? = null
 
-    /** Follows [activity]'s lifecycle for as long as it lives. */
+    /**
+     * A dialog takes window focus without pausing its activity. Check focus and the live stack
+     * again when Play answers, since an edit or a question can open while the request is away.
+     */
+    val activityForReview: Activity?
+        @MainThread get() {
+            val screen = resumed?.get() ?: return null
+            return screen.activity.takeIf {
+                !it.isFinishing && !it.isDestroyed && it.hasWindowFocus() && !screen.isFormOpen()
+            }
+        }
+
+    /** Only the activity's lifecycle owns the screen and its form lookup. */
     @MainThread
-    fun follow(activity: ComponentActivity) {
+    fun follow(activity: ComponentActivity, isFormOpen: () -> Boolean) {
+        val screen = Screen(activity, isFormOpen)
         activity.lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onResume(owner: LifecycleOwner) {
-                    resumed = WeakReference(activity)
+                    resumed = WeakReference(screen)
                 }
 
                 override fun onPause(owner: LifecycleOwner) {
-                    if (resumed?.get() === activity) resumed = null
+                    if (resumed?.get() === screen) resumed = null
                 }
             }
         )

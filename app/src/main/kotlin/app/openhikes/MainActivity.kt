@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
         // The screen Google Play's rating card stands over while this activity is in front.
-        screenInFront.follow(this)
+        screenInFront.follow(this) { shellViewModel.isFormOpen }
         recentHikeShortcutPublisher.start()
         if (savedInstanceState == null) {
             // Nothing is restored, so whatever an earlier activity showed is no screen this one
