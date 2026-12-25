@@ -32,7 +32,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
@@ -192,20 +195,17 @@ private fun rememberWeatherStaleness(
             state.snapshot?.isStale(nowEpochMillisProvider(), policy) == true
         )
     }
-    LaunchedEffect(capturedAt, policy) {
-        val snapshot = state.snapshot
-        if (snapshot == null) {
-            isStale = false
-            return@LaunchedEffect
-        }
-        val now = nowEpochMillisProvider()
-        if (snapshot.isStale(now, policy)) {
-            isStale = true
-        } else {
-            isStale = false
-            val remainingMillis = (snapshot.stalenessEpochMillis(policy) - now).coerceAtLeast(0L)
-            delay(remainingMillis)
-            isStale = true
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner, capturedAt, policy) {
+        val snapshot = state.snapshot ?: return@LaunchedEffect
+        // A delay counts awake time. Check wall time again after the phone has slept.
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val now = nowEpochMillisProvider()
+            isStale = snapshot.isStale(now, policy)
+            if (!isStale) {
+                delay((snapshot.stalenessEpochMillis(policy) - now).coerceAtLeast(0L))
+                isStale = true
+            }
         }
     }
     return isStale

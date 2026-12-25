@@ -20,7 +20,7 @@ import app.openhikes.core.model.MapStyleCatalog
 /**
  * Determines whether the transparent status bar needs light icons (`isAppearanceLightStatusBars = false`)
  * based on what lies behind its clock and battery:
- * - Full-screen dark photo viewer -> always light icons.
+ * - Black photo viewer or walk share editor -> always light icons.
  * - Full-window routes, Settings at full height in the side panel, or a bottom sheet raised behind
  *   the icons ([isSheetBehindStatusBar]) -> match [isSystemDark], the theme sheet and panel are drawn
  *   in. Beside that panel [SettingsMapScrim] keeps the icons legible over the map.
@@ -32,10 +32,10 @@ internal fun resolveStatusBarUsesLightIcons(
     mapStyleId: String,
     isSheetBehindStatusBar: Boolean,
     fillsEntireWindow: Boolean,
-    isPhotoViewerCoveringMap: Boolean,
+    hasBlackBackdrop: Boolean,
     isSystemDark: Boolean
 ): Boolean = when {
-    isPhotoViewerCoveringMap -> true
+    hasBlackBackdrop -> true
     fillsEntireWindow || isSheetBehindStatusBar -> isSystemDark
     else -> MapStyleCatalog.style(mapStyleId).chrome.resolveDarkTheme(isSystemDark)
 }
@@ -78,7 +78,7 @@ internal fun SyncMapStatusBarAppearance(
         sheetDetent = navHostState.sheetDetent,
         sheetExpandedTop = sheetExpandedTop,
         fillsEntireWindow = navHostState.fillsEntireWindow || navHostState.isSettingsOnTop,
-        isPhotoViewerCoveringMap = navHostState.isPhotoViewerCoveringMap
+        hasBlackBackdrop = navHostState.hasBlackBackdrop
     )
 }
 
@@ -90,7 +90,7 @@ internal fun SyncMapStatusBarAppearance(
     sheetDetent: SheetDetent,
     sheetExpandedTop: Dp,
     fillsEntireWindow: Boolean,
-    isPhotoViewerCoveringMap: Boolean
+    hasBlackBackdrop: Boolean
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val currentSystemDark by rememberUpdatedState(isSystemDark)
@@ -100,7 +100,7 @@ internal fun SyncMapStatusBarAppearance(
         mapStyleId = mapStyleId,
         isSheetBehindStatusBar = isSheetBehindStatusBar(shellLayout, sheetDetent, sheetExpandedTop, statusBarHeight),
         fillsEntireWindow = fillsEntireWindow,
-        isPhotoViewerCoveringMap = isPhotoViewerCoveringMap,
+        hasBlackBackdrop = hasBlackBackdrop,
         isSystemDark = isSystemDark
     )
     val view = LocalView.current

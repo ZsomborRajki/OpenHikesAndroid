@@ -10,7 +10,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.WalkShareRoute
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -67,9 +70,39 @@ class MapStatusBarAppearanceTest {
                 LIGHT_MAP,
                 isSystemDark = false,
                 fillsEntireWindow = true,
-                isPhotoViewerCoveringMap = true
+                hasBlackBackdrop = true
             )
         ).isTrue()
+    }
+
+    @Test
+    fun walkShareEditorUsesLightIconsUntilReturningToTheHike() {
+        val hikeId = HikeId("trail")
+        val editor = WalkShareRoute(hikeId, "walk")
+        val detail = HikeDetailRoute(hikeId)
+        for (layout in ShellLayout.entries) {
+            for (dark in listOf(false, true)) {
+                assertThat(
+                    usesLightIcons(
+                        LIGHT_MAP,
+                        isSystemDark = dark,
+                        shellLayout = layout,
+                        fillsEntireWindow = editor.fillsWindow(layout),
+                        hasBlackBackdrop = editor.hasBlackBackdrop
+                    )
+                ).isTrue()
+                assertThat(
+                    usesLightIcons(
+                        LIGHT_MAP,
+                        isSystemDark = dark,
+                        shellLayout = layout,
+                        sheetDetent = SheetDetent.HALF,
+                        fillsEntireWindow = detail.fillsWindow(layout),
+                        hasBlackBackdrop = detail.hasBlackBackdrop
+                    )
+                ).isFalse()
+            }
+        }
     }
 
     @Test
@@ -87,7 +120,7 @@ class MapStatusBarAppearanceTest {
                     sheetDetent = sheetDetent,
                     sheetExpandedTop = sheetExpandedTop,
                     fillsEntireWindow = false,
-                    isPhotoViewerCoveringMap = false
+                    hasBlackBackdrop = false
                 )
             }
         }
@@ -134,12 +167,12 @@ class MapStatusBarAppearanceTest {
         sheetExpandedTop: Dp = SheetTopSafeMargin,
         statusBarHeight: Dp = STATUS_BAR,
         fillsEntireWindow: Boolean = false,
-        isPhotoViewerCoveringMap: Boolean = false
+        hasBlackBackdrop: Boolean = false
     ): Boolean = resolveStatusBarUsesLightIcons(
         mapStyleId = mapStyleId,
         isSheetBehindStatusBar = isSheetBehindStatusBar(shellLayout, sheetDetent, sheetExpandedTop, statusBarHeight),
         fillsEntireWindow = fillsEntireWindow,
-        isPhotoViewerCoveringMap = isPhotoViewerCoveringMap,
+        hasBlackBackdrop = hasBlackBackdrop,
         isSystemDark = isSystemDark
     )
 

@@ -47,8 +47,12 @@ import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
+import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.feature.map.SearchedPlaceRoute
+
+internal val NavKey?.hasBlackBackdrop: Boolean
+    get() = this is HikePhotoViewerRoute || this is CommunityPhotoViewerRoute || this is WalkShareRoute
 
 @Immutable
 internal data class ShellNavigationHostState(
@@ -58,7 +62,7 @@ internal data class ShellNavigationHostState(
     val topHikeId: HikeId?,
     val hikeDetailMapActions: HikeDetailMapActions?,
     val isCenterPlacementActive: Boolean,
-    val isPhotoViewerCoveringMap: Boolean,
+    val hasBlackBackdrop: Boolean,
     val fillsEntireWindow: Boolean,
     /** Whether Settings or a page of it is open; see [isSettingsPage]. */
     val isSettingsOnTop: Boolean,
@@ -375,7 +379,7 @@ private fun buildNavHostState(
         topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
         hikeDetailMapActions = controllers.hikeDetailMapActions,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
-        isPhotoViewerCoveringMap = topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute,
+        hasBlackBackdrop = topRoute.hasBlackBackdrop,
         fillsEntireWindow = topRoute.fillsWindow(shellLayout),
         isSettingsOnTop = topRoute.isSettingsPage,
         settingsLeadsToMap = topRoute.isSettingsPage &&
