@@ -64,11 +64,6 @@ private fun LibraryHistoryPreviewSurface(
         Surface {
             HikeLibraryScreen(
                 uiState = HikeLibraryUiState(hikes = hikes, distanceUnit = DistanceUnit.METRIC),
-                searchQuery = "",
-                onSearchQueryChange = {},
-                onClearSearch = {},
-                onSearchFocusChanged = {},
-                onOpenSettings = {},
                 onOpenHike = {},
                 onRequestDelete = {},
                 onConfirmDelete = {},

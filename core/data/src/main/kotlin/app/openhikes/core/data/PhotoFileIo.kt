@@ -59,8 +59,6 @@ interface PhotoFileIo {
      */
     suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult?
 
-    suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit>
-
     /**
      * Streams [writer] into the document at [uriString]. Once the document has been opened, and so
      * truncated, a failed write deletes it rather than leave a partial file behind, unless its
@@ -113,9 +111,6 @@ internal class AndroidPhotoFileIo(
                 assetLocalIdentifier = resolveAssetIdentity(uri)
             )
         }
-
-    override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> =
-        documents.write(uriString) { output -> output.write(bytes) }
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
         documents.write(uriString, writer)

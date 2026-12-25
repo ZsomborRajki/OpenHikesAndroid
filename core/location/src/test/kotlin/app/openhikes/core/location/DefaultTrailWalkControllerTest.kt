@@ -898,7 +898,6 @@ class DefaultTrailWalkControllerTest {
         override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser) =
             error("Unused")
         override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser) = error("Unused")
-        override suspend fun exportHike(hikeId: HikeId) = error("Unused")
         override suspend fun importCommunityTrail(
             listing: app.openhikes.core.model.CommunityListing,
             route: List<app.openhikes.core.model.RouteCoordinate>,
@@ -909,7 +908,6 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             stagedPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
         ) = error("Unused")
-        override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String) = error("Unused")
         override suspend fun renameHike(hikeId: HikeId, draftTitle: String) = error("Unused")
         override suspend fun updateRouteStyle(hikeId: HikeId, style: app.openhikes.core.model.RouteStyleUpdate) =
             error("Unused")
@@ -1089,7 +1087,6 @@ class DefaultTrailWalkControllerTest {
             positionOneBased: Int,
             photo: app.openhikes.core.model.HikePhoto
         ) = error("Unused")
-        override suspend fun exportHikeArchive(hikeId: HikeId, allowedMissingPhotoIds: Set<String>) = error("Unused")
         override suspend fun exportHikeArchiveToUri(
             hikeId: HikeId,
             uriString: String,

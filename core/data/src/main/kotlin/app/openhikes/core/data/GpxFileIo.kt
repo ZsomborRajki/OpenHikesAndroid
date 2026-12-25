@@ -47,10 +47,6 @@ interface GpxFileSource {
         read(uriString)?.let { payload -> consume(ByteArrayInputStream(payload.bytes)) }
 }
 
-interface GpxFileSink {
-    suspend fun write(uriString: String, xml: String): Result<Unit>
-}
-
 interface BundledGpxFixtureSource {
     suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>?
 }
@@ -131,11 +127,6 @@ internal class AndroidGpxFileSource @Inject constructor(
         /** Many, since each call that is never answered keeps its thread, but not without end. */
         const val MAX_PROVIDER_CALLS = 64
     }
-}
-
-internal class AndroidGpxFileSink @Inject constructor(private val documents: ExportDocumentWriter) : GpxFileSink {
-    override suspend fun write(uriString: String, xml: String): Result<Unit> =
-        documents.write(uriString) { output -> output.write(xml.toByteArray(Charsets.UTF_8)) }
 }
 
 internal class AssetBundledGpxFixtureSource @Inject constructor(

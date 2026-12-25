@@ -80,7 +80,6 @@ class CommunityScreensTest {
                             areaName = "Berchtesgaden",
                             distanceUnit = DistanceUnit.METRIC
                         ),
-                        searchQuery = "",
                         onSelectListing = { tappedListingId = it.id },
                         onOpenActiveHike = {},
                         onRetry = {}
@@ -111,7 +110,6 @@ class CommunityScreensTest {
                             listings = listOf(listedOnly),
                             distanceUnit = DistanceUnit.METRIC
                         ),
-                        searchQuery = "",
                         onSelectListing = {},
                         onOpenActiveHike = {},
                         onRetry = {}
@@ -142,7 +140,6 @@ class CommunityScreensTest {
                             listings = listOf(gorge, ridge),
                             distanceUnit = DistanceUnit.METRIC
                         ),
-                        searchQuery = "",
                         onSelectListing = {},
                         onOpenActiveHike = {},
                         onRetry = {},

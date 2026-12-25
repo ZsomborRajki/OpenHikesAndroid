@@ -31,8 +31,10 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -275,6 +277,36 @@ class WatchRecorderTest {
         assertThat(kept.distanceMeters).isWithin(0.5).of(20.0)
         assertThat(journal.bytes).isNull()
         assertThat(location.listeners).isEqualTo(0)
+    }
+
+    @Test
+    fun aWalkKeptWhileTheListCannotBeReadIsCalledStoredOnlyOnceThePhoneHasIt() = runTest {
+        val phone = StoringPhone()
+        val recorder = recorder(walkLink = phone)
+        // The list is read while nothing waits, and then not again once the walk is kept.
+        sender.send()
+        recorder.start()
+        runCurrent()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        journal.beforeRemove = { outbox.failListing = true }
+        // At each change after the Stop: whether the walk is called stored, and whether the phone has it.
+        val said = mutableListOf<Pair<Boolean, Boolean>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            combine(recorder.state, sender.waiting, ::Pair).collect { (state, waiting) ->
+                val kept = (state as? WatchRecordingState.Stopped)?.outcome as? WatchStopOutcome.Kept
+                if (kept != null) said += (kept.walkId in waiting.storedIds) to (kept.walkId in phone.stored)
+            }
+        }
+
+        recorder.stop()
+        runCurrent()
+        assertThat(said.distinct()).containsExactly(false to false)
+
+        outbox.failListing = false
+        sender.send()
+        runCurrent()
+        assertThat(said.distinct()).containsExactly(false to false, true to true).inOrder()
     }
 
     @Test

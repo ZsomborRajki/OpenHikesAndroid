@@ -8,7 +8,6 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
@@ -540,8 +539,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
         chooser: GpxTrackChooser
     ): GpxImportResult = error("Unused")
     override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult = error("Unused")
-    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = error("Unused")
-    override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> = error("Unused")
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = error("Unused")
     override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> = error("Unused")
     override suspend fun saveTrailBreakdowns(
@@ -671,7 +668,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
         positionOneBased: Int,
         photo: app.openhikes.core.model.HikePhoto
     ) = error("Unused")
-    override suspend fun exportHikeArchive(hikeId: HikeId, allowedMissingPhotoIds: Set<String>) = error("Unused")
     override suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,

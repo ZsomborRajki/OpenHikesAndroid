@@ -90,11 +90,6 @@ private fun HikeLibraryPreviewSurface(uiState: HikeLibraryUiState, darkTheme: Bo
         Surface {
             HikeLibraryScreen(
                 uiState = uiState,
-                searchQuery = "",
-                onSearchQueryChange = {},
-                onClearSearch = {},
-                onSearchFocusChanged = {},
-                onOpenSettings = {},
                 onOpenHike = {},
                 onRequestDelete = {},
                 onConfirmDelete = {},

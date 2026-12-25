@@ -1,5 +1,6 @@
 package app.openhikes.feature.community
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -98,7 +99,6 @@ fun CommunityBrowseRoute(
 
     CommunityBrowseScreen(
         uiState = uiState,
-        searchQuery = "",
         onSelectListing = { listing ->
             val savedId = uiState.importedHikesByListingId[listing.id]
             if (savedId != null) {
@@ -131,15 +131,13 @@ fun CommunityBrowseRoute(
  * The nearby list can be put in the hiker's own order, the way My Hikes can: *Reorder List* in the
  * header or a long press on a row shows Move up and Move down on every row (and as accessibility
  * actions on it), and *Done* or Back puts the controls away. The order is the session store's
- * ([CommunitySessionStore.handOrder]); a typed title search lists its matches as found, so it puts
- * the controls away too. The walk or recording under way stays pinned above the rows, out of reach
- * of a move.
+ * ([CommunitySessionStore.handOrder]). The walk or recording under way stays pinned above the rows,
+ * out of reach of a move.
  */
 @Suppress("LongParameterList")
 @Composable
 fun CommunityBrowseScreen(
     uiState: CommunityBrowseUiState,
-    searchQuery: String,
     onSelectListing: (CommunityListing) -> Unit,
     onOpenActiveHike: (ActiveCommunityHikeBanner) -> Unit,
     onRetry: () -> Unit,
@@ -150,12 +148,11 @@ fun CommunityBrowseScreen(
     onMoveListing: (listingId: String, offset: Int) -> Unit = { _, _ -> },
     headerAction: @Composable () -> Unit = {}
 ) {
-    val isFiltering = searchQuery.isNotBlank()
-    val displayedListings = if (isFiltering) uiState.matchingListings else uiState.listings
-    val isReordering = uiState.isReordering && !isFiltering
-    val canReorder = !isFiltering && uiState.listings.size > 1
-    ReorderModeExits(isReordering = uiState.isReordering, isFiltering = isFiltering, onExit = onExitReorderMode)
-    val reorderList = rememberReorderListState(displayedListings, isReordering, onMoveListing)
+    val listings = uiState.listings
+    val isReordering = uiState.isReordering
+    val canReorder = listings.size > 1
+    BackHandler(enabled = isReordering, onBack = onExitReorderMode)
+    val reorderList = rememberReorderListState(listings, isReordering, onMoveListing)
     LazyColumn(
         state = reorderList.listState,
         contentPadding = PaddingValues(
@@ -181,24 +178,20 @@ fun CommunityBrowseScreen(
         }
         communityBannerItems(
             uiState = uiState,
-            showsRefreshFailure = !isFiltering &&
-                uiState.phase == CommunityBrowsePhase.FAILED &&
-                displayedListings.isNotEmpty(),
+            showsRefreshFailure = uiState.phase == CommunityBrowsePhase.FAILED && listings.isNotEmpty(),
             onOpenActiveHike = onOpenActiveHike,
             onRetry = onRetry
         )
         communityListingItems(
             uiState = uiState,
-            displayedListings = displayedListings,
-            isFiltering = isFiltering,
             reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, reorderList.onMoveRow),
             lines = lines,
             onSelectListing = onSelectListing,
             onRetry = onRetry
         )
         communityFooterItems(
-            showZoomFooter = !isFiltering && uiState.isZoomTooWide && displayedListings.isNotEmpty(),
-            showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
+            showZoomFooter = uiState.isZoomTooWide && listings.isNotEmpty(),
+            showOsmCredit = uiState.hasCuratedListings
         )
     }
 }
@@ -229,20 +222,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityBannerItems(
     }
 }
 
-@Suppress("LongParameterList")
 private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems(
     uiState: CommunityBrowseUiState,
-    displayedListings: List<CommunityListing>,
-    isFiltering: Boolean,
     reorder: RowReorder,
     lines: HikeLineLookup<String>,
     onSelectListing: (CommunityListing) -> Unit,
     onRetry: () -> Unit
 ) {
-    if (displayedListings.isEmpty()) {
+    val listings = uiState.listings
+    if (listings.isEmpty()) {
         item(key = "community-empty-state") {
             CommunityEmptyCard(
-                isFiltering = isFiltering,
                 isZoomTooWide = uiState.isZoomTooWide,
                 phase = uiState.phase,
                 failureOutage = uiState.failureOutage,
@@ -252,7 +242,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
     } else {
         // Read here so a row's moves hold it alone, not [reorder], which each run of the list builds.
         val onMoveListing = reorder.onMoveListing
-        itemsIndexed(items = displayedListings, key = { _, listing -> listing.id }) { index, listing ->
+        itemsIndexed(items = listings, key = { _, listing -> listing.id }) { index, listing ->
             CommunityHikeRow(
                 listing = listing,
                 distanceUnit = uiState.distanceUnit,
@@ -261,12 +251,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
                 lines = lines,
                 isReordering = reorder.isReordering,
                 canMoveUp = reorder.isReordering && index > 0,
-                canMoveDown = reorder.isReordering && index < displayedListings.lastIndex,
+                canMoveDown = reorder.isReordering && index < listings.lastIndex,
                 onMoveUp = { onMoveListing(listing.id, -1) },
                 onMoveDown = { onMoveListing(listing.id, 1) },
                 onRequestReorder = if (reorder.canReorder) reorder.onEnterReorderMode else null,
                 reorderPosition = if (reorder.isReordering) {
-                    stringResource(R.string.community_row_position, index + 1, displayedListings.size)
+                    stringResource(R.string.community_row_position, index + 1, listings.size)
                 } else {
                     null
                 }
@@ -428,10 +418,10 @@ private fun CommunitySectionHeader(
 }
 
 /**
- * One nearby or matching listing. While [isReordering], a tap no longer opens the listing: the row
- * carries Move up and Move down buttons at its trailing edge and the same moves as accessibility
- * actions, as a My Hikes row does, and states [reorderPosition] (where it stands in the list) to
- * TalkBack. [onRequestReorder], when given, is offered on a long press.
+ * One nearby listing. While [isReordering], a tap no longer opens the listing: the row carries
+ * Move up and Move down buttons at its trailing edge and the same moves as accessibility actions, as
+ * a My Hikes row does, and states [reorderPosition] (where it stands in the list) to TalkBack.
+ * [onRequestReorder], when given, is offered on a long press.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongParameterList", "LongMethod")
@@ -618,7 +608,6 @@ private fun RefreshFailureBanner(outage: CuratedTrailOutage, onRetry: () -> Unit
 
 @Composable
 private fun CommunityEmptyCard(
-    isFiltering: Boolean,
     isZoomTooWide: Boolean,
     phase: CommunityBrowsePhase,
     failureOutage: CuratedTrailOutage?,
@@ -636,7 +625,7 @@ private fun CommunityEmptyCard(
             modifier = Modifier.padding(16.dp)
         ) {
             when {
-                !isFiltering && isZoomTooWide -> {
+                isZoomTooWide -> {
                     Text(
                         text = stringResource(R.string.community_zoom_in_title),
                         style = MaterialTheme.typography.titleSmall
@@ -647,13 +636,13 @@ private fun CommunityEmptyCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                !isFiltering && phase == CommunityBrowsePhase.FAILED -> {
+                phase == CommunityBrowsePhase.FAILED -> {
                     CommunityEmptyFailureContent(
                         outage = failureOutage ?: CuratedTrailOutage.UNAVAILABLE,
                         onRetry = onRetry
                     )
                 }
-                !isFiltering && (phase == CommunityBrowsePhase.LOADING || phase == CommunityBrowsePhase.REFRESHING) -> {
+                phase == CommunityBrowsePhase.LOADING || phase == CommunityBrowsePhase.REFRESHING -> {
                     Text(
                         text = stringResource(R.string.community_loading_hikes),
                         style = MaterialTheme.typography.bodyMedium,

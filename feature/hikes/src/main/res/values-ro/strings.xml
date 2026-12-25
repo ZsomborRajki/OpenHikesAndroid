@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Căutați trasee și locuri</string>
-    <string name="hikes_search_clear_description">Ștergeți căutarea</string>
-    <string name="hikes_settings_description">Setări</string>
     <string name="hikes_import_gpx">Importați GPX</string>
     <string name="hikes_importing">Se importă GPX…</string>
-    <string name="hikes_your_hikes_header">Drumețiile dvs.</string>
     <string name="hikes_sort_content_description">Sortați drumețiile</string>
     <string name="hikes_sort_newest">Cele mai noi întâi</string>
     <string name="hikes_sort_alphabetical">Nume</string>
@@ -59,9 +55,6 @@
     </plurals>
     <string name="hikes_empty_title">Drumețiile dvs. rămân pe acest dispozitiv</string>
     <string name="hikes_empty_body">Private, locale și gata de folosit offline. Importați un traseu GPX pentru a-i vedea ruta, profilul de altitudine și statisticile.</string>
-    <string name="hikes_search_no_results_title">Nicio drumeție salvată care să corespundă cu „%1$s”</string>
-    <string name="hikes_search_no_results_body">Încercați alt nume sau ștergeți căutarea pentru a vedea toate drumețiile salvate.</string>
-    <string name="hikes_search_clear_button">Ștergeți căutarea</string>
     <string name="hikes_import_error_multiple_tracks">Acest fișier GPX conține mai multe trasee.</string>
     <string name="hikes_import_error_no_usable_points">În acest fișier nu s-au găsit puncte de traseu utilizabile.</string>
     <string name="hikes_import_error_too_large">Acest fișier este prea mare pentru a fi importat.</string>

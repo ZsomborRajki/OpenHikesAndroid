@@ -19,8 +19,12 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.common.watch.WatchWalkTransferCodec
+import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
@@ -33,9 +37,11 @@ import app.openhikes.wear.record.FakeWatchLocationSource
 import app.openhikes.wear.record.InMemoryWatchJournalStore
 import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
+import app.openhikes.wear.record.WatchRecordingFixtures.fixAt
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.WatchTrailRepository
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -47,7 +53,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The recording screen on the recorder itself: precise location refused, then allowed in Settings. */
+/**
+ * The recording screen on the recorder and the sender themselves: precise location refused, then
+ * allowed in Settings, and what is said of a kept hike until the phone has it.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
@@ -59,6 +68,10 @@ class WatchRecordingRouteTest {
     private val scope = CoroutineScope(dispatcher)
     private val location = FakeWatchLocationSource()
     private val journal = InMemoryWatchJournalStore()
+    private val outbox = InMemoryWatchWalkOutbox()
+    private val link = FakeWearableMessageLink()
+    private val clock = TestClock(START_MILLIS)
+    private lateinit var sender: WatchWalkSender
 
     /** The hiker says no each time Android asks. */
     private val refusing = object : ActivityResultRegistryOwner {
@@ -80,19 +93,9 @@ class WatchRecordingRouteTest {
     }
 
     private fun viewModel(): WatchRecordingViewModel {
-        val clock = TestClock(START_MILLIS)
         val hikeClock = HikeClock(clock)
-        val link = FakeWearableMessageLink()
         val phone = PhoneRecordingRepository(link, clock, scope)
-        val sender = WatchWalkSender(
-            link,
-            InMemoryWatchWalkOutbox(),
-            FakeWatchWalkRetryScheduler(),
-            { false },
-            1L,
-            dispatcher,
-            scope
-        )
+        sender = WatchWalkSender(link, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, dispatcher, scope)
         val follow = TrailFollowController(
             trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, scope),
             location = location,
@@ -108,7 +111,7 @@ class WatchRecordingRouteTest {
         )
         val recorder = WatchRecorder(
             journal = journal,
-            outbox = InMemoryWatchWalkOutbox(),
+            outbox = outbox,
             location = location,
             service = FakeRecordingServiceStarter(),
             tapper = {},
@@ -124,10 +127,8 @@ class WatchRecordingRouteTest {
         return WatchRecordingViewModel(recorder, sender, location, phone, hikeClock)
     }
 
-    /** Shows the screen, taps Start, and has precise location refused. */
-    private fun startRefusedPreciseLocation() {
+    private fun show() {
         val viewModel = viewModel()
-        location.precise = false
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides refusing) {
                 OpenHikesWatchTheme(useDynamicColor = false) {
@@ -135,6 +136,12 @@ class WatchRecordingRouteTest {
                 }
             }
         }
+    }
+
+    /** Shows the screen, taps Start, and has precise location refused. */
+    private fun startRefusedPreciseLocation() {
+        location.precise = false
+        show()
         tap(WatchTestTags.RECORD_START)
         scrollTo(WatchTestTags.RECORD_PERMISSION_NOTE)
         composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assertIsDisplayed()
@@ -177,6 +184,44 @@ class WatchRecordingRouteTest {
         composeRule.onNodeWithTag(WatchTestTags.LOCATION_OFF_NOTE).assertIsDisplayed()
     }
 
+    @Test
+    fun aHikeKeptWhileTheListOfWaitingOnesCannotBeReadIsSaidToBeSentOnlyOnceThePhoneHasIt() {
+        show()
+        tap(WatchTestTags.RECORD_START)
+        walk(metersNorth = 0.0)
+        walk(metersNorth = 10.0)
+        // The disk fails just after it took the hike: the list is still the one read before the Stop.
+        journal.beforeRemove = { outbox.failListing = true }
+
+        tap(WatchTestTags.RECORD_STOP)
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP_CONFIRM).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
+        assertThat(link.sentTo(WatchLinkPaths.WALK_OFFER)).isEmpty()
+
+        // The list reads again and the phone comes in reach: being sent is not yet being there.
+        outbox.failListing = false
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
+        sender.send()
+        val sent = link.sentTo(WatchLinkPaths.WALK_OFFER).single()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
+
+        // The phone's answer is enough, though the list cannot be read again after it.
+        outbox.failListing = true
+        val offer = checkNotNull(WatchWalkTransferCodec.decodeOffer(sent.payload))
+        val answer = WatchWalkTransferCodec.encodeAnswer(WatchWalkAnswer.Stored(offer.walkId, offer.digest))
+        sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_ANSWER, answer))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals("Sent to your phone.")
+    }
+
+    /** Five seconds on, a fix [metersNorth] of the start. */
+    private fun walk(metersNorth: Double) {
+        clock.advanceBy(Duration.ofSeconds(5))
+        location.fixes.tryEmit(fixAt(clock.nowEpochMillis(), metersNorth))
+        composeRule.waitForIdle()
+    }
+
     private fun scrollTo(tag: String) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
     }
@@ -185,5 +230,10 @@ class WatchRecordingRouteTest {
         scrollTo(tag)
         composeRule.onNodeWithTag(tag).performClick()
         composeRule.waitForIdle()
+    }
+
+    private companion object {
+        const val PHONE = "phone"
+        const val WAITING_NOTE = "Waiting for your phone. It’ll go across on its own."
     }
 }

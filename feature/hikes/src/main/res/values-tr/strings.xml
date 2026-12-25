@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Parkur ve yer arayın</string>
-    <string name="hikes_search_clear_description">Aramayı temizle</string>
-    <string name="hikes_settings_description">Ayarlar</string>
     <string name="hikes_import_gpx">GPX İçe Aktar</string>
     <string name="hikes_importing">GPX içe aktarılıyor…</string>
-    <string name="hikes_your_hikes_header">Yürüyüşleriniz</string>
     <string name="hikes_sort_content_description">Yürüyüşleri sırala</string>
     <string name="hikes_sort_newest">Önce En Yeni</string>
     <string name="hikes_sort_alphabetical">Ad</string>
@@ -58,9 +54,6 @@
     </plurals>
     <string name="hikes_empty_title">Yürüyüşleriniz bu aygıtta kalır</string>
     <string name="hikes_empty_body">Gizli, yerel ve çevrimdışı hazır. Rotasını, yükseklik profilini ve istatistiklerini görmek için bir GPX parkuru içe aktarın.</string>
-    <string name="hikes_search_no_results_title">“%1$s” ile eşleşen kayıtlı yürüyüş yok</string>
-    <string name="hikes_search_no_results_body">Başka bir ad deneyin veya tüm kayıtlı yürüyüşleri görmek için aramayı temizleyin.</string>
-    <string name="hikes_search_clear_button">Aramayı temizle</string>
     <string name="hikes_import_error_multiple_tracks">Bu GPX dosyası birden fazla iz içeriyor.</string>
     <string name="hikes_import_error_no_usable_points">Bu dosyada kullanılabilir iz noktası bulunamadı.</string>
     <string name="hikes_import_error_too_large">Bu dosya içe aktarılamayacak kadar büyük.</string>

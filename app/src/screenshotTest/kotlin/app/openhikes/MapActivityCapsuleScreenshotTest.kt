@@ -17,8 +17,6 @@ import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.TrailWalkPhase
-import app.openhikes.feature.hikes.HikeLibraryScreen
-import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapActivityChromeState
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.OpenHikesShellContent
@@ -183,21 +181,7 @@ private fun CapsuleShellPreviewHost(
                 onSyncBackStack = {},
                 onSearchQueryChange = {},
                 onClearSearch = {},
-                homeContent = { scope ->
-                    HikeLibraryScreen(
-                        uiState = HikeLibraryUiState(),
-                        searchQuery = scope.searchQueryState.value,
-                        showSearchHeader = scope.showsInlineSearch,
-                        onSearchQueryChange = scope.onSearchQueryChange,
-                        onClearSearch = scope.onClearSearch,
-                        onSearchFocusChanged = scope.onSearchFocusChanged,
-                        onOpenSettings = scope.onOpenSettings,
-                        onOpenHike = scope.onOpenHike,
-                        onRequestDelete = {},
-                        onConfirmDelete = {},
-                        onCancelDelete = {}
-                    )
-                }
+                homeContent = { scope -> PreviewHomeContent(scope) }
             )
         }
     }
