@@ -186,7 +186,7 @@ class WatchWalkSender @Inject constructor(
      */
     fun phoneRecordingEnded(phone: String) {
         scope.launch {
-            if (phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) recordingEnded()
+            if (link.isNearbyPhone(phone)) recordingEnded()
         }
     }
 
@@ -469,7 +469,7 @@ class WatchWalkSender @Inject constructor(
         /** Checks both recorders after the last suspension before sending. */
         suspend fun maySendTo(phone: String): Boolean {
             if (!asked) recordingCheck.refreshIfUnknown()
-            if (phone !in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)) return false
+            if (!link.isNearbyPhone(phone)) return false
             heldForRecording = !asked && recordingCheck.mayBeRecording()
             return !heldForRecording
         }
