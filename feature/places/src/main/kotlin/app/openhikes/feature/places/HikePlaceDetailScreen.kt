@@ -33,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +54,7 @@ import app.openhikes.core.ui.components.rememberDisplayName
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Suppress("LongParameterList")
@@ -79,7 +79,7 @@ fun HikePlaceDetailRoute(
     val editNote = viewModel.editNote.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener()
 
     LaunchedEffect(uiState.isLoaded, uiState.row) {
         if (uiState.isLoaded && uiState.row == null && !uiState.isLibraryUnavailable) {
@@ -126,7 +126,7 @@ fun HikePlaceDetailRoute(
         onCancelRemove = viewModel::onCancelRemove,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
         onDismissShareFailure = viewModel::onDismissShareFailure,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onOpenUrl = openLink,
         onTakePhoto = viewModel::onTakePhoto,
         onAddPhotos = viewModel::onAddPhotos,
         onOpenPhoto = onOpenPhoto,
