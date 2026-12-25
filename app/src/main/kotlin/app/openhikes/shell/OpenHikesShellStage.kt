@@ -125,7 +125,6 @@ internal fun OpenHikesShellStage(
     val hikeRow = navHostState.hikeDetailMapActions
     var hikeInset by remember(hikeRow) { mutableStateOf(HomeChipRowDefaultExtent) }
     val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
-    SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
         modifier = modifier
@@ -716,6 +715,11 @@ internal fun bareMapTapOutcome(sheetDetent: SheetDetent, isChromeHidden: Boolean
     else -> BareMapTapOutcome.SetChromeHidden(hidden = true)
 }
 
+/**
+ * What holds the shared back stack over or beside the map: the sheet, the side panel, or the whole
+ * window. [sheetExpandedTop] goes from here both to the sheet and to the status bar's icons, which
+ * have to know whether the raised sheet or the map lies behind them.
+ */
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
@@ -727,6 +731,7 @@ private fun AdaptiveChromeHost(
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     onPanelEdgeChanged: (Dp) -> Unit
 ) {
+    SyncMapStatusBarAppearance(mapStyleId, shellLayout, navHostState, sheetExpandedTop)
     val sheetContent = navHostState.navigationContent
     when {
         navHostState.fillsEntireWindow && navHostState.isSettingsOnTop -> SettingsWindow(

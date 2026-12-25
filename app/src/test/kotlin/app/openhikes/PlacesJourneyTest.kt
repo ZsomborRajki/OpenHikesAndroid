@@ -265,6 +265,36 @@ class PlacesJourneyTest {
     }
 
     @Test
+    fun backAsMapModesFadesInOverAPlacesCardClosesMapModes() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { scenario ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            openSeededHike()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SEARCH).performClick()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.name == "Thumsee Kopf" } == true
+            }
+            val summit = renderer.lastTrailPlacesOverlay.value?.candidates?.first { it.name == "Thumsee Kopf" }
+            composeRule.runOnIdle { renderer.simulateCandidatePinTap(requireNotNull(summit).id) }
+            awaitTag(OpenHikesTestTags.PLACES_AROUND_CARD)
+
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            repeat(FRAMES_INTO_A_FADE) {
+                composeRule.waitForIdle()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).assertExists()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD).assertExists()
+            scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+            composeRule.mainClock.autoAdvance = true
+
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN), JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun longPressOnMapAddsOwnPlaceAndActiveRecordingOpensRecordingPlaceSheet() {
         val intent = baseIntent().apply {
             putExtra(LaunchConfigReader.EXTRA_ENABLE_LOCATION, "true")
@@ -348,5 +378,9 @@ class PlacesJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_PLACES_NAME)
             putExtra(LaunchConfigReader.EXTRA_TRAIL_POINTS, TrailPointsScenarios.SEEDED)
         }
+    }
+
+    private companion object {
+        const val FRAMES_INTO_A_FADE = 5
     }
 }

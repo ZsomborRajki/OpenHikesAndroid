@@ -71,6 +71,8 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  * - It can only be resized, cleared whole, or marked expired whole ([offlineStorage]): nothing
  *   deletes one provider's tiles or the expired ones.
  *
+ * A tile already drawn can also stay in the renderer's memory, until the renderer loads it again.
+ *
  * See the MapLibre ambient cache section of docs/architecture.md for each provider's policy.
  */
 @OptIn(ExperimentalMaplibreComposeApi::class)
