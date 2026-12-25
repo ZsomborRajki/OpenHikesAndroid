@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
@@ -109,7 +110,12 @@ class SettingsPlacementJourneyTest {
             val floating = bounds(OpenHikesTestTags.MAP_SIDE_PANEL)
             assertThat(floating.top.value).isGreaterThan(0f)
 
-            openSettings()
+            composeRule.waitForIdle()
+            ComposableRunWatch.open("app.openhikes.shell.MapSidePanel (").use { watch ->
+                openSettings()
+                composeRule.waitForIdle()
+                assertThat(watch.runs).hasSize(1)
+            }
 
             val full = bounds(OpenHikesTestTags.MAP_SIDE_PANEL)
             assertThat(full.top.value).isWithin(1f).of(0f)
