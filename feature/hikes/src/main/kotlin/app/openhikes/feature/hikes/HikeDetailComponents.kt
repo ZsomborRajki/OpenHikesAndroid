@@ -207,7 +207,9 @@ internal fun HikeDetailActionsRow(
     onOpenOfflineDialog: () -> Unit = {},
     canSharePicture: Boolean = false,
     onSharePicture: () -> Unit = {},
-    watchSend: HikeWatchSendControl = HikeWatchSendControl.None
+    watchSend: HikeWatchSendControl = HikeWatchSendControl.None,
+    canShareLink: Boolean = false,
+    link: HikeLinkControl = HikeLinkControl.None
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -239,7 +241,9 @@ internal fun HikeDetailActionsRow(
                 onShareAction = onShareAction,
                 modifier = Modifier.weight(1f),
                 canSharePicture = canSharePicture,
-                onSharePicture = onSharePicture
+                onSharePicture = onSharePicture,
+                canShareLink = canShareLink,
+                link = link
             )
         }
         if (offlineCoverage.isOpenHikesMap && offlineCoverage.crossed.isNotEmpty()) {

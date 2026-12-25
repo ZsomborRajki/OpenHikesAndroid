@@ -1,5 +1,7 @@
 package app.openhikes.feature.hikes
 
+import android.app.Application
+import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,15 +16,25 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
+import app.openhikes.core.data.HikeLinkFailure
+import app.openhikes.core.data.HikeLinkShare
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeExportFormat
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.android.FakeHikeLinkRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -31,6 +43,12 @@ class HikeShareMenuTest {
     val composeRule = createComposeRule()
 
     private val actions = mutableListOf<HikeShareAction>()
+    private val linkJob = SupervisorJob()
+
+    @After
+    fun tearDown() {
+        linkJob.cancel()
+    }
 
     @Test
     fun aHikeWithoutPhotosOffersItsGpxToShareOrSave() {
@@ -111,6 +129,86 @@ class HikeShareMenuTest {
             .assertIsEnabled()
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         assertThat(actions).isEmpty()
+    }
+
+    @Test
+    fun aHikeWithALineOffersALinkAndSaysWhoCanOpenItAndWhereItIsStopped() {
+        val links = FakeHikeLinkRepository()
+        val request = setLinkMenu(links)
+
+        openMenu()
+        composeRule.onNodeWithText(
+            "Anyone with the link can see this hike. You can only stop sharing it from this device.",
+            useUnmergedTree = true
+        ).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_STOP_LINK_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_LINK_BUTTON).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(links.shareRequests).containsExactly(HIKE_ID)
+        assertThat(request.state.value.stage).isEqualTo(HikeLinkStage.Idle)
+        val chooser =
+            checkNotNull(shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity)
+        val send = checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+        assertThat(send.getStringExtra(Intent.EXTRA_TEXT))
+            .isEqualTo("https://openhikes.app/${FakeHikeLinkRepository.LINK_ID}")
+        assertThat(send.getStringExtra(Intent.EXTRA_TITLE)).isEqualTo("Thumsee Loop")
+        assertThat(actions).isEmpty()
+    }
+
+    @Test
+    fun aSharedHikeAsksBeforeItsLinkIsStopped() {
+        val links = FakeHikeLinkRepository().apply { setHasLinks(HIKE_ID, true) }
+        setLinkMenu(links)
+
+        openMenu()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_STOP_LINK_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_STOP_DIALOG).assertExists()
+        composeRule.onNodeWithText("The link stops working for everyone who has it.").assertExists()
+        assertThat(links.stopRequests).isEmpty()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_STOP_CONFIRM_BUTTON).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_LINK_STOP_DIALOG))
+        assertThat(links.stopRequests).containsExactly(HIKE_ID)
+    }
+
+    @Test
+    fun aLinkThatCouldNotBeMadeSaysWhy() {
+        val links = FakeHikeLinkRepository().apply { nextShare = HikeLinkShare.Failed(HikeLinkFailure.OFFLINE) }
+        setLinkMenu(links)
+
+        openMenu()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_LINK_BUTTON).performClick()
+        composeRule.onNodeWithText("No Connection").assertExists()
+        composeRule.onNodeWithText("Check your connection and try again.").assertExists()
+
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_LINK_MESSAGE_DIALOG))
+        assertThat(shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun aHikeWithNoLineOffersNoLink() {
+        setLinkMenu(FakeHikeLinkRepository(), canShareLink = false)
+
+        openMenu()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_LINK_BUTTON).assertDoesNotExist()
+    }
+
+    private fun setLinkMenu(links: FakeHikeLinkRepository, canShareLink: Boolean = true): HikeLinkRequest {
+        val request = HikeLinkRequest(HIKE_ID, links, CoroutineScope(Dispatchers.Main.immediate + linkJob))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeShareMenuButton(
+                    hasPhotos = false,
+                    isPreparing = false,
+                    onShareAction = { actions += it },
+                    canShareLink = canShareLink,
+                    link = HikeLinkControl(request.state, request)
+                )
+            }
+        }
+        return request
     }
 
     private fun setMenu(hasPhotos: Boolean) {
@@ -215,5 +313,9 @@ class HikeShareMenuTest {
             HikeArchivePromptAction.Confirm,
             HikeArchivePromptAction.Dismiss
         ).inOrder()
+    }
+
+    private companion object {
+        val HIKE_ID = HikeId("h1")
     }
 }

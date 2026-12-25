@@ -44,7 +44,9 @@ import kotlinx.coroutines.flow.flow
  *   a tap on Record or Make a Trail would keep the hiker as a new one for every later launch.
  * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
  *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
- *   page or Settings still works, since the tiles are outside the databases.
+ *   page or Settings still works, since the tiles are outside the databases;
+ * - the links hikes are shared by: none is made or stopped, and none is taken for a deleted hike's,
+ *   since the keys that stop them are kept beside the library;
  * - the thinned map lines kept from one launch to the next, which are neither read, replaced, nor
  *   deleted: they are the kept hikes', and the stand-in has none of those hikes. Only a hiker who has
  *   the original files of a recovered library removed takes them along: they can be made again.
