@@ -4,6 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.core.net.toUri
+
+/**
+ * The kinds of link the app has: web pages, a place's phone number, and the page in the app store
+ * where Health Connect is updated.
+ */
+private val LINK_SCHEMES = setOf("http", "https", "tel", "market")
 
 /**
  * Opens a link in the app the phone gives it to, usually the browser, and does nothing when it
@@ -11,7 +18,14 @@ import androidx.compose.ui.platform.UriHandler
  * refuses an import of [LocalUriHandler] anywhere else, tests aside, because calling its
  * [UriHandler.openUri] bare ends the app on a phone that cannot open the link (#686).
  *
- * Two failures are expected, and only they are caught:
+ * Only the kinds of link the app has on purpose are opened ([LINK_SCHEMES]); any other does nothing
+ * and is never handed to Android. Not every link is the app's own: a photo's credit comes back from
+ * a library backup as it was written there, and Android ends an app that hands on a `file:` link
+ * (`FileUriExposedException`). Naming what is opened covers the kinds nobody thought of as well. The
+ * scheme is read as Android reads it and handed on in lowercase, the only case in which Android finds
+ * an app for it.
+ *
+ * Two failures are expected of such a link, and only they are caught:
  * - [IllegalArgumentException], which Compose makes of Android's `ActivityNotFoundException`: no app
  *   takes the link, on a phone with no browser or one where a work profile or a parental control
  *   turned it off.
@@ -33,8 +47,10 @@ fun rememberLinkOpener(): (String) -> Unit {
 }
 
 private fun UriHandler.openOrStay(url: String) {
+    val link = url.toUri().normalizeScheme()
+    if (link.scheme !in LINK_SCHEMES) return
     try {
-        openUri(url)
+        openUri(link.toString())
     } catch (_: IllegalArgumentException) {
         // No app takes the link.
     } catch (_: SecurityException) {
