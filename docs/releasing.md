@@ -325,6 +325,62 @@ a secret's value wherever it appears in a log, so a plain word stored as one
 
 Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
+## Before the first tag
+
+Run the read-only check as the repository owner from a checkout of this repository.
+
+```sh
+python3 .github/scripts/release/check_first_tag.py
+```
+
+It checks the GitHub settings in step 4 and requires `PLAY_RELEASE_STATUS=draft`
+for the first tag. Without that override the uploader defaults to making the
+release available to internal testers. The check never creates a tag, reads
+secret values or contacts Play. A pass cannot prove that the key, federation
+or Play permissions work. Confirm the identity binding in step 3 and the
+testing-only grant to the service account.
+
+In Play Console, check the Dashboard for unfinished setup. Confirm both
+internal tracks have their initial manual release and tester list. In
+**Advanced settings → Form factors**, check Wear OS has its own track. In
+[App signing](https://support.google.com/googleplay/android-developer/answer/9842756),
+match the **Upload key certificate** SHA-256 to `UPLOAD_CERTIFICATE_SHA256`.
+Keep it separate from the **App signing key certificate** used for Play
+installs. Only the two public fingerprints belong in the website’s
+`/.well-known/assetlinks.json` statement for `app.openhikes`. Verify their
+labels before adding them. If both certificates are the same, list it once.
+
+Once the site serves the statement as JSON over HTTPS without redirects,
+check a Play-installed phone and an upload-signed test build separately.
+On each disposable test device, request verification, wait for Android to
+finish and inspect the result.
+
+```sh
+adb shell pm verify-app-links --re-verify app.openhikes
+adb shell pm get-app-links app.openhikes
+```
+
+Require `openhikes.app: verified`. Open a sample shared link from outside
+OpenHikes and confirm it shows the right preview. Keep the browser fallback
+described until verification works. Never upload the keystore to the site.
+
+For the first run, compare the two draft version codes and tracks against
+the workflow summary. After the owner makes the internal builds available,
+install from Play and try the free map styles, including dark and terrain.
+Android has no subscription or paid map credentials to provision. Record
+what the run proved under [What has never run](#what-has-never-run).
+
+## Before each release
+
+Compare the Android sections of the published [policy](https://openhikes.app/privacy/),
+[terms](https://openhikes.app/terms/) and [support](https://openhikes.app/support/)
+in English and all eighteen translations with [the policy record](privacy-policy.md),
+[terms record](terms.md), the build and [Play declarations](google-play.md).
+Verify the deployed sharing endpoints with a synthetic hike. If the records
+differ, the published policy and terms govern. **Block the release** until
+the pages people can open and the records agree. An open website PR does
+not meet this condition.
+
 ## Cutting a release
 
 1. If the launch, the home sheet, recording, My Hikes or the hike details changed since the last
@@ -377,6 +433,39 @@ Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
 To try the build and the checks without uploading anything, run the dry run:
 `gh workflow run release.yml -f tag=v1.2.3`.
+
+## Opening a test to the public
+
+The repository owner runs this step in Play Console. The workflow stays on
+internal tracks, including for beta tags. Never give it production access.
+
+1. Check **Testing → Open testing** for eligibility. A personal developer
+   account created after November 13, 2023 needs at least 12 closed testers
+   continuously opted in for 14 days, then approved production access
+   ([testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)).
+   Production access does not publish a build. Check the Wear OS track and
+   its review separately.
+2. Before asking for approval, record the countries, tester cap or unlimited
+   enrollment, phone and optional watch scope, version codes, release notes
+   and feedback channel for this test. Use Play private feedback where
+   available and [Support](https://openhikes.app/support/) by email. See
+   [how to report safely](../CONTRIBUTING.md). Record no tester identities.
+3. Check the internal install, pre-launch results, release-boundary evidence,
+   [release checks](#before-each-release) and the [listing, screenshots and
+   declaration videos](google-play.md) against those builds. Wait for explicit
+   approval of that scope and those exact codes. Promote the tested bundles
+   to **open testing** only. Confirm the track and countries before rollout.
+4. From an account outside the internal and closed lists, follow the public
+   opt-in link. Confirm the version, promised watch availability, map, an
+   offline recording and private feedback. Save a sample hike. Exercise
+   leaving and rejoining without uninstalling, then an in-place update with
+   a higher version code. Check that the hike remains. Record build codes,
+   platforms, dates, results and any limitations privately.
+5. To stop enrollment, use **Open testing → Manage track → Pause track**
+   ([Play testing guide](https://support.google.com/googleplay/android-developer/answer/9845334)).
+   Existing installs remain. Ship a fix through internal testing with higher
+   codes, repeat the checks and approval, then update in place. Never ask a
+   tester to uninstall or clear storage to downgrade. That can erase hikes.
 
 ## When Play refuses a release
 

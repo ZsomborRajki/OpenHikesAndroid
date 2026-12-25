@@ -168,7 +168,9 @@ payments profile or anything under *Monetize* (section 6).
    split alignment checks), as [`docs/releasing.md`](releasing.md#cutting-a-release)
    describes. **Owner:** the tester list (12 or more for a new personal account,
    for 14 days).
-8. **Production.** Countries, then a staged rollout.
+8. **Open testing.** Follow the [owner’s checklist](releasing.md#opening-a-test-to-the-public)
+   for eligibility, approval, scope, promotion of the tested builds and verification.
+9. **Production.** Countries, then a staged rollout.
 
 ## 3. Manifest inventory
 
