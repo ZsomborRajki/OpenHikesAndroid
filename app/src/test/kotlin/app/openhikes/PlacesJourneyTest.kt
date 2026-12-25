@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -58,8 +60,10 @@ class PlacesJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
+    private val animationPace = AnimationPace()
+
     @get:Rule(order = 1)
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(effectContext = animationPace)
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
@@ -97,8 +101,7 @@ class PlacesJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACES))
-            assertThat(renderer.lastTrailPlacesOverlay.value?.pins?.map { it.name })
-                .containsAtLeast("Boathouse", "Thumsee Spring")
+            awaitPins(renderer, "Boathouse", "Thumsee Spring")
 
             // Switching to History tab keeps place pins visible on the map.
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("segment_tabs")
@@ -159,7 +162,7 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_REMOVE_CONFIRM).performClick()
 
             // Removing returns directly to the hike detail screen without Thumsee Spring.
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            awaitTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.onNodeWithText("North Boathouse").assertIsDisplayed()
             composeRule.onNodeWithText("Thumsee Spring").assertDoesNotExist()
@@ -194,8 +197,8 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD).performClick()
 
             // Replace-top opens the new place's detail screen; Back returns directly to Hike Detail.
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
-            composeRule.waitUntilAtLeastOneExists(hasText("Bench View"))
+            awaitTag(OpenHikesTestTags.HIKE_PLACE_SCREEN)
+            composeRule.waitUntilAtLeastOneExists(hasText("Bench View"), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_BACK).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
@@ -241,11 +244,11 @@ class PlacesJourneyTest {
             )
             composeRule.runOnIdle { renderer.simulateCandidatePinTap(summitPinId) }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PLACES_AROUND_CARD))
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WIKIDATA_PLACE_EXTRACT))
+            awaitTag(OpenHikesTestTags.WIKIDATA_PLACE_EXTRACT)
 
             // Adding from the card keeps the card open and transitions it to "On this hike".
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD).performClick()
-            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD))
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PLACES_AROUND_CARD_ADD), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD).assertIsDisplayed()
 
             // Rotate to landscape phone (side panel): Places Around Trail survives cleanly.
@@ -278,14 +281,18 @@ class PlacesJourneyTest {
             composeRule.runOnIdle { renderer.simulateCandidatePinTap(requireNotNull(summit).id) }
             awaitTag(OpenHikesTestTags.PLACES_AROUND_CARD)
 
+            // Map Modes shows nothing until it has read the stored map choice in the background, with the
+            // fade to it already under way. Slowed down, the fade is not over before that, however long it takes.
+            animationPace.scaleFactor = SLOW_MOTION
             composeRule.mainClock.autoAdvance = false
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
-            repeat(FRAMES_INTO_A_FADE) {
-                composeRule.waitForIdle()
+            composeRule.waitUntil("Map Modes is shown", JOURNEY_WAIT_MILLIS) {
                 composeRule.mainClock.advanceTimeByFrame()
+                composeRule.onAllNodesWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).assertExists()
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD).assertExists()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD)
+                .assertExists("The fade to Map Modes was over before Back, so this tells nothing of Back during it.")
+            animationPace.scaleFactor = 1f
             scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
             composeRule.mainClock.autoAdvance = true
 
@@ -380,7 +387,22 @@ class PlacesJourneyTest {
         }
     }
 
+    /** Pins come to the map from their own read of the hike and the settings, not with the list of places. */
+    private fun awaitPins(renderer: FakeTrailMapRenderer, vararg names: String) =
+        composeRule.waitUntilMainLooperShows {
+            renderer.lastTrailPlacesOverlay.value?.pins.orEmpty().map { it.name }.containsAll(names.toList())
+        }
+
+    /** How many times longer animations take. A change of screens asks before each of its frames. */
+    private class AnimationPace : MotionDurationScale {
+        override var scaleFactor = 1f
+    }
+
     private companion object {
-        const val FRAMES_INTO_A_FADE = 5
+        /**
+         * A change of screens takes 700 ms of the test's clock, and a wait moves that by a frame of 16 ms at
+         * most every 10 ms, so by 24 s at most in [JOURNEY_WAIT_MILLIS]. Slowed to 35 s, it outlasts any wait.
+         */
+        const val SLOW_MOTION = 50f
     }
 }
