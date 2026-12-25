@@ -16,6 +16,8 @@ import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -29,6 +31,9 @@ class WatchTrailMapRepositoryTest {
     private val trailStore = InMemoryWatchTrailStore(WatchTrailShelf().with(watchTrail()))
     private val squares = WatchTrailMap(watchTrail()).squares
     private var isRecording = false
+
+    /** Whether the phone has answered the last ask whether it records. */
+    private val hasAnswered = MutableStateFlow(true)
     private lateinit var trails: WatchTrailRepository
     private lateinit var maps: WatchTrailMapRepository
 
@@ -64,7 +69,14 @@ class WatchTrailMapRepositoryTest {
 
     private fun TestScope.start() {
         trails = WatchTrailRepository(phone, trailStore, TestClock(), backgroundScope)
-        maps = WatchTrailMapRepository(phone, store, trails, WatchWalkRecordingCheck { isRecording }, backgroundScope)
+        val recordingCheck = object : WatchWalkRecordingCheck {
+            override suspend fun refreshIfUnknown() {
+                hasAnswered.first { it }
+            }
+
+            override fun mayBeRecording(): Boolean = isRecording || !hasAnswered.value
+        }
+        maps = WatchTrailMapRepository(phone, store, trails, recordingCheck, backgroundScope)
     }
 
     private fun TestScope.fetch(asked: Boolean = true) {
@@ -207,6 +219,38 @@ class WatchTrailMapRepositoryTest {
 
         fetch(asked = true)
         assertThat(store.pictures.keys).containsExactlyElementsIn(squares)
+    }
+
+    /** The open app asks each minute whether the phone records: an unasked round waits, then goes on. */
+    @Test
+    fun anUnaskedRoundWaitsForThePhonesAnswerBeforeItsNextBlock() = runTest {
+        start()
+        phone.onRequest = {
+            phone.onRequest = {}
+            hasAnswered.value = false
+        }
+
+        fetch(asked = false)
+        assertThat(phone.requests).hasSize(1)
+
+        hasAnswered.value = true
+        runCurrent()
+        assertThat(phone.requests.map { it.block }).isEqualTo(WatchMapBlock.of(squares))
+        assertThat(store.pictures.keys).containsExactlyElementsIn(squares)
+    }
+
+    @Test
+    fun anUnaskedRoundEndsWhenThePhoneAnswersThatItRecords() = runTest {
+        start()
+        phone.onRequest = { hasAnswered.value = false }
+        fetch(asked = false)
+        assertThat(phone.requests).hasSize(1)
+
+        isRecording = true
+        hasAnswered.value = true
+        runCurrent()
+
+        assertThat(phone.requests).hasSize(1)
     }
 
     @Test
