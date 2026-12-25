@@ -22,6 +22,7 @@ import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.PlacesAroundRoute
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
+import app.openhikes.core.ui.navigation.withRouteBackHandlers
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -102,12 +103,12 @@ class PlaceCardBackTest {
                 NavDisplay(
                     backStack = backStack,
                     onBack = { navigator.pop() },
-                    entryProvider = entryProvider {
+                    entryProvider = entryProvider<NavKey> {
                         entry<MapHomeRoute> { Text("Home") }
                         entry<MapModesRoute> { Text(MAP_MODES) }
-                        entry<PlacesAroundRoute> { route -> PlacesAround(isOnTop = navigator.currentRoute == route) }
-                        entry<PlacesNearbyRoute> { route -> PlacesNearby(isOnTop = navigator.currentRoute == route) }
-                    }
+                        entry<PlacesAroundRoute> { PlacesAround() }
+                        entry<PlacesNearbyRoute> { PlacesNearby() }
+                    }.withRouteBackHandlers(navigator)
                 )
             }
         }
@@ -116,7 +117,7 @@ class PlaceCardBackTest {
     }
 
     @Composable
-    private fun PlacesAround(isOnTop: Boolean) = PlacesAroundScreen(
+    private fun PlacesAround() = PlacesAroundScreen(
         uiState = PlacesAroundUiState(selectedCard = openCard()),
         onBack = {},
         onSelectReach = {},
@@ -127,12 +128,11 @@ class PlaceCardBackTest {
         onCloseCard = { isCardOpen = false },
         onShareCard = {},
         onOpenUrl = {},
-        onDismissSaveRefusal = {},
-        isOnTop = isOnTop
+        onDismissSaveRefusal = {}
     )
 
     @Composable
-    private fun PlacesNearby(isOnTop: Boolean) = PlacesNearbyScreen(
+    private fun PlacesNearby() = PlacesNearbyScreen(
         uiState = PlacesNearbyUiState(selectedCard = openCard()),
         onBack = {},
         onToggleSymbol = { _, _ -> },
@@ -142,8 +142,7 @@ class PlaceCardBackTest {
         onCloseCard = { isCardOpen = false },
         onShareCard = {},
         onOpenUrl = {},
-        onDismissSaveRefusal = {},
-        isOnTop = isOnTop
+        onDismissSaveRefusal = {}
     )
 
     private fun openCard() = SelectedAroundCard(row = hut(TWENTIETH_HUT), isOnHike = false).takeIf { isCardOpen }

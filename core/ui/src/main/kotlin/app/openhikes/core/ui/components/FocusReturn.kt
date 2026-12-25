@@ -16,13 +16,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import kotlin.coroutines.resume
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -50,10 +57,12 @@ class FocusReturn internal constructor(
     private val key: String,
     private val opened: FocusReturnKey,
     private val leadsTalkBack: Boolean,
-    private val view: View
+    private val view: View,
+    private val inputMode: InputModeManager
 ) {
     private val requester = FocusRequester()
     private var focused = false
+    private var isVisible by mutableStateOf(false)
     private var takesFocusOnTouchScreen = false
         set(value) {
             if (field != value) opened.isFocusForTalkBack = value
@@ -63,6 +72,7 @@ class FocusReturn internal constructor(
 
     /** Follows the control's focus, and takes it back after the other screen closes. */
     val modifier: Modifier = Modifier
+        .onGloballyPositioned { isVisible = !it.boundsInWindow().isEmpty }
         .focusRequester(requester)
         .focusProperties { if (takesFocusOnTouchScreen) canFocus = true }
         .onFocusChanged { state ->
@@ -77,13 +87,17 @@ class FocusReturn internal constructor(
 
     internal suspend fun restore() {
         if (opened.value != key) return
-        opened.value = null
         if (isTalkBackLed) {
+            // At the sheet’s peek the list can be composed with no height. Keep the return pending
+            // until the row is visible, even if it leaves composition while the sheet is down.
+            snapshotFlow { isVisible || opened.value != key }.first { it }
             // TalkBack is told of a focus that moves to a control it knows of, not of a control
             // that comes with it. It learns of those on screen in a message Compose has queued.
             view.awaitQueuedMessages()
-            takesFocusOnTouchScreen = true
+            if (opened.value != key) return
+            takesFocusOnTouchScreen = inputMode.inputMode == InputMode.Touch
         }
+        opened.value = null
         if (!requester.requestFocus()) takesFocusOnTouchScreen = false
     }
 
@@ -143,7 +157,10 @@ fun rememberRowFocusReturn(key: String, opened: FocusReturnKey): FocusReturn =
 @Composable
 private fun rememberFocusReturn(key: String, opened: FocusReturnKey, leadsTalkBack: Boolean): FocusReturn {
     val view = LocalView.current
-    val focusReturn = remember(key, opened, view) { FocusReturn(key, opened, leadsTalkBack, view) }
+    val inputMode = LocalInputModeManager.current
+    val focusReturn = remember(key, opened, view, inputMode) {
+        FocusReturn(key, opened, leadsTalkBack, view, inputMode)
+    }
     LaunchedEffect(focusReturn) { focusReturn.restore() }
     DisposableEffect(focusReturn) { onDispose { focusReturn.onGone() } }
     return focusReturn

@@ -1,7 +1,6 @@
 package app.openhikes.feature.trailmaker
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
+import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -182,7 +182,7 @@ fun TrailMakerScreen(
         // A drawing on temporary storage, or one storage refused, is lost when the screen goes, so
         // system Back asks or writes it first; composed before the dialogs and sheets so their own
         // Back still wins while they are open.
-        BackHandler(
+        RouteBackHandler(
             enabled = (uiState.isTemporaryStorage || uiState.isDrawingUnstored) && !uiState.isEmpty,
             onBack = onBack
         )

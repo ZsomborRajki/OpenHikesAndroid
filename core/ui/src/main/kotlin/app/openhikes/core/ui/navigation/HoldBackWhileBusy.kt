@@ -1,6 +1,5 @@
 package app.openhikes.core.ui.navigation
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +24,7 @@ fun HoldBackWhileBusy(
     val currentHasQuestion by rememberUpdatedState(hasQuestion)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnBackRequestTaken by rememberUpdatedState(onBackRequestTaken)
-    BackHandler(enabled = isBusy) {}
+    RouteBackHandler(enabled = isBusy) {}
     // Keyed on the question too: work that starts and stops between two frames changes nothing else.
     LaunchedEffect(isBackRequested, isBusy, hasQuestion) {
         if (isBackRequested && !isBusy) {
