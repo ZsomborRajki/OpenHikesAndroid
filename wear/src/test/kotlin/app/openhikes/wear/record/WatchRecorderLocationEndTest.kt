@@ -537,8 +537,12 @@ class WatchRecorderLocationEndTest {
         val startsBefore = service.starts
         val journalBefore = journal.bytes!!.copyOf()
 
-        recorder.resume()
-        runCurrent()
+        assertThat(recorder.active().resumeAttempt).isEqualTo(0L)
+        repeat(2) { index ->
+            recorder.resume()
+            runCurrent()
+            assertThat(recorder.active().resumeAttempt).isEqualTo(index + 1L)
+        }
 
         assertThat(recorder.active().isPaused).isTrue()
         assertThat(recorder.active().locationUnavailable).isTrue()
@@ -702,8 +706,12 @@ class WatchRecorderLocationEndTest {
         val entriesBefore = journal.entries.size
         location.precise = false
 
-        recorder.resume()
-        runCurrent()
+        assertThat(recorder.active().resumeAttempt).isEqualTo(0L)
+        repeat(2) { index ->
+            recorder.resume()
+            runCurrent()
+            assertThat(recorder.active().resumeAttempt).isEqualTo(index + 1L)
+        }
 
         assertThat(recorder.active().isPaused).isTrue()
         assertThat(recorder.active().locationUnavailable).isTrue()

@@ -42,8 +42,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * [storedIds] are the walks the phone answered that it stored, since the app's process started. Only
  * they may be called sent. A walk missing from [waitingIds] is not: the list may have been read
- * before the walk was kept, or could not be read since. A stored walk is still among [waitingIds]
- * while the watch has not deleted it.
+ * before the walk was kept, or could not be read since. A stored version leaves [waitingIds]
+ * immediately even if the watch must try deleting it again.
  *
  * Both answers of the phone are about one version of a walk: neither is told of another that the
  * recorder kept in its place ([WatchWalkSender.kept]).
@@ -153,6 +153,9 @@ class WatchWalkSender @Inject constructor(
     /** Rejections this run that could not be written down; under [lock]. */
     private val rejectedThisRun = mutableMapOf<String, WatchWalkRejection>()
 
+    /** Versions the phone stored this run, even if their files are still here. Under [readMutex]. */
+    private val storedDigests = mutableMapOf<String, String>()
+
     /** Rejected versions last published to the watch UI; under [lock]. */
     private var rejectedDigests = emptyMap<String, String>()
 
@@ -232,18 +235,19 @@ class WatchWalkSender @Inject constructor(
      */
     suspend fun kept(walkId: String) {
         readMutex.withLock {
-            val refused = synchronized(lock) {
-                // Whatever waits there now is offered again, and the phone says anew whether it has it.
-                mutableWaiting.update { it.copy(storedIds = it.storedIds - walkId) }
-                rejectedDigests
+            val stored = storedDigests[walkId]
+            if (stored != null) {
+                val here = withContext(ioDispatcher) { outbox.readOrNull(walkId)?.let(WatchWalkCodec::digest) }
+                if (here != stored) storedDigests.remove(walkId)
             }
+            val refused = synchronized(lock) { rejectedDigests }
             val standing = withContext(ioDispatcher) {
                 refused.filter { (id, digest) ->
                     val here = outbox.readOrNull(id)?.let(WatchWalkCodec::digest)
                     if (here == null) id != walkId else here == digest
                 }
             }
-            if (standing.size < refused.size) synchronized(lock) { publish(lastRead, standing) }
+            if (stored != null || standing.size < refused.size) synchronized(lock) { publish(lastRead, standing) }
         }
     }
 
@@ -489,7 +493,7 @@ class WatchWalkSender @Inject constructor(
 
     /** After rounds that left a walk unsent, the process's own next try; under [lock]. */
     private fun scheduleOwnRetry() {
-        if (failedRounds > 0 && (outboxUnread || mutableWaiting.value.waitingIds.any(::isOffered))) {
+        if (failedRounds > 0 && (outboxUnread || lastRead.any { isOffered(it.walkId) })) {
             val wait = WatchWalkRetryPolicy.delayMillis(failedRounds)
             retry = scope.launch {
                 delay(wait)
@@ -581,16 +585,7 @@ class WatchWalkSender @Inject constructor(
                 // Only the version the phone stored: a Save may have put another in its place meanwhile,
                 // which waits to go next. One that cannot be deleted now is offered again, and the phone
                 // already has it.
-                val removed = withContext(ioDispatcher) {
-                    runCatching { outbox.removeIfUnchanged(walkId, WatchWalkCodec.digest(bytes)) }
-                }
-                val isReplaced = removed.getOrNull() == false
-                synchronized(lock) {
-                    digests.remove(walkId)
-                    // Told from the answer itself: the list may not be readable now. The version that
-                    // took this one's place has not reached the phone.
-                    if (!isReplaced) mutableWaiting.update { it.copy(storedIds = it.storedIds + walkId) }
-                }
+                stored(walkId, answer.digest)
                 reload()
                 true
             }
@@ -604,6 +599,18 @@ class WatchWalkSender @Inject constructor(
                 true
             }
             else -> false
+        }
+    }
+
+    /** Publish the receipt even when deletion or the next listing fails, never for a replacement. */
+    private suspend fun stored(walkId: String, digest: String) = readMutex.withLock {
+        val replaced = withContext(ioDispatcher) {
+            runCatching { outbox.removeIfUnchanged(walkId, digest) }.getOrNull() == false
+        }
+        if (replaced) storedDigests.remove(walkId) else storedDigests[walkId] = digest
+        synchronized(lock) {
+            digests.remove(walkId)
+            publish(lastRead, rejectedDigests)
         }
     }
 
@@ -677,6 +684,11 @@ class WatchWalkSender @Inject constructor(
         val read = withContext(ioDispatcher) {
             try {
                 val walks = outbox.waiting()
+                for ((walkId) in walks) {
+                    val stored = storedDigests[walkId] ?: continue
+                    val here = outbox.read(walkId)?.let(WatchWalkCodec::digest)
+                    if (here != null && here != stored) storedDigests.remove(walkId)
+                }
                 val rejected = walks.mapNotNull { (walkId) ->
                     val rejection = outbox.rejection(walkId) ?: fallbackRejections[walkId]
                     val bytes = rejection?.let { outbox.read(walkId) }
@@ -716,8 +728,8 @@ class WatchWalkSender @Inject constructor(
         }
         mutableWaiting.value = WaitingWalks(
             isLoaded = true,
-            waitingIds = walks.map { it.walkId },
-            storedIds = mutableWaiting.value.storedIds,
+            waitingIds = walks.map { it.walkId }.filterNot(storedDigests::containsKey),
+            storedIds = storedDigests.keys.toSet(),
             rejectedIds = rejected.keys,
             startedAtById = walks.associate { it.walkId to it.startedAtEpochMillis },
             discardFailedWalkId = discardFailedWalkId,

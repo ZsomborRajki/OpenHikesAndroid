@@ -25,7 +25,7 @@ import javax.inject.Singleton
 interface WatchJournalStore {
     /**
      * What the journal holds, or `null` when there is none. Reading never changes the file: it
-     * changes only by [begin], [append], and [remove], the hiker's own choices and a confirmed Stop.
+     * changes only by [begin], [append], [remove], and [clear], on a recording or a confirmed Stop.
      */
     fun read(): WatchJournalRead?
 
@@ -40,6 +40,9 @@ interface WatchJournalStore {
 
     /** Deletes the journal; throws when it is still there afterwards. */
     fun remove()
+
+    /** Empties a stopped walk too short to keep if its file cannot be deleted. */
+    fun clear()
 }
 
 /**
@@ -103,6 +106,10 @@ class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
 
     override fun remove() {
         if (file.exists() && !file.delete() && file.exists()) throw IOException("The journal could not be deleted")
+    }
+
+    override fun clear() {
+        FileOutputStream(file).use { it.fd.sync() }
     }
 
     /** Makes the rename itself durable, as far as the platform allows. */

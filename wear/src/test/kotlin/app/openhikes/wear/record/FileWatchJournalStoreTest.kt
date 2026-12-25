@@ -92,6 +92,15 @@ class FileWatchJournalStoreTest {
     }
 
     @Test
+    fun clearingAnUndeletableJournalLeavesNoWalk() {
+        store.begin(began)
+        store.append(listOf(point))
+        store.clear()
+
+        assertThat(entries(store.read())).isEmpty()
+    }
+
+    @Test
     fun removingLeavesNoJournal() {
         store.begin(began)
 

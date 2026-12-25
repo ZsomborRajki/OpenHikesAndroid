@@ -57,7 +57,7 @@ internal fun RecordNote(text: String, tag: String? = null, live: Boolean = false
     )
 }
 
-private val NoteOccurrence = SemanticsPropertyKey<String>("NoteOccurrence")
+internal val NoteOccurrence = SemanticsPropertyKey<String>("NoteOccurrence")
 
 /** Whether the phone has the kept hike [walkId], could not take it, or is still waited for. */
 @Composable

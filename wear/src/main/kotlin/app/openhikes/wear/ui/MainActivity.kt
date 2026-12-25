@@ -389,12 +389,12 @@ internal fun WatchRecordingRoute(
     var afterPermission by rememberSaveable { mutableStateOf<String?>(null) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         needsPermission = !viewModel.hasPreciseLocation()
-        if (!needsPermission) {
-            when (afterPermission) {
-                AFTER_PERMISSION_CONTINUE -> viewModel.continueInterrupted()
-                AFTER_PERMISSION_RESUME -> viewModel.resume()
-                else -> viewModel.start()
-            }
+        when {
+            // Resume checks permission itself and answers each refusal, even a repeated one.
+            afterPermission == AFTER_PERMISSION_RESUME -> viewModel.resume()
+            needsPermission -> Unit
+            afterPermission == AFTER_PERMISSION_CONTINUE -> viewModel.continueInterrupted()
+            else -> viewModel.start()
         }
         afterPermission = null
     }

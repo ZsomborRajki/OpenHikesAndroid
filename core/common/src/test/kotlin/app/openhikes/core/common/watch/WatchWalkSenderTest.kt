@@ -53,7 +53,7 @@ class WatchWalkSenderTest {
         sender.send()
         runCurrent()
 
-        assertThat(sender.waiting.value.waitingIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.waitingIds).isEmpty()
         assertThat(sender.waiting.value.storedIds).containsExactly("walk-1")
     }
 
