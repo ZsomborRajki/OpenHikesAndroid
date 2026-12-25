@@ -106,11 +106,12 @@ class OpenHikesNavigator(
     }
 
     /**
-     * The [returnTo] the screen on top was told of is over: one it was handed Back for, because it
-     * stays open or asks first, or one that led to it.
+     * The [returnTo] that [screen] was told of is over: one it was handed Back for, because it stays
+     * open or asks first, or one that led to it. A [screen] that has closed instead ends nothing: the
+     * request has gone on to the one beneath, which may have to be handed Back too.
      */
-    fun onBackRequestTaken() {
-        returnDepth = 0
+    fun onBackRequestTaken(screen: OpenHikesRoute) {
+        if (currentRoute == screen) returnDepth = 0
     }
 
     /**

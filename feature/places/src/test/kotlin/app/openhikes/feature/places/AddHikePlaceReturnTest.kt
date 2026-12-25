@@ -207,7 +207,7 @@ class AddHikePlaceReturnTest {
                             onAdded = { placeId -> navigator.replaceTop(HikePlaceDetailRoute(route.hikeId, placeId)) },
                             onCancel = { navigator.pop() },
                             isBackRequested = navigator.backRequestedOn == route,
-                            onBackRequestTaken = navigator::onBackRequestTaken,
+                            onBackRequestTaken = { navigator.onBackRequestTaken(route) },
                             viewModel = viewModel { createViewModel() }
                         )
                     }

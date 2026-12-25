@@ -372,10 +372,10 @@ the types named here. Enforce these contracts across every slice:
   question (a direct stop from the tile, a shortcut, or the watch) or after
   *Retry Save*, never for a walk that ended any other way, such as one handed to
   a recording, never under a UI-test launch, and never behind a question of the
-  app's own. Play's quota is the only pacing, and nothing branches on the
-  outcome, which Play never tells. Callers ask through `AppReviewPrompt`
-  (`:core:common`); only `:app`'s `PlayAppReviewPrompt` reaches Play, and test
-  graphs bind `FakeAppReviewPrompt`.
+  app's own, so not from the map while an open form may still put one up. Play's
+  quota is the only pacing, and nothing branches on the outcome, which Play never
+  tells. Callers ask through `AppReviewPrompt` (`:core:common`); only `:app`'s
+  `PlayAppReviewPrompt` reaches Play, and test graphs bind `FakeAppReviewPrompt`.
 - **Background location is opt-in and for one feature:** only *Background
   Trail Tracking* uses location while OpenHikes is closed. Its switch is off by
   default, its in-app disclosure comes before Android's grant is asked for, and

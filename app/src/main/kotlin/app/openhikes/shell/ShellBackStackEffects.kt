@@ -93,15 +93,17 @@ internal fun handleActivityEnding(controllers: ShellNavControllers, ending: Acti
 }
 
 /**
- * Opens the hike a recording was saved as, and closes the recording's own screens. A form of it on
- * top may still be saving to it, so the hike takes the recording's place under that form.
+ * Opens the hike a recording was saved as, and closes the recording's own screens. An open form of it
+ * may still be saving to it, so the hike takes the recording's place under that form, also when Map
+ * Modes, say, covers it. Another hike's form opened over that one is not asked to close for a hike it
+ * has nothing to do with: both stay as they are, under the saved hike.
  */
 private fun showSavedRecording(controllers: ShellNavControllers, hikeId: HikeId, onExitSearch: () -> Unit) {
     val navigator = controllers.navigator
     val savedHike = HikeDetailRoute(hikeId)
-    val isAboutHike = { route: NavKey -> (route as? HikeScopedRoute)?.hikeId == hikeId }
-    val top = navigator.currentRoute
-    if (top is HoldsBackRoute && isAboutHike(top)) navigator.replace(RecordingRoute, savedHike)
+    val isAboutHike = { route: NavKey? -> (route as? HikeScopedRoute)?.hikeId == hikeId }
+    val lastHikeForm = controllers.backStack.lastOrNull { it is HoldsBackRoute && it is HikeScopedRoute }
+    if (isAboutHike(lastHikeForm)) navigator.replace(RecordingRoute, savedHike)
     navigator.removeRoutesMatching { route ->
         val isOfRecording = route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
         isOfRecording || (isAboutHike(route) && route != savedHike && route !is HoldsBackRoute)

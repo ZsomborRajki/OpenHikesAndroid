@@ -7,12 +7,14 @@ import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
+import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.RouteStyleRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
+import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -65,7 +67,7 @@ class ShellActivityEndingTest {
         val controllers = shellControllersOn(MapHomeRoute, trail, addPlace)
         controllers.end(walk())
 
-        controllers.navigator.onBackRequestTaken()
+        controllers.navigator.onBackRequestTaken(addPlace)
         controllers.assertScreens(MapHomeRoute, trail, summary, addPlace)
 
         controllers.navigator.replaceTop(newPlace)
@@ -127,7 +129,37 @@ class ShellActivityEndingTest {
     }
 
     @Test
-    fun aRecordingsAddPlaceUnderAnotherHikeStaysOpenWhenTheRecordingIsSaved() {
+    fun aScreenThatCoversAddPlaceClosesAndThePlaceIsStillWaitedFor() {
+        for (cover in listOf(MapModesRoute, WeatherDetailRoute, otherTrail)) {
+            val recording = shellControllersOn(MapHomeRoute, RecordingRoute, recordedPlace, cover)
+            recording.end(ActivityEnding.RecordingSaved(recordedId))
+            recording.assertScreens(MapHomeRoute, recorded, recordedPlace)
+            assertThat(recording.navigator.backRequestedOn).isEqualTo(recordedPlace)
+
+            val walk = shellControllersOn(MapHomeRoute, trail, addPlace, cover)
+            walk.end(walk())
+            walk.assertScreens(MapHomeRoute, trail, summary, addPlace)
+            assertThat(walk.navigator.backRequestedOn).isEqualTo(addPlace)
+        }
+    }
+
+    @Test
+    fun aTrailMakerOverTheRecordingsAddPlaceIsAskedFirstAndThenThePlace() {
+        val controllers = shellControllersOn(MapHomeRoute, RecordingRoute, recordedPlace, TrailMakerRoute)
+
+        controllers.end(ActivityEnding.RecordingSaved(recordedId))
+
+        controllers.assertScreens(MapHomeRoute, recorded, recordedPlace, TrailMakerRoute)
+        assertThat(controllers.navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+        controllers.navigator.pop()
+        assertThat(controllers.navigator.backRequestedOn).isEqualTo(recordedPlace)
+        controllers.navigator.pop()
+        controllers.assertScreens(MapHomeRoute, recorded)
+    }
+
+    /** Its route edit is about another hike and was not saved yet: handing it Back would lose it. */
+    @Test
+    fun anotherHikesEditOverTheRecordingsAddPlaceStaysOpenAndSoDoesThePlace() {
         val controllers = shellControllersOn(MapHomeRoute, RecordingRoute, recordedPlace, otherTrail, otherEdit)
 
         controllers.end(ActivityEnding.RecordingSaved(recordedId))

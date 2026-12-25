@@ -268,6 +268,33 @@ class MapActivityCapsuleJourneyTest {
     }
 
     @Test
+    fun aRecordingSavedOverMapModesAndItsOpenAddPlaceLeavesOnlyTheHikeAndAsksForNoRating() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            startRecordingWithTwoFixes()
+            waitForScreen(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).performClick()
+            waitForScreen(OpenHikesTestTags.RECORDING_PLACE_ADD_OWN)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PLACE_ADD_OWN).performClick()
+            waitForScreen(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            waitForScreen(OpenHikesTestTags.MAP_MODES_SCREEN)
+
+            waitForScreen(OpenHikesTestTags.ACTIVITY_CAPSULE_STOP)
+            composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STOP).performClick()
+            waitForScreen(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
+
+            waitForScreen(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN), WAIT_TIMEOUT_MILLIS)
+            // The form was still open as the recording was saved, and could have had a question to ask.
+            assertThat(reviewPrompt.asked).isEmpty()
+            Espresso.pressBack()
+            waitForScreen(OpenHikesTestTags.HIKE_LIST)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun walkCapsuleControlsWalkAwayFromItsTrailAndOpensWalkSummaryOnEnd() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use {
             val profile = openSeededHikeAndStartWalkWithCoverage()
