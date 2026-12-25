@@ -61,12 +61,6 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
     }
 
     companion object {
-        const val SCENARIO_SEEDED = WeatherLaunchScenarios.SEEDED
-        const val SCENARIO_ALERTS = WeatherLaunchScenarios.ALERTS
-        const val SCENARIO_STALE = WeatherLaunchScenarios.STALE
-        const val SCENARIO_ARCTIC = WeatherLaunchScenarios.ARCTIC
-        const val SCENARIO_UNAVAILABLE = WeatherLaunchScenarios.UNAVAILABLE
-
         private const val SEEDED_TEMP_C = 12.0
         private const val SEEDED_APPARENT_C = 10.0
         private const val SEEDED_DEW_POINT_C = 7.0
@@ -94,8 +88,8 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
         private const val SEEDED_ZONE = "Europe/Berlin"
 
         fun buildScenarioSnapshot(scenario: String, nowEpochMillis: Long): WeatherSnapshot = when (scenario) {
-            SCENARIO_UNAVAILABLE -> throw IOException("Simulated weather outage")
-            SCENARIO_ALERTS -> createSeededSnapshot(
+            WeatherLaunchScenarios.UNAVAILABLE -> throw IOException("Simulated weather outage")
+            WeatherLaunchScenarios.ALERTS -> createSeededSnapshot(
                 nowEpochMillis = nowEpochMillis,
                 capturedAtMillis = nowEpochMillis,
                 alerts = WeatherAlerts.Active(
@@ -118,13 +112,13 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
                 ),
                 includeDaylightTimes = true
             )
-            SCENARIO_STALE -> createSeededSnapshot(
+            WeatherLaunchScenarios.STALE -> createSeededSnapshot(
                 nowEpochMillis = nowEpochMillis,
                 capturedAtMillis = nowEpochMillis - STALE_AGE_MILLIS,
                 alerts = WeatherAlerts.Unavailable,
                 includeDaylightTimes = true
             )
-            SCENARIO_ARCTIC -> createSeededSnapshot(
+            WeatherLaunchScenarios.ARCTIC -> createSeededSnapshot(
                 nowEpochMillis = nowEpochMillis,
                 capturedAtMillis = nowEpochMillis,
                 alerts = WeatherAlerts.Clear,

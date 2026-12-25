@@ -1,12 +1,8 @@
 package app.openhikes.feature.settings
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.Orientation
@@ -40,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
+import app.openhikes.core.ui.openAppNotificationSettings
+import app.openhikes.core.ui.openAppSettings
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.NotificationsOffTestTags
 
@@ -311,27 +309,6 @@ internal fun BackgroundLocationPrompts(
 private fun Context.holds(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
-private fun openAppSettings(context: Context) {
-    context.openSettingsPage(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-    )
-}
-
-/** Android's notification settings for OpenHikes, where the app and each of its channels are allowed. */
-private fun openNotificationSettings(context: Context) {
-    context.openSettingsPage(
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    )
-}
-
-private fun Context.openSettingsPage(intent: Intent) {
-    try {
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        // A phone without that page leaves nothing to open; the row keeps saying why.
-    }
-}
-
 /**
  * [BackgroundTrackingActions] for the route: the hiker's choices go to [onChange] and the
  * disclosure's buttons, and *Open Settings* opens Android's page for OpenHikes.
@@ -349,8 +326,8 @@ internal fun rememberBackgroundTrackingActions(
             onChange = onChange,
             onDisclosureContinue = onDisclosureContinue,
             onDisclosureDismiss = onDisclosureDismiss,
-            onOpenAppSettings = { openAppSettings(context) },
-            onOpenNotificationSettings = { openNotificationSettings(context) }
+            onOpenAppSettings = { context.openAppSettings() },
+            onOpenNotificationSettings = { context.openAppNotificationSettings() }
         )
     }
 }

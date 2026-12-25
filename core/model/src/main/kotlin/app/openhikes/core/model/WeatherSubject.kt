@@ -179,16 +179,16 @@ data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: Weat
 }
 
 /**
- * Reverse-geocoded city and IANA time zone for the forecast detail sheet header and clock.
+ * Reverse-geocoded town for the forecast header. The forecast supplies its own time zone.
  */
-data class WeatherPlaceDescription(val cityName: String? = null, val timeZoneId: String? = null)
+data class WeatherPlaceDescription(val cityName: String)
 
 /**
  * The badge's state together with the town and time zone of the place its reading was fetched,
  * published as one value so a reader never pairs a reading with another place's town, not even for
  * the moment between two separate updates. [cityName] is `null` until that place has been looked
  * up, where it has no town, and for the hiker's own forecast, so the sheet shows the subject's own
- * title meanwhile; [timeZoneId] then falls back to the forecast payload's zone.
+ * title meanwhile. [timeZoneId] is the zone in the forecast.
  */
 data class PlacedWeatherBadge(
     val badgeState: WeatherBadgeState = WeatherBadgeState.Idle,

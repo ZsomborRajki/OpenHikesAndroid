@@ -64,7 +64,7 @@ private val TipPointerDepth = 8.dp
 private val TipPointerOverlap = 1.5.dp
 private val TipInlineElevation = 0.dp
 private val TipMapElevation = 4.dp
-private val TipEndPointerTopPadding = 24.dp
+private val TipEndPointerBottomPadding = 24.dp
 
 /** Half of the pointer triangle base height, used to align the pointer center with a control. */
 val FirstRunTipEndPointerHalfBase: Dp = TipPointerBase / 2
@@ -147,9 +147,6 @@ enum class TipPointerEdge {
     NONE,
     TOP,
 
-    /** Pointer on the trailing edge, measured down from the card's top edge. */
-    END,
-
     /**
      * Pointer on the trailing edge, measured up from the card's bottom edge. Used when the card
      * rests on the same baseline as its target, so the pointer stays aligned however tall the
@@ -170,8 +167,7 @@ fun FirstRunTipCard(
     modifier: Modifier = Modifier,
     style: FirstRunTipStyle = FirstRunTipStyle.INLINE,
     pointerEdge: TipPointerEdge = TipPointerEdge.NONE,
-    endPointerTopPadding: Dp = TipEndPointerTopPadding,
-    endPointerBottomPadding: Dp = TipEndPointerTopPadding,
+    endPointerBottomPadding: Dp = TipEndPointerBottomPadding,
     cardTestTag: String = OpenHikesTestTags.firstRunTip(tip.stableId)
 ) {
     val presentation = FirstRunTipPresentation.forTip(tip)
@@ -201,19 +197,10 @@ fun FirstRunTipCard(
             modifier = modifier,
             card = { renderSurface(Modifier) }
         )
-        TipPointerEdge.END -> EndPointerTipLayout(
-            containerColor = containerColor,
-            borderColor = borderColor,
-            pointerEdgePadding = endPointerTopPadding.coerceAtLeast(TipCardCornerRadius),
-            anchorToBottom = false,
-            modifier = modifier,
-            card = { renderSurface(Modifier.weight(1f, fill = false)) }
-        )
         TipPointerEdge.END_BOTTOM -> EndPointerTipLayout(
             containerColor = containerColor,
             borderColor = borderColor,
             pointerEdgePadding = endPointerBottomPadding.coerceAtLeast(TipCardCornerRadius),
-            anchorToBottom = true,
             modifier = modifier,
             card = { renderSurface(Modifier.weight(1f, fill = false)) }
         )
@@ -247,12 +234,11 @@ private fun EndPointerTipLayout(
     containerColor: Color,
     borderColor: Color,
     pointerEdgePadding: Dp,
-    anchorToBottom: Boolean,
     modifier: Modifier = Modifier,
     card: @Composable RowScope.() -> Unit
 ) {
     Row(
-        verticalAlignment = if (anchorToBottom) Alignment.Bottom else Alignment.Top,
+        verticalAlignment = Alignment.Bottom,
         modifier = modifier
     ) {
         card()
@@ -260,10 +246,7 @@ private fun EndPointerTipLayout(
             fillColor = containerColor,
             borderColor = borderColor,
             modifier = Modifier
-                .padding(
-                    top = if (anchorToBottom) 0.dp else pointerEdgePadding,
-                    bottom = if (anchorToBottom) pointerEdgePadding else 0.dp
-                )
+                .padding(bottom = pointerEdgePadding)
                 .offset(x = -TipPointerOverlap)
                 .zIndex(1f)
         )

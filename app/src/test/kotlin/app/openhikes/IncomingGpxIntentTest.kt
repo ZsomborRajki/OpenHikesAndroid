@@ -140,6 +140,5 @@ class IncomingGpxIntentTest {
     private fun contentUris(intent: Intent): List<Uri> =
         IncomingGpxIntent.contentUris(intent) { authority -> IncomingGpxIntent.isOwnAuthority(context, authority) }
 
-    private fun contentUri(intent: Intent): Uri? =
-        IncomingGpxIntent.contentUri(intent) { authority -> IncomingGpxIntent.isOwnAuthority(context, authority) }
+    private fun contentUri(intent: Intent): Uri? = contentUris(intent).firstOrNull()
 }

@@ -168,6 +168,21 @@ class DefaultWeatherRepositoryPlaceLookupTest {
     }
 
     @Test
+    fun aSearchedPlaceKeepsItsNameAndGetsItsTimeZoneWithoutAGeocoderRequest() = runTest {
+        val source = FakeWeatherReadingSource { WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis()) }
+        val names = FakeWeatherPlaceNameSource { WeatherPlaceDescription("Nearby town") }
+        val repo = repository(source, names)
+        repo.focusOnPlace(start, "Lake")
+        runCurrent()
+
+        repo.resolvePlaceForCurrentSubject()
+        assertThat(names.requestedCoordinates).isEmpty()
+        assertThat(repo.placeQuestion.value).isNull()
+        assertThat(repo.placedBadge.value.timeZoneId).isEqualTo(WeatherTestFixtures.BERLIN_ZONE)
+        assertThat(repo.placedBadge.value.badgeState.subject?.placeName).isEqualTo("Lake")
+    }
+
+    @Test
     fun theHikersOwnForecastAndAPlaceWithNoTownKeepTheirTitle() = runTest {
         val source = FakeWeatherReadingSource { WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis()) }
         // No town here: open hillside, or a geocoder the network policy kept from asking.

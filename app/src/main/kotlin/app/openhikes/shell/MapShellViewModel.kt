@@ -98,7 +98,6 @@ import app.openhikes.core.model.MapBasemapNotice
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -1431,18 +1430,12 @@ class MapShellViewModel internal constructor(
         walkSwitchCoordinator.onCancelEndWalkForRecording()
     }
 
-    fun onConfirmEndWalkForRecording(
-        expectedWalk: AskedWalkKey? = null,
-        onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
-    ) {
-        walkSwitchCoordinator.onConfirmEndWalkForRecording(expectedWalk, onProceedToRecording)
+    fun onConfirmEndWalkForRecording(expectedWalk: AskedWalkKey? = null) {
+        walkSwitchCoordinator.onConfirmEndWalkForRecording(expectedWalk)
     }
 
-    fun onRecordInsteadFromOffTrail(
-        expectedWalk: AskedWalkKey? = null,
-        onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
-    ) {
-        walkSwitchCoordinator.onRecordInsteadFromOffTrail(expectedWalk, onProceedToRecording)
+    fun onRecordInsteadFromOffTrail(expectedWalk: AskedWalkKey? = null) {
+        walkSwitchCoordinator.onRecordInsteadFromOffTrail(expectedWalk)
     }
 
     fun onConsumeProceedToRecordingRequest(token: Long) {

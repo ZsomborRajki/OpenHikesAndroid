@@ -10,6 +10,9 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** Rounded equatorial meters per degree for map boxes. Route lengths use the mean Earth radius. */
+const val MAP_METERS_PER_DEGREE = 111_320.0
+
 /**
  * Shared stationary and on-foot speed thresholds aligning live recording and saved hike statistics.
  */

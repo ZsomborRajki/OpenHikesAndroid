@@ -161,7 +161,7 @@ class DefaultWeatherRepositoryTest {
         val source = FakeWeatherReadingSource { coord ->
             WeatherTestFixtures.snapshot(temperatureCelsius = if (coord == budapest) 24.0 else 15.0)
         }
-        val placeNames = FakeWeatherPlaceNameSource { WeatherPlaceDescription(timeZoneId = "Europe/Budapest") }
+        val placeNames = FakeWeatherPlaceNameSource { WeatherPlaceDescription(cityName = "Budapest") }
         val repo = DefaultWeatherRepository(
             readingSource = source,
             placeNameSource = placeNames,
@@ -190,7 +190,7 @@ class DefaultWeatherRepositoryTest {
         assertThat(reading.subject).isEqualTo(place)
         assertThat(reading.snapshot.temperatureCelsius).isWithin(1e-6).of(24.0)
         assertThat(repo.badgeState.value.subject).isInstanceOf(WeatherSubject.Me::class.java)
-        assertThat(repo.describePlace(place)?.timeZoneId).isEqualTo("Europe/Budapest")
+        assertThat(repo.describePlace(place)?.cityName).isEqualTo("Budapest")
 
         // Opened again, the place's forecast starts from the reading it already fetched while refreshing.
         assertThat(repo.placeForecast(place).first()).isEqualTo(
@@ -371,7 +371,7 @@ class DefaultWeatherRepositoryTest {
             )
         }
         val placeNames = FakeWeatherPlaceNameSource {
-            WeatherPlaceDescription(cityName = "Bad Reichenhall", timeZoneId = "Europe/Berlin")
+            WeatherPlaceDescription(cityName = "Bad Reichenhall")
         }
         val notifier = RecordingAlertNotifier(shouldSucceed = false)
         val repo = DefaultWeatherRepository(

@@ -20,11 +20,14 @@ import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -49,6 +52,26 @@ class WidgetWeatherPublisherTest {
             wind = WeatherWind(speedMetersPerSecond = 2.0, directionDegrees = 90.0)
         )
     )
+
+    @Test
+    fun onlyASettingsReadFailureFallsBackToCelsius() = runTest {
+        val store = LocalWidgetStore()
+        val dispatcher = LocalWidgetDispatcher(store)
+        val clock = TestClock(Instant.ofEpochMilli(baseEpoch))
+        val reading = WeatherBadgeState.Reading(weatherSnapshot(9.0), WeatherSubject.Me(GeoCoordinate(47.0, 12.0)))
+        fun failing(error: Exception): WidgetWeatherPublisher {
+            val settings = object : UserSettingsRepository by LocalUserSettingsRepo() {
+                override val userSettings = flow<UserSettings> { throw error }
+            }
+            return WidgetWeatherPublisher(store, dispatcher, settings, clock)
+        }
+
+        val cancelled = CancellationException("stopped")
+        assertThat(runCatching { failing(cancelled).publish(reading) }.exceptionOrNull()).isSameInstanceAs(cancelled)
+        assertThat(store.loadWeather()).isNull()
+        assertThat(failing(IOException()).publish(reading)).isTrue()
+        assertThat(store.loadWeather()?.temperatureCelsius).isEqualTo(9.0)
+    }
 
     @Test
     fun writesEveryReadingButRequestsRedrawOnlyWhenRenderedTemperatureOrSubjectChanges() = runTest {

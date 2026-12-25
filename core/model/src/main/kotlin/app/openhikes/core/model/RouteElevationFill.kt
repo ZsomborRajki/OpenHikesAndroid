@@ -127,18 +127,15 @@ data class RouteHeightSamples(
 
     /**
      * Returns [route] with finite readings placed at [indexes] and intervening points interpolated
-     * linearly by cumulative ground distance, never interpolating across pause boundaries or
-     * toward non-finite readings. Returns [route] untouched when [describes] is false.
+     * linearly by cumulative ground distance, never interpolating across pause boundaries.
+     * Returns [route] untouched when [describes] is false.
      */
     fun interpolating(route: List<RouteCoordinate>): List<RouteCoordinate> {
         if (!describes(route)) return route
         val filled = route.toMutableList()
         for (i in indexes.indices) {
-            val height = heights[i]
-            if (height.isFinite()) {
-                val idx = indexes[i]
-                filled[idx] = filled[idx].copy(elevationMeters = height)
-            }
+            val idx = indexes[i]
+            filled[idx] = filled[idx].copy(elevationMeters = heights[i])
         }
         val pausedLegs = route.toTrailRuns().pausedLegs
         for (pairIndex in 0 until indexes.lastIndex) {
@@ -178,7 +175,7 @@ data class RouteHeightSamples(
                 endIndex = endIndex,
                 endHeight = endHeight
             )
-        } else if (startHeight.isFinite() && endHeight.isFinite()) {
+        } else {
             interpolateContinuousSpan(route, filled, startIndex, startHeight, endIndex, endHeight)
         }
     }
@@ -193,15 +190,11 @@ data class RouteHeightSamples(
         endIndex: Int,
         endHeight: Double
     ) {
-        if (startHeight.isFinite()) {
-            for (i in (startIndex + 1)..firstPausedLeg) {
-                filled[i] = filled[i].copy(elevationMeters = startHeight)
-            }
+        for (i in (startIndex + 1)..firstPausedLeg) {
+            filled[i] = filled[i].copy(elevationMeters = startHeight)
         }
-        if (endHeight.isFinite()) {
-            for (i in (lastPausedLeg + 1) until endIndex) {
-                filled[i] = filled[i].copy(elevationMeters = endHeight)
-            }
+        for (i in (lastPausedLeg + 1) until endIndex) {
+            filled[i] = filled[i].copy(elevationMeters = endHeight)
         }
     }
 

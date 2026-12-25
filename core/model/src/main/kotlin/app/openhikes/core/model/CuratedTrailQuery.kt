@@ -19,7 +19,6 @@ object CuratedTrailQuery {
     const val LISTING_TIMEOUT_SECONDS = 25
     const val GEOMETRY_TIMEOUT_SECONDS = 30
 
-    private const val METERS_PER_DEGREE_LAT = 111_320.0
     private const val MIN_COS_LAT = 0.01
     private const val HALF_FACTOR = 2.0
     private const val HALF_TURN = 180.0
@@ -52,9 +51,9 @@ object CuratedTrailQuery {
         return if (!valid) {
             Double.NaN
         } else {
-            val halfLatMeters = (span.latitudeDelta / HALF_FACTOR) * METERS_PER_DEGREE_LAT
+            val halfLatMeters = (span.latitudeDelta / HALF_FACTOR) * MAP_METERS_PER_DEGREE
             val cosLat = cos(area.center.latitude * PI / HALF_TURN).coerceAtLeast(MIN_COS_LAT)
-            val halfLonMeters = (span.longitudeDelta / HALF_FACTOR) * METERS_PER_DEGREE_LAT * cosLat
+            val halfLonMeters = (span.longitudeDelta / HALF_FACTOR) * MAP_METERS_PER_DEGREE * cosLat
             max(halfLatMeters, halfLonMeters)
         }
     }
@@ -121,9 +120,9 @@ object CuratedTrailQuery {
                 span.longitudeDelta > 0.0
             if (validSpan) (span.latitudeDelta / HALF_FACTOR) to (span.longitudeDelta / HALF_FACTOR) else null
         } else if (area.radiusMeters.isFinite() && area.radiusMeters > 0.0) {
-            val latDelta = area.radiusMeters / METERS_PER_DEGREE_LAT
+            val latDelta = area.radiusMeters / MAP_METERS_PER_DEGREE
             val cosLat = cos(centerLat * PI / HALF_TURN).coerceAtLeast(MIN_COS_LAT)
-            val lonDelta = (area.radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)).coerceAtMost(HALF_TURN)
+            val lonDelta = (area.radiusMeters / (MAP_METERS_PER_DEGREE * cosLat)).coerceAtMost(HALF_TURN)
             latDelta to lonDelta
         } else {
             null

@@ -53,7 +53,7 @@ class FirstRunTipCardTest {
                 FirstRunTipCard(
                     tip = FirstRunTip.RECORD_HIKE,
                     style = FirstRunTipStyle.MAP_OVERLAY,
-                    pointerEdge = TipPointerEdge.END,
+                    pointerEdge = TipPointerEdge.END_BOTTOM,
                     cardTestTag = OpenHikesTestTags.MAP_TIP,
                     onDismiss = { dismissed = true }
                 )

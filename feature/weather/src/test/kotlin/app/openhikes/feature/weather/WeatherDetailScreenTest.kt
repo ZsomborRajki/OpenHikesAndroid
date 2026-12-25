@@ -463,10 +463,7 @@ class WeatherDetailScreenTest {
             .assertWidthIsAtLeast(48.dp)
 
         online = true
-        weatherRepo.placeDescription = WeatherPlaceDescription(
-            cityName = "Budapest V.",
-            timeZoneId = "Europe/Budapest"
-        )
+        weatherRepo.placeDescription = WeatherPlaceDescription(cityName = "Budapest V.")
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
             .performScrollTo()
             .performClick()
@@ -575,7 +572,7 @@ class WeatherDetailScreenTest {
         val weatherRepo = FakeWeatherRepository().apply {
             placeForecastAnswer = { PlaceForecastState(WeatherBadgeState.Reading(snapshot, it)) }
             // Production Android Geocoder supplies a locality with a null time zone.
-            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = null)
+            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku")
         }
         val viewModel = PlaceWeatherDetailViewModel(
             savedState = SavedStateHandle(),

@@ -58,8 +58,8 @@ class MapShellViewModelWalkSwitchTest {
     @Test
     fun endHikeAndRecordProceedsOnceForKeptAndDiscardedAndConsumesOnlyOwnedResult() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         walkController.startByHand(trailA)
         walkController.emitStartNotice(trailA, "Ridge Loop")
@@ -68,7 +68,7 @@ class MapShellViewModelWalkSwitchTest {
         shellVm.onRequestEndWalkForRecording()
         assertThat(shellVm.endWalkForRecordingPrompt.value.isAsking).isTrue()
 
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
         assertThat(shellVm.endWalkForRecordingPrompt.value.isShowingDialog).isFalse()
         keptGate.complete(Unit)
@@ -76,7 +76,8 @@ class MapShellViewModelWalkSwitchTest {
 
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
         assertThat(walkController.sessionState.value.lastEndedWalk).isNull()
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
+        recorder.discard()
 
         // Short walk returning Discarded also ends and proceeds once.
         walkController.startByHand(trailB)
@@ -84,27 +85,27 @@ class MapShellViewModelWalkSwitchTest {
         val discardedGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = discardedGate
         shellVm.onRequestEndWalkForRecording()
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
         discardedGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
-        assertThat(proceedCount).isEqualTo(2)
+        assertThat(recorder.startCount).isEqualTo(2)
     }
 
     @Test
     fun endHikeAndRecordGatedReplacementOnSameTrailAndOtherTrailLeavesNewWalkActive() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         // Replacement on the SAME trail while endWalk is suspended.
         walkController.startByHand(trailA)
         shellVm.onRequestEndWalkForRecording()
         val sameTrailGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = sameTrailGate
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
 
         walkController.endWalkGate = null
@@ -117,13 +118,13 @@ class MapShellViewModelWalkSwitchTest {
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(sameTrailReplacement)
         assertThat(shellVm.endWalkForRecordingPrompt.value.isRefused).isFalse()
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
 
         // Replacement on ANOTHER trail while endWalk is suspended.
         shellVm.onRequestEndWalkForRecording()
         val otherTrailGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = otherTrailGate
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
 
         walkController.endWalkGate = null
@@ -136,28 +137,29 @@ class MapShellViewModelWalkSwitchTest {
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(otherTrailReplacement)
         assertThat(shellVm.endWalkForRecordingPrompt.value.isRefused).isFalse()
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
     }
 
     @Test
     fun endHikeAndRecordDoubleConfirmationEndsOnceAndDisappearancePreservesUnrelatedResult() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         // Double confirmation while endWalk suspends.
         walkController.startByHand(trailA)
         shellVm.onRequestEndWalkForRecording()
         val doubleGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = doubleGate
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
         doubleGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.endCalls).isEqualTo(1)
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
+        recorder.discard()
 
         // Walk disappears on its own (leaving lastEndedWalk) while switch confirmation is gated.
         walkController.startByHand(trailA)
@@ -165,7 +167,7 @@ class MapShellViewModelWalkSwitchTest {
         shellVm.onRequestEndWalkForRecording()
         val vanishGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = vanishGate
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
 
         walkController.endWalkGate = null
@@ -174,7 +176,7 @@ class MapShellViewModelWalkSwitchTest {
         vanishGate.complete(Unit)
         advanceUntilIdle()
 
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
         assertThat(walkController.sessionState.value.lastEndedWalk).isEqualTo(endedBySelf)
         assertThat(shellVm.endWalkForRecordingPrompt.value.isShowingDialog).isFalse()
     }
@@ -182,8 +184,8 @@ class MapShellViewModelWalkSwitchTest {
     @Test
     fun endHikeAndRecordWriteRefusalShowsRetryAndKeepFollowingAndRetriesSafely() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         walkController.startByHand(trailA)
         val walkAKey = checkNotNull(walkController.sessionState.value.activeWalkKey)
@@ -192,13 +194,13 @@ class MapShellViewModelWalkSwitchTest {
         walkController.endWalkGate = refusedGate
 
         shellVm.onRequestEndWalkForRecording()
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
         refusedGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkAKey)
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
         assertThat(shellVm.endWalkForRecordingPrompt.value.isRefused).isTrue()
         assertThat(shellVm.endWalkForRecordingPrompt.value.askedWalk).isEqualTo(walkAKey)
 
@@ -211,27 +213,27 @@ class MapShellViewModelWalkSwitchTest {
         // Refuse again, then retry and succeed.
         walkController.nextEndResult = TrailWalkEnd.Refused
         shellVm.onRequestEndWalkForRecording()
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         advanceUntilIdle()
         assertThat(shellVm.endWalkForRecordingPrompt.value.isRefused).isTrue()
 
         val retryGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = retryGate
-        shellVm.onConfirmEndWalkForRecording { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording()
         runCurrent()
         retryGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
         assertThat(shellVm.endWalkForRecordingPrompt.value.isShowingDialog).isFalse()
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
     }
 
     @Test
     fun recordInsteadProceedsOnceForKeptAndDiscardedAndConsumesOnlyOwnedResult() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         walkController.startByHand(trailA)
         walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
@@ -240,7 +242,7 @@ class MapShellViewModelWalkSwitchTest {
         advanceUntilIdle()
         assertThat(shellVm.offTrailQuestion.value).isNotNull()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
         assertThat(shellVm.offTrailQuestion.value).isNull()
         keptGate.complete(Unit)
@@ -248,7 +250,8 @@ class MapShellViewModelWalkSwitchTest {
 
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
         assertThat(walkController.sessionState.value.lastEndedWalk).isNull()
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
+        recorder.discard()
 
         // Short walk returning Discarded also switches cleanly once.
         walkController.startByHand(trailB)
@@ -258,20 +261,20 @@ class MapShellViewModelWalkSwitchTest {
         walkController.endWalkGate = discardedGate
         advanceUntilIdle()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
         discardedGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
-        assertThat(proceedCount).isEqualTo(2)
+        assertThat(recorder.startCount).isEqualTo(2)
     }
 
     @Test
     fun recordInsteadGatedReplacementOnSameTrailAndOtherTrailLeavesNewWalkActive() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         // Replacement on the SAME trail (with its own off-trail question) while gated.
         walkController.startByHand(trailA)
@@ -280,7 +283,7 @@ class MapShellViewModelWalkSwitchTest {
         walkController.endWalkGate = sameTrailGate
         advanceUntilIdle()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
 
         walkController.endWalkGate = null
@@ -296,12 +299,12 @@ class MapShellViewModelWalkSwitchTest {
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(sameTrailReplacement)
         assertThat(shellVm.offTrailQuestion.value?.walkKey).isEqualTo(sameTrailReplacement)
         assertThat(shellVm.offTrailQuestion.value?.handOffFailed).isFalse()
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
 
         // Replacement on ANOTHER trail while gated.
         val otherTrailGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = otherTrailGate
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
 
         walkController.endWalkGate = null
@@ -314,14 +317,14 @@ class MapShellViewModelWalkSwitchTest {
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(otherTrailReplacement)
         assertThat(shellVm.offTrailQuestion.value).isNull()
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
     }
 
     @Test
     fun recordInsteadDoubleConfirmationEndsOnceAndDisappearancePreservesUnrelatedResult() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         walkController.startByHand(trailA)
         walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
@@ -329,14 +332,15 @@ class MapShellViewModelWalkSwitchTest {
         walkController.endWalkGate = doubleGate
         advanceUntilIdle()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
         doubleGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.endCalls).isEqualTo(1)
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
+        recorder.discard()
 
         // Walk A replaced by Walk B which ends and leaves lastEndedWalk while A's handoff is gated.
         walkController.startByHand(trailA)
@@ -345,7 +349,7 @@ class MapShellViewModelWalkSwitchTest {
         walkController.endWalkGate = vanishGate
         advanceUntilIdle()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
 
         walkController.endWalkGate = null
@@ -358,7 +362,7 @@ class MapShellViewModelWalkSwitchTest {
         vanishGate.complete(Unit)
         advanceUntilIdle()
 
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
         assertThat(walkController.sessionState.value.lastEndedWalk).isEqualTo(unrelatedResult)
         assertThat(shellVm.offTrailQuestion.value).isNull()
     }
@@ -366,8 +370,8 @@ class MapShellViewModelWalkSwitchTest {
     @Test
     fun recordInsteadWriteRefusalShowsRetryAndKeepFollowingAndRetriesSafely() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         walkController.startByHand(trailA)
         val walkAKey = checkNotNull(walkController.sessionState.value.activeWalkKey)
@@ -377,27 +381,28 @@ class MapShellViewModelWalkSwitchTest {
         walkController.endWalkGate = refusedGate
         advanceUntilIdle()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
         refusedGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkAKey)
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
         assertThat(shellVm.offTrailQuestion.value?.handOffFailed).isTrue()
         assertThat(shellVm.offTrailQuestion.value?.walkKey).isEqualTo(walkAKey)
 
         // Retry with storage writable succeeds once.
         val retryGate = CompletableDeferred<Unit>()
         walkController.endWalkGate = retryGate
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         runCurrent()
         retryGate.complete(Unit)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.isWalkActive).isFalse()
         assertThat(shellVm.offTrailQuestion.value).isNull()
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
+        recorder.discard()
 
         // Refusal followed by Keep Following leaves walk active and clears both prompts.
         walkController.startByHand(trailB)
@@ -406,7 +411,7 @@ class MapShellViewModelWalkSwitchTest {
         walkController.nextEndResult = TrailWalkEnd.Refused
         advanceUntilIdle()
 
-        shellVm.onRecordInsteadFromOffTrail { proceedCount += 1 }
+        shellVm.onRecordInsteadFromOffTrail()
         advanceUntilIdle()
         assertThat(shellVm.offTrailQuestion.value?.handOffFailed).isTrue()
 
@@ -415,14 +420,14 @@ class MapShellViewModelWalkSwitchTest {
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkBKey)
         assertThat(walkController.sessionState.value.offTrailQuestion).isNull()
         assertThat(shellVm.offTrailQuestion.value).isNull()
-        assertThat(proceedCount).isEqualTo(1)
+        assertThat(recorder.startCount).isEqualTo(1)
     }
 
     @Test
     fun preConfirmWalkReplacementAndStaleExpectedKeysRejectSwitchOnBothEntryPoints() = runTest {
         val walkController = FakeTrailWalkController()
-        val shellVm = createViewModel(walkController)
-        var proceedCount = 0
+        val recorder = FakeRecordingController()
+        val shellVm = createViewModel(walkController, recorder)
 
         walkController.startByHand(trailA)
         val walkAKey = checkNotNull(walkController.sessionState.value.activeWalkKey)
@@ -437,14 +442,14 @@ class MapShellViewModelWalkSwitchTest {
         walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
         advanceUntilIdle()
 
-        shellVm.onConfirmEndWalkForRecording(expectedWalk = walkAKey) { proceedCount += 1 }
-        shellVm.onRecordInsteadFromOffTrail(expectedWalk = walkAKey) { proceedCount += 1 }
+        shellVm.onConfirmEndWalkForRecording(expectedWalk = walkAKey)
+        shellVm.onRecordInsteadFromOffTrail(expectedWalk = walkAKey)
         shellVm.onKeepFollowingOffTrail(expectedWalk = walkAKey)
         advanceUntilIdle()
 
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkBKey)
         assertThat(shellVm.offTrailQuestion.value?.walkKey).isEqualTo(walkBKey)
-        assertThat(proceedCount).isEqualTo(0)
+        assertThat(recorder.startCount).isEqualTo(0)
     }
 
     @Test
@@ -477,10 +482,9 @@ class MapShellViewModelWalkSwitchTest {
         recordingController.discard()
         walkController.startByHand(trailB)
         shellVm.onRequestEndWalkForRecording()
-        val carried = mutableListOf<RecordingSeed?>()
-        shellVm.onConfirmEndWalkForRecording { carried += it }
+        shellVm.onConfirmEndWalkForRecording()
         advanceUntilIdle()
-        assertThat(carried).containsExactly(null)
+        assertThat(recordingController.startSeeds).containsExactly(seed, null).inOrder()
         assertThat(walkController.handOffCalls).isEqualTo(1)
     }
 
@@ -506,18 +510,19 @@ class MapShellViewModelWalkSwitchTest {
         shellVm.onConsumeProceedToRecordingRequest(request.token)
 
         // A question asked before the hike was kept is answered the same way.
-        val carried = mutableListOf<RecordingSeed?>()
-        shellVm.onConfirmEndWalkForRecording(expectedWalk = walkKey) { carried += it }
+        shellVm.onConfirmEndWalkForRecording(expectedWalk = walkKey)
         advanceUntilIdle()
-        assertThat(carried).containsExactly(null)
+        val kept = checkNotNull(shellVm.proceedToRecordingRequest.value)
+        shellVm.onConsumeProceedToRecordingRequest(kept.token)
 
         // Record Instead hands nothing over and leaves the walk going.
         walkController.nextHandOffSeed = RecordingSeed(startedAtEpochMillis = 1_000L, points = emptyList())
         walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
         advanceUntilIdle()
-        shellVm.onRecordInsteadFromOffTrail { carried += it }
+        shellVm.onRecordInsteadFromOffTrail()
         advanceUntilIdle()
-        assertThat(carried).containsExactly(null, null).inOrder()
+        assertThat(shellVm.proceedToRecordingRequest.value).isNotNull()
+        assertThat(recordingController.startCount).isEqualTo(0)
 
         assertThat(walkController.handOffCalls).isEqualTo(0)
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkKey)

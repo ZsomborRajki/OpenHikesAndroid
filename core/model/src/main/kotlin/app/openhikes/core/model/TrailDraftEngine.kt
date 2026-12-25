@@ -265,7 +265,7 @@ class TrailDraftEngine {
 
     /** Preview line from the last stop to the first when an open route can close into a loop. */
     val returnPreviewCoordinates: List<GeoCoordinate>
-        get() = if (offersReturnToStart && _waypoints.size >= FEWEST_POINTS_IN_A_LOOP) {
+        get() = if (offersReturnToStart) {
             listOf(_waypoints.last().coordinate, _waypoints.first().coordinate)
         } else {
             emptyList()

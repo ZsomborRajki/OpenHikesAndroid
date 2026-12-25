@@ -5,6 +5,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MAP_METERS_PER_DEGREE
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceFact
@@ -85,7 +86,6 @@ class FakeTrailPointSource(
         private const val CROWDED_VALLEY_COLUMNS = 10
         private const val CROWDED_VALLEY_FIRST_ID = 10_000L
         private const val CROWDED_VALLEY_SURPLUS = 50
-        private const val METERS_PER_DEGREE_LATITUDE = 111_320.0
 
         /**
          * A dense valley: [carParks] car parks packed within a few hundred meters of [center], more
@@ -113,7 +113,7 @@ class FakeTrailPointSource(
                 id = "osm-node-1",
                 hikeId = UNASSIGNED_HIKE_ID,
                 coordinate = GeoCoordinate(
-                    latitude = center.latitude + summitNorthMeters / METERS_PER_DEGREE_LATITUDE,
+                    latitude = center.latitude + summitNorthMeters / MAP_METERS_PER_DEGREE,
                     longitude = center.longitude
                 ),
                 name = CROWDED_VALLEY_SUMMIT_NAME,

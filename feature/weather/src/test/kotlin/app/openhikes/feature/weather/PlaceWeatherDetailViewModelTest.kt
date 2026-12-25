@@ -40,7 +40,7 @@ class PlaceWeatherDetailViewModelTest {
         val hiker = WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
         val weatherRepo = FakeWeatherRepository(WeatherBadgeState.Reading(snapshot, hiker)).apply {
             placeForecastAnswer = { PlaceForecastState(WeatherBadgeState.Reading(snapshot, it)) }
-            placeDescription = WeatherPlaceDescription(cityName = "Budapest V.", timeZoneId = "Europe/Budapest")
+            placeDescription = WeatherPlaceDescription(cityName = "Budapest V.")
         }
         val viewModel = viewModel(weatherRepo)
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -52,7 +52,7 @@ class PlaceWeatherDetailViewModelTest {
         assertThat(state.badgeState.subject).isEqualTo(place)
         assertThat(state.displayPlaceName).isEqualTo("Budapest V.")
         assertThat(state.eyebrow).isEqualTo("Budapest")
-        assertThat(state.forecastTimeZoneId).isEqualTo("Europe/Budapest")
+        assertThat(state.forecastTimeZoneId).isEqualTo(snapshot.forecastTimeZoneId)
         assertThat(state.showRefreshNotice).isFalse()
         assertThat(weatherRepo.placeForecastRequests).containsExactly(place)
         // Asking about the place never touches what the badge shows.
@@ -82,16 +82,13 @@ class PlaceWeatherDetailViewModelTest {
         assertThat(viewModel.uiState.value.badgeState).isEqualTo(WeatherBadgeState.Unavailable(place))
 
         failing = false
-        weatherRepo.placeDescription = WeatherPlaceDescription(
-            cityName = "Budapest V.",
-            timeZoneId = "Europe/Budapest"
-        )
+        weatherRepo.placeDescription = WeatherPlaceDescription(cityName = "Budapest V.")
         viewModel.onRetry()
         runCurrent()
 
         assertThat(viewModel.uiState.value.badgeState).isEqualTo(WeatherBadgeState.Reading(snapshot, place))
         assertThat(viewModel.uiState.value.displayPlaceName).isEqualTo("Budapest V.")
-        assertThat(viewModel.uiState.value.forecastTimeZoneId).isEqualTo("Europe/Budapest")
+        assertThat(viewModel.uiState.value.forecastTimeZoneId).isEqualTo(snapshot.forecastTimeZoneId)
         assertThat(weatherRepo.placeForecastRequests).containsExactly(place, place)
         assertThat(weatherRepo.refreshCalls).isEqualTo(0)
         collector.cancel()
@@ -117,10 +114,7 @@ class PlaceWeatherDetailViewModelTest {
         assertThat(failedState.hasRefreshFailure).isTrue()
         assertThat(failedState.showRefreshNotice).isTrue()
 
-        weatherRepo.placeDescription = WeatherPlaceDescription(
-            cityName = "Budapest V.",
-            timeZoneId = "Europe/Budapest"
-        )
+        weatherRepo.placeDescription = WeatherPlaceDescription(cityName = "Budapest V.")
         viewModel.onRetry()
         runCurrent()
         assertThat(viewModel.uiState.value.snapshot).isEqualTo(staleSnapshot)
@@ -239,7 +233,7 @@ class PlaceWeatherDetailViewModelTest {
     }
 
     @Test
-    fun fallsBackToSnapshotTimeZoneWhenGeocoderReturnsNullTimeZone() = runTest {
+    fun usesTheForecastZoneAlongsideTheTown() = runTest {
         // 2025-06-15T15:30Z is Monday 00:30 in Tokyo and Sunday 08:30 in Los Angeles.
         val now = Instant.parse("2025-06-15T15:30:00Z")
         val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
@@ -250,7 +244,7 @@ class PlaceWeatherDetailViewModelTest {
         val weatherRepo = FakeWeatherRepository().apply {
             placeForecastAnswer = { PlaceForecastState(WeatherBadgeState.Reading(snapshot, it)) }
             // Production Android Geocoder returns a city name with a null time zone.
-            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = null)
+            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku")
         }
         val viewModel = viewModel(weatherRepo = weatherRepo, subject = tokyo, now = now)
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -267,7 +261,7 @@ class PlaceWeatherDetailViewModelTest {
     }
 
     @Test
-    fun fallsBackToSnapshotTimeZoneWhenGeocoderReturnsNullOrBlankZone() = runTest {
+    fun usesTheForecastZoneWithoutATown() = runTest {
         val now = Instant.parse("2025-06-15T15:30:00Z")
         val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
         val snapshot = WeatherTestFixtures.snapshot(
@@ -285,18 +279,6 @@ class PlaceWeatherDetailViewModelTest {
         runCurrent()
         assertThat(nullViewModel.uiState.value.forecastTimeZoneId).isEqualTo("Asia/Tokyo")
         nullCollector.cancel()
-
-        val blankZoneRepo = FakeWeatherRepository().apply {
-            placeForecastAnswer = { PlaceForecastState(WeatherBadgeState.Reading(snapshot, it)) }
-            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = "   ")
-        }
-        val blankViewModel = viewModel(weatherRepo = blankZoneRepo, subject = tokyo, now = now)
-        val blankCollector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            blankViewModel.uiState.collect {}
-        }
-        runCurrent()
-        assertThat(blankViewModel.uiState.value.forecastTimeZoneId).isEqualTo("Asia/Tokyo")
-        blankCollector.cancel()
     }
     private fun viewModel(
         weatherRepo: FakeWeatherRepository,

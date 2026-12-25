@@ -120,9 +120,6 @@ class DefaultWeatherRepository internal constructor(
     @Volatile
     private var cacheSnapshot: List<StoredWeatherReading> = emptyList()
 
-    @Volatile
-    private var placesSnapshot: Map<String, KnownPlace> = emptyMap()
-
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
     override val refreshState: StateFlow<WeatherRefreshState> = refreshStateFlow.asStateFlow()
     override val placedBadge: StateFlow<PlacedWeatherBadge> = placedBadgeFlow.asStateFlow()
@@ -216,15 +213,15 @@ class DefaultWeatherRepository internal constructor(
             commands.trySend(command)
         }
 
-    override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? {
-        placesSnapshot[place.key]?.takeIf { it.source == place }?.let { return it.description }
-        return try {
-            placeNameSource.resolvePlace(place.coordinate)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
-            null
-        }
+    override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? =
+        resolveTown(place.coordinate)
+
+    private suspend fun resolveTown(coordinate: GeoCoordinate): WeatherPlaceDescription? = try {
+        placeNameSource.resolvePlace(coordinate)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+        null
     }
 
     override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? = cacheSnapshot
@@ -232,13 +229,9 @@ class DefaultWeatherRepository internal constructor(
         .maxByOrNull { it.snapshot.capturedAtEpochMillis }
         ?.let { reading ->
             val daylight = reading.snapshot.daylight ?: return@let null
-            val resolvedZone = placesSnapshot[reading.subject.key]
-                ?.takeIf { it.source == reading.subject }
-                ?.description
-                ?.timeZoneId
             WalkDaylight(
                 daylight = daylight,
-                timeZoneId = resolvedZone ?: reading.snapshot.forecastTimeZoneId
+                timeZoneId = reading.snapshot.forecastTimeZoneId
             )
         }
 
@@ -528,12 +521,12 @@ class DefaultWeatherRepository internal constructor(
 
     /**
      * Looks up the town where the badge's reading was fetched (the subject itself before a reading
-     * lands). The hiker's own forecast has no town: the sheet calls it by what it is. A known town is
+     * lands). A searched place keeps its name and the hiker's forecast has no town. A known town is
      * published without a round trip, and a lookup of a place already being looked up joins it, so
      * a sheet that asks as it opens and again as the first reading lands there costs one geocode.
      */
     private fun handleResolvePlace(completion: CompletableDeferred<Unit>, loopScope: CoroutineScope) {
-        val subject = badgeStateFlow.value.subject?.takeIf { it !is WeatherSubject.Me }
+        val subject = badgeStateFlow.value.subject as? WeatherSubject.Trail
         val source = subject?.let(::readingSourceOf)
         val lookupOut = source?.let { placeLookups[it] }
         when {
@@ -556,20 +549,12 @@ class DefaultWeatherRepository internal constructor(
         placeLookups[source] = completion
         loopScope.launch {
             val description = try {
-                placeNameSource.resolvePlace(source.coordinate)
+                resolveTown(source.coordinate)
             } catch (cancelled: CancellationException) {
                 completion.complete(Unit)
                 throw cancelled
-            } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
-                null
             }
-            // A searched place keeps the name the hiker searched for; only its zone is borrowed.
-            val normalized = if (subject is WeatherSubject.Place) {
-                description?.copy(cityName = null)
-            } else {
-                description
-            }
-            commands.trySend(WeatherCommand.PlaceResolved(subject.key, source, normalized))
+            commands.trySend(WeatherCommand.PlaceResolved(subject.key, source, description))
         }
     }
 
@@ -589,7 +574,6 @@ class DefaultWeatherRepository internal constructor(
                 keepingInFront = null,
                 limit = WeatherRequestState.TRACKED_SUBJECT_LIMIT
             )
-            placesSnapshot = places.toMap()
             syncPlaceFlows()
         }
         placeLookups.remove(command.source)?.complete(Unit)
@@ -704,7 +688,7 @@ class DefaultWeatherRepository internal constructor(
      * Republishes the badge with the town of the place its reading was fetched, as one value (see
      * [PlacedWeatherBadge]), and what that town answers. A town looked up where an earlier reading
      * was fetched is not carried over: until the new place is looked up the sheet shows the
-     * subject's own title, and the forecast's own zone.
+     * subject's own title.
      */
     private fun syncPlaceFlows() {
         val badge = badgeStateFlow.value
@@ -714,10 +698,10 @@ class DefaultWeatherRepository internal constructor(
         placedBadgeFlow.value = PlacedWeatherBadge(
             badgeState = badge,
             cityName = activePlace?.cityName,
-            timeZoneId = activePlace?.timeZoneId ?: badge.snapshot?.forecastTimeZoneId
+            timeZoneId = badge.snapshot?.forecastTimeZoneId
         )
         placeQuestionFlow.value = subject
-            ?.takeIf { it !is WeatherSubject.Me }
+            ?.takeIf { it is WeatherSubject.Trail }
             ?.let { WeatherPlaceQuestion(subjectKey = it.key, readingSource = cache[it.key]?.subject) }
     }
 
