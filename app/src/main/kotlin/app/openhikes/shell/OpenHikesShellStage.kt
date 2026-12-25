@@ -69,8 +69,7 @@ private val SheetBelowSearchGap = 8.dp
 /**
  * Layout measurements shared by the map viewport and the chrome around it. [topChromeInset] is
  * the height of the home search and chips or the hike detail chips. [sheetExpandedTop] is where
- * the fully expanded sheet stops so those controls stay usable above it, and so also what tells
- * [SyncMapStatusBarAppearance] whether that sheet or the map lies behind the status bar.
+ * the fully expanded sheet stops so those controls stay usable above it.
  *
  * [viewportPadding] covers what hides the map for good: the top chrome, the side panel, and the
  * peeking sheet. [cameraFocusPadding] is the rest of a sheet raised above its peek, which camera
@@ -137,8 +136,6 @@ internal fun OpenHikesShellStage(
         var panelEdge by remember(maxWidth, shellLayout) { mutableStateOf<Dp?>(null) }
         val homeTopInset = topSearchExtent + homeChipsExtent
         val metrics = rememberViewportChromeMetrics(shellLayout, navHostState, panelEdge, homeTopInset, hikeInset)
-        val mapStyleId = chromeUiState.overlayState.mapStyleId
-        SyncMapStatusBarAppearance(mapStyleId, shellLayout, navHostState, metrics.sheetExpandedTop)
 
         ShellMapLayer(
             trailMapRenderer = trailMapRenderer,
@@ -158,7 +155,7 @@ internal fun OpenHikesShellStage(
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
-            mapStyleId = mapStyleId,
+            mapStyleId = chromeUiState.overlayState.mapStyleId,
             navHostState = navHostState,
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
@@ -718,6 +715,11 @@ internal fun bareMapTapOutcome(sheetDetent: SheetDetent, isChromeHidden: Boolean
     else -> BareMapTapOutcome.SetChromeHidden(hidden = true)
 }
 
+/**
+ * What holds the shared back stack over or beside the map: the sheet, the side panel, or the whole
+ * window. [sheetExpandedTop] goes from here both to the sheet and to the status bar's icons, which
+ * have to know whether the raised sheet or the map lies behind them.
+ */
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
@@ -729,6 +731,7 @@ private fun AdaptiveChromeHost(
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     onPanelEdgeChanged: (Dp) -> Unit
 ) {
+    SyncMapStatusBarAppearance(mapStyleId, shellLayout, navHostState, sheetExpandedTop)
     val sheetContent = navHostState.navigationContent
     when {
         navHostState.fillsEntireWindow && navHostState.isSettingsOnTop -> SettingsWindow(
