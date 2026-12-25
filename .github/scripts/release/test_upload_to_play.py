@@ -71,8 +71,8 @@ class FakePlay:
         self.violations = []
         self.bundle_codes = [phone_code, watch_code]
         self.live = tracks if tracks is not None else {
-            "qa": {"track": "qa", "releases": []},
-            "wear:qa": {"track": "wear:qa", "releases": []},
+            "internal": {"track": "internal", "releases": []},
+            "wear:internal": {"track": "wear:internal", "releases": []},
         }
         self.edits = {}
         self.faults = list(faults)
@@ -302,14 +302,14 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertEqual(len([call for call in play.summary() if ":commit" in call[1]]), commits_sent)
         self.assertEqual(play.summary()[-1], DELETE)
         self.assertEqual(play.edit_states(), {"edit-1": "deleted"})
-        self.assertEqual(play.live["qa"]["releases"], [])
-        self.assertEqual(play.live["wear:qa"]["releases"], [])
+        self.assertEqual(play.live["internal"]["releases"], [])
+        self.assertEqual(play.live["wear:internal"]["releases"], [])
         self.assertIn("Google Play: not committed", self.step_summary.read_text())
 
     def assert_released(self, play, status="completed"):
-        self.assertEqual(play.live["qa"]["releases"], [{"name": "1.2.3", "versionCodes": ["57"], "status": status}])
+        self.assertEqual(play.live["internal"]["releases"], [{"name": "1.2.3", "versionCodes": ["57"], "status": status}])
         self.assertEqual(
-            play.live["wear:qa"]["releases"], [{"name": "1.2.3", "versionCodes": ["1000000057"], "status": status}]
+            play.live["wear:internal"]["releases"], [{"name": "1.2.3", "versionCodes": ["1000000057"], "status": status}]
         )
 
     def test_uploads_both_bundles_with_their_mappings_and_releases_them_in_one_edit(self):
@@ -325,10 +325,10 @@ class UploadToPlayTest(unittest.TestCase):
                 ("POST", f"{UPLOAD}/edits/edit-1/apks/57/deobfuscationFiles/proguard?uploadType=media"),
                 ("POST", f"{UPLOAD}/edits/edit-1/bundles?uploadType=media"),
                 ("POST", f"{UPLOAD}/edits/edit-1/apks/1000000057/deobfuscationFiles/proguard?uploadType=media"),
-                ("GET", f"{BASE}/edits/edit-1/tracks/qa"),
-                ("PUT", f"{BASE}/edits/edit-1/tracks/qa"),
-                ("GET", f"{BASE}/edits/edit-1/tracks/wear%3Aqa"),
-                ("PUT", f"{BASE}/edits/edit-1/tracks/wear%3Aqa"),
+                ("GET", f"{BASE}/edits/edit-1/tracks/internal"),
+                ("PUT", f"{BASE}/edits/edit-1/tracks/internal"),
+                ("GET", f"{BASE}/edits/edit-1/tracks/wear%3Ainternal"),
+                ("PUT", f"{BASE}/edits/edit-1/tracks/wear%3Ainternal"),
                 COMMIT,
             ],
         )
@@ -348,28 +348,40 @@ class UploadToPlayTest(unittest.TestCase):
 
     def test_a_track_holding_a_newer_build_refuses_a_rollback(self):
         tracks = {
-            "qa": {"track": "qa", "releases": [{"versionCodes": ["60"], "status": "completed"}]},
-            "wear:qa": {"track": "wear:qa", "releases": []},
+            "internal": {"track": "internal", "releases": [{"versionCodes": ["60"], "status": "completed"}]},
+            "wear:internal": {"track": "wear:internal", "releases": []},
         }
         with FakePlay(tracks=tracks) as play:
             result = self.upload(play)
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("already holds version code 60", result.stderr)
-        self.assertNotIn(("PUT", f"{BASE}/edits/edit-1/tracks/qa"), play.summary())
+        self.assertNotIn(("PUT", f"{BASE}/edits/edit-1/tracks/internal"), play.summary())
         self.assertNotIn(COMMIT, play.summary())
         self.assertEqual(play.summary()[-1], DELETE)
-        self.assertEqual(play.live["qa"]["releases"], [{"versionCodes": ["60"], "status": "completed"}])
+        self.assertEqual(play.live["internal"]["releases"], [{"versionCodes": ["60"], "status": "completed"}])
+
+    def test_missing_phone_track_does_not_fall_back_to_another_track(self):
+        tracks = {name: {"track": name, "releases": []} for name in ("alpha", "production", "wear:internal")}
+        with FakePlay(tracks=tracks) as play:
+            result = self.upload(play)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no track internal for the phone", result.stderr)
+        self.assertNotIn("add the Wear OS form factor", result.stderr)
+        self.assertFalse(any(method == "PUT" for method, _ in play.summary()))
+        self.assertNotIn(COMMIT, play.summary())
+        self.assertEqual(play.summary()[-1], DELETE)
 
     def test_no_wear_track_names_the_console_step_and_publishes_nothing(self):
-        with FakePlay(tracks={"qa": {"track": "qa", "releases": []}}) as play:
+        with FakePlay(tracks={"internal": {"track": "internal", "releases": []}}) as play:
             result = self.upload(play)
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("add the Wear OS form factor", result.stderr)
         self.assertNotIn(COMMIT, play.summary())
         self.assertEqual(play.summary()[-1], DELETE)
-        self.assertEqual(play.live["qa"]["releases"], [])
+        self.assertEqual(play.live["internal"]["releases"], [])
 
     def test_a_mapping_upload_that_keeps_failing_deletes_the_edit_without_committing(self):
         with FakePlay(faults=[Fault("POST", "/deobfuscationFiles/", "status", status=500)]) as play:
@@ -378,7 +390,7 @@ class UploadToPlayTest(unittest.TestCase):
         self.assert_not_committed(play, result, "deobfuscationFiles/proguard answered 500")
         mapping_calls = [call for call in play.summary() if "deobfuscationFiles" in call[1]]
         self.assertEqual(len(mapping_calls), 4)
-        self.assertNotIn(("GET", f"{BASE}/edits/edit-1/tracks/qa"), play.summary())
+        self.assertNotIn(("GET", f"{BASE}/edits/edit-1/tracks/internal"), play.summary())
 
     def test_a_bundle_upload_that_keeps_failing_deletes_the_edit_without_going_further(self):
         with FakePlay(faults=[Fault("POST", "/bundles$", "status", status=503)]) as play:
@@ -415,8 +427,8 @@ class UploadToPlayTest(unittest.TestCase):
             play.summary()[-4:],
             [
                 ("POST", f"{BASE}/edits"),
-                ("GET", f"{BASE}/edits/edit-2/tracks/qa"),
-                ("GET", f"{BASE}/edits/edit-2/tracks/wear%3Aqa"),
+                ("GET", f"{BASE}/edits/edit-2/tracks/internal"),
+                ("GET", f"{BASE}/edits/edit-2/tracks/wear%3Ainternal"),
                 ("DELETE", f"{BASE}/edits/edit-2"),
             ],
         )
@@ -434,7 +446,7 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertIn("Re-running is safe", result.stderr)
         self.assertEqual(play.summary().count(COMMIT), 1)
         self.assertEqual(play.edit_states(), {"edit-1": "invalidated", "edit-2": "deleted"})
-        self.assertEqual(play.live["qa"]["releases"], [])
+        self.assertEqual(play.live["internal"]["releases"], [])
 
     def test_a_commit_answered_with_a_server_error_is_checked_and_never_sent_again(self):
         with FakePlay(faults=[Fault("POST", ":commit$", "status", status=503)]) as play:
@@ -453,13 +465,13 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("::error::[unknown] Play did not say whether the release was committed", result.stderr)
         self.assertIn("It may be live", result.stderr)
-        self.assertIn("57 on qa, 1000000057 on wear:qa", result.stderr)
+        self.assertIn("57 on internal, 1000000057 on wear:internal", result.stderr)
         self.assertIn("Internal testing", result.stderr)
         self.assertEqual(play.summary().count(COMMIT), 1)
         self.assertIn("Google Play: unknown", self.step_summary.read_text())
 
     def test_an_html_page_answered_with_200_deletes_the_edit(self):
-        with FakePlay(faults=[Fault("GET", "/tracks/qa$", "html")]) as play:
+        with FakePlay(faults=[Fault("GET", "/tracks/internal$", "html")]) as play:
             result = self.upload(play)
 
         self.assert_not_committed(play, result, "answered 200 with text/html", "not the JSON")
@@ -495,24 +507,31 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertNotIn(COMMIT, play.summary())
         self.assertEqual(play.summary()[-1], DELETE)
         self.assertEqual(play.edit_states(), {"edit-1": "open"})
-        self.assertEqual(play.live["qa"]["releases"], [])
+        self.assertEqual(play.live["internal"]["releases"], [])
 
     def test_a_draft_app_refusal_names_the_variable_and_a_draft_release_goes_through(self):
         with FakePlay(draft_app=True) as play:
             refused = self.upload(play)
         self.assert_not_committed(play, refused, DRAFT_APP, "PLAY_RELEASE_STATUS to draft")
 
+        closed = {"track": "alpha", "releases": [{"name": "closed", "versionCodes": ["51"], "status": "draft"}]}
         tracks = {
-            "qa": {"track": "qa", "releases": [{"name": "1.2.2", "versionCodes": ["50"], "status": "completed"}]},
-            "wear:qa": {"track": "wear:qa", "releases": []},
+            "alpha": copy.deepcopy(closed),
+            "internal": {"track": "internal", "releases": [{"name": "1.2.2", "versionCodes": ["50"], "status": "completed"}]},
+            "wear:internal": {"track": "wear:internal", "releases": []},
         }
         with FakePlay(draft_app=True, tracks=tracks) as play:
             result = self.upload(play, PLAY_RELEASE_STATUS="draft")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("as draft releases", result.stdout)
+        self.assertEqual(play.live["alpha"], closed)
         self.assertEqual(
-            play.live["qa"]["releases"],
+            play.live["wear:internal"]["releases"],
+            [{"name": "1.2.3", "versionCodes": ["1000000057"], "status": "draft"}],
+        )
+        self.assertEqual(
+            play.live["internal"]["releases"],
             [
                 {"name": "1.2.2", "versionCodes": ["50"], "status": "completed"},
                 {"name": "1.2.3", "versionCodes": ["57"], "status": "draft"},

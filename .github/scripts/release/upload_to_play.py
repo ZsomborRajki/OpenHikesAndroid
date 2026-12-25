@@ -10,9 +10,8 @@ Federation. One edit carries everything, so testers get both apps or neither:
 1. open an edit;
 2. upload each bundle, and the R8 mapping beside it, so Play deobfuscates the build's crashes;
 3. check each track holds nothing newer, so a re-run of an older release cannot roll testers back;
-4. release each bundle to its track: the phone to internal testing (`qa`), the watch to the Wear OS
-   form factor's internal testing (`wear:qa`)
-   (https://developers.google.com/android-publisher/tracks#ff-track-name), as a `completed`
+4. release each bundle to its track, using the IDs Play lists for app.openhikes. The phone goes
+   to `internal` and the watch to `wear:internal`, as a `completed`
    release, or a `draft` one with --release-status draft (PLAY_RELEASE_STATUS) while Play treats
    the app as a draft;
 5. commit, with changesNotSentForReview only when --changes-not-sent-for-review
@@ -318,10 +317,11 @@ def publish(play, name, artifacts, release_status="completed", changes_not_sent_
             except PlayError as error:
                 if error.status != 404:
                     raise
-                raise PlayError(
-                    f"Play has no track {track} for the {label}. For the watch, add the Wear OS form factor with a "
-                    "dedicated release track in Play Console first (docs/releasing.md)."
-                ) from None
+                guidance = (
+                    "For the watch, add the Wear OS form factor with a dedicated release track in Play Console first."
+                    if label == "watch" else "Check the phone's internal testing track in Play Console."
+                )
+                raise PlayError(f"Play has no track {track} for the {label}. {guidance}") from None
             newest = max(version_codes(current), default=0)
             if newest >= expected:
                 raise PlayError(
@@ -440,8 +440,8 @@ def main():
     parser.add_argument("--phone-mapping", type=Path, default=Path("app/build/outputs/mapping/release/mapping.txt"))
     parser.add_argument("--watch-bundle", type=Path, default=Path("wear/build/outputs/bundle/release/wear-release.aab"))
     parser.add_argument("--watch-mapping", type=Path, default=Path("wear/build/outputs/mapping/release/mapping.txt"))
-    parser.add_argument("--phone-track", default="qa")
-    parser.add_argument("--watch-track", default="wear:qa")
+    parser.add_argument("--phone-track", default="internal")
+    parser.add_argument("--watch-track", default="wear:internal")
     parser.add_argument(
         "--release-status",
         choices=RELEASE_STATUSES,

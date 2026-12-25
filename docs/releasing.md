@@ -50,8 +50,8 @@ On a `v*` tag:
 6. signs in to Google Cloud as the Play service account through Workload
    Identity Federation, with no stored key, for a 15-minute access token, and
    in one edit uploads both bundles with their mappings, releases the phone's
-   to internal testing (API track `qa`) and the watch's to the Wear OS internal
-   testing track (`wear:qa`), and commits. It refuses to release a version
+   to internal testing (API track `internal`) and the watch's to the Wear OS internal
+   testing track (`wear:internal`), and commits. It refuses to release a version
    code at or below what a track already holds, so a re-run of an older
    release cannot roll testers back. Reads and uploads are retried on Play's
    429 and 5xx answers and on a dropped connection; the commit never is.
@@ -203,8 +203,8 @@ signing); the app's signing key, which Play holds, never changes.
 
 ### 3. Let the workflow reach Play
 
-**These commands have never been run.** They follow Google's pages as read on
-2026-12-19: [Workload Identity Federation with deployment
+The provider trusts only a push of a release tag by this repository's release
+workflow in the protected environment. See [Workload Identity Federation with deployment
 pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
 ("You must have an attribute mapping for all attribute condition fields", and
 the numeric `repository_id` and `repository_owner_id`, which "can't be reused",
@@ -242,7 +242,7 @@ gcloud iam workload-identity-pools providers create-oidc openhikes-android \
   --display-name "OpenHikes Android releases" \
   --issuer-uri "https://token.actions.githubusercontent.com" \
   --attribute-mapping "google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.repository_owner_id=assertion.repository_owner_id,attribute.environment=assertion.environment,attribute.ref=assertion.ref" \
-  --attribute-condition "assertion.repository_id == '$REPO_ID' && assertion.repository_owner_id == '$OWNER_ID' && assertion.environment == 'google-play' && assertion.ref.startsWith('refs/tags/v')"
+  --attribute-condition "assertion.repository_id == '$REPO_ID' && assertion.repository_owner_id == '$OWNER_ID' && assertion.environment == 'google-play' && assertion.event_name == 'push' && assertion.ref.startsWith('refs/tags/v') && assertion.workflow_ref == '$REPO/.github/workflows/release.yml@' + assertion.ref"
 POOL=$(gcloud iam workload-identity-pools describe github --project "$PROJECT_ID" \
   --location global --format 'value(name)')   # projects/<number>/locations/global/workloadIdentityPools/github
 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT_ID" \
@@ -283,9 +283,7 @@ exists until you add it; the workflow does not set them.
    ```
 
 2. **A tag ruleset for `v*`**, so only you can create, move or delete a
-   release tag (never run; the fields are those of GitHub's
-   [rulesets API](https://docs.github.com/en/rest/repos/rules), read
-   2026-12-19):
+   release tag. See GitHub's [rulesets API](https://docs.github.com/en/rest/repos/rules).
 
    ```sh
    gh api -X POST "repos/$REPO/rulesets" --input - <<EOF
@@ -340,8 +338,12 @@ secret values or contacts Play. A pass cannot prove that the key, federation
 or Play permissions work. Confirm the identity binding in step 3 and the
 testing-only grant to the service account.
 
-In Play Console, check the Dashboard for unfinished setup. Confirm both
-internal tracks have their initial manual release and tester list. In
+In Play Console, check the Dashboard for unfinished setup. Confirm the first
+manual app upload and both internal tester lists. Check the names returned by
+[edits.tracks.list](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks/list)
+for `app.openhikes` with `gpc --app app.openhikes tracks list`. The two internal
+tracks must match the uploader defaults. A closed track can also hold a draft
+and must stay untouched. In
 **Advanced settings → Form factors**, check Wear OS has its own track. In
 [App signing](https://support.google.com/googleplay/android-developer/answer/9842756),
 match the **Upload key certificate** SHA-256 to `UPLOAD_CERTIFICATE_SHA256`.
@@ -368,7 +370,7 @@ For the first run, compare the two draft version codes and tracks against
 the workflow summary. After the owner makes the internal builds available,
 install from Play and try the free map styles, including dark and terrain.
 Android has no subscription or paid map credentials to provision. Record
-what the run proved under [What has never run](#what-has-never-run).
+what the run proved under [Release verification](#release-verification).
 
 ## Before each release
 
@@ -491,16 +493,11 @@ a setting rather than a fix:
 Either refusal leaves nothing committed, so re-running the same run after
 changing the variable is safe.
 
-## What has never run
+## Release verification
 
-Nothing in the `release` job after the `version` job has run against the real
-Play Console or Google Cloud: the environment check, signing with the real
-upload key, the comparison with `UPLOAD_CERTIFICATE_SHA256`, Workload Identity
-Federation (the step 3 commands included), and the upload itself, with its
-retries, its check of the tracks after a lost commit, and the draft and
-review settings. The `version` job's check that a tag is on `main` and its
-summary have run only by hand against a copy of the repository, and the tag
-ruleset command in step 4 has never run. The dry run exercises the same build
-and check scripts, and `test_upload_to_play.py` the upload's calls, its three
-outcomes, and Play's known refusals against a fake. The first tag is their
-first real run.
+[Run 78](https://github.com/ZsomborRajki/OpenHikesAndroid/actions/runs/51838722660)
+verified the protected tag, approval, signing and certificate checks, federation,
+and upload of both bundles and mappings. Play returned 404 for the phone track
+`qa`. The workflow deleted its edit before committing. The app's own track list
+identified `internal` and `wear:internal`. Recovery after a lost commit response
+and Play's review refusals are covered by the fake Play tests.
