@@ -7,8 +7,13 @@ toolchain pins, and settled decisions live in [AGENTS.md](../AGENTS.md).
 
 ## Module layout
 
-Vertical feature slices on top of focused core modules, modeled on
-`android/nowinandroid`:
+Vertical feature slices on top of focused core modules. The reference projects
+are [`android/nowinandroid`](https://github.com/android/nowinandroid) for the
+modules, the data layer, and testing,
+[`android/androidify`](https://github.com/android/androidify) for Material 3
+Expressive and Navigation 3 in one app, and
+[`android/nav3-recipes`](https://github.com/android/nav3-recipes) for the back
+stack and its entry providers.
 
 ```text
 OpenHikesAndroid/
@@ -620,8 +625,9 @@ decision diverges them:
     standard progress notification and `NotificationManagerCompat`
     reports that promotion is unavailable.
   - Rate-limit notification updates and expose Pause/Resume actions only (while
-    Location is off, the way to Android’s Location page instead) — never a one-tap
-    destructive Stop from the lock screen.
+    Location is off, the way to Android’s Location page instead; while an
+    arrival is being confirmed, *Not Now*) — never a one-tap destructive Stop
+    from the lock screen.
 - **Motion sensors:** while a recording with Auto-Pause on captures fixes, and
   the hiker allows it, `SensorMotionFeed` reads the step counter and the
   significant-motion trigger, and `MotionEvidence` (`:core:model`) tells
