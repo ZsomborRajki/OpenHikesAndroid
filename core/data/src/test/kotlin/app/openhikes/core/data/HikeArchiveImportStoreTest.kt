@@ -244,18 +244,10 @@ class HikeArchiveImportStoreTest {
     @Test
     fun restoreCancelledAfterItsRowsCommitKeepsThePhotoFilesTheyReference() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
-        source.repo.addCameraPhoto(
-            hikeId = hikeId,
-            rawBytes = SeededPhotoGenerator.generateJpeg(5),
-            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
-            coordinate = GeoCoordinate(47.718598, 12.831420)
-        ).getOrThrow()
         val localStateWrite = LocalStateWriteGate()
         val restoredDevice = newDevice(
             dispatcher,
-            documents = mapOf(ARCHIVE_URI to source.exportArchive(hikeId)),
+            documents = mapOf(ARCHIVE_URI to newDevice(dispatcher).exportArchiveWithAPhoto()),
             localStateWrite = localStateWrite
         )
 
@@ -297,10 +289,7 @@ class HikeArchiveImportStoreTest {
         val documents = mapOf(ARCHIVE_URI to newDevice(dispatcher).exportArchiveWithAPhoto())
         val archiveRead = ArchiveReadGate()
         val device = newDevice(dispatcher, documents, archiveRead = archiveRead)
-        val leftBehind = File(device.archivesDir, "ended/photo-0").apply {
-            checkNotNull(parentFile).mkdirs()
-            writeText("x")
-        }
+        val leftBehind = device.plantStagingLeftover()
 
         val import = async { device.repo.importGpxUri(ARCHIVE_URI) }
         archiveRead.reached.await()
@@ -319,16 +308,8 @@ class HikeArchiveImportStoreTest {
     @Test
     fun archiveListingMorePlacesThanTheArchiveBoundIsRefusedRatherThanCut() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
         // A Save with Photos needs at least one original; the places are what this test crowds.
-        source.repo.addCameraPhoto(
-            hikeId = hikeId,
-            rawBytes = SeededPhotoGenerator.generateJpeg(3),
-            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
-            coordinate = null
-        ).getOrThrow()
-        val archive = source.exportArchive(hikeId)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
         val crowded = rewriteGpx(archive.bytes) { gpx ->
             val extraPlaces = (0..HikeArchiveLimits.STANDARD_MAX_PLACES).joinToString("") { index ->
                 "<wpt lat=\"47.7186\" lon=\"12.8314\"><name>Place $index</name></wpt>"
@@ -347,15 +328,7 @@ class HikeArchiveImportStoreTest {
     @Test
     fun photoMissingFromTheArchiveStaysAPlaceOnlyMarker() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val source = newDevice(dispatcher)
-        val hikeId = source.importPlacesFixture()
-        source.repo.addCameraPhoto(
-            hikeId = hikeId,
-            rawBytes = SeededPhotoGenerator.generateJpeg(4),
-            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
-            coordinate = GeoCoordinate(47.718598, 12.831420)
-        ).getOrThrow()
-        val archive = source.exportArchive(hikeId)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
         val withoutPhotos = rewriteZip(archive.bytes) { name -> !name.contains("/Photos/") }
 
         val restoredDevice = newDevice(
@@ -786,7 +759,7 @@ class HikeArchiveImportStoreTest {
                 .allowMainThreadQueries()
                 .build()
         private val fileIo = TestPhotoFileIo()
-        val archivesDir = File(context.cacheDir, PhotoStagingManager.ARCHIVES_DIR_NAME)
+        private val archivesDir = File(context.cacheDir, PhotoStagingManager.ARCHIVES_DIR_NAME)
         val stagingManager = PhotoStagingManager(context, dispatcher)
         val photosDir: File
         val photoStore: HikePhotoStore
@@ -883,6 +856,11 @@ class HikeArchiveImportStoreTest {
             assertThat(result).isInstanceOf(GpxImportResult.Success::class.java)
             val summary = (result as GpxImportResult.Success).importedHikes.single()
             return requireNotNull(repo.observeHike(summary.id).first())
+        }
+
+        fun plantStagingLeftover(): File = File(archivesDir, "ended/photo-0").apply {
+            checkNotNull(parentFile).mkdirs()
+            writeText("x")
         }
 
         fun stagingLeftovers(): List<File> = archivesDir.walkTopDown().filter { it.isFile }.toList()

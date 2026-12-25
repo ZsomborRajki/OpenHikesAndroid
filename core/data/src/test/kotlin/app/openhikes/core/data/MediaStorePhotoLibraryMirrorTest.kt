@@ -11,9 +11,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.photos.PhotoAssetIdentity
 import com.google.common.truth.Truth.assertThat
 import java.io.File
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -22,17 +23,18 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class MediaStorePhotoLibraryMirrorTest {
     @get:Rule
     val gallery = TemporaryFolder()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val stagingManager = PhotoStagingManager(context, Dispatchers.Unconfined)
 
     /** The first photo after a process ended can be saved before the launch has swept, or while it does. */
     @Test
     fun aPhotoOnItsWayToTheGalleryClearsTheLeftoversAndIsNeverSweptItself() = runTest {
+        val stagingManager = PhotoStagingManager(context, UnconfinedTestDispatcher(testScheduler))
         val leftBehind = File(context.cacheDir, "mirror-of-an-ended-process.jpeg").apply { writeText("x") }
         val saved = gallery.newFile("saved.jpeg")
         val copiesAfterSweep = mutableListOf<File>()
