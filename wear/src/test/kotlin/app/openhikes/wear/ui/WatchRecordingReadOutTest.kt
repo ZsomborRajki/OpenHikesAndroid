@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
@@ -72,7 +73,10 @@ class WatchRecordingReadOutTest {
                         distanceUnit = DistanceUnit.METRIC,
                         waiting = waiting,
                         needsPermission = needsPermission,
-                        actions = WatchRecordingActions(),
+                        actions = WatchRecordingActions(onResume = {
+                            val active = state as WatchRecordingState.Active
+                            state = active.copy(resumeAttempt = active.resumeAttempt + 1)
+                        }),
                         isLocationOff = isLocationOff,
                         nowEpochMillis = { WatchRecordingFixtures.START_MILLIS },
                         listState = listState
@@ -94,6 +98,44 @@ class WatchRecordingReadOutTest {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_SERVICE_NOTE).assertIsNotDisplayed()
 
         assertReadOutOnceWhereverTheListIs(paused.copy(serviceRefused = true), R.string.record_paused_service)
+    }
+
+    @Test
+    @Config(qualifiers = "cs-w192dp-h192dp-round-watch-xhdpi")
+    fun bothProblemsArrivingBelowTheScreenAreReadOnce() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        state = paused.copy(serviceRefused = true, storageFull = true)
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_SERVICE_NOTE).assertIsNotDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STORAGE_NOTE).assertIsNotDisplayed()
+
+        assertThat(readOut()).containsExactly(
+            app.getString(R.string.record_paused_storage_title),
+            app.getString(R.string.record_paused_service),
+            app.getString(R.string.record_refusal_storage)
+        )
+        assertThat(readOut()).isEmpty()
+    }
+
+    @Test
+    fun eachResumeWithLocationStillGoneRepeatsTheReasonOnce() {
+        state = paused.copy(locationUnavailable = true)
+        assertThat(readOut()).containsExactly(LOCATION_NOTE)
+        repeat(2) {
+            composeRule.onNodeWithTag(WatchTestTags.RECORD_PRIMARY).performClick()
+            assertThat(readOut()).containsExactly(LOCATION_NOTE)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "cs-w192dp-h192dp-round-watch-xhdpi")
+    fun aRepeatedServiceFailureBelowTheScreenIsReadAgain() {
+        val note = ApplicationProvider.getApplicationContext<Application>().getString(R.string.record_paused_service)
+        state = paused.copy(serviceRefused = true)
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_SERVICE_NOTE).assertIsNotDisplayed()
+        assertThat(readOut()).containsExactly(note)
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_PRIMARY).performClick()
+        assertThat(readOut()).containsExactly(note)
     }
 
     @Test

@@ -87,7 +87,9 @@ sealed interface WatchRecordingState {
          * The watch's storage is full. While recording, fixes since are not written, so not counted;
          * while paused, the pause waits to be written, or a Resume could not be.
          */
-        val storageFull: Boolean = false
+        val storageFull: Boolean = false,
+        /** Each Resume deserves an answer, even when the obstacle stays the same. */
+        val resumeAttempt: Long = 0L
     ) : WatchRecordingState {
         val isPaused: Boolean
             get() = !clock.isRunning

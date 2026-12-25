@@ -15,6 +15,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.model.walkOnEntries
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.follow.WatchLocationSource
@@ -179,8 +180,7 @@ class WatchRecorder @Inject constructor(
     /**
      * A kept walk whose journal would not go; under [mutex]. Sent, it would leave the phone with it
      * and the journal reading as a walk interrupted, which carried on would reach the phone again
-     * longer: so it waits until its journal goes (a later Stop, Start, or launch removes or
-     * replaces the file).
+     * longer. [removeKeptJournal] retries the delete until it succeeds or Start replaces the file.
      */
     private var lingeringJournal: String? = null
     private var fixes: Job? = null
@@ -200,6 +200,9 @@ class WatchRecorder @Inject constructor(
 
     /** The walk was paused because its location feed ended; under [mutex]. */
     private var pausedForLocation = false
+
+    /** Distinguishes successive Resume presses with identical outcomes, under [mutex]. */
+    private var resumeAttempt = 0L
 
     /** When the hiker stopped, and when they walk on; under [mutex]. */
     private val autoPause = WatchAutoPause()
@@ -253,6 +256,7 @@ class WatchRecorder @Inject constructor(
         lingeringJournal = null
         val walk = WatchRecordingSession.begin(began)
         session = walk
+        resumeAttempt = 0L
         pausedForService = false
         pausedForLocation = false
         unwritten.clear()
@@ -274,6 +278,7 @@ class WatchRecorder @Inject constructor(
         val walk = session ?: return@act
         val mark = clock.mark()
         if (!walk.isPaused) return@act
+        resumeAttempt++
         if (locationRefusal() != null) {
             pauseNow(walk, mark.epochMillis, forLocation = true)
             return@act
@@ -370,6 +375,7 @@ class WatchRecorder @Inject constructor(
         entries.forEach(walk::apply)
         interrupted = null
         session = walk
+        resumeAttempt = 0L
         pausedForService = false
         pausedForLocation = false
         unwritten.clear()
@@ -525,7 +531,7 @@ class WatchRecorder @Inject constructor(
         return if (coveredBy != null) {
             // Stopped and kept, then the process died before the journal went: it is done. Until it
             // goes, its walk and every version derived from it wait ([WatchQueueHold.Walk]).
-            lingeringJournal = recovered.walkId.takeUnless { write { journal.remove() } }
+            removeKeptJournal(recovered.walkId)
             WatchRecordingState.Idle()
         } else {
             interrupted = recovered
@@ -536,10 +542,36 @@ class WatchRecorder @Inject constructor(
         }
     }
 
+    /** Retry on the sender's schedule. A later Start owns a new journal and ends this retry. */
+    private suspend fun removeKeptJournal(walkId: String) {
+        if (write { journal.remove() }) return
+        lingeringJournal = walkId
+        scope.launch {
+            var attempts = 0
+            while (true) {
+                delay(WatchWalkRetryPolicy.delayMillis(++attempts))
+                mutex.withLock {
+                    if (lingeringJournal != walkId) return@launch
+                    if (write { journal.remove() }) {
+                        lingeringJournal = null
+                        // Releasing the hold restarts any send that had to skip this walk.
+                        sender.hold(queueHold())
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
     /** Writes a stopped walk to the outbox, then lets its journal go. */
     private suspend fun keep(walk: WatchWalk, distance: Double) {
         if (!walk.isWorthKeeping) {
-            write { journal.remove() }
+            // An empty journal is idle at launch. Never say Stop finished if neither change stuck.
+            if (!write { journal.remove() } && !write { journal.clear() }) {
+                unsaved = walk to distance
+                mutableState.value = WatchRecordingState.Unsaved(distance)
+                return
+            }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
             tapper.tap(RecordingTap.STOPPED)
@@ -549,7 +581,7 @@ class WatchRecorder @Inject constructor(
         if (keptId != null) {
             // A journal that will not go is found beside its kept walk at the next start, and let go;
             // until it goes, the walk is not sent, nor the version a Save kept under a derived id.
-            lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
+            removeKeptJournal(walk.id)
             unsaved = null
             // First, so that the Stop never shows the phone's answer about a version this one replaced.
             sender.kept(keptId)
@@ -830,7 +862,8 @@ class WatchRecorder @Inject constructor(
             isAutoPaused = walk.isAutoPaused,
             serviceRefused = pausedForService,
             locationUnavailable = pausedForLocation,
-            storageFull = storageFull
+            storageFull = storageFull,
+            resumeAttempt = resumeAttempt
         )
     }
 

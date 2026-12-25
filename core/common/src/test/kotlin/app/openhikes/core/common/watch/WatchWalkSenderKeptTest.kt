@@ -163,6 +163,22 @@ class WatchWalkSenderKeptTest {
     }
 
     @Test
+    fun aStoredFileThatCannotBeDeletedIsNotWaitingButItsReplacementIs() = runTest {
+        fixture.outbox.put(shorter)
+        fixture.outbox.failRemovals = true
+        val sender = fixture.started(this)
+        sender.send()
+        runCurrent()
+
+        assertThat(sender.waiting.value.waitingIds).isEmpty()
+        assertThat(fixture.outbox.walk(shorter.id)).isEqualTo(shorter)
+        fixture.outbox.put(longer)
+        sender.reload()
+        assertThat(sender.waiting.value.storedIds).isEmpty()
+        assertThat(sender.waiting.value.waitingIds).containsExactly(longer.id)
+    }
+
+    @Test
     fun aVersionKeptAfterThePhoneStoredAnEarlierOneIsNotCalledStored() = runTest {
         fixture.outbox.put(shorter)
         val sender = fixture.started(this)
