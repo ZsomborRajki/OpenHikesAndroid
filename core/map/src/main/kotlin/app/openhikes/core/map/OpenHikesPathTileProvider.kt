@@ -3,7 +3,6 @@ package app.openhikes.core.map
 import android.os.SystemClock
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesPathTileComposer
-import app.openhikes.core.model.TileAddress
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,7 +47,7 @@ internal class OpenHikesPathTileProvider(
     private val defaultDispatcher: CoroutineDispatcher
 ) : VectorTileProvider {
     override suspend fun loadTile(tile: TileCoordinate): ByteArray {
-        val extrasCoord = extrasTileFor(tile)
+        val extrasCoord = tile.extrasTile(extrasMaxZoom)
         val extras = extrasProvider.loadExtras(extrasCoord)
         val projected = extrasCoord != tile
         val fromExtras = extras.getOrNull()?.let { bytes ->
@@ -67,18 +66,5 @@ internal class OpenHikesPathTileProvider(
         val basemapBytes = basemapProvider.loadTile(tile)
         extrasRetries.record(tile, extras)
         return withContext(defaultDispatcher) { OpenHikesPathTileComposer.composeFromBasemap(basemapBytes) }
-    }
-
-    private fun extrasTileFor(tile: TileCoordinate): TileCoordinate = if (tile.zoomLevel <= extrasMaxZoom) {
-        tile
-    } else {
-        val shift = (tile.zoomLevel - extrasMaxZoom).coerceAtMost(MAX_PARENT_SHIFT)
-        TileCoordinate(zoomLevel = extrasMaxZoom, x = tile.x shr shift, y = tile.y shr shift)
-    }
-
-    private fun TileCoordinate.toTileAddress(): TileAddress = TileAddress(z = zoomLevel, x = x.toInt(), y = y.toInt())
-
-    private companion object {
-        const val MAX_PARENT_SHIFT = 22
     }
 }
