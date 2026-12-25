@@ -51,6 +51,10 @@ internal class AndroidTrailArrivalNotifier @Inject constructor(@ApplicationConte
         manager.notify(NOTIFICATION_ID, notification)
     }
 
+    override fun cancel() {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
     private companion object {
         const val NOTIFICATION_ID = 5102
         const val REQUEST_CODE_OPEN = 5103

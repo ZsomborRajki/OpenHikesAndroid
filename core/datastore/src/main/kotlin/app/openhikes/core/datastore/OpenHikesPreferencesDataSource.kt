@@ -23,17 +23,19 @@ class OpenHikesPreferencesDataSource @Inject constructor(
     private val userPreferences: DataStore<UserPreferences>,
     private val clock: OpenHikesClock
 ) {
-    val userSettings: Flow<UserSettings> = userPreferences.data
+    /** The actual switch, including read failures. A default must never erase the trail being watched. */
+    val trackingSettings: Flow<UserSettings> = userPreferences.data.map { it.toUserSettings() }
+
+    val userSettings: Flow<UserSettings> = trackingSettings
         .catch { exception ->
             if (exception is IOException) {
                 // Defaults stand in for what could not be read, except a consent that sends the
                 // hiker's line away: an unreadable store never grants what it cannot confirm.
-                emit(UserPreferencesSerializer.unreadableRecoveryValue(clock))
+                emit(UserPreferencesSerializer.unreadableRecoveryValue(clock).toUserSettings())
             } else {
                 throw exception
             }
         }
-        .map { prefs -> prefs.toUserSettings() }
 
     suspend fun setShowsHikingRoutes(enabled: Boolean) {
         userPreferences.updateData { prefs ->

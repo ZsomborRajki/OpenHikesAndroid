@@ -239,7 +239,7 @@ class AndroidLocationFeedKeptOnPhoneTest {
     ): AndroidLocationFeed {
         val stored = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = tracking))
         val settings = object : UserSettingsRepository by stored {
-            override val userSettings = stored.userSettings.onStart { settingsRead.await() }
+            override val trackingSettings = stored.trackingSettings.onStart { settingsRead.await() }
         }
         keptOnPhone = LocationsKeptOnPhone(settings, clock, backgroundScope)
         runCurrent()

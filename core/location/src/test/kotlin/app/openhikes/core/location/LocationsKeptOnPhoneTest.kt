@@ -7,6 +7,7 @@ import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -102,11 +104,28 @@ class LocationsKeptOnPhoneTest {
     }
 
     @Test
+    fun aReadErrorKeepsLocationsOnThePhoneUntilTheSwitchCanBeChecked() = runTest(UnconfinedTestDispatcher()) {
+        val stored = LocalFakeUserSettingsRepository(UserSettings())
+        var reads = 0
+        val settings = object : UserSettingsRepository by stored {
+            override val trackingSettings = stored.userSettings.onStart {
+                if (++reads == 1) throw IOException("Busy")
+            }
+        }
+        val kept = LocationsKeptOnPhone(settings, clock, backgroundScope)
+
+        assertThat(kept.keeps(locationNow())).isTrue()
+        advanceTimeBy(TRACKING_READ_RETRY_MILLIS)
+        runCurrent()
+        assertThat(kept.keeps(locationNow())).isFalse()
+    }
+
+    @Test
     fun untilTheSettingsAreReadNothingLeavesAndAsksWait() = runTest(UnconfinedTestDispatcher()) {
         val stored = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = true))
         val read = CompletableDeferred<Unit>()
         val settings = object : UserSettingsRepository by stored {
-            override val userSettings: Flow<UserSettings> = stored.userSettings.onStart { read.await() }
+            override val trackingSettings: Flow<UserSettings> = stored.userSettings.onStart { read.await() }
         }
         val kept = LocationsKeptOnPhone(settings, clock, backgroundScope)
         kept.onAppForegrounded()

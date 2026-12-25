@@ -8,7 +8,16 @@ import java.util.Collections
 class FakeTrailArrivalNotifier : TrailArrivalNotifier {
     val notified: MutableList<ArmedTrail> = Collections.synchronizedList(mutableListOf())
 
+    @Volatile
+    var showing: ArmedTrail? = null
+        private set
+
     override fun notifyArrival(armed: ArmedTrail) {
         notified += armed
+        showing = armed
+    }
+
+    override fun cancel() {
+        showing = null
     }
 }

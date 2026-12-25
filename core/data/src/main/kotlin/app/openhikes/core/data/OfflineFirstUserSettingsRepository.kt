@@ -24,6 +24,8 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
     regionalUnits: RegionalUnitsSource,
     private val darkModeAtLaunch: DarkModeAtLaunch
 ) : UserSettingsRepository {
+    override val trackingSettings: Flow<UserSettings> = preferencesDataSource.trackingSettings
+
     override val userSettings: Flow<UserSettings> = combine(
         preferencesDataSource.userSettings,
         regionalUnits.changes,
