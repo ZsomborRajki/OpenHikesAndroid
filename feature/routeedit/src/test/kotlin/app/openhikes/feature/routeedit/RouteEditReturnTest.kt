@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -94,10 +95,37 @@ class RouteEditReturnTest {
         assertThat(backStack.toList()).containsExactly(MapHomeRoute, hikeRoute).inOrder()
     }
 
-    private fun startGatedSave() {
+    @Test
+    fun onlyAnOutsideRequestAsksAndStayingPreservesTheEditedRoute() {
+        editRouteEnd()
+        composeRule.runOnIdle { navigator.returnTo(hikeRoute) }
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.runOnIdle {
+            assertThat(navigator.backRequestedOn).isNull()
+            assertThat(viewModel.uiState.value.hasChanges).isTrue()
+            navigator.returnTo(hikeRoute)
+        }
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.waitUntil(TIMEOUT_MILLIS) { backStack.lastOrNull() == hikeRoute }
+        assertThat(write.isCompleted).isFalse()
+    }
+
+    @Test
+    fun backWithChangesLeavesWithoutAQuestion() {
+        editRouteEnd()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { backStack.lastOrNull() == hikeRoute }
+    }
+
+    private fun editRouteEnd() {
         showBackStack()
         composeRule.waitUntil(TIMEOUT_MILLIS) { viewModelOrNull()?.uiState?.value?.trailingCarriedOfferMeters != null }
         composeRule.runOnUiThread { viewModel.onAction(RouteEditAction.RemoveCarriedEnd) }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { viewModel.uiState.value.hasChanges }
+    }
+
+    private fun startGatedSave() {
+        editRouteEnd()
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).performClick()
         composeRule.waitUntil(TIMEOUT_MILLIS) { viewModel.uiState.value.isSaving }
     }

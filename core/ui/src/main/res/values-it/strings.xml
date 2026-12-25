@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Nome dell’escursione</string>
     <string name="activity_stop_clear_name">Cancella il nome dell’escursione</string>
     <string name="activity_stop_save">Salva</string>
+    <string name="form_discard_changes">Vuoi scartare le modifiche non salvate?</string>
+    <string name="form_keep_editing">Continua a modificare</string>
     <string name="activity_stop_discard">Scarta</string>
     <string name="activity_stop_keep">Continua a registrare</string>
     <string name="activity_stop_short_title">Scartare questa registrazione?</string>

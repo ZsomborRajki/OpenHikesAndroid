@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Όνομα πεζοπορίας</string>
     <string name="activity_stop_clear_name">Διαγραφή ονόματος πεζοπορίας</string>
     <string name="activity_stop_save">Αποθήκευση</string>
+    <string name="form_discard_changes">Απόρριψη μη αποθηκευμένων αλλαγών;</string>
+    <string name="form_keep_editing">Συνέχεια επεξεργασίας</string>
     <string name="activity_stop_discard">Απόρριψη</string>
     <string name="activity_stop_keep">Συνέχιση εγγραφής</string>
     <string name="activity_stop_short_title">Απόρριψη αυτής της εγγραφής;</string>

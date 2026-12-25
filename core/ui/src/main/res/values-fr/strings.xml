@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Nom de la randonnée</string>
     <string name="activity_stop_clear_name">Effacer le nom de la randonnée</string>
     <string name="activity_stop_save">Enregistrer</string>
+    <string name="form_discard_changes">Abandonner les modifications non enregistrées ?</string>
+    <string name="form_keep_editing">Continuer à modifier</string>
     <string name="activity_stop_discard">Supprimer</string>
     <string name="activity_stop_keep">Continuer à enregistrer</string>
     <string name="activity_stop_short_title">Supprimer cet enregistrement ?</string>

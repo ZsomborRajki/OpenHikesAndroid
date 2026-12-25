@@ -110,6 +110,8 @@
     <string name="activity_stop_name_label">Название похода</string>
     <string name="activity_stop_clear_name">Очистить название похода</string>
     <string name="activity_stop_save">Сохранить</string>
+    <string name="form_discard_changes">Отменить несохранённые изменения?</string>
+    <string name="form_keep_editing">Продолжить редактирование</string>
     <string name="activity_stop_discard">Удалить</string>
     <string name="activity_stop_keep">Продолжить запись</string>
     <string name="activity_stop_short_title">Удалить эту запись?</string>

@@ -90,7 +90,16 @@ fun AddHikePlaceRoute(
     // The photos of a place being added are attached one by one, and a camera photo may exist
     // nowhere else: leaving before the last one would lose it.
     HoldBackWhileBusy(
-        isBusy = uiState.isSaving || uiState.addedPlaceId != null,
+        isBusy = uiState.isSaving || uiState.addedPlaceId != null || (isBackRequested && uiState.isStagingPhoto),
+        hasChanges = isBackRequested &&
+            (
+                uiState.isNameTyped ||
+                    uiState.note.isNotEmpty() ||
+                    uiState.symbol != TrailPlaceSymbol.VIEWPOINT ||
+                    uiState.stagedPhotos.isNotEmpty() ||
+                    coordinate.value.latitude != initialLatitude ||
+                    coordinate.value.longitude != initialLongitude
+                ),
         hasQuestion = uiState.showSaveRefusal || uiState.photoAttachFailureCount > 0,
         isBackRequested = isBackRequested,
         onBack = onCancel,
