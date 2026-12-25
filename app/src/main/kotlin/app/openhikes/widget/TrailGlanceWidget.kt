@@ -119,7 +119,8 @@ class TrailGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
 
-    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(MEDIUM_SIZE, LARGE_SIZE))
+    override val previewSizeMode: PreviewSizeMode =
+        SizeMode.Responsive(setOf(DpSize(300.dp, 155.dp), DpSize(300.dp, 300.dp)))
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         val units = context.widgetPreviewUnits()
