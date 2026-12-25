@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Pesquisar trilhos e locais</string>
-    <string name="hikes_search_clear_description">Limpar pesquisa</string>
-    <string name="hikes_settings_description">Definições</string>
     <string name="hikes_import_gpx">Importar GPX</string>
     <string name="hikes_importing">A importar GPX…</string>
-    <string name="hikes_your_hikes_header">As suas caminhadas</string>
     <string name="hikes_sort_content_description">Ordenar caminhadas</string>
     <string name="hikes_sort_newest">Mais recentes primeiro</string>
     <string name="hikes_sort_alphabetical">Nome</string>
@@ -59,9 +55,6 @@
     </plurals>
     <string name="hikes_empty_title">As suas caminhadas ficam neste dispositivo</string>
     <string name="hikes_empty_body">Privado, local e pronto a usar offline. Importe um trilho GPX para ver o percurso, o perfil de elevação e as estatísticas.</string>
-    <string name="hikes_search_no_results_title">Nenhuma caminhada guardada corresponde a “%1$s”</string>
-    <string name="hikes_search_no_results_body">Experimente outro nome ou limpe a pesquisa para ver todas as caminhadas guardadas.</string>
-    <string name="hikes_search_clear_button">Limpar pesquisa</string>
     <string name="hikes_import_error_multiple_tracks">Este ficheiro GPX contém mais do que um traçado.</string>
     <string name="hikes_import_error_no_usable_points">Não foram encontrados pontos de traçado utilizáveis neste ficheiro.</string>
     <string name="hikes_import_error_too_large">Este ficheiro é demasiado grande para importar.</string>

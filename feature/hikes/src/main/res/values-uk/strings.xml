@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Пошук стежок і місць</string>
-    <string name="hikes_search_clear_description">Очистити пошук</string>
-    <string name="hikes_settings_description">Налаштування</string>
     <string name="hikes_import_gpx">Імпорт GPX</string>
     <string name="hikes_importing">Імпорт GPX…</string>
-    <string name="hikes_your_hikes_header">Ваші походи</string>
     <string name="hikes_sort_content_description">Сортувати походи</string>
     <string name="hikes_sort_newest">Новіші спочатку</string>
     <string name="hikes_sort_alphabetical">Назва</string>
@@ -60,9 +56,6 @@
     </plurals>
     <string name="hikes_empty_title">Ваші походи залишаються на цьому пристрої</string>
     <string name="hikes_empty_body">Приватно, локально й готово до роботи офлайн. Імпортуйте стежку GPX, щоб побачити її маршрут, профіль висот і статистику.</string>
-    <string name="hikes_search_no_results_title">Немає збережених походів за запитом «%1$s»</string>
-    <string name="hikes_search_no_results_body">Спробуйте іншу назву або очистьте пошук, щоб побачити всі збережені походи.</string>
-    <string name="hikes_search_clear_button">Очистити пошук</string>
     <string name="hikes_import_error_multiple_tracks">Цей файл GPX містить більше одного треку.</string>
     <string name="hikes_import_error_no_usable_points">У цьому файлі не знайдено придатних точок треку.</string>
     <string name="hikes_import_error_too_large">Цей файл завеликий для імпорту.</string>

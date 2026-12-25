@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Rechercher des sentiers et des lieux</string>
-    <string name="hikes_search_clear_description">Effacer la recherche</string>
-    <string name="hikes_settings_description">Paramètres</string>
     <string name="hikes_import_gpx">Importer un GPX</string>
     <string name="hikes_importing">Importation du GPX…</string>
-    <string name="hikes_your_hikes_header">Vos randonnées</string>
     <string name="hikes_sort_content_description">Trier les randonnées</string>
     <string name="hikes_sort_newest">Plus récentes d’abord</string>
     <string name="hikes_sort_alphabetical">Nom</string>
@@ -59,9 +55,6 @@
     </plurals>
     <string name="hikes_empty_title">Vos randonnées restent sur cet appareil</string>
     <string name="hikes_empty_body">Privées, locales et disponibles hors ligne. Importez un sentier GPX pour voir son itinéraire, son profil d’altitude et ses statistiques.</string>
-    <string name="hikes_search_no_results_title">Aucune randonnée enregistrée pour « %1$s »</string>
-    <string name="hikes_search_no_results_body">Essayez un autre nom ou effacez la recherche pour voir toutes les randonnées enregistrées.</string>
-    <string name="hikes_search_clear_button">Effacer la recherche</string>
     <string name="hikes_import_error_multiple_tracks">Ce fichier GPX contient plus d’une trace.</string>
     <string name="hikes_import_error_no_usable_points">Aucun point de trace utilisable n’a été trouvé dans ce fichier.</string>
     <string name="hikes_import_error_too_large">Ce fichier est trop volumineux pour être importé.</string>

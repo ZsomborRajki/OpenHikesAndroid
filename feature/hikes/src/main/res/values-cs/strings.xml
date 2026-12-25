@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Hledat trasy a místa</string>
-    <string name="hikes_search_clear_description">Vymazat hledání</string>
-    <string name="hikes_settings_description">Nastavení</string>
     <string name="hikes_import_gpx">Importovat GPX</string>
     <string name="hikes_importing">Importování GPX…</string>
-    <string name="hikes_your_hikes_header">Vaše túry</string>
     <string name="hikes_sort_content_description">Seřadit túry</string>
     <string name="hikes_sort_newest">Od nejnovějších</string>
     <string name="hikes_sort_alphabetical">Název</string>
@@ -60,9 +56,6 @@
     </plurals>
     <string name="hikes_empty_title">Vaše túry zůstávají v tomto zařízení</string>
     <string name="hikes_empty_body">Soukromě, lokálně a připraveno offline. Importujte trasu GPX a uvidíte její průběh, výškový profil a statistiky.</string>
-    <string name="hikes_search_no_results_title">Žádné uložené túry odpovídající „%1$s“</string>
-    <string name="hikes_search_no_results_body">Zkuste jiný název nebo vymažte hledání a uvidíte všechny uložené túry.</string>
-    <string name="hikes_search_clear_button">Vymazat hledání</string>
     <string name="hikes_import_error_multiple_tracks">Tento soubor GPX obsahuje víc než jednu stopu.</string>
     <string name="hikes_import_error_no_usable_points">V tomto souboru nebyly nalezeny žádné použitelné body stopy.</string>
     <string name="hikes_import_error_too_large">Tento soubor je příliš velký na import.</string>

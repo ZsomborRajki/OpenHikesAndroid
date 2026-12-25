@@ -1,6 +1,5 @@
 package app.openhikes.feature.community
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -45,18 +44,6 @@ internal enum class HeaderReorderControl {
             canReorder -> REORDER
             else -> NONE
         }
-    }
-}
-
-/**
- * The ways out of reorder mode besides *Done*: Back, and typing a title search, whose matches are
- * listed as found and cannot be moved.
- */
-@Composable
-internal fun ReorderModeExits(isReordering: Boolean, isFiltering: Boolean, onExit: () -> Unit) {
-    BackHandler(enabled = isReordering && !isFiltering, onBack = onExit)
-    LaunchedEffect(isFiltering) {
-        if (isFiltering && isReordering) onExit()
     }
 }
 

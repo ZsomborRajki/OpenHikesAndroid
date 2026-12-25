@@ -57,8 +57,6 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.ui.components.FirstRunTipCard
-import app.openhikes.feature.hikes.HikeLibraryScreen
-import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.MapCommunityChromeState
 import app.openhikes.shell.MapTipChromeState
@@ -216,21 +214,7 @@ private fun FirstRunTipShellPreviewHost(
                 onSyncBackStack = {},
                 onSearchQueryChange = {},
                 onClearSearch = {},
-                homeContent = { scope ->
-                    HikeLibraryScreen(
-                        uiState = HikeLibraryUiState(),
-                        searchQuery = scope.searchQueryState.value,
-                        showSearchHeader = scope.showsInlineSearch,
-                        onSearchQueryChange = scope.onSearchQueryChange,
-                        onClearSearch = scope.onClearSearch,
-                        onSearchFocusChanged = scope.onSearchFocusChanged,
-                        onOpenSettings = scope.onOpenSettings,
-                        onOpenHike = scope.onOpenHike,
-                        onRequestDelete = {},
-                        onConfirmDelete = {},
-                        onCancelDelete = {}
-                    )
-                }
+                homeContent = { scope -> PreviewHomeContent(scope) }
             )
         }
     }

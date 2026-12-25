@@ -54,7 +54,6 @@ class CommunityBrowseReorderTest {
 
     private var order by mutableStateOf(CommunityHandOrder.None)
     private var isReordering by mutableStateOf(false)
-    private var query by mutableStateOf("")
     private val opened = mutableListOf<String>()
 
     private fun showList(activeHike: ActiveCommunityHikeBanner? = null, height: Dp? = null) {
@@ -65,13 +64,11 @@ class CommunityBrowseReorderTest {
                         uiState = CommunityBrowseUiState(
                             phase = CommunityBrowsePhase.LOADED,
                             listings = order.arranged(found),
-                            matchingListings = found.take(1),
                             areaName = "Berchtesgaden",
                             distanceUnit = DistanceUnit.METRIC,
                             activeHike = activeHike,
                             isReordering = isReordering
                         ),
-                        searchQuery = query,
                         onSelectListing = { opened += it.id },
                         onOpenActiveHike = {},
                         onRetry = {},
@@ -141,20 +138,6 @@ class CommunityBrowseReorderTest {
         assertThat(rowsTopToBottom()).containsExactly(found[2].id, found[0].id, found[1].id).inOrder()
         // TalkBack reads rows by where they sit, so the row now first offers only a way down.
         assertThat(actionLabels(found[2].id)).containsExactly("Move Lake Trail down")
-    }
-
-    @Test
-    fun aTitleSearchPutsTheControlsAwayAndOffersNoReordering() {
-        isReordering = true
-        showList()
-        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowMoveUp(found[1].id)).assertExists()
-
-        query = "Gorge"
-        composeRule.waitForIdle()
-
-        assertThat(isReordering).isFalse()
-        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_REORDER_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowMoveUp(found[0].id)).assertDoesNotExist()
     }
 
     @Test

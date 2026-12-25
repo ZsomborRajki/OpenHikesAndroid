@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hikes_search_placeholder">Zoek paden en plaatsen</string>
-    <string name="hikes_search_clear_description">Wis zoekopdracht</string>
-    <string name="hikes_settings_description">Instellingen</string>
     <string name="hikes_import_gpx">Importeer GPX</string>
     <string name="hikes_importing">GPX importeren…</string>
-    <string name="hikes_your_hikes_header">Je wandelingen</string>
     <string name="hikes_sort_content_description">Sorteer wandelingen</string>
     <string name="hikes_sort_newest">Nieuwste eerst</string>
     <string name="hikes_sort_alphabetical">Naam</string>
@@ -58,9 +54,6 @@
     </plurals>
     <string name="hikes_empty_title">Je wandelingen blijven op dit apparaat</string>
     <string name="hikes_empty_body">Privé, lokaal en klaar voor offline gebruik. Importeer een GPX-pad om de route, het hoogteprofiel en de statistieken te zien.</string>
-    <string name="hikes_search_no_results_title">Geen bewaarde wandelingen voor ‘%1$s’</string>
-    <string name="hikes_search_no_results_body">Probeer een andere naam of wis je zoekopdracht om alle bewaarde wandelingen te zien.</string>
-    <string name="hikes_search_clear_button">Wis zoekopdracht</string>
     <string name="hikes_import_error_multiple_tracks">Dit GPX-bestand bevat meer dan één track.</string>
     <string name="hikes_import_error_no_usable_points">Er zijn geen bruikbare trackpunten in dit bestand gevonden.</string>
     <string name="hikes_import_error_too_large">Dit bestand is te groot om te importeren.</string>
