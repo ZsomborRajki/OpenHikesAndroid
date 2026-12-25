@@ -171,7 +171,7 @@ class MapShellBasemapTest {
                     mapStyleId = styleId,
                     isSheetBehindStatusBar = false,
                     fillsEntireWindow = false,
-                    isPhotoViewerCoveringMap = false,
+                    hasBlackBackdrop = false,
                     isSystemDark = false
                 )
             ).isTrue()

@@ -76,7 +76,7 @@ class WeatherDaylightAndForecastTest {
     }
 
     @Test
-    fun remainingLightReturnsNullAfterDuskAndArcticHasNoDaylightTimes() {
+    fun remainingLightRunsFromSunriseToDuskAndArcticHasNoDaylightTimes() {
         val daylight = WeatherDaylight(
             sunriseEpochMillis = 100_000L,
             sunsetEpochMillis = 500_000L,
@@ -85,6 +85,8 @@ class WeatherDaylightAndForecastTest {
             lowTemperatureCelsius = 8.0
         )
         assertThat(daylight.hasDaylightTimes).isTrue()
+        assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 99_999L)).isNull()
+        assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 100_000L)).isEqualTo(500L)
         assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 480_000L)).isEqualTo(120L)
         assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 600_000L)).isNull()
         assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 650_000L)).isNull()

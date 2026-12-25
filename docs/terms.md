@@ -43,4 +43,4 @@ OpenHikes for Android is free. It has no subscriptions or in-app purchases, sell
 
 ## 4. Source Code & License
 
-OpenHikes for Android is developed in the [OpenHikesAndroid repository](https://github.com/ZsomborRajki/OpenHikesAndroid).
+OpenHikes for Android is released under the [MIT License](https://github.com/ZsomborRajki/OpenHikesAndroid/blob/main/LICENSE). Its source code is in the [OpenHikesAndroid repository](https://github.com/ZsomborRajki/OpenHikesAndroid).
