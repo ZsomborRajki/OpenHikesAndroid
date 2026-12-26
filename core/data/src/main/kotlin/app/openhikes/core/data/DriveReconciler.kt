@@ -117,7 +117,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val joined = convert { DriveHike.merge(all.distinctBy { it.version }) }
             // All readers keep the same file when an upload was repeated.
             val same = there.filterValues { it == joined }.keys.minByOrNull { it.id }
-            val keep = same ?: publish(before, here, joined)
+            val keep = same ?: publish(before, here, joined, history)
             currentCoroutineContext().ensureActive()
             if (before.hike == joined.hike) {
                 revisions.rememberSync(before.id, history.update(receipt(before.token, joined)))
@@ -245,9 +245,24 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
-        private suspend fun publish(before: LocalDriveHike, here: DriveHike?, result: DriveHike): DriveFile {
+        private suspend fun publish(
+            before: LocalDriveHike,
+            here: DriveHike?,
+            result: DriveHike,
+            history: Receipts
+        ): DriveFile {
             val bytes = convert { codec.encode(result) }
-            if (here != null) save(here, before.token, "")
+            if (here != null) {
+                save(here, before.token, "")
+                // Even a first upload can land without a reply, then be retired by another phone.
+                // Keep the attempted local version through checkpoint loss without treating it as
+                // an agreement. A merged upload may contain remote changes not yet applied here.
+                if (history.agreed == null) {
+                    val owner = connection.fingerprint(before.token)
+                    val attempt = "${before.token}:$owner:pending:${here.version.fingerprint()}"
+                    revisions.rememberSync(before.id, history.update(attempt))
+                }
+            }
             return files.create(access, result.id, bytes)
         }
 
@@ -282,12 +297,12 @@ internal class RoomDriveReconciler @Inject constructor(
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
         private val state = fields.getOrNull(2).orEmpty()
-        val deleted = !state.startsWith("live-")
+        val deleted = state == "deleted" || state.startsWith("retained-")
         var ancestor: DriveVersion? = null
             private set
 
-        fun unchanged(local: LocalDriveHike): Boolean =
-            token == local.token || local.hike?.driveContentDigest() == state.substringAfter('-')
+        fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
+            (token == local.token || local.hike?.driveContentDigest() == state.substringAfter('-'))
 
         fun observe(version: DriveVersion) {
             if (matches && version.fingerprint() == fields.last()) ancestor = version

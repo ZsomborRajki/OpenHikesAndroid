@@ -14,6 +14,71 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveRecoveryTest : RoomDriveFixture() {
     @Test
+    fun losingTheFirstUploadReplyAndCheckpointsCannotBringBackARemovedPlace() = runTest {
+        val first = phone()
+        val second = phone()
+        first.seed()
+        files.afterCreate = { throw IOException("First reply lost") }
+        first.expectRetry()
+        files.afterCreate = {}
+        second.sync()
+        second.places.deleteById("hill", "spring")
+        second.sync()
+        val cloud = remote()
+        assertThat(cloud.hike?.places).isEmpty()
+        first.places.insert(checkNotNull(first.places.getById("spring")).copy(id = "shelter"))
+        first.loseCheckpoints()
+        first.expectRetry()
+        assertThat(first.places.getById("shelter")).isNotNull()
+        assertThat(remote()).isEqualTo(cloud)
+    }
+
+    @Test
+    fun anAttemptThatNeverReachedDriveStillUploadsAfterCheckpointLoss() = runTest {
+        val first = phone()
+        first.seed()
+        files.beforeCreate = { throw IOException("No connection") }
+        first.expectRetry()
+        files.beforeCreate = {}
+        assertThat(files.records).isEmpty()
+        first.loseCheckpoints()
+        first.sync()
+        assertThat(remote().hike).isEqualTo(first.read())
+        assertThat(files.uploads).isEqualTo(1)
+    }
+
+    @Test
+    fun aFailedAttemptNeverProvesThatTheLocalCopyCanBeOverwritten() = runTest {
+        val first = phone()
+        val second = phone()
+        first.seed(trail.copy(customName = "Never uploaded"))
+        files.beforeCreate = { throw IOException("No connection") }
+        first.expectRetry()
+        files.beforeCreate = {}
+        second.seed(trail.copy(customName = "Different copy"))
+        second.sync()
+        first.loseCheckpoints()
+        first.expectRetry()
+        assertThat(first.read()?.customName).isEqualTo("Never uploaded")
+        assertThat(remote().hike?.customName).isEqualTo("Different copy")
+    }
+
+    @Test
+    fun aLostFirstReplyCanRebaseAnEditIfTheAttemptedVersionIsStillListed() = runTest {
+        val first = phone()
+        first.seed()
+        files.afterCreate = { throw IOException("Reply lost") }
+        first.expectRetry()
+        files.afterCreate = {}
+        first.places.updateDetails("spring", "Spring", null, "Offline")
+        first.loseCheckpoints()
+        first.sync()
+        assertThat(remote().hike?.places?.single()?.note).isEqualTo("Offline")
+        assertThat(remote().version.places.values.single().alternatives).isEmpty()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun recoveringOnlyTheLocalDatabaseDoesNotEraseAnUnsentPlace() = runTest {
         val original = phone()
         val accountKeptInPreferences = DriveConnection(files.account, "kept-writer")

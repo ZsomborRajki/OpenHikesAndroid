@@ -247,6 +247,10 @@ in Settings → Backup.
     a matching random token alongside the hike. On restart only a matching token
     completes the checkpoint, even if the hiker made another edit in the meantime.
     Each hike keeps portable receipts for up to eight accounts, newest first.
+    Before the first upload, a provisional receipt identifies the attempted
+    local version. If the reply and the local database are lost, only a matching
+    validated Drive file establishes that base. An empty listing still allows
+    the upload to retry. A conflicting successor without the base is deferred.
     A receipt records the last agreed revision token, an account
     fingerprint scoped to that token, a deletion flag and separate digests of
     the visible content and the canonical joined version. Reconnecting the same
