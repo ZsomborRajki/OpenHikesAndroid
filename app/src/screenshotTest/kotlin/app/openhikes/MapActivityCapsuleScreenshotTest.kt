@@ -80,12 +80,39 @@ fun CapsuleWalkLandscapeSidePanelPreview() {
         walkedHikeId = HikeId("thumsee"),
         walkedHikeTitle = "Thumsee Loop",
         phase = TrailWalkPhase.FOLLOWING,
-        walkStartedAtEpochMillis = 1_781_510_400_000L
+        walkStartedAtEpochMillis = 1_781_510_400_000L,
+        isLocationConfirmed = true,
+        isJunctionWarningsOffered = true
     )
     CapsuleShellPreviewHost(
         widthDp = 800f,
         heightDp = 400f,
         darkTheme = false,
+        walkSession = walkSession,
+        activityChrome = MapActivityChromeState(
+            walkSession = walkSession,
+            walkActiveSecondsProvider = { 1_860.0 }
+        )
+    )
+}
+
+@PreviewTest
+@Preview(name = "Paused Walk Junction Warnings On Dark", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun PausedWalkJunctionWarningsOnDarkPreview() {
+    val walkSession = TrailWalkSessionState(
+        walkedHikeId = HikeId("thumsee"),
+        walkedHikeTitle = "Thumsee Loop",
+        phase = TrailWalkPhase.PAUSED,
+        walkStartedAtEpochMillis = 1_781_510_400_000L,
+        isJunctionWarningsOffered = true,
+        isJunctionWarningsEnabled = true
+    )
+    CapsuleShellPreviewHost(
+        widthDp = 411f,
+        heightDp = 891f,
+        darkTheme = true,
+        mapStyleId = MapStyleId.OPENHIKES_DARK,
         walkSession = walkSession,
         activityChrome = MapActivityChromeState(
             walkSession = walkSession,

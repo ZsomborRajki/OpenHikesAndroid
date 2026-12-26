@@ -3,7 +3,6 @@ package app.openhikes.feature.hikes
 /** A switch in the hike sheet whose change is saved before it takes effect. */
 enum class HikeControl {
     FOLLOW_TRAIL,
-    JUNCTION_WARNINGS,
     PLACE_PINS
 }
 

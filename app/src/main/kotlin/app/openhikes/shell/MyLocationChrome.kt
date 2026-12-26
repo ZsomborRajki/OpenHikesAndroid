@@ -5,10 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,13 +70,11 @@ internal fun MyLocationButton(chrome: MapMyLocationChromeState, modifier: Modifi
             HikerTrackingMode.FOLLOW_HEADING -> R.string.map_my_location_state_heading
         }
     )
-    FloatingActionButton(
+    MapFloatingActionButton(
         onClick = chrome.onTap,
         containerColor = MaterialTheme.colorScheme.mapControlSurface,
         contentColor = if (isTracking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
         modifier = modifier
-            .size(MapActionSize)
             .semantics { stateDescription = stateLabel }
             .testTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON)
     ) {

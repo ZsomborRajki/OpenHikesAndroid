@@ -124,7 +124,7 @@ class HikeDetailRecompositionTest {
         val UNCHANGED_SECTIONS = listOf(
             "SheetHeader",
             "SheetActionChip",
-            "JunctionWarningsChip",
+            "JunctionWarningsNotice",
             "HikeDetailSegmentRow",
             "HikeActiveWalkCard",
             "HikeFollowTrailCard",
@@ -149,7 +149,8 @@ class HikeDetailRecompositionTest {
                     walkedHikeId = hike.id,
                     walkedHikeTitle = hike.title,
                     phase = TrailWalkPhase.PAUSED,
-                    isJunctionWarningsOffered = true
+                    isJunctionWarningsOffered = true,
+                    isJunctionWarningsEnabled = true
                 )
             )
         }

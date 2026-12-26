@@ -16,7 +16,6 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
-import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
@@ -51,9 +50,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The hike sheet's Follow This Trail, Junction Warnings and place Pins switches when their change
- * fails to save, is slow to save, or is overtaken: the switch, the store and the walk engine must
- * end on the same value, and a failure is offered again as state.
+ * The hike sheet's Follow This Trail and place Pins switches must agree with the stored choice
+ * after a slow or superseded write and offer a retry when saving fails.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HikeDetailControlSaveViewModelTest {
@@ -262,65 +260,6 @@ class HikeDetailControlSaveViewModelTest {
     }
 
     @Test
-    fun junctionWarningsThatFailToSaveStayOffWithoutTheTrailDataNoteAndCanBeRetried() = runTest {
-        val viewModel = createViewModel()
-        viewModel.uiState.test {
-            startWalk(viewModel)
-            walkController.setSession(
-                walkController.sessionState.value.copy(junctionCoverage = TrailJunctionCoverage.NONE)
-            )
-            walkController.nextJunctionWarningsSaveFails = true
-
-            viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
-            advanceUntilIdle()
-
-            val failed = expectMostRecentItem()
-            val failedChip = checkNotNull(failed.junctionWarningsChip(viewModel))
-            assertThat(failedChip.isEnabled).isFalse()
-            assertThat(failedChip.coverageNoticeRes).isNull()
-            assertThat(failed.failedControlSaves).containsExactly(HikeControl.JUNCTION_WARNINGS)
-            assertThat(failed.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
-
-            viewModel.onControlSaveAction(HikeControlSaveAction.RETRY)
-            advanceUntilIdle()
-
-            val retried = expectMostRecentItem()
-            assertThat(checkNotNull(retried.junctionWarningsChip(viewModel)).isEnabled).isTrue()
-            assertThat(retried.failedControlSaves).isEmpty()
-            assertThat(walkController.junctionWarningsSaves).containsExactly(true)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun turningWarningsOnAndStraightBackOffDuringASlowSaveEndsWithThemOff() = runTest {
-        val viewModel = createViewModel()
-        viewModel.uiState.test {
-            startWalk(viewModel)
-            val gate = CompletableDeferred<Unit>()
-            walkController.junctionWarningsGate = gate
-
-            viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
-            advanceUntilIdle()
-            val saving = expectMostRecentItem()
-            assertThat(checkNotNull(saving.junctionWarningsChip(viewModel)).isEnabled).isTrue()
-            assertThat(saving.walkSession.isJunctionWarningsEnabled).isFalse()
-            viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
-            advanceUntilIdle()
-            assertThat(checkNotNull(expectMostRecentItem().junctionWarningsChip(viewModel)).isEnabled).isFalse()
-            gate.complete(Unit)
-            advanceUntilIdle()
-
-            val settled = expectMostRecentItem()
-            assertThat(checkNotNull(settled.junctionWarningsChip(viewModel)).isEnabled).isFalse()
-            assertThat(settled.walkSession.isJunctionWarningsEnabled).isFalse()
-            assertThat(walkController.junctionWarningsSaves).containsExactly(true, false).inOrder()
-            assertThat(settled.failedControlSaves).isEmpty()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun pinsThatFailToSaveKeepTheMapPinsAndCanBeRetried() = runTest {
         val viewModel = createViewModel()
         viewModel.uiState.test {
@@ -453,12 +392,6 @@ class HikeDetailControlSaveViewModelTest {
         viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
         advanceUntilIdle()
     }
-
-    private fun HikeDetailUiState.junctionWarningsChip(viewModel: HikeDetailViewModel) = sheetContextActions(
-        onWalkAction = { action -> viewModel.onWalkAction(action) { _, _ -> } },
-        onPlaceAction = {},
-        onPhotoAction = {}
-    ).junctionWarnings
 
     private fun createViewModel(
         hikeRepository: HikeRepository = repo,

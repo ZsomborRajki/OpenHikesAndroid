@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.AppReviewPrompt
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
@@ -131,6 +132,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -214,7 +216,8 @@ class MapShellViewModel internal constructor(
     internal val mapFocusGate: MapFocusGate = MapFocusGate(),
     private val routeShadingState: RouteShadingState = RouteShadingState(),
     recordingEntryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator(),
-    mapStyleIdUntilRead: String = MapStyleCatalog.default.id
+    mapStyleIdUntilRead: String = MapStyleCatalog.default.id,
+    applicationScope: CoroutineScope? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -255,6 +258,7 @@ class MapShellViewModel internal constructor(
         routeShadingState: RouteShadingState,
         recordingEntryCoordinator: RecordingEntryCoordinator,
         darkModeAtLaunch: DarkModeAtLaunch,
+        @ApplicationScope applicationScope: CoroutineScope,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -294,7 +298,8 @@ class MapShellViewModel internal constructor(
         mapFocusGate = mapFocusGate,
         routeShadingState = routeShadingState,
         recordingEntryCoordinator = recordingEntryCoordinator,
-        mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId
+        mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId,
+        applicationScope = applicationScope
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
@@ -303,6 +308,11 @@ class MapShellViewModel internal constructor(
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
+    private val junctionWarnings = MapJunctionWarnings(
+        controller = trailWalkController,
+        scope = viewModelScope,
+        applicationScope = applicationScope ?: viewModelScope
+    )
     private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
@@ -1102,6 +1112,8 @@ class MapShellViewModel internal constructor(
             recordingElapsedSecondsProvider = recordingController::elapsedSeconds,
             walkSession = walkSession,
             walkActiveSecondsProvider = trailWalkController::activeSeconds,
+            shownJunctionWarnings = junctionWarnings.shown,
+            onToggleJunctionWarnings = junctionWarnings::toggle,
             isRecordWaitingFlow = walkSwitchCoordinator.isRecordWaiting,
             onStop = ::onCapsuleStop,
             onTogglePause = activityCapsuleCoordinator::onTogglePause
@@ -1258,7 +1270,10 @@ class MapShellViewModel internal constructor(
         onConfirmEndWalkForRecording = ::onConfirmEndWalkForRecording,
         onCancelEndWalkForRecording = ::onCancelEndWalkForRecording,
         onKeepFollowingOffTrail = ::onKeepFollowingOffTrail,
-        onRecordInsteadFromOffTrail = ::onRecordInsteadFromOffTrail
+        onRecordInsteadFromOffTrail = ::onRecordInsteadFromOffTrail,
+        junctionSaveFailed = junctionWarnings.saveFailed,
+        onRetryJunctionSave = junctionWarnings::retry,
+        onDismissJunctionSaveError = junctionWarnings::dismiss
     )
 
     fun syncBackStack(keysInOrder: List<Any>) {

@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ControlSaveBannerCornerRadius = 16.dp
@@ -87,6 +86,5 @@ internal fun HikeControlSaveBanner(
 @StringRes
 private fun HikeControl.titleRes(): Int = when (this) {
     HikeControl.FOLLOW_TRAIL -> R.string.walk_follow_trail_title
-    HikeControl.JUNCTION_WARNINGS -> CoreUiR.string.sheet_action_junction_warnings
     HikeControl.PLACE_PINS -> R.string.hike_detail_places_pins_label
 }
