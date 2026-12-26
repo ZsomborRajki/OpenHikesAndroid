@@ -57,7 +57,8 @@ class OpenHikesBasemapTileProvider @Inject constructor(
     internal fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = resolver.notingIn(missingTiles)
 
     /** This provider for a picture of the map: what it fetches is not offered for keeping near a hike. */
-    internal fun forPictures(): VectorTileProvider = resolver.forPictures()
+    internal fun forPictures(onDeviceOnly: () -> Boolean = { false }): VectorTileProvider =
+        resolver.forPictures(onDeviceOnly)
 
     /** Whether this device can draw [tile] at its own zoom with no connection. */
     internal suspend fun holds(tile: TileAddress): Boolean = resolver.holds(tile)
@@ -88,7 +89,8 @@ class OpenHikesExtrasTileProvider @Inject constructor(
     internal fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = resolver.notingIn(missingTiles)
 
     /** This provider for a picture of the map: what it fetches is not offered for keeping near a hike. */
-    internal fun forPictures(): VectorTileProvider = resolver.forPictures()
+    internal fun forPictures(onDeviceOnly: () -> Boolean = { false }): VectorTileProvider =
+        resolver.forPictures(onDeviceOnly)
 
     /** Whether this device can draw [tile] at its own zoom with no connection. */
     internal suspend fun holds(tile: TileAddress): Boolean = resolver.holds(tile)
@@ -118,7 +120,7 @@ class OpenHikesExtrasTileProvider @Inject constructor(
 private class VectorTileResolver(
     private val source: KeptTileSource,
     private val readCountry: (TileAddress) -> ByteArray?,
-    private val fetch: suspend (TileAddress) -> VectorTileFetchResult,
+    private val fetch: suspend (TileAddress, () -> Boolean) -> VectorTileFetchResult,
     private val readBrowsed: suspend (TileAddress) -> ByteArray?,
     private val keptTiles: KeptVectorTiles
 ) {
@@ -127,15 +129,36 @@ private class VectorTileResolver(
         resolve(tile, onMissing = { missingTiles.note(asked) })
     }
 
-    fun forPictures() = VectorTileProvider { tile -> resolve(tile, offersForKeeping = false) }
+    // Enforce a background walk's restriction at every tile read. A preflight check cannot
+    // cover extra tiles the renderer asks for, or a cache cleared after that check.
+    fun forPictures(onDeviceOnly: () -> Boolean) = VectorTileProvider { tile ->
+        if (onDeviceOnly()) {
+            val address = tile.toTileAddress()
+            if (!address.isValid) {
+                EMPTY_TILE
+            } else {
+                held(address)
+                    ?: throw TileUnavailableException("No local tile for $address", isOffline = true)
+            }
+        } else {
+            resolve(tile, offersForKeeping = false, onDeviceOnly = onDeviceOnly)
+        }
+    }
 
-    suspend fun holds(address: TileAddress): Boolean =
-        readCountry(address) != null || readBrowsed(address) != null || keptTiles.read(keptKey(address)) != null
+    suspend fun holds(address: TileAddress): Boolean = held(address) != null
 
-    suspend fun resolve(tile: TileCoordinate, offersForKeeping: Boolean = true, onMissing: () -> Unit = {}): ByteArray {
+    private suspend fun held(address: TileAddress): ByteArray? =
+        readCountry(address) ?: readBrowsed(address) ?: keptTiles.read(keptKey(address))
+
+    suspend fun resolve(
+        tile: TileCoordinate,
+        offersForKeeping: Boolean = true,
+        onDeviceOnly: () -> Boolean = { false },
+        onMissing: () -> Unit = {}
+    ): ByteArray {
         val address = tile.toTileAddress()
         return if (address.isValid) {
-            readCountry(address) ?: resolveUndownloaded(address, offersForKeeping, onMissing)
+            readCountry(address) ?: resolveUndownloaded(address, offersForKeeping, onDeviceOnly, onMissing)
         } else {
             EMPTY_TILE
         }
@@ -144,9 +167,10 @@ private class VectorTileResolver(
     private suspend fun resolveUndownloaded(
         address: TileAddress,
         offersForKeeping: Boolean,
+        onDeviceOnly: () -> Boolean,
         onMissing: () -> Unit
     ): ByteArray {
-        val fetched = fetch(address)
+        val fetched = fetch(address, onDeviceOnly)
         val isCurrent = fetched == VectorTileFetchResult.Missing ||
             (fetched is VectorTileFetchResult.Tile && !fetched.isOutdated)
         if (!isCurrent) onMissing()

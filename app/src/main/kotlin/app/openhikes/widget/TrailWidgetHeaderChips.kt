@@ -5,7 +5,6 @@ import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.widget.TrailStatsTextMeasure.Weight
-import kotlin.math.max
 
 /** The recording's mark at the head of the top line, and what stands between it and the temperature. */
 internal const val HEADER_INDICATOR_DP = 12
@@ -28,10 +27,6 @@ internal fun TrailWidgetFoot.headerChips(
     hasIndicator: Boolean = false,
     measure: TrailStatsTextMeasure = PaintTextMeasure
 ): List<FormattedTrailWidgetMetric> {
-    val chipHeightDp = max(
-        TrailWidgetFoot.GLYPH_DP.toFloat(),
-        TrailWidgetFoot.TRAILING_SP * textScale * TrailWidgetFoot.LINE_HEIGHT_FACTOR
-    )
     val indicatorDp = if (hasIndicator) HEADER_INDICATOR_DP + HEADER_GAP_DP else 0
     val temperatureDp = weather?.let { reading ->
         val text = TrailWidgetFormatter.temperatureNarrow(reading, unit)

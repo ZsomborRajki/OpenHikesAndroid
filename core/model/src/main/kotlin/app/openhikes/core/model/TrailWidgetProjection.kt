@@ -21,14 +21,50 @@ data class ProjectedTrailGlyph(
 data class DirectedTrailWidgetRuns(val behind: List<List<WalkSharePoint>>, val ahead: List<List<WalkSharePoint>>)
 
 /**
- * Antimeridian-safe equirectangular projection fitting a widget polyline and optional live fix
- * cleanly into a pixel canvas with padding.
+ * The widget's line, on its own or on the exact Web Mercator camera used for the map behind it.
+ * Both projections split pauses and the two directions of a walk at the same vertices.
  */
 object TrailWidgetProjection {
     private const val MIN_COS_LAT = 0.15
     private const val MIN_BOUNDS_EXTENT = 1e-9
     private const val DEGREES_TO_RADIANS = PI / 180.0
     private const val HALF = 2.0
+
+    /**
+     * The camera for a placed widget. Even the first fix has a neighborhood. Include a matched
+     * bend the simplified line left out, and keep the line alone beyond the map's polar limits.
+     */
+    fun mapView(
+        polyline: List<GeoCoordinate>,
+        liveFix: GeoCoordinate?,
+        card: WalkShareSize,
+        frame: WalkShareRect
+    ): WalkShareMapView? {
+        if (polyline.isEmpty() || frame.width <= 0.0 || frame.height <= 0.0) return null
+        val points = if (liveFix == null) polyline else polyline + liveFix
+        return LibraryFootprint.fromCoordinates(points)?.let { bounds ->
+            WalkShareMapView.fitting(bounds, card, frame)
+        }?.takeIf {
+            it.zoom >= 0.0 && it.originY >= 0.0 && it.originY + card.height * it.scale <= 1.0
+        }
+    }
+
+    /** Project onto the finished picture, including any downscaling for the launcher's bitmap limit. */
+    fun onMap(
+        view: WalkShareMapView,
+        polyline: List<GeoCoordinate>,
+        pauseIndices: List<Int>,
+        liveFix: GeoCoordinate?,
+        position: TrailWidgetPosition?,
+        pixels: WalkShareSize
+    ): ProjectedTrailGlyph? {
+        if (polyline.isEmpty()) return null
+        fun place(coordinate: GeoCoordinate): WalkSharePoint {
+            val point = view.project(coordinate)
+            return WalkSharePoint(point.x * pixels.width / view.card.width, point.y * pixels.height / view.card.height)
+        }
+        return glyph(polyline.map(::place), pauseIndices, liveFix?.let(::place), position)
+    }
 
     fun project(
         polyline: List<GeoCoordinate>,
@@ -85,10 +121,19 @@ object TrailWidgetProjection {
 
         val fittedPoints = rawPoints.subList(0, finitePolyline.size).map(::fit)
         val validPauseIndices = if (finitePolyline.size == polyline.size) pauseIndices else emptyList()
-        val runs = TrailRuns(pointCount = fittedPoints.size, pauseIndices = validPauseIndices)
+        return glyph(fittedPoints, validPauseIndices, validFix?.let { fit(flatten(it)) }, validPosition)
+    }
+
+    private fun glyph(
+        fittedPoints: List<WalkSharePoint>,
+        pauseIndices: List<Int>,
+        liveFixPoint: WalkSharePoint?,
+        position: TrailWidgetPosition?
+    ): ProjectedTrailGlyph {
+        val runs = TrailRuns(pointCount = fittedPoints.size, pauseIndices = pauseIndices)
         val walkedRuns = runs.walkedRuns.map { range -> fittedPoints.subList(range.first, range.last + 1) }
         val pausedStretches = runs.pausedStretches.map { range -> fittedPoints.subList(range.first, range.last + 1) }
-        val liveFixPoint = validFix?.let { fit(flatten(it)) }
+        val validPosition = position?.takeIf { it.distancesMeters.size == fittedPoints.size }
 
         return ProjectedTrailGlyph(
             walkedRuns = walkedRuns,
