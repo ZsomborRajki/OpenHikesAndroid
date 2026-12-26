@@ -101,6 +101,9 @@ class LauncherShortcutsJourneyTest {
         assertThat(shortcuts.getValue(RECORD_HIKE).shortLabel).isEqualTo("Record hike")
         assertThat(shortcuts.getValue(RECORD_HIKE).longLabel).isEqualTo("Record a hike")
         assertThat(shortcuts.getValue(MAKE_TRAIL).longLabel).isEqualTo("Make a trail")
+        // The shortcut service can use the raw resource ID as the package name even when
+        // Intent.parseIntent in this process resolves the string reference correctly.
+        shortcuts.values.forEach { assertThat(it.rawTargetPackage).isEqualTo(context.packageName) }
         assertThat(shortcuts.values.map { it.intent.component }).containsExactly(trampoline, trampoline)
         assertThat(shortcuts.values.map { it.intent.action }).containsExactly(Intent.ACTION_VIEW, Intent.ACTION_VIEW)
         assertThat(shortcuts.getValue(RECORD_HIKE).command()).isEqualTo(QuickSettingsCommand.START_RECORDING)

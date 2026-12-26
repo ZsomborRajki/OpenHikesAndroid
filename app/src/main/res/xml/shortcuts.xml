@@ -20,7 +20,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetClass="app.openhikes.quicksettings.QuickSettingsCommandActivity"
-            android:targetPackage="@string/shortcut_target_package">
+            android:targetPackage="@macro/shortcut_target_package">
             <extra
                 android:name="app.openhikes.quicksettings.extra.COMMAND"
                 android:value="start_recording" />
@@ -35,7 +35,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetClass="app.openhikes.quicksettings.QuickSettingsCommandActivity"
-            android:targetPackage="@string/shortcut_target_package">
+            android:targetPackage="@macro/shortcut_target_package">
             <extra
                 android:name="app.openhikes.quicksettings.extra.COMMAND"
                 android:value="open_trail_maker" />
