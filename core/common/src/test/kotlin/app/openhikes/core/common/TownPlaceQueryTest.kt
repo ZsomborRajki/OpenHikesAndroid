@@ -49,6 +49,17 @@ class TownPlaceQueryTest {
     }
 
     @Test
+    fun onlyACompleteRegionNameForTheSameLocalityOverridesTheMap() {
+        val search = requireNotNull(TownPlaceQuery.from("New Mexico, Las Vegas", "Las Vegas"))
+
+        assertThat(search.namesRegion("Las Vegas", "New Mexico", "US")).isTrue()
+        assertThat(search.namesRegion("Santa Fe", "New Mexico", "US")).isFalse()
+        assertThat(search.namesRegion("Las Vegas", "Mexico", "New Zealand")).isFalse()
+        val street = requireNotNull(TownPlaceQuery.from("Springfield Main", "Springfield"))
+        assertThat(street.namesRegion("Springfield", "Maine")).isFalse()
+    }
+
+    @Test
     fun theTownDoesNotCountAsThePlaceInIt() {
         val search = requireNotNull(TownPlaceQuery.from("Budapest Buda", "Budapest"))
 

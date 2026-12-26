@@ -20,6 +20,14 @@ class TownPlaceQuery private constructor(
 ) {
     private val townName = Regex("""\b${Regex.escape(town)}\b""")
 
+    /** An explicit region identifies the town even if its display address abbreviates that region. */
+    fun namesRegion(locality: String?, vararg regions: String?): Boolean {
+        if (townKey(locality, locale) != town) return false
+        return regions.any { region ->
+            !region.isNullOrBlank() && wordsIn(HikeNameMatch.key(region, locale)) == terms
+        }
+    }
+
     /** A street, landmark or address in the right town that also accounts for the rest of the text. */
     fun matches(place: MapPlaceSuggestion, locality: String?): Boolean {
         if (townKey(locality, locale) != town) return false

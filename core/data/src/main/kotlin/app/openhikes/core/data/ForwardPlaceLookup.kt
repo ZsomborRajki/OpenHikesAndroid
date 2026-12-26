@@ -117,7 +117,7 @@ internal class ForwardPlaceLookup(
         val failure = first.failure ?: worldwide?.failure
         if (originals.isEmpty()) return failure?.let { ForwardPlaceAnswer.Failed(it) } ?: NOTHING_FOUND
 
-        // A provider can put an off-map namesake first. Anchor both replies to the town in sight.
+        // A provider can put an off-map namesake first. Use the town in sight unless the hiker named a region.
         val search = originals.firstNotNullOfOrNull { hit ->
             TownPlaceQuery.from(query, hit.address.locality)?.let { TownSearch(it, hit.address) }
         }
@@ -130,7 +130,8 @@ internal class ForwardPlaceLookup(
         } else {
             matching
         }
-        val found = (best + other)
+        val ranked = best.sortedByDescending { search?.namesRegion(it) == true }
+        val found = (ranked + other)
             .map { it.place }
             .distinct()
             .take(maxResults)
@@ -146,16 +147,21 @@ internal class ForwardPlaceLookup(
     private data class Hit(val place: MapPlaceSuggestion, val address: Address)
 
     private class TownSearch(val query: TownPlaceQuery, private val town: Address) {
+        fun namesRegion(hit: Hit): Boolean = with(hit.address) {
+            query.namesRegion(locality, adminArea, countryName, countryCode)
+        }
+
         fun matches(hit: Hit): Boolean {
+            if (namesRegion(hit)) return true
             val address = hit.address
             val sameCountry = if (town.countryCode.isNullOrBlank() || address.countryCode.isNullOrBlank()) {
                 compatible(town.countryName, address.countryName)
             } else {
                 compatible(town.countryCode, address.countryCode)
             }
+            // County lines can run through a city, as in Kansas City, Missouri.
             return sameCountry &&
                 compatible(town.adminArea, address.adminArea) &&
-                compatible(town.subAdminArea, address.subAdminArea) &&
                 query.matches(hit.place, address.locality)
         }
 

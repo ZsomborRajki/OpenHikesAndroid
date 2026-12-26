@@ -43,6 +43,10 @@ class PlaceSearchRelevanceTest {
     private val street = street("Vásár utca", 47.4933811, 19.0730896)
     private val square = street("Vásár tér", 47.4422693, 19.1449835)
 
+    private val oregon = CommunityMapRegion(GeoCoordinate(45.52, -122.68), latitudeDelta = 0.1, longitudeDelta = 0.1)
+    private val portlandOregon = portland("Oregon", oregon.center)
+    private val portlandMaine = portland("Maine", GeoCoordinate(43.66, -70.26))
+
     @Test
     fun aTownAloneIsNotTheWholeAnswerAndSubmitOpensTheBestSuggestion() = runTest {
         val source = home()
@@ -98,6 +102,81 @@ class PlaceSearchRelevanceTest {
         assertThat(suggestions.await().map { it.title })
             .containsExactly("Vásár utca", "Budapest", "Vásár tér")
             .inOrder()
+    }
+
+    @Test
+    fun aStateNamedInTheQueryOutranksTheTownInSightWithoutARetry() = runTest {
+        val suggestions = async { home().suggest("Portland Maine", oregon) }
+        answer(portlandOregon, portlandMaine)
+
+        assertThat(geocoder.forwardQueries).containsExactly("Portland Maine")
+        assertThat(suggestions.await().map { it.subtitle })
+            .containsExactly("Portland, Maine, United States", "Portland, Oregon, United States")
+            .inOrder()
+    }
+
+    @Test
+    fun aStateNamedInTheQueryAlsoWinsOnRetry() = runTest {
+        val submitted = async { home().resolve("Portland Maine", oregon) }
+        answer(portlandOregon)
+        answer(portlandMaine)
+
+        assertThat((submitted.await() as MapSearchResult.Found).place.subtitle)
+            .isEqualTo("Portland, Maine, United States")
+    }
+
+    @Test
+    fun aCountryNamedInTheQueryCanOverrideTheMapOnRetry() = runTest {
+        val submitted = async { home().resolve("Portland Australia", oregon) }
+        answer(portlandOregon)
+        answer(
+            portland("Victoria", GeoCoordinate(-38.35, 141.60)).apply {
+                countryCode = "AU"
+                countryName = "Australia"
+                setAddressLine(0, "Portland, Victoria, Australia")
+            }
+        )
+
+        assertThat((submitted.await() as MapSearchResult.Found).place.subtitle)
+            .isEqualTo("Portland, Victoria, Australia")
+    }
+
+    @Test
+    fun aStreetAcrossTheCountyLineCanStillBeInTheSameCity() = runTest {
+        val suggestions = async { home().suggest("Kansas City North Oak") }
+        answer(
+            Address(Locale.US).apply {
+                locality = "Kansas City"
+                adminArea = "Missouri"
+                subAdminArea = "Jackson County"
+                countryCode = "US"
+                latitude = 39.10
+                longitude = -94.58
+            }
+        )
+        answer(
+            street("North Oak Trafficway", 39.20, -94.58).apply {
+                locality = "Kansas City"
+                adminArea = "Missouri"
+                subAdminArea = "Clay County"
+                countryCode = "US"
+                countryName = "United States"
+            }
+        )
+
+        assertThat(suggestions.await().map { it.title })
+            .containsExactly("North Oak Trafficway", "Kansas City")
+            .inOrder()
+    }
+
+    private fun portland(state: String, point: GeoCoordinate) = Address(Locale.US).apply {
+        locality = "Portland"
+        adminArea = state
+        countryCode = "US"
+        countryName = "United States"
+        latitude = point.latitude
+        longitude = point.longitude
+        setAddressLine(0, "Portland, $state, United States")
     }
 
     @Test
