@@ -53,22 +53,17 @@ internal class AndroidMapPlaceSearchSource internal constructor(
     )
 
     override suspend fun suggest(query: String, biasRegion: CommunityMapRegion?): List<MapPlaceSuggestion> =
-        when (val answer = placeLookup.find(query, biasRegion, MAX_SUGGESTIONS)) {
+        when (val answer = placeLookup.find(query, biasRegion)) {
             is ForwardPlaceAnswer.Places -> answer.places
             is ForwardPlaceAnswer.Failed -> emptyList()
         }
 
     override suspend fun resolve(query: String, biasRegion: CommunityMapRegion?): MapSearchResult =
-        when (val answer = placeLookup.find(query, biasRegion, MAX_RESOLVE_RESULTS)) {
+        when (val answer = placeLookup.find(query, biasRegion)) {
             is ForwardPlaceAnswer.Places -> answer.places.firstOrNull()?.let { MapSearchResult.Found(it) }
                 ?: MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.NO_RESULTS))
             is ForwardPlaceAnswer.Failed -> MapSearchResult.Failed(MapSearchFailure(answer.reason))
         }
-
-    private companion object {
-        const val MAX_SUGGESTIONS = 6
-        const val MAX_RESOLVE_RESULTS = 3
-    }
 }
 
 /**

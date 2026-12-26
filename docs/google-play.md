@@ -504,8 +504,10 @@ leaves *data shared*.
    Maps and Trail Maker’s stop search hand it over as the hiker types, after a pause of a fifth or a
    quarter of a second (`HomeSearchViewModel`, `TrailMakerViewModel`), to show the places found, and
    Search Maps hands it over again when the hiker submits. Both also hand over the bounds of the map
-   on screen, to rank places there first, and ask once more without them when no place found is
-   there. Typing into a field that searches for places, and shows the places it finds as the hiker
+   on screen to favor places there, and ask again without them when no place found is there. If
+   the geocoder recognizes a town the hiker typed but misses the place in it, either search can
+   ask once more without bounds, moving the typed town name to the other end of the search text.
+   Typing into a field that searches for places, and shows the places it finds as the hiker
    types, is a specific action of the hiker, and looking up what they type is what they expect it to
    do, so the user-initiated exemption holds for the text and the bounds
    alike, whether or not the geocoder counts as another app. Coordinates handed to it (a forecast sheet’s place name, a stop’s label,
