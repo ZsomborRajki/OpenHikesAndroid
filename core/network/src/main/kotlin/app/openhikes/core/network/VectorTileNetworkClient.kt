@@ -48,18 +48,40 @@ sealed interface VectorTileFetchResult {
 }
 
 /** One tile of the archive [archiveName], and the name its copy is kept under, whatever the archive. */
-private class TileRequest(val url: String, val archiveUrl: String, val archiveName: String, val storedName: String)
+private data class TileRequest(
+    val url: String,
+    val archiveUrl: String,
+    val archiveName: String,
+    val storedName: String,
+    val onDeviceOnly: () -> Boolean
+)
 
 /** `null` where [this] has no tiles at all: extras below their shallowest zoom, or no extras. */
-private fun VectorTileSource.requestFor(address: TileAddress, isExtras: Boolean): TileRequest? {
+private fun VectorTileSource.requestFor(
+    address: TileAddress,
+    isExtras: Boolean,
+    onDeviceOnly: () -> Boolean = { false }
+): TileRequest? {
     val tile = dataTileFor(address)
     val place = "${tile.z}-${tile.x}-${tile.y}"
     val extrasUrl = extrasTileUrl(address)
     val extrasArchive = extras
     return when {
-        !isExtras -> TileRequest(basemapTileUrl(address), basemapUrl, basemapArchiveName, "basemap-$place")
+        !isExtras -> TileRequest(
+            basemapTileUrl(address),
+            basemapUrl,
+            basemapArchiveName,
+            "basemap-$place",
+            onDeviceOnly
+        )
         extrasArchive == null || extrasUrl == null -> null
-        else -> TileRequest(extrasUrl, extrasArchive.archiveUrl, extrasArchive.archiveName, "extras-$place")
+        else -> TileRequest(
+            extrasUrl,
+            extrasArchive.archiveUrl,
+            extrasArchive.archiveName,
+            "extras-$place",
+            onDeviceOnly
+        )
     }
 }
 
@@ -93,16 +115,18 @@ class VectorTileNetworkClient @Inject constructor(
 
     private class Download(val result: Deferred<FetchOutcome>, var readers: Int = 0)
 
-    private val inFlight = mutableMapOf<String, Download>()
+    // A widget's live restriction must also govern a producer it joins. Coalesce only readers
+    // with the same restriction, while sharing the same disk and memory caches with every map.
+    private val inFlight = mutableMapOf<TileRequest, Download>()
 
     /** On the monotonic clock: a wall clock set back would leave an archive alone for hours. */
     private val pausedUntilByArchive = ConcurrentHashMap<String, Long>()
 
-    suspend fun fetchBasemapTile(address: TileAddress): VectorTileFetchResult =
-        fetchTile(address = address, isExtras = false)
+    suspend fun fetchBasemapTile(address: TileAddress, onDeviceOnly: () -> Boolean = { false }): VectorTileFetchResult =
+        fetchTile(address = address, onDeviceOnly = onDeviceOnly, isExtras = false)
 
-    suspend fun fetchExtrasTile(address: TileAddress): VectorTileFetchResult =
-        fetchTile(address = address, isExtras = true)
+    suspend fun fetchExtrasTile(address: TileAddress, onDeviceOnly: () -> Boolean = { false }): VectorTileFetchResult =
+        fetchTile(address = address, onDeviceOnly = onDeviceOnly, isExtras = true)
 
     /**
      * The basemap tile at [address] as last browsed, asking the server nothing: empty where the server had
@@ -117,11 +141,15 @@ class VectorTileNetworkClient @Inject constructor(
     fun pauseRemainingMillis(archiveUrl: String): Long =
         pausedUntilByArchive[archiveUrl]?.let { (it - clock.monotonicMillis()).coerceAtLeast(0L) } ?: 0L
 
-    private suspend fun fetchTile(address: TileAddress, isExtras: Boolean): VectorTileFetchResult {
+    private suspend fun fetchTile(
+        address: TileAddress,
+        isExtras: Boolean,
+        onDeviceOnly: () -> Boolean
+    ): VectorTileFetchResult {
         if (!address.isValid) return VectorTileFetchResult.Missing
         val source = archivesManager.activeSource.value
         val result = when {
-            source != null -> fetchOrRefreshOnRetired(source, address, isExtras)
+            source != null -> fetchOrRefreshOnRetired(source, address, isExtras, onDeviceOnly)
             tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed ->
                 VectorTileFetchResult.Unavailable
 
@@ -154,14 +182,16 @@ class VectorTileNetworkClient @Inject constructor(
     private suspend fun fetchOrRefreshOnRetired(
         source: VectorTileSource,
         address: TileAddress,
-        isExtras: Boolean
+        isExtras: Boolean,
+        onDeviceOnly: () -> Boolean
     ): VectorTileFetchResult {
-        val firstOutcome = fetchFromSource(source, address, isExtras)
+        val firstOutcome = fetchFromSource(source, address, isExtras, onDeviceOnly)
         return when {
             firstOutcome != FetchOutcome.Retired -> firstOutcome.toResult()
+            onDeviceOnly() -> VectorTileFetchResult.Offline
             archivesManager.movedFrom(source) -> {
                 val nextSource = archivesManager.activeSource.value
-                nextSource?.let { fetchFromSource(it, address, isExtras).toResult() }
+                nextSource?.let { fetchFromSource(it, address, isExtras, onDeviceOnly).toResult() }
                     ?: VectorTileFetchResult.Unavailable
             }
 
@@ -173,8 +203,12 @@ class VectorTileNetworkClient @Inject constructor(
     private suspend fun fetchFromSource(
         source: VectorTileSource,
         address: TileAddress,
-        isExtras: Boolean
-    ): FetchOutcome = source.requestFor(address, isExtras)?.let { fetchCoalesced(it) } ?: FetchOutcome.Missing
+        isExtras: Boolean,
+        onDeviceOnly: () -> Boolean
+    ): FetchOutcome {
+        val request = source.requestFor(address, isExtras, onDeviceOnly) ?: return FetchOutcome.Missing
+        return fetchCoalesced(request)
+    }
 
     // Lookup and admission share the lock. A reader can see either the producer or the result it
     // left in memory, with no gap between a miss and joining. No I/O runs under this lock.
@@ -182,7 +216,7 @@ class VectorTileNetworkClient @Inject constructor(
         val url = request.url
         val download = synchronized(admissionLock) {
             browsedTiles.inMemory(url)?.let { return outcomeOf(it) }
-            inFlight.getOrPut(url) {
+            inFlight.getOrPut(request) {
                 Download(applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) { load(request) })
             }.also { it.readers++ }
         }
@@ -191,7 +225,7 @@ class VectorTileNetworkClient @Inject constructor(
         } finally {
             val abandoned = synchronized(admissionLock) {
                 download.readers--
-                if (download.readers == 0 || download.result.isCompleted) inFlight.remove(url, download)
+                if (download.readers == 0 || download.result.isCompleted) inFlight.remove(request, download)
                 download.readers == 0
             }
             if (abandoned) download.result.cancel()
@@ -206,7 +240,7 @@ class VectorTileNetworkClient @Inject constructor(
             browsedTiles.holdInMemory(request.url, stored, clears)
             return outcomeOf(stored.bytes)
         }
-        val outcome = executeWithSingleConnectionRetry(request.url, request.archiveUrl)
+        val outcome = executeWithSingleConnectionRetry(request)
         val bytes = when (outcome) {
             is FetchOutcome.Tile -> outcome.bytes
             FetchOutcome.Missing -> EMPTY_TILE
@@ -223,8 +257,9 @@ class VectorTileNetworkClient @Inject constructor(
         return outcome
     }
 
-    private suspend fun executeWithSingleConnectionRetry(url: String, archiveUrl: String): FetchOutcome =
+    private suspend fun executeWithSingleConnectionRetry(request: TileRequest): FetchOutcome =
         withContext(ioDispatcher) {
+            val archiveUrl = request.archiveUrl
             var attempt = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -236,7 +271,8 @@ class VectorTileNetworkClient @Inject constructor(
                 val pausedFor = pauseRemainingMillis(archiveUrl)
                 if (pausedFor > 0L) return@withContext FetchOutcome.Paused(pausedFor)
                 try {
-                    return@withContext executeOnce(url = url, archiveUrl = archiveUrl)
+                    if (request.onDeviceOnly()) return@withContext FetchOutcome.Offline
+                    return@withContext executeOnce(url = request.url, archiveUrl = archiveUrl)
                 } catch (_: IOException) {
                     if (!tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
                         return@withContext FetchOutcome.Offline

@@ -74,6 +74,26 @@ internal class BackgroundTrailArrivalTest : BackgroundTrailFixture() {
     }
 
     @Test
+    fun widgetMapsStayLocalFromArrivalThroughTheFinalRedrawUntilTheAppOpens() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        assertThat(controller.keepsWidgetMapsOnPhone()).isTrue()
+        controller.onAppForegrounded()
+        controller.onAppBackgrounded()
+        assertThat(controller.keepsWidgetMapsOnPhone()).isFalse()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(controller.keepsWidgetMapsOnPhone()).isTrue()
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+        assertThat(controller.keepsWidgetMapsOnPhone()).isTrue()
+        controller.endWalk(null)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.keepsWidgetMapsOnPhone()).isTrue()
+        controller.onAppForegrounded()
+        assertThat(controller.keepsWidgetMapsOnPhone()).isFalse()
+    }
+
+    @Test
     fun aClockPutRightWhileTheHikerSetsOffStillStartsTheWalk() = runTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))

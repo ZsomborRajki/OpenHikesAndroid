@@ -33,7 +33,9 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -272,11 +274,52 @@ class OpenHikesVectorTileProvidersTest {
             )
             val browsed = TileCoordinate(5, 1L, 1L)
             provider.loadTile(browsed)
-            val local = provider.forPictures(onDeviceOnly = true)
+            val local = provider.forPictures { true }
             assertThat(local.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(MVT_BYTES)
             assertThat(local.loadTile(browsed)).isEqualTo(MVT_BYTES)
             val missing = runCatching { local.loadTile(TileCoordinate(5, 2L, 2L)) }.exceptionOrNull()
             assertThat(missing).isInstanceOf(TileUnavailableException::class.java)
+            assertThat(server.requestCount).isEqualTo(1)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aPictureThatBecomesLocalWhileWaitingForNetworkPolicySendsNoTileRequest() = runTest {
+        val waiting = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val policy = object : TileNetworkPolicy by stubPolicy(isOnline = true) {
+            override suspend fun awaitDecision(purpose: TileNetworkPurpose): TileNetworkDecision {
+                waiting.complete(Unit)
+                resume.await()
+                return decide(purpose)
+            }
+        }
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val provider = createBasemapProvider(
+                stubOfflineSource(),
+                policy,
+                server.url("/").toString().trimEnd('/'),
+                StandardTestDispatcher(testScheduler)
+            )
+            var local = false
+            val picture = provider.forPictures { local }
+            val tile = TileCoordinate(5, 1L, 1L)
+            val pending = async { runCatching { picture.loadTile(tile) }.exceptionOrNull() }
+            waiting.await()
+            local = true
+            resume.complete(Unit)
+            assertThat(pending.await()).isInstanceOf(TileUnavailableException::class.java)
+            assertThat(runCatching { picture.loadTile(tile) }.exceptionOrNull())
+                .isInstanceOf(TileUnavailableException::class.java)
+            assertThat(server.requestCount).isEqualTo(0)
+            local = false
+            assertThat(picture.loadTile(tile)).isEqualTo(MVT_BYTES)
             assertThat(server.requestCount).isEqualTo(1)
         } finally {
             server.close()

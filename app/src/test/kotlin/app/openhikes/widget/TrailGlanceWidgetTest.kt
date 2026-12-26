@@ -41,6 +41,7 @@ import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.glance.text.EmittableText
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.ArrivingTrail
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
@@ -355,7 +356,7 @@ class TrailGlanceWidgetTest {
             harness.startAndPump(this)
             val trail = renderer.requests.single()
             assertThat(trail.look).isEqualTo(WalkShareMapLook.LIGHT)
-            assertThat(trail.onDeviceOnly).isFalse()
+            assertThat(trail.onDeviceOnly()).isFalse()
             assertThat(collectTexts(harness.root)).containsAtLeast("8.4 km", renderer.attribution.compactText)
             assertThat(Color.red(mapPixel(harness.root))).isGreaterThan(220)
 
@@ -388,6 +389,30 @@ class TrailGlanceWidgetTest {
             harness.pump(this)
             assertThat(collectTexts(harness.root)).contains("8.4 km")
             assertThat(renderer.requests).hasSize(2)
+        } finally {
+            harness.dispose()
+        }
+    }
+
+    @Test
+    fun anAlreadyQueuedPictureTracksArrivalAndWalkRestrictions() = runTest {
+        val harness = createLiveSessionHarness(StandardTestDispatcher(testScheduler))
+        harness.renderer.neverAnswers = true
+        try {
+            harness.startAndPump(this)
+            val pending = harness.renderer.requests.single()
+            assertThat(pending.onDeviceOnly()).isFalse()
+            val id = TrailWidgetPreviewData.followedTrailSnapshot.hikeId
+            harness.walks.setSession(
+                TrailWalkSessionState(arrivingTrail = ArrivingTrail(id, "Trail"), usesPhoneDataOnly = true)
+            )
+            assertThat(pending.onDeviceOnly()).isTrue()
+            harness.walks.setSession(
+                TrailWalkSessionState(walkedHikeId = id, phase = TrailWalkPhase.FOLLOWING, usesPhoneDataOnly = true)
+            )
+            assertThat(pending.onDeviceOnly()).isTrue()
+            harness.walks.setSession(TrailWalkSessionState())
+            assertThat(pending.onDeviceOnly()).isFalse()
         } finally {
             harness.dispose()
         }
@@ -434,7 +459,7 @@ class TrailGlanceWidgetTest {
         try {
             harness.startAndPump(this)
             val request = harness.renderer.requests.single()
-            assertThat(request.onDeviceOnly).isTrue()
+            assertThat(request.onDeviceOnly()).isTrue()
             assertThat(request.look).isEqualTo(WalkShareMapLook.DARK)
             harness.store.saveRecording(TrailWidgetPreviewData.activeRecordingSnapshot.copy(polyline = emptyList()))
             harness.pump(this)

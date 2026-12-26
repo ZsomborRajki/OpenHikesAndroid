@@ -7,14 +7,15 @@ import app.openhikes.core.model.WalkShareMapView
 
 /**
  * What a map picture is drawn of: the ground [view] shows, in [look], [pixelWidth] by
- * [pixelHeight] pixels. With [onDeviceOnly], even an available connection is off limits.
+ * [pixelHeight] pixels. [onDeviceOnly] is a live restriction, checked again
+ * before each tile request because a background walk can start while a picture waits to draw.
  */
 data class TrailMapPictureRequest(
     val view: WalkShareMapView,
     val look: WalkShareMapLook,
     val pixelWidth: Int,
     val pixelHeight: Int,
-    val onDeviceOnly: Boolean = false
+    val onDeviceOnly: () -> Boolean = { false }
 )
 
 /**

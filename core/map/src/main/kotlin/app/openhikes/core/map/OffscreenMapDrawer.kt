@@ -12,7 +12,7 @@ internal sealed interface OffscreenMapGround {
         val paletteId: OpenHikesVectorPaletteId,
         val reliefStyle: MapReliefStyle?,
         val sourceSpec: OpenHikesVectorSourceSpec,
-        val onDeviceOnly: Boolean = false
+        val onDeviceOnly: () -> Boolean = { false }
     ) : OffscreenMapGround
 
     /** A map another provider serves as a whole style, at [url]. */

@@ -47,37 +47,33 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Singleton
 internal class TrailWidgetMaps @Inject constructor(
     private val renderer: TrailMapPictureRenderer,
-    private val walks: TrailWalkController,
+    walks: TrailWalkController,
     @DefaultDispatcher private val dispatcher: CoroutineDispatcher
 ) {
     val credit = renderer.attribution.compactText
     private val pictures = LruCache<TrailMapPictureRequest, Bitmap>(PICTURES)
     private val drawing = Mutex()
+    private val onDeviceOnly = walks::keepsWidgetMapsOnPhone
 
     fun cached(request: TrailMapPictureRequest): Bitmap? = pictures.get(request)
 
-    suspend fun load(request: TrailMapPictureRequest, hasWalk: Boolean): Bitmap? = withContext(dispatcher) {
+    suspend fun load(request: TrailMapPictureRequest): Bitmap? = withContext(dispatcher) {
         withTimeoutOrNull(DRAWING_LIMIT_MILLIS) {
             drawing.withLock {
-                cached(request) ?: draw(request, hasWalk)?.also { pictures.put(request, it) }
+                cached(request) ?: draw(request)?.also { pictures.put(request, it) }
             }
         }
     }
 
-    private suspend fun draw(request: TrailMapPictureRequest, hasWalk: Boolean): Bitmap? {
-        val session = walks.sessionState.value
-        val onDeviceOnly = (hasWalk || session.isWalkActive || session.isConfirmingArrival) &&
-            walks.keepsPositionOnPhone()
-        return try {
-            renderer.render(if (onDeviceOnly) request.copy(onDeviceOnly = true) else request)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IOException) {
-            null
-        } catch (_: RuntimeException) {
-            // A device unable to start the offscreen renderer still gets the line and clock.
-            null
-        }
+    private suspend fun draw(request: TrailMapPictureRequest): Bitmap? = try {
+        renderer.render(request.copy(onDeviceOnly = onDeviceOnly))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        // A device unable to start the offscreen renderer still gets the line and clock.
+        null
     }
 
     private companion object {
@@ -162,10 +158,9 @@ internal fun rememberTrailWidgetMap(
     return request?.let { picture ->
         // Retry an unavailable map on the next snapshot, even if its line has not moved.
         val updatedAt = trail?.updatedAtEpochMillis ?: recording?.updatedAtEpochMillis
-        val hasWalk = trail?.walk != null || trail?.liveFix != null
         var bitmap by remember(maps, picture) { mutableStateOf(maps.cached(picture)) }
-        LaunchedEffect(maps, picture, hasWalk, updatedAt) {
-            if (bitmap == null) bitmap = maps.load(picture, hasWalk)
+        LaunchedEffect(maps, picture, updatedAt) {
+            if (bitmap == null) bitmap = maps.load(picture)
         }
         bitmap?.let { TrailWidgetMap(it, picture.view, credit, mapFoot) }
     }

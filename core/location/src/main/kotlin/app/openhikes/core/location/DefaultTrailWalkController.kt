@@ -144,6 +144,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     private var openedVisit = 0L
     private val progressStateFlow = MutableStateFlow(TrailWalkProgressState())
 
+    // A cold process may be restoring a background walk or publishing its final widget.
+    // Only opening the app releases that restriction, even after the session is cleared.
+    @Volatile
+    private var widgetMapsOnPhone = true
+
     override val sessionState: StateFlow<TrailWalkSessionState> = sessionStateFlow.asStateFlow()
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
     override val openedTrail: StateFlow<OpenedTrail?> = openedTrailFlow.asStateFlow()
@@ -749,12 +754,16 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
+    override fun keepsWidgetMapsOnPhone(): Boolean =
+        !runtime.isOnScreen && (sessionState.value.isConfirmingArrival || widgetMapsOnPhone)
+
     override fun keepsPositionOnPhone(): Boolean =
         !runtime.isOnScreen && sessionState.value.let { !it.isWalkActive || it.usesPhoneDataOnly }
 
     override fun onAppForegrounded() {
         runtime.isAppInForeground = true
         runtime.hasBeenOnScreen = true
+        widgetMapsOnPhone = false
         applicationScope.launch {
             mutex.withLock {
                 val now = clock.now().toEpochMilli()
@@ -1160,7 +1169,9 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     private fun publishFlowsLocked(nowEpochMillis: Long) {
         keepClockLocked()
-        sessionStateFlow.value = runtime.currentSessionState()
+        val session = runtime.currentSessionState()
+        if (session.isWalkActive && session.usesPhoneDataOnly && !runtime.isOnScreen) widgetMapsOnPhone = true
+        sessionStateFlow.value = session
         progressStateFlow.value = runtime.currentProgressState(nowEpochMillis)
     }
 }

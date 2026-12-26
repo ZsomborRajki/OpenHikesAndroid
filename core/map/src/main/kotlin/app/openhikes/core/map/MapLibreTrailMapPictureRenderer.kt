@@ -39,7 +39,7 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
 
     override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
         if (request.pixelWidth <= 0 || request.pixelHeight <= 0) return null
-        return sourceSpec(request.view, request.onDeviceOnly)?.let { drawer.draw(offscreenRequest(request, it)) }
+        return sourceSpec(request.view, request.onDeviceOnly())?.let { drawer.draw(offscreenRequest(request, it)) }
     }
 
     private suspend fun sourceSpec(view: WalkShareMapView, onDeviceOnly: Boolean): OpenHikesVectorSourceSpec? {
