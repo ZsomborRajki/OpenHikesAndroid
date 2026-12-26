@@ -685,8 +685,9 @@ decision diverges them:
   exercise capabilities use `openhikes://recording/ask-start` and
   `openhikes://recording/ask-stop`, which open the recording screen with the
   question up; pause and resume use `openhikes://recording`. Their targets are
-  `url-template`s, so they need no package name; the static shortcuts name
-  theirs through the per-variant `shortcut_target_package` res value.
+  `url-template`s, so they need no package name. For static shortcuts, AAPT
+  expands the per-variant `shortcut_target_package` macro to the literal
+  application ID so Android never treats a resource ID as the package name.
   `RecentHikeShortcutPublisher` keeps the two most recently opened hikes as
   dynamic shortcuts over `openhikes://hike/<id>`, follows renames, disables
   pins of deleted hikes, and enables them again when the hike is back under

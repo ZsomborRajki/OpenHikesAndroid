@@ -1,4 +1,4 @@
-import com.android.build.api.variant.ResValue
+import org.gradle.work.DisableCachingByDefault
 
 plugins {
     id("openhikes.android.application.compose")
@@ -16,7 +16,6 @@ android {
 
     buildFeatures {
         buildConfig = true
-        resValues = true
     }
 
     defaultConfig {
@@ -92,11 +91,32 @@ androidComponents {
     finalizeDsl { extension ->
         extension.sourceSets.getByName("benchmarkRelease").manifest.srcFile("src/benchmarkRelease/AndroidManifest.xml")
     }
-    // Static launcher shortcuts name their target package, which differs between debug and release.
     onVariants { variant ->
-        variant.resValues.put(
-            variant.makeResValueKey("string", "shortcut_target_package"),
-            variant.applicationId.map { ResValue(it, "Package the static launcher shortcuts open") }
+        val name = variant.name.replaceFirstChar(Char::uppercaseChar)
+        val target = tasks.register<GenerateShortcutTarget>("generate${name}ShortcutTarget") {
+            applicationId.set(variant.applicationId)
+        }
+        checkNotNull(variant.sources.res).addGeneratedSourceDirectory(target, GenerateShortcutTarget::outputDirectory)
+    }
+}
+
+// Android can take a string resource ID literally as the shortcut's targetPackage. AAPT expands
+// a macro to the actual package at link time. AGP's resValue writes <item type="macro">, which
+// its resource merger rejects, so emit the <macro> tag directly.
+@DisableCachingByDefault(because = "Writes one small XML file")
+abstract class GenerateShortcutTarget : DefaultTask() {
+    @get:Input
+    abstract val applicationId: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val output = outputDirectory.file("values/shortcut_target.xml").get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(
+            """<resources><macro name="shortcut_target_package">${applicationId.get()}</macro></resources>"""
         )
     }
 }
