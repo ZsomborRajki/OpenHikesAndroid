@@ -45,6 +45,7 @@ class TownPlaceQueryTest {
 
         assertThat(search.matches(place("New York Public Library", "New York, NY"), "New York")).isTrue()
         assertThat(search.matches(place("Public Library", "New York, NY"), "New York")).isFalse()
+        assertThat(search.matchesRegion(place("Public Library"), "New York", "New York")).isFalse()
         assertThat(search.matches(place("New York", "New York, NY"), "New York")).isFalse()
     }
 
@@ -52,11 +53,21 @@ class TownPlaceQueryTest {
     fun onlyACompleteRegionNameForTheSameLocalityOverridesTheMap() {
         val search = requireNotNull(TownPlaceQuery.from("New Mexico, Las Vegas", "Las Vegas"))
 
-        assertThat(search.namesRegion("Las Vegas", "New Mexico", "US")).isTrue()
-        assertThat(search.namesRegion("Santa Fe", "New Mexico", "US")).isFalse()
-        assertThat(search.namesRegion("Las Vegas", "Mexico", "New Zealand")).isFalse()
+        assertThat(search.matchesRegion(place("Las Vegas"), "Las Vegas", "New Mexico", "US")).isTrue()
+        assertThat(search.matchesRegion(place("Las Vegas"), "Santa Fe", "New Mexico", "US")).isFalse()
+        assertThat(search.matchesRegion(place("Las Vegas"), "Las Vegas", "Mexico", "New Zealand")).isFalse()
         val street = requireNotNull(TownPlaceQuery.from("Springfield Main", "Springfield"))
-        assertThat(street.namesRegion("Springfield", "Maine")).isFalse()
+        assertThat(street.matchesRegion(place("Main"), "Springfield", "Maine")).isFalse()
+    }
+
+    @Test
+    fun aCompoundQueryNeedsContiguousRegionWordsAndTheRemainingPlaceWords() {
+        val search = requireNotNull(TownPlaceQuery.from("Las Vegas New Mexico Old Town", "Las Vegas"))
+        val split = requireNotNull(TownPlaceQuery.from("Las Vegas New Old Mexico Town", "Las Vegas"))
+
+        assertThat(search.matchesRegion(place("Old Town"), "Las Vegas", "New Mexico")).isTrue()
+        assertThat(search.matchesRegion(place("Old Mill"), "Las Vegas", "New Mexico")).isFalse()
+        assertThat(split.matchesRegion(place("Old Town"), "Las Vegas", "New Mexico")).isFalse()
     }
 
     @Test

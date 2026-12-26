@@ -2,6 +2,7 @@ package app.openhikes.core.common
 
 import app.openhikes.core.model.HikeNameMatch
 import app.openhikes.core.model.MapPlaceSuggestion
+import java.util.Collections
 import java.util.Locale
 
 /**
@@ -20,22 +21,28 @@ class TownPlaceQuery private constructor(
 ) {
     private val townName = Regex("""\b${Regex.escape(town)}\b""")
 
-    /** An explicit region identifies the town even if its display address abbreviates that region. */
-    fun namesRegion(locality: String?, vararg regions: String?): Boolean {
+    /** A complete region name can disambiguate a town. The place must still explain every other word. */
+    fun matchesRegion(place: MapPlaceSuggestion, locality: String?, vararg regions: String?): Boolean {
         if (townKey(locality, locale) != town) return false
         return regions.any { region ->
-            !region.isNullOrBlank() && wordsIn(HikeNameMatch.key(region, locale)) == terms
+            val key = townKey(region, locale)
+            val words = wordsIn(key)
+            if (key == town || words.isEmpty()) return@any false
+            val start = Collections.indexOfSubList(terms, words)
+            start >= 0 && matchesTerms(place, terms.take(start) + terms.drop(start + words.size))
         }
     }
 
     /** A street, landmark or address in the right town that also accounts for the rest of the text. */
-    fun matches(place: MapPlaceSuggestion, locality: String?): Boolean {
-        if (townKey(locality, locale) != town) return false
+    fun matches(place: MapPlaceSuggestion, locality: String?): Boolean =
+        townKey(locality, locale) == town && matchesTerms(place, terms)
+
+    private fun matchesTerms(place: MapPlaceSuggestion, required: List<String>): Boolean {
         // Keep “New York” in “New York Public Library”, but never count the locality itself twice.
         val title = townKey(place.title, locale).takeUnless { it == town }.orEmpty()
         val address = HikeNameMatch.key(place.subtitle, locale).replace(townName, " ")
         val words = wordsIn("$title $address")
-        return terms.all { term -> words.any { it.startsWith(term) } }
+        return required.all { term -> words.any { it.startsWith(term) } }
     }
 
     companion object {

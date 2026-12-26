@@ -126,6 +126,40 @@ class PlaceSearchRelevanceTest {
     }
 
     @Test
+    fun aNamedStateAndLandmarkTogetherOutrankTheTownOnTheMap() = runTest {
+        val oldPort = portland("Maine", GeoCoordinate(43.65, -70.25)).apply {
+            featureName = "Old Port"
+            setAddressLine(0, "Old Port, Portland, ME")
+        }
+        val suggestions = async { home().suggest("Portland Maine Old Port", oregon) }
+        answer(portlandOregon, portlandMaine, oldPort)
+
+        assertThat(geocoder.forwardQueries).containsExactly("Portland Maine Old Port")
+        assertThat(suggestions.await().first().title).isEqualTo("Old Port")
+    }
+
+    @Test
+    fun aStateMatchAloneCannotSatisfyALandmarkSearchOnRetry() = runTest {
+        val suggestions = async { home().suggest("Portland Maine Old Port", oregon) }
+        answer(portlandOregon)
+        answer(
+            portlandMaine,
+            portland("Maine", GeoCoordinate(43.65, -70.25)).apply { featureName = "Old Port" }
+        )
+
+        assertThat(suggestions.await().map { it.title }).containsExactly("Old Port", "Portland").inOrder()
+    }
+
+    @Test
+    fun aSharedCountryCannotOverrideAConflictingStateForALandmark() = runTest {
+        val suggestions = async { home().suggest("Portland US Old Port", oregon) }
+        answer(portlandOregon)
+        answer(portlandMaine.apply { featureName = "Old Port" })
+
+        assertThat(suggestions.await().single().subtitle).isEqualTo("Portland, Oregon, United States")
+    }
+
+    @Test
     fun aCountryNamedInTheQueryCanOverrideTheMapOnRetry() = runTest {
         val submitted = async { home().resolve("Portland Australia", oregon) }
         answer(portlandOregon)

@@ -130,7 +130,7 @@ internal class ForwardPlaceLookup(
         } else {
             matching
         }
-        val ranked = best.sortedByDescending { search?.namesRegion(it) == true }
+        val ranked = best.sortedByDescending { search?.matchesRegion(it) == true }
         val found = (ranked + other)
             .map { it.place }
             .distinct()
@@ -147,23 +147,30 @@ internal class ForwardPlaceLookup(
     private data class Hit(val place: MapPlaceSuggestion, val address: Address)
 
     private class TownSearch(val query: TownPlaceQuery, private val town: Address) {
-        fun namesRegion(hit: Hit): Boolean = with(hit.address) {
-            query.namesRegion(locality, adminArea, countryName, countryCode)
+        fun matchesRegion(hit: Hit): Boolean = with(hit.address) {
+            // A shared country alone cannot distinguish two Springfields in different states.
+            if (sameCountry(hit.address) && !compatible(town.adminArea, adminArea)) {
+                query.matchesRegion(hit.place, locality, adminArea)
+            } else {
+                query.matchesRegion(hit.place, locality, adminArea, countryName, countryCode)
+            }
         }
 
         fun matches(hit: Hit): Boolean {
-            if (namesRegion(hit)) return true
+            if (matchesRegion(hit)) return true
             val address = hit.address
-            val sameCountry = if (town.countryCode.isNullOrBlank() || address.countryCode.isNullOrBlank()) {
+            // County lines can run through a city, as in Kansas City, Missouri.
+            return sameCountry(address) &&
+                compatible(town.adminArea, address.adminArea) &&
+                query.matches(hit.place, address.locality)
+        }
+
+        private fun sameCountry(address: Address): Boolean =
+            if (town.countryCode.isNullOrBlank() || address.countryCode.isNullOrBlank()) {
                 compatible(town.countryName, address.countryName)
             } else {
                 compatible(town.countryCode, address.countryCode)
             }
-            // County lines can run through a city, as in Kansas City, Missouri.
-            return sameCountry &&
-                compatible(town.adminArea, address.adminArea) &&
-                query.matches(hit.place, address.locality)
-        }
 
         // Geocoder fields are optional. Only explicit disagreements rule a place out.
         private fun compatible(first: String?, second: String?): Boolean =
