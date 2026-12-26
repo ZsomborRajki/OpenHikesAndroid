@@ -58,6 +58,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.ui.haptics.withChoiceHaptics
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -232,7 +233,7 @@ private fun WalkShareTopBar(uiState: WalkShareUiState, onAction: (WalkShareActio
         Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f)) {
             WalkShareFormatPicker(
                 format = uiState.layout.format,
-                onSelectFormat = { onAction(WalkShareAction.SetFormat(it)) }
+                onSelectFormat = withChoiceHaptics(uiState.layout.format) { onAction(WalkShareAction.SetFormat(it)) }
             )
         }
         WalkShareLayoutMenu(uiState = uiState, onAction = onAction)

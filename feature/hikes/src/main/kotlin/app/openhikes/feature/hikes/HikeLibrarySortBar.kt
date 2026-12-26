@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.ui.haptics.withChoiceHaptics
+import app.openhikes.core.ui.haptics.withToggleHaptics
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SortBarGap = 8.dp
@@ -117,13 +119,13 @@ internal fun HikeLibrarySortBar(
                         sort = sort,
                         isCustomOrder = isCustomOrder,
                         canReorder = canReorder,
-                        onSelectSort = onSelectSort,
+                        onSelectSort = withChoiceHaptics(sort.takeUnless { isCustomOrder }, onSelectSort),
                         onEnterReorderMode = onEnterReorderMode
                     )
                 }
             }
             Spacer(modifier = Modifier.width(SortBarGap))
-            HistoryToggle(isOn = isHistoryShown, onToggle = onToggleHistory)
+            HistoryToggle(isOn = isHistoryShown, onToggle = withToggleHaptics(isHistoryShown, onToggleHistory))
         }
     }
 }

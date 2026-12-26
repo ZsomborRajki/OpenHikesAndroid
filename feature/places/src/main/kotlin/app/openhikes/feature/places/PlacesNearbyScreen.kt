@@ -42,6 +42,7 @@ import app.openhikes.core.ui.components.PlaceFilterSaveBanner
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceKindChips
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -65,6 +66,7 @@ fun PlacesNearbyRoute(
     },
     openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
+    InteractionHapticsEffect(viewModel.haptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingLongPressCoordinate by viewModel.pendingLongPressCoordinate.collectAsStateWithLifecycle()
     val context = LocalContext.current

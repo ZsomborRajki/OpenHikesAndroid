@@ -3,11 +3,14 @@ package app.openhikes.feature.routeedit
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,6 +31,7 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.RecordingHapticFeedback
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -51,6 +55,7 @@ class RouteTrimDragTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val feedback = RecordingHapticFeedback()
     private var editRuns: ComposableRunWatch? = null
     private var generation by mutableIntStateOf(0)
     private lateinit var view: View
@@ -109,6 +114,7 @@ class RouteTrimDragTest {
             up()
         }
         composeRule.waitForIdle()
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.ContextClick)
         val leftReleased = handleLeft()
         assertThat(leftReleased).isLessThan(leftDragged)
         assertShowsRange(viewModel, frameDragged)
@@ -123,6 +129,8 @@ class RouteTrimDragTest {
 
         generation += 1
         composeRule.waitForIdle()
+        assertThat(feedback.types)
+            .containsExactlyElementsIn(List(1 + ACCESSIBILITY_STEPS) { HapticFeedbackType.ContextClick })
         assertThat(handleLeft()).isEqualTo(leftStepped)
         assertShowsRange(viewModel, frameDragged)
 
@@ -133,6 +141,7 @@ class RouteTrimDragTest {
             up()
         }
         composeRule.waitForIdle()
+        assertThat(feedback.types).hasSize(2 + ACCESSIBILITY_STEPS)
         assertThat(handleLeft()).isLessThan(leftStepped)
         assertShowsRange(viewModel, frameDragged)
     }
@@ -186,8 +195,10 @@ class RouteTrimDragTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 view = LocalView.current
-                key(generation) {
-                    RouteEditRoute(hikeId = hike.id, onBack = {}, onDone = {}, viewModel = viewModel)
+                CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                    key(generation) {
+                        RouteEditRoute(hikeId = hike.id, onBack = {}, onDone = {}, viewModel = viewModel)
+                    }
                 }
             }
         }

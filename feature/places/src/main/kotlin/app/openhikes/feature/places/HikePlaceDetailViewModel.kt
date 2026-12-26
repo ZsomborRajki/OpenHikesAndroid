@@ -40,6 +40,8 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -141,6 +143,7 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
 
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
+    internal val pinHaptics = pendingOpenPlaceIdState.hapticsOnChange(InteractionHaptic.TARGET_HIT)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
 
     /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */

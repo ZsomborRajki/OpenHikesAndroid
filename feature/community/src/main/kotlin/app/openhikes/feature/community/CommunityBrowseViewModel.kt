@@ -16,6 +16,8 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -75,6 +77,8 @@ class CommunityBrowseViewModel @Inject constructor(
     private val mapCameraTracker: MapCameraTracker,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
+    internal val moveHaptics = sessionStore.handOrder.hapticsOnChange(InteractionHaptic.MOVED)
+
     private val importedMapFlow = hikeRepository.hikes
         .map { hikes ->
             val map = LinkedHashMap<String, HikeId>()

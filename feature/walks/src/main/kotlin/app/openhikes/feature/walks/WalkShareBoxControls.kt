@@ -49,6 +49,7 @@ import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.ui.haptics.withChoiceHaptics
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ControlsPillSurfaceColor = Color(0xE0181C19)
@@ -89,7 +90,9 @@ internal fun WalkShareBoxControls(
             StyleSegmentedToggle(
                 widget = widget,
                 currentStyle = layout.style(widget),
-                onSelectStyle = { style -> onAction(WalkShareAction.SetBoxStyle(widget, style)) }
+                onSelectStyle = withChoiceHaptics(layout.style(widget)) { style ->
+                    onAction(WalkShareAction.SetBoxStyle(widget, style))
+                }
             )
             when (widget) {
                 WalkShareWidget.STATS -> FiguresMenuButton(
@@ -100,7 +103,9 @@ internal fun WalkShareBoxControls(
                 )
                 WalkShareWidget.ROUTE, WalkShareWidget.ELEVATION -> LineColorSegmentedToggle(
                     currentColor = layout.lineColor,
-                    onSelectColor = { color -> onAction(WalkShareAction.SetLineColor(color)) }
+                    onSelectColor = withChoiceHaptics(layout.lineColor) { color ->
+                        onAction(WalkShareAction.SetLineColor(color))
+                    }
                 )
             }
             HideBoxButton(onHide = { onAction(WalkShareAction.SetBoxHidden(widget, hidden = true)) })

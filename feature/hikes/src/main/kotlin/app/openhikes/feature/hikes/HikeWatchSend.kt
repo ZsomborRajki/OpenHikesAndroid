@@ -27,6 +27,8 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.WatchTrailSendOutcome
 import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +66,8 @@ internal class HikeWatchSend(
     private val scope: CoroutineScope
 ) {
     private val progress = MutableStateFlow(HikeWatchSendState())
+    private val feedback = InteractionHaptics()
+    val haptics = feedback.changes
 
     val state: StateFlow<HikeWatchSendState> = combine(
         sender.isWatchNearby.onStart { emit(false) }.catch { emit(false) },
@@ -75,7 +79,13 @@ internal class HikeWatchSend(
     fun send() {
         if (progress.value.isSending) return
         progress.value = HikeWatchSendState(isSending = true)
-        scope.launch { progress.value = HikeWatchSendState(outcome = sender.send(hikeId)) }
+        scope.launch {
+            val outcome = sender.send(hikeId)
+            progress.value = HikeWatchSendState(outcome = outcome)
+            feedback.signal(
+                if (outcome == WatchTrailSendOutcome.SENT) InteractionHaptic.SUCCEEDED else InteractionHaptic.FAILED
+            )
+        }
     }
 
     private companion object {

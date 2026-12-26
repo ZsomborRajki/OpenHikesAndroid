@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,7 @@ import app.openhikes.core.map.mapMarkerHost
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
 
@@ -268,6 +270,7 @@ private fun ShellMapLayer(
     sheetTopOffsetProvider: () -> Float
 ) {
     val isChromeHidden = bareMapTaps.isChromeHidden
+    val feedback = LocalHapticFeedback.current
     val droppedPinTitle = stringResource(R.string.map_dropped_pin_title)
     val currentNavHostState by rememberUpdatedState(navHostState)
     val currentShellLayout by rememberUpdatedState(shellLayout)
@@ -275,6 +278,7 @@ private fun ShellMapLayer(
         val dropPin: (GeoCoordinate) -> Unit = { coordinate ->
             val host = currentNavHostState
             if (host.canDropPin) {
+                feedback.performHapticFeedback(InteractionHaptic.PIN_DROPPED.type)
                 bareMapTaps.cameraActions.onPinDropped(coordinate, droppedPinTitle)
                 host.onDropPin(droppedPin(coordinate, droppedPinTitle))
             }

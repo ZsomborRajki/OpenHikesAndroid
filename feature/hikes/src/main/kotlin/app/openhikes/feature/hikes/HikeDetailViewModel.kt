@@ -88,6 +88,8 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.samplesOf
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import dagger.assisted.Assisted
@@ -119,6 +121,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -210,6 +213,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
+    internal val haptics = merge(
+        pendingOpenPlaceIdState.hapticsOnChange(InteractionHaptic.TARGET_HIT),
+        pendingAddPlaceCoordinateState.hapticsOnChange(InteractionHaptic.PIN_DROPPED),
+        watchSend.haptics
+    )
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private val isReadingElevationState = MutableStateFlow(false)
     private val isRetryingCommunityPhotosState = MutableStateFlow(false)

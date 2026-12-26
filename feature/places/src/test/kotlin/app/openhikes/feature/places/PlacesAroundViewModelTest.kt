@@ -25,6 +25,7 @@ import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.navigation.PlacesAroundRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -64,7 +65,8 @@ class PlacesAroundViewModelTest {
     @Test
     fun searchesCorridorNarrowsWithoutRequeryAndOpensWikidataCard() = runTest {
         val pointSource = FakeTrailPointSource()
-        val viewModel = createViewModel(pointSource)
+        val overlay = TrailPlacesOverlayState()
+        val viewModel = createViewModel(pointSource, overlayState = overlay)
 
         viewModel.uiState.test {
             awaitItem()
@@ -90,15 +92,28 @@ class PlacesAroundViewModelTest {
             assertThat(pointSource.searchCount).isEqualTo(searchesAfterLoad)
 
             // Selecting Thumsee Kopf opens card with Wikipedia summary + photo.
-            viewModel.onSelectPlace(summit.id)
-            advanceUntilIdle()
+            val handler = checkNotNull(overlay.claims.value.values.single().handler)
+            viewModel.haptics.test {
+                handler.onTapCandidatePin(summit.id)
+                advanceUntilIdle()
+                assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+                handler.onTapCandidatePin(summit.id)
+                advanceUntilIdle()
+                expectNoEvents()
+            }
             val withCard = expectMostRecentItem()
             assertThat(withCard.selectedCard?.isOnHike).isFalse()
             assertThat(withCard.selectedCard?.wikidataPlace?.article?.title).isEqualTo("Thumsee Kopf")
 
             // Adding from card keeps card open and transitions it to the saved hike-scoped row.
-            viewModel.onAddPlace(summit.id)
-            advanceUntilIdle()
+            viewModel.haptics.test {
+                viewModel.onAddPlace(summit.id)
+                advanceUntilIdle()
+                assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+                viewModel.onAddPlace(summit.id)
+                advanceUntilIdle()
+                expectNoEvents()
+            }
             val afterAdd = expectMostRecentItem()
             assertThat(afterAdd.selectedCard?.isOnHike).isTrue()
             assertThat(afterAdd.selectedCard?.row?.id).isNotEqualTo(summit.id)

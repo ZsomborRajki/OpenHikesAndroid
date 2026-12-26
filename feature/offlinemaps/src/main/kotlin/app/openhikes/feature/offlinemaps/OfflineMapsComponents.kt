@@ -62,6 +62,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.mapStyleDisplayName
+import app.openhikes.core.ui.haptics.withChoiceHaptics
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val CardCornerRadius = 22.dp
@@ -120,7 +121,7 @@ internal fun OfflineMapsSearchAndSortBar(
             SortMenuCapsule(
                 selected = sort,
                 options = availableSorts,
-                onSelect = onSortChange
+                onSelect = withChoiceHaptics(sort, onSortChange)
             )
         }
     }

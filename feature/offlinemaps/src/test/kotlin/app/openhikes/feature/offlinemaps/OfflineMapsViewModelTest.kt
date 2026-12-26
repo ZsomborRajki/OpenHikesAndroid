@@ -24,6 +24,7 @@ import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,11 +46,7 @@ class OfflineMapsViewModelTest {
     @Test
     fun loadsSeededCatalogClaimsMapOutlinesFramesSelectionAndHandlesMapTap() = runTest {
         val repo = FakeOfflineCountryRepository(
-            OfflineCountriesState(
-                isPrepared = true,
-                listPhase = OfflineListPhase.LOADED,
-                offered = seededCountries
-            )
+            OfflineCountriesState(isPrepared = true, listPhase = OfflineListPhase.LOADED, offered = seededCountries)
         )
         val settingsRepo = FakeUserSettingsRepository()
         val coordinator = MapClaimCoordinator()
@@ -90,8 +87,15 @@ class OfflineMapsViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().searchResults.map { it.country.id }).containsExactly("AT")
 
-            coordinator.dispatchMapTap(GeoCoordinate(latitude = 39.0, longitude = -105.5))
-            advanceUntilIdle()
+            viewModel.countryHaptics.test {
+                coordinator.dispatchMapTap(GeoCoordinate(latitude = 0.0, longitude = 0.0))
+                advanceUntilIdle()
+                expectNoEvents()
+
+                coordinator.dispatchMapTap(GeoCoordinate(latitude = 39.0, longitude = -105.5))
+                advanceUntilIdle()
+                assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            }
             val afterTap = expectMostRecentItem()
             assertThat(afterTap.selectedCountryId).isEqualTo("US-CO")
             assertThat(afterTap.searchQuery).isEmpty()

@@ -1,5 +1,6 @@
 package app.openhikes.feature.trailmaker
 
+import app.cash.turbine.test
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
@@ -26,6 +27,7 @@ import app.openhikes.core.testing.android.FakeTrailDraftRepository
 import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -140,8 +142,15 @@ class TrailMakerTravelModeViewModelTest {
         val hikedSeconds = viewModel.uiState.value.travelTimeSeconds
         val askedBefore = router.requestedLegs.size
 
-        viewModel.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
-        advanceUntilIdle()
+        viewModel.haptics.test {
+            val walk = TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING)
+            viewModel.onAction(walk)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.CHOICE_CHANGED)
+            viewModel.onAction(walk)
+            advanceUntilIdle()
+            expectNoEvents()
+        }
 
         val state = viewModel.uiState.value
         assertThat(state.travelMode).isEqualTo(TrailTravelMode.WALKING)
