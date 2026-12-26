@@ -20,12 +20,11 @@ class TrailWidgetPixelsTest {
     }
 
     private fun totalPixels(widthDp: Float, heightDp: Float): Int {
-        val grid = TrailWidgetPixels.GRID_EDGE
         val line = TrailWidgetPixels.map(widthDp, heightDp, 4f)
         val ribbon = TrailWidgetPixels.ribbon(widthDp, 180f, 4f)
         val bar = TrailWidgetPixels.bar(widthDp, TrailWidgetFoot.BAR_HEIGHT_DP.toFloat(), 4f)
         // Two layers in the footer. A bar and a ribbon never appear together.
         val footer = 2 * maxOf(ribbon.widthPx * ribbon.heightPx, bar.widthPx * bar.heightPx)
-        return line.widthPx * line.heightPx + grid * grid + footer
+        return line.widthPx * line.heightPx + footer
     }
 }

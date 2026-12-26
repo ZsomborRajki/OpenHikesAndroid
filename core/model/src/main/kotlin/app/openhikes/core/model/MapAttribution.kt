@@ -122,7 +122,7 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             showsHikingRoutes = showsHikingRoutes
         )
 
-        /** The OpenHikes map drawn off screen, for a share card or a watch: no relief, no hiking routes. */
+        /** The OpenHikes map drawn off screen for a share card, widget or watch, without relief or hiking routes. */
         val forMapPictures: MapAttribution
             get() = forOpenHikes(showsHikingRoutes = false)
 

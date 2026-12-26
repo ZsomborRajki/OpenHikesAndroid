@@ -256,6 +256,34 @@ class OpenHikesVectorTileProvidersTest {
     }
 
     @Test
+    fun anOnDevicePictureReadsDownloadsAndBrowsedTilesButNeverFetchesAMissingOneEvenOnline() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            enqueue(MockResponse.Builder().code(404).build())
+            start()
+        }
+        try {
+            val provider = createBasemapProvider(
+                stubOfflineSource(TileAddress(5, 17, 11) to MVT_BYTES),
+                stubPolicy(isOnline = true),
+                server.url("/").toString().trimEnd('/'),
+                dispatcher
+            )
+            val browsed = TileCoordinate(5, 1L, 1L)
+            provider.loadTile(browsed)
+            val local = provider.forPictures(onDeviceOnly = true)
+            assertThat(local.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(MVT_BYTES)
+            assertThat(local.loadTile(browsed)).isEqualTo(MVT_BYTES)
+            val missing = runCatching { local.loadTile(TileCoordinate(5, 2L, 2L)) }.exceptionOrNull()
+            assertThat(missing).isInstanceOf(TileUnavailableException::class.java)
+            assertThat(server.requestCount).isEqualTo(1)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun aTileFetchedForAPictureIsNotOfferedForKeepingNearAHike() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = MockWebServer().apply {

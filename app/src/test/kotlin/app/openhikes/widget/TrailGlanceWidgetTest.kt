@@ -1,6 +1,8 @@
 package app.openhikes.widget
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -20,7 +22,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.glance.Applier
+import androidx.glance.BitmapImageProvider
 import androidx.glance.Emittable
+import androidx.glance.EmittableImage
 import androidx.glance.EmittableWithChildren
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
@@ -37,33 +41,40 @@ import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.glance.text.EmittableText
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TemperatureUnit
+import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWidgetEntry
+import app.openhikes.core.model.WalkShareMapLook
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherConditions
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.model.toSharedWeatherReading
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTrailMapPictureRenderer
+import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -334,6 +345,117 @@ class TrailGlanceWidgetTest {
         }
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun thePlacedWidgetShowsTheMapUnderTheSelectedTrailAndThenTheRecording() = runTest {
+        val harness = createLiveSessionHarness(StandardTestDispatcher(testScheduler))
+        val renderer = harness.renderer
+        renderer.drawsMaps = true
+        try {
+            harness.startAndPump(this)
+            val trail = renderer.requests.single()
+            assertThat(trail.look).isEqualTo(WalkShareMapLook.LIGHT)
+            assertThat(trail.onDeviceOnly).isFalse()
+            assertThat(collectTexts(harness.root)).containsAtLeast("8.4 km", renderer.attribution.compactText)
+            assertThat(Color.red(mapPixel(harness.root))).isGreaterThan(220)
+
+            harness.refreshSignal.bump()
+            harness.pump(this)
+            assertThat(renderer.requests).hasSize(1)
+
+            // Until a new camera answers, the red line stands on its own and has no credits.
+            val gate = CompletableDeferred<Unit>()
+            renderer.gate = gate
+            harness.store.saveRecording(TrailWidgetPreviewData.activeRecordingSnapshot)
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains("3.4 km")
+            assertThat(collectTexts(harness.root)).doesNotContain(renderer.attribution.compactText)
+            assertThat(mapPixel(harness.root)).isEqualTo(Color.TRANSPARENT)
+            assertThat(renderer.requests.last().view).isNotEqualTo(trail.view)
+
+            gate.complete(Unit)
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains(renderer.attribution.compactText)
+            assertThat(Color.red(mapPixel(harness.root))).isGreaterThan(220)
+            val request = renderer.requests.last()
+            val dot = request.view.project(TrailWidgetPreviewData.activeRecordingSnapshot.polyline.last())
+            val bitmap = mapBitmap(harness.root)
+            val x = (dot.x * bitmap.width / request.view.card.width).toInt()
+            val y = (dot.y * bitmap.height / request.view.card.height).toInt()
+            assertThat(bitmap.getPixel(x, y)).isEqualTo(TrailWidgetBitmapRenderer.RECORDING_TINT_ARGB)
+
+            harness.store.clearRecording()
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains("8.4 km")
+            assertThat(renderer.requests).hasSize(2)
+        } finally {
+            harness.dispose()
+        }
+    }
+
+    @Test
+    fun aTimedOutMapLeavesTheLineAndTheNextSnapshotCanRetryTheSameCamera() = runTest {
+        val harness = createLiveSessionHarness(StandardTestDispatcher(testScheduler))
+        val renderer = harness.renderer
+        renderer.neverAnswers = true
+        try {
+            harness.startAndPump(this)
+            advanceTimeBy(31_000L)
+            harness.pump(this)
+            assertThat(renderer.cancellations).isEqualTo(1)
+            assertThat(collectTexts(harness.root)).contains("8.4 km")
+            assertThat(collectTexts(harness.root)).doesNotContain(renderer.attribution.compactText)
+
+            renderer.neverAnswers = false
+            renderer.drawsMaps = true
+            val trail = checkNotNull(harness.store.loadSelectedTrail())
+            harness.store.saveSelectedTrail(trail.copy(updatedAtEpochMillis = trail.updatedAtEpochMillis + 1))
+            harness.pump(this)
+            assertThat(renderer.requests).hasSize(2)
+            assertThat(renderer.requests.last()).isEqualTo(renderer.requests.first())
+            assertThat(collectTexts(harness.root)).contains(renderer.attribution.compactText)
+        } finally {
+            harness.dispose()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun aBackgroundWalkStaysLocalAndAPendingDrawingIsCancelledWhenTheRecordingTakesOver() = runTest {
+        val harness = createLiveSessionHarness(StandardTestDispatcher(testScheduler))
+        harness.walks.setSession(
+            TrailWalkSessionState(
+                walkedHikeId = TrailWidgetPreviewData.followedTrailSnapshot.hikeId,
+                phase = TrailWalkPhase.FOLLOWING,
+                usesPhoneDataOnly = true
+            )
+        )
+        harness.renderer.neverAnswers = true
+        try {
+            harness.startAndPump(this)
+            val request = harness.renderer.requests.single()
+            assertThat(request.onDeviceOnly).isTrue()
+            assertThat(request.look).isEqualTo(WalkShareMapLook.DARK)
+            harness.store.saveRecording(TrailWidgetPreviewData.activeRecordingSnapshot.copy(polyline = emptyList()))
+            harness.pump(this)
+            assertThat(harness.renderer.cancellations).isEqualTo(1)
+            assertThat(harness.renderer.requests).hasSize(1)
+            assertThat(collectTexts(harness.root)).doesNotContain(harness.renderer.attribution.compactText)
+        } finally {
+            harness.dispose()
+        }
+    }
+
+    private fun mapPixel(root: Emittable): Int = mapBitmap(root).let { it.getPixel(it.width / 6, it.height / 2) }
+
+    private fun mapBitmap(root: Emittable): Bitmap = bitmaps(root).maxBy { it.width * it.height }
+
+    private fun bitmaps(node: Emittable): List<Bitmap> = when (node) {
+        is EmittableImage -> listOfNotNull((node.provider as? BitmapImageProvider)?.bitmap)
+        is EmittableWithChildren -> node.children.flatMap(::bitmaps)
+        else -> emptyList()
+    }
+
     private suspend fun createLiveSessionHarness(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher
     ): LiveSessionHarness {
@@ -383,6 +505,9 @@ class TrailGlanceWidgetTest {
         private val initialLoaded: TrailGlanceWidget.LoadedWidgetData
     ) {
         val prefsState = mutableStateOf<Preferences>(emptyPreferences())
+        val renderer = FakeTrailMapPictureRenderer()
+        val walks = FakeTrailWalkController()
+        private val drawing = trailDrawing(TrailWidgetMaps(renderer, walks, dispatcher))
         private val frameClock = BroadcastFrameClock()
         private val recomposer = Recomposer(dispatcher + frameClock)
         val root = RemoteViewsRoot(maxDepth = 50)
@@ -406,7 +531,8 @@ class TrailGlanceWidgetTest {
                         refreshSignal = refreshSignal,
                         settingsRepository = settings,
                         clock = clock,
-                        ioDispatcher = dispatcher
+                        ioDispatcher = dispatcher,
+                        content = drawing
                     )
                 }
             }
@@ -419,7 +545,7 @@ class TrailGlanceWidgetTest {
                 scope.runCurrent()
                 frameNanos += 16_000_000L
                 frameClock.sendFrame(frameNanos)
-                scope.advanceUntilIdle()
+                scope.runCurrent()
             }
         }
 
