@@ -58,14 +58,16 @@ import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
+import app.openhikes.core.ui.components.SearchBarTouchTarget
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.compactSearchField
 import app.openhikes.core.ui.components.rememberTypedText
+import app.openhikes.core.ui.components.searchPillTextStyle
 import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val CardCornerRadius = 22.dp
-private val TouchTargetMinSize = 48.dp
 private val CardPadding = 16.dp
 private val IconSize = 22.dp
 private val GroupRowMinHeight = 56.dp
@@ -144,21 +146,18 @@ private fun OfflineMapsSearchField(
             state = typed.state,
             inputTransformation = typed.report,
             lineLimits = TextFieldLineLimits.SingleLine,
+            textStyle = searchPillTextStyle(),
             placeholder = {
                 Text(
                     text = stringResource(R.string.offline_maps_search_placeholder),
+                    style = searchPillTextStyle(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Search),
-                    contentDescription = null
-                )
-            },
-            trailingIcon = {
-                if (!typed.isEmpty) {
+            leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
+            trailingIcon = if (!typed.isEmpty) {
+                {
                     val focusManager = LocalFocusManager.current
                     IconButton(
                         onClick = {
@@ -167,7 +166,7 @@ private fun OfflineMapsSearchField(
                             onClearSearch()
                         },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
+                            .defaultMinSize(minWidth = SearchBarTouchTarget, minHeight = SearchBarTouchTarget)
                             .testTag(OpenHikesTestTags.OFFLINE_MAPS_CLEAR_SEARCH)
                     ) {
                         Icon(
@@ -176,6 +175,8 @@ private fun OfflineMapsSearchField(
                         )
                     }
                 }
+            } else {
+                null
             },
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
@@ -188,6 +189,7 @@ private fun OfflineMapsSearchField(
                 .fillMaxWidth()
                 .onFocusChanged { onFocusChanged(it.isFocused) }
                 .testTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH)
+                .compactSearchField()
         )
     }
 }

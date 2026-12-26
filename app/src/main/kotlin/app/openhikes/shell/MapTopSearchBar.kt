@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -44,7 +43,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -55,19 +53,19 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
-import androidx.compose.ui.unit.sp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.designsystem.theme.mapSheetSurface
+import app.openhikes.core.ui.components.SearchBarTouchTarget
+import app.openhikes.core.ui.components.compactSearchField
+import app.openhikes.core.ui.components.searchPillTextStyle
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.launch
 
 private val SearchBarTopMargin = 8.dp
 private val SearchBarHorizontalMargin = 12.dp
 private val SearchBarShadowElevation = 5.dp
-private val SearchBarTouchTarget = 48.dp
 private const val SEARCH_HINT_ALPHA = 0.7f
 
 /**
@@ -312,8 +310,8 @@ private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> 
         // While the full-screen search is open its own field answers to these tags.
         modifier = (if (isExpanded) Modifier else Modifier.testTag(OpenHikesTestTags.MAP_SEARCH))
             .compactSearchField(),
-        textStyle = pillTextStyle(),
-        placeholder = { SearchPlaceholder(style = pillTextStyle()) },
+        textStyle = searchPillTextStyle(),
+        placeholder = { SearchPlaceholder(style = searchPillTextStyle()) },
         colors = SearchBarDefaults.inputFieldColors(
             unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = SEARCH_HINT_ALPHA)
         ),
@@ -329,24 +327,6 @@ private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> 
         keyboardOptions = SearchKeyboardOptions
     )
 }
-
-@Composable
-private fun pillTextStyle(): TextStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
-
-/**
- * The Material field reserves 16dp above and below the text. Constraining it to 48dp would
- * squeeze the text into 16dp. Let it measure its full line, then trim just the spare padding
- * inside the pill, preserving both the 48dp targets and any growth at larger font scales. The
- * full-screen field gets the pill's exact height from Material, so it needs the same space back.
- */
-internal fun Modifier.compactSearchField(): Modifier = heightIn(min = SearchBarTouchTarget)
-    .layout { measurable, constraints ->
-        val trim = (SearchBarDefaults.InputFieldHeight - SearchBarTouchTarget).roundToPx()
-        val field = measurable.measure(constraints.offset(vertical = trim))
-        layout(field.width, field.height - trim) {
-            field.placeRelative(0, -trim / 2)
-        }
-    }
 
 @Composable
 private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit) {
