@@ -173,6 +173,8 @@ class HikeRecordingTileServiceTest {
         clock.advanceBy(Duration.ofSeconds(10))
         emitFix(latitude = 47.71900)
         service.idleUntil { recordingController.stats.value.pointCount >= 2 }
+        // The count can lead the queued metadata write. Only Stop should find the temporary file blocked.
+        recordingController.flushJournal()
         service.refreshTileFromStore()
         val sessionId = checkNotNull(recordingController.state.value.sessionId)
         val blocked = File(journalDir, "${TrackJournal.METADATA_FILE_NAME}.tmp")

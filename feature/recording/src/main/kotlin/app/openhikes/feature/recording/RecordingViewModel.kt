@@ -48,6 +48,8 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -103,6 +105,7 @@ class RecordingViewModel @Inject constructor(
     internal val stopNameDraft: StateFlow<String> = stopName.asStateFlow()
     private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
+    internal val pinHaptics = pendingOpenPlaceIdState.hapticsOnChange(InteractionHaptic.TARGET_HIT)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
 
     /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */

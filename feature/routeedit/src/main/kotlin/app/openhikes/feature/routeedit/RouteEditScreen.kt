@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,7 @@ fun RouteEditRoute(
         factory.create(hikeId.value)
     }
 ) {
+    InteractionHapticsEffect(viewModel.haptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // A save ends with the screen, and the edits it was writing with it.

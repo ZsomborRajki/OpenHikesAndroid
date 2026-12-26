@@ -2,6 +2,7 @@ package app.openhikes.feature.community
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.map.CommunityOverlayState
@@ -23,6 +24,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlin.coroutines.CoroutineContext
@@ -550,14 +552,18 @@ class CommunityBrowseViewModelTest {
         val overlayBefore = overlayState.overlay.value
         val (aId, bId, cId) = listOf(a, b, c).map { it.toListing().id }
 
-        viewModel.onEnterReorderMode()
-        viewModel.onMoveListing(cId, -1)
-        sessionScope.advanceUntilIdle()
-        viewModel.onMoveListing(cId, -1)
-        sessionScope.advanceUntilIdle()
-        // A move past the top is no move at all.
-        viewModel.onMoveListing(cId, -1)
-        sessionScope.advanceUntilIdle()
+        viewModel.moveHaptics.test {
+            viewModel.onEnterReorderMode()
+            repeat(2) {
+                viewModel.onMoveListing(cId, -1)
+                sessionScope.advanceUntilIdle()
+                assertThat(awaitItem()).isEqualTo(InteractionHaptic.MOVED)
+            }
+            // A move past the top is no move at all.
+            viewModel.onMoveListing(cId, -1)
+            sessionScope.advanceUntilIdle()
+            expectNoEvents()
+        }
 
         val moved = viewModel.uiState.value
         assertThat(moved.isReordering).isTrue()

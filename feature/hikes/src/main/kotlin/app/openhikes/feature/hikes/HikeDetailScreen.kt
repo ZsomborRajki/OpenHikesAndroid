@@ -50,6 +50,7 @@ import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.rememberIs24HourClock
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
@@ -95,6 +96,7 @@ fun HikeDetailRoute(
 ) {
     NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
     NavigateAfterWork(viewModel.savedWalks) { onOpenWalkSummary(hikeId, it) }
+    InteractionHapticsEffect(viewModel.haptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     val titleDraft = viewModel.titleDraft.collectAsCurrentValue()

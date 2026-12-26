@@ -1,5 +1,6 @@
 package app.openhikes.feature.trailmaker
 
+import app.cash.turbine.test
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
@@ -19,6 +20,7 @@ import app.openhikes.core.testing.android.FakeTrailDraftRepository
 import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -64,6 +66,42 @@ class TrailMakerPlacementViewModelTest {
         placeSources = dormantPlaceSources(),
         defaultDispatcher = testDispatcher
     )
+
+    @Test
+    fun mapEditsAnswerOnlyWhenAcceptedAndAPinDragIsSilentBetweenPickupAndAMove() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        val handler = requireNotNull(overlayState.interactionHandler)
+        vm.haptics.test {
+            handler.onTapStopPin("gone")
+            handler.onChooseAlternative(0, 0)
+            assertThat(handler.onBeginPinDrag(0)).isFalse()
+            advanceUntilIdle()
+            expectNoEvents()
+
+            handler.onDropPin(GeoCoordinate(47.00, 12.0), legEnds = null)
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.PIN_DROPPED)
+            vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
+            advanceUntilIdle()
+            expectNoEvents()
+
+            assertThat(handler.onBeginPinDrag(0)).isTrue()
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            handler.onEndPinDrag()
+            advanceUntilIdle()
+            expectNoEvents()
+            assertThat(handler.onBeginPinDrag(0)).isTrue()
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            handler.onMovePinDrag(GeoCoordinate(47.01, 12.0))
+            handler.onMovePinDrag(GeoCoordinate(47.02, 12.0))
+            advanceUntilIdle()
+            expectNoEvents()
+            handler.onEndPinDrag()
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.MOVED)
+        }
+    }
 
     @Test
     fun distantDropPreviewsNewEndAndAppendsWhileDismissalLeavesDraftUnchanged() = runTest(testDispatcher) {

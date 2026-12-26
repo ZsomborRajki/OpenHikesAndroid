@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -20,6 +19,9 @@ import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.android.RecordingHapticFeedback
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -29,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
-class ActivityHapticsEffectTest {
+class ShellHapticsEffectTest {
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -38,7 +40,8 @@ class ActivityHapticsEffectTest {
     )
     private val walk = MutableStateFlow(TrailWalkSessionState())
     private val haptics = activityHaptics(recording, walk)
-    private val played = CountingHapticFeedback()
+    private val interactions = InteractionHaptics()
+    private val played = RecordingHapticFeedback()
     private val owner = TestLifecycleOwner()
     private var isShown by mutableStateOf(true)
 
@@ -68,6 +71,26 @@ class ActivityHapticsEffectTest {
         // Back on screen, a change from anywhere (here auto-resume) is played once.
         setPhase(RecordingPhase.RECORDING)
         assertThat(played.types).containsExactly(HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOn).inOrder()
+    }
+
+    @Test
+    fun identicalHitsAreDistinctButReturningNeverReplaysTheLastHitOrABackgroundFailure() {
+        setContent()
+        repeat(2) {
+            composeRule.runOnIdle { interactions.signal(InteractionHaptic.TARGET_HIT) }
+        }
+        composeRule.runOnIdle { isShown = false }
+        composeRule.runOnIdle { isShown = true }
+        composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
+        composeRule.runOnIdle { interactions.signal(InteractionHaptic.FAILED) }
+        composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+        composeRule.runOnIdle { interactions.signal(InteractionHaptic.PIN_DROPPED) }
+        composeRule.waitForIdle()
+        assertThat(played.types).containsExactly(
+            HapticFeedbackType.ContextClick,
+            HapticFeedbackType.ContextClick,
+            HapticFeedbackType.LongPress
+        ).inOrder()
     }
 
     @Test
@@ -110,7 +133,7 @@ class ActivityHapticsEffectTest {
     private fun setContent() {
         composeRule.setContent {
             CompositionLocalProvider(LocalHapticFeedback provides played, LocalLifecycleOwner provides owner) {
-                if (isShown) ActivityHapticsEffect(haptics)
+                if (isShown) ShellHapticsEffect(haptics, interactions.changes)
             }
         }
         composeRule.waitForIdle()
@@ -127,14 +150,6 @@ class ActivityHapticsEffectTest {
             }
         }
         composeRule.waitForIdle()
-    }
-
-    private class CountingHapticFeedback : HapticFeedback {
-        val types = ArrayList<HapticFeedbackType>()
-
-        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-            types.add(hapticFeedbackType)
-        }
     }
 
     private class TestLifecycleOwner : LifecycleOwner {

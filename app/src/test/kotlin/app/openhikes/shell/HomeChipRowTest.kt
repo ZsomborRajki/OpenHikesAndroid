@@ -4,16 +4,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.testing.android.RecordingHapticFeedback
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -27,6 +33,35 @@ import org.robolectric.annotation.Config
 class HomeChipRowTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun communitySwitchAnswersOnceInEitherLayoutAndStaysQuietWhenTheWindowChanges() {
+        val feedback = RecordingHapticFeedback()
+        val selected = mutableStateOf(false)
+        val floating = mutableStateOf(true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                OpenHikesTheme(dynamicColor = false) {
+                    HomeChipRow(
+                        chips = HomeChipsState(
+                            showsCommunityChip = true,
+                            isCommunitySelected = selected.value,
+                            onToggleCommunity = { selected.value = !selected.value }
+                        ),
+                        floatsOverMap = floating.value
+                    )
+                }
+            }
+        }
+
+        val chip = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
+        chip.performClick()
+        floating.value = false
+        composeRule.waitForIdle()
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.ToggleOn)
+        chip.performClick()
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOff).inOrder()
+    }
 
     @Test
     fun lastChipAcceptsTapsInItsPaddingAndLeavesTheMapBesideItTappable() {

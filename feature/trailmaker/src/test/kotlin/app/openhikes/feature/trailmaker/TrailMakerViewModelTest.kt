@@ -1,5 +1,6 @@
 package app.openhikes.feature.trailmaker
 
+import app.cash.turbine.test
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
@@ -46,6 +47,7 @@ import app.openhikes.core.testing.android.FakeTrailDraftRepository
 import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -532,23 +534,24 @@ class TrailMakerViewModelTest {
         vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
         advanceUntilIdle()
 
-        hikeRepo.nextDrawnTrailSaveFailure = IOException("Disk full")
-        vm.onAction(TrailMakerAction.OpenSaveDialog)
-        vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
-        vm.onConfirmSave()
-        advanceUntilIdle()
+        suspend fun trySaving(expected: InteractionHaptic) = vm.haptics.test {
+            vm.onAction(TrailMakerAction.OpenSaveDialog)
+            vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
+            expectNoEvents()
+            vm.onConfirmSave()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(expected)
+        }
 
+        hikeRepo.nextDrawnTrailSaveFailure = IOException("Disk full")
+        trySaving(InteractionHaptic.FAILED)
         assertThat(vm.uiState.value.savedHikeId).isNull()
         assertThat(vm.uiState.value.refusal).isEqualTo(TrailDraftRefusal.NOT_SAVED)
         assertThat(draftRepo.currentStoredDraft.isEmpty).isFalse()
 
         hikeRepo.nextDrawnTrailSaveFailure = null
         vm.onAction(TrailMakerAction.DismissRefusal)
-        vm.onAction(TrailMakerAction.OpenSaveDialog)
-        vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
-        vm.onConfirmSave()
-        advanceUntilIdle()
-
+        trySaving(InteractionHaptic.SUCCEEDED)
         val id = requireNotNull(vm.uiState.value.savedHikeId)
         assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
         val savedHike = requireNotNull(hikeRepo.observeHike(id).first())

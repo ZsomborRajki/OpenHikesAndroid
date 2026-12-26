@@ -3,6 +3,7 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -27,6 +28,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
 import app.openhikes.testing.isAtEnd
+import app.openhikes.testing.lastWindowHaptic
 import app.openhikes.testing.scrollToEnd
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -87,7 +89,9 @@ class LibraryHistoryJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
             composeRule.waitForIdle()
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsOff().performClick()
+            val history = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
+            history.assertIsOff().performClick()
+            assertThat(history.lastWindowHaptic()).isEqualTo(HapticFeedbackConstants.TOGGLE_ON)
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.libraryHistoryRow(walkKey(WALK_COUNT.toInt() - 1))),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
@@ -129,7 +133,9 @@ class LibraryHistoryJourneyTest {
                 hasTestTag(OpenHikesTestTags.LIBRARY_HISTORY_LIST),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsOn().performClick()
+            assertThat(history.lastWindowHaptic()).isEqualTo(HapticFeedbackConstants.NO_HAPTICS)
+            history.assertIsOn().performClick()
+            assertThat(history.lastWindowHaptic()).isEqualTo(HapticFeedbackConstants.TOGGLE_OFF)
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_LIST),
                 timeoutMillis = JOURNEY_WAIT_MILLIS

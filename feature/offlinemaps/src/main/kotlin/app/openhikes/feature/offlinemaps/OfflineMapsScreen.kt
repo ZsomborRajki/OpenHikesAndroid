@@ -39,6 +39,7 @@ import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineDirectorySectionKind
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -59,6 +60,7 @@ fun OfflineMapsRoute(
         factory.create(overMap)
     }
 ) {
+    InteractionHapticsEffect(viewModel.countryHaptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     val searchText = viewModel.searchQuery.collectAsCurrentValue()

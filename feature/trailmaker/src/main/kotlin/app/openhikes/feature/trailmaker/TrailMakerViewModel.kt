@@ -66,6 +66,8 @@ import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.placesShown
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -115,6 +117,8 @@ class TrailMakerViewModel @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val engine = TrailDraftEngine()
+    private val feedback = InteractionHaptics()
+    internal val haptics = feedback.changes
     private val uiStateFlow = MutableStateFlow(TrailMakerUiState(isRestoring = true))
     val uiState: StateFlow<TrailMakerUiState> = uiStateFlow.asStateFlow()
 
@@ -318,6 +322,7 @@ class TrailMakerViewModel @Inject constructor(
                 droppedPin = null
                 if (selection != null) selectPlace(null)
                 drawing.add(stroke)
+                feedback.signal(InteractionHaptic.TARGET_HIT)
             }
         }
 
@@ -328,7 +333,7 @@ class TrailMakerViewModel @Inject constructor(
             }
             if (!canMutateDraft || drawingEnabled) return
             droppedPin = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
-            selectPlace(TrailDraftSelection.DroppedPin)
+            selectPlace(TrailDraftSelection.DroppedPin, InteractionHaptic.PIN_DROPPED)
         }
 
         override fun onTapStopPin(waypointId: String) {
@@ -348,6 +353,7 @@ class TrailMakerViewModel @Inject constructor(
         override fun onChooseAlternative(legIndex: Int, alternativeIndex: Int) {
             if (!canMutateDraft) return
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
+                feedback.signal(InteractionHaptic.TARGET_HIT)
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
                 toldLegs = emptyList()
                 // Another leg may have its part of a drawn line back.
@@ -361,7 +367,10 @@ class TrailMakerViewModel @Inject constructor(
         override fun onBeginPinDrag(index: Int): Boolean {
             if (!canMutateDraft || drawingEnabled) return false
             val started = engine.beginDrag(index)
-            if (started) publishOverlay()
+            if (started) {
+                feedback.signal(InteractionHaptic.TARGET_HIT)
+                publishOverlay()
+            }
             return started
         }
 
@@ -377,6 +386,7 @@ class TrailMakerViewModel @Inject constructor(
             }
             val moved = engine.endDrag()
             if (moved) {
+                feedback.signal(InteractionHaptic.MOVED)
                 firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
                 commitLineAndRoute()
             } else {
@@ -661,6 +671,7 @@ class TrailMakerViewModel @Inject constructor(
         val madeOn = namingStartedAtEpochMillis ?: clock.nowEpochMillis()
         when {
             !engine.canBeSaved -> {
+                feedback.signal(InteractionHaptic.FAILED)
                 refusal = TrailDraftRefusal.TOO_SHORT
                 publishUiState()
             }
@@ -732,6 +743,7 @@ class TrailMakerViewModel @Inject constructor(
             if (engine.canBeSaved) {
                 saveOnceTold(madeOn)
             } else {
+                feedback.signal(InteractionHaptic.FAILED)
                 refusal = TrailDraftRefusal.TOO_SHORT
                 hasUnseenStop = true
                 coverageRefresher.refresh(coverageChanged = false)
@@ -779,6 +791,7 @@ class TrailMakerViewModel @Inject constructor(
                 onFailure = {
                     isSaving = false
                     hasUnseenStop = true
+                    feedback.signal(InteractionHaptic.FAILED)
                     refusal = TrailDraftRefusal.NOT_SAVED
                     publishAll()
                     resolveLegs(retryingRefusals = false)
@@ -992,7 +1005,7 @@ class TrailMakerViewModel @Inject constructor(
         pinDroppedWhileRestoring = null
         if (heldPin != null && canMutateDraft) {
             droppedPin = heldPin
-            selectPlace(TrailDraftSelection.DroppedPin)
+            selectPlace(TrailDraftSelection.DroppedPin, InteractionHaptic.PIN_DROPPED)
         } else {
             publishAll()
         }
@@ -1015,6 +1028,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun setTravelMode(mode: TrailTravelMode) {
         if (!canMutateDraft || !engine.setTravelMode(mode)) return
+        feedback.signal(InteractionHaptic.CHOICE_CHANGED)
         cancelRouting()
         drawing.routingChanged()
         commitLineAndRoute()
@@ -1186,6 +1200,7 @@ class TrailMakerViewModel @Inject constructor(
         if (!canMutateDraft) return
         val target = stopSearchFlow.value?.target ?: return
         val boundedName = HikeTitle.bounded(name).orEmpty()
+        val previous = engine.waypoints
         when (target) {
             is TrailStopSearchTarget.Open -> engine.fill(target.role, coordinate, boundedName)
             is TrailStopSearchTarget.Existing -> engine.place(target.waypointId, coordinate, boundedName)
@@ -1195,6 +1210,7 @@ class TrailMakerViewModel @Inject constructor(
                 }
             }
         }
+        if (engine.waypoints != previous) feedback.signal(InteractionHaptic.TARGET_HIT)
         if (recordRecent && boundedName.isNotEmpty()) {
             viewModelScope.launch {
                 trailDraftRepository.recordRecentStop(
@@ -1243,11 +1259,12 @@ class TrailMakerViewModel @Inject constructor(
         if (currentIndex < 0) return
         val targetIndex = (currentIndex + delta).coerceIn(0, engine.waypoints.lastIndex)
         if (engine.moveWaypoint(currentIndex, targetIndex)) {
+            feedback.signal(InteractionHaptic.MOVED)
             commitLineAndRoute()
         }
     }
 
-    private fun selectPlace(next: TrailDraftSelection?) {
+    private fun selectPlace(next: TrailDraftSelection?, haptic: InteractionHaptic = InteractionHaptic.TARGET_HIT) {
         selection = next
         placeCardAddress = null
         placeCardAddressJob?.cancel()
@@ -1260,6 +1277,7 @@ class TrailMakerViewModel @Inject constructor(
         }
         publishAll()
         if (coordinate != null) {
+            feedback.signal(haptic)
             placeCardAddressJob = viewModelScope.launch {
                 val resolved = stopPlaceSearchSource.reverseAddress(coordinate)
                 if (selection == next) {
@@ -1282,6 +1300,12 @@ class TrailMakerViewModel @Inject constructor(
         }
     }
 
+    private fun commitAddedStop() {
+        feedback.signal(InteractionHaptic.TARGET_HIT)
+        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
+        commitLineAndRoute()
+    }
+
     private fun addStopFromDroppedPin(spot: TrailDraftDroppedPin) {
         selection = null
         droppedPin = null
@@ -1290,8 +1314,7 @@ class TrailMakerViewModel @Inject constructor(
             name = HikeTitle.bounded(spot.name).orEmpty(),
             preferredLegEnds = spot.legEnds
         )
-        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
-        commitLineAndRoute()
+        commitAddedStop()
     }
 
     private suspend fun writePhotosShown(shown: Boolean): ControlSaveOutcome = try {
@@ -1372,8 +1395,7 @@ class TrailMakerViewModel @Inject constructor(
             name = "",
             onLineWithinMeters = TrailDraftEngine.PLACE_ON_LINE_METERS
         )
-        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
-        commitLineAndRoute()
+        commitAddedStop()
     }
 
     /**
@@ -1427,8 +1449,7 @@ class TrailMakerViewModel @Inject constructor(
             name = HikeTitle.bounded(name).orEmpty(),
             onLineWithinMeters = TrailDraftEngine.PLACE_ON_LINE_METERS
         )
-        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
-        commitLineAndRoute()
+        commitAddedStop()
     }
 
     private fun retryRefusedLegs() {
@@ -1450,6 +1471,7 @@ class TrailMakerViewModel @Inject constructor(
      */
     private fun setReturnsToStart(returns: Boolean) {
         if (!canMutateDraft || !engine.setReturnsToStart(returns)) return
+        feedback.signal(InteractionHaptic.TARGET_HIT)
         commitLineAndRoute()
     }
 
@@ -1476,8 +1498,7 @@ class TrailMakerViewModel @Inject constructor(
         if (!closes) return
         if (selection == TrailDraftSelection.DroppedPin) droppedPin = null
         selection = null
-        engine.setReturnsToStart(true)
-        commitLineAndRoute()
+        setReturnsToStart(true)
     }
 
     private fun removeDroppedPin() {
@@ -1596,6 +1617,7 @@ class TrailMakerViewModel @Inject constructor(
     private fun finishLeaving(exit: TrailMakerExit, isWritten: Boolean) {
         isClosing = isWritten
         if (!isWritten) {
+            if (exit is TrailMakerExit.FinishSave) feedback.signal(InteractionHaptic.FAILED)
             drawing.resume()
             hasUnseenStop = true
             failedExit = exit
@@ -1615,6 +1637,7 @@ class TrailMakerViewModel @Inject constructor(
                 clearDraftState()
             }
             is TrailMakerExit.FinishSave -> {
+                feedback.signal(InteractionHaptic.SUCCEEDED)
                 savedHikeId = exit.hikeId
                 clearDraftState()
                 closeOnceDeleted(exit.hikeId)

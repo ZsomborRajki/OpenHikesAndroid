@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.RouteTrimHandle
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.hypot
 import kotlinx.coroutines.TimeoutCancellationException
@@ -285,6 +287,7 @@ private fun MapOverlayScope.RouteEditMapHandle(
     handlerProvider: () -> RouteEditMapInteractionHandler?,
     onPanLockChanged: (Boolean) -> Unit
 ) {
+    val feedback = LocalHapticFeedback.current
     var topLeftInParent by remember { mutableStateOf(Offset.Zero) }
     val description = routeEditHandleDescription(handle, isSelectingStretch)
     val forwardLabel = stringResource(R.string.map_route_edit_handle_move_forward)
@@ -301,10 +304,11 @@ private fun MapOverlayScope.RouteEditMapHandle(
             .placedAt(Position(longitude = coordinate.longitude, latitude = coordinate.latitude), Alignment.Center)
             .size(HandleTouchTargetSize)
             .onGloballyPositioned { coords -> topLeftInParent = coords.positionInParent() }
-            .pointerInput(handle) {
+            .pointerInput(handle, feedback) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
                     down.consume()
+                    if (handlerProvider() != null) feedback.performHapticFeedback(InteractionHaptic.TARGET_HIT.type)
                     onPanLockChanged(true)
                     try {
                         trackHandleDrag(down.id, handle, { topLeftInParent }, mapState, density, handlerProvider)
