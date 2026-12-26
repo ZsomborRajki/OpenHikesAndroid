@@ -246,15 +246,22 @@ in Settings → Backup.
     stages that checkpoint in the local database. The portable transaction writes
     a matching random token alongside the hike. On restart only a matching token
     completes the checkpoint, even if the hiker made another edit in the meantime.
-    A portable receipt also records the last agreed revision token, a connection
-    fingerprint scoped to that token, a deletion flag and a digest of the joined
-    version. If recovery replaces the local database, an unchanged copy can
-    follow Drive’s deletion. An offline edit uses the matching ancestor if it
-    is still listed and a fresh writer so no lost counter is reused. Without
-    evidence tying a copy to the connection, a remote deletion and the local
-    copy are both left untouched. Account and Drive file IDs stay in the local
-    database. Unchanged hikes
-    cost no route reads or file transfers. No file contains credentials, account
+    A portable receipt also records the last agreed revision token, an account
+    fingerprint scoped to that token, a deletion flag and separate digests of
+    the visible content and the canonical joined version. Reconnecting the same
+    account can replace its writer ID without losing that evidence. A reverted
+    edit can change the SQLite token while leaving the content unchanged.
+    If recovery replaces the local database, an unchanged copy can follow Drive’s
+    deletion. An offline edit uses the matching ancestor if it is still listed
+    and a fresh writer so no lost counter is reused. If that ancestor is gone
+    and the copies differ, sync leaves both in place and reports a retry. The
+    same applies to a remote deletion without evidence tying the local copy
+    to the account. Other hikes still sync. A later pass can proceed if the
+    ancestor reappears, the copies agree or the hiker reverts the local edit
+    to the last agreed content. Retrying alone cannot resolve a persistent
+    disagreement. Account and Drive file IDs stay in the local
+    database. Unchanged hikes cost no route reads or file transfers. No file
+    contains credentials, account
     details, device state, images, photo metadata or pending photo requests.
   - Each new revision is a bounded gzip JSON record for one saved hike, including
     its route lines, places and walks. A deletion keeps only the hike ID and

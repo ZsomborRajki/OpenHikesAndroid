@@ -99,6 +99,20 @@ data class DriveVersion(
 ) {
     fun encode(): String = Json.encodeToString(this)
 
+    fun contentDigest(): String = contentDigest(parts.mapValues { it.value.digest })
+
+    // The same join can be published by phones that listed the files in opposite orders.
+    fun fingerprint(): String {
+        val ordered = places.toSortedMap().mapValues { (_, mark) ->
+            mark.copy(
+                others = mark.others.toSortedMap(),
+                alternatives = mark.alternatives.map { it.copy(writes = it.writes.toSortedMap()) }
+            )
+        }
+        val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered).encode()
+        return MessageDigest.getInstance("SHA-256").digest(json.encodeToByteArray()).toHexString()
+    }
+
     internal fun succeeds(other: DriveVersion): Boolean = clock.succeeds(other.clock)
 
     internal fun changed(digests: Map<HikePart, String>, replica: String, saved: List<ArchivedPlace>): DriveVersion {
@@ -221,6 +235,15 @@ internal fun ArchivedHike.fingerprints(): Map<HikePart, String> {
         HikePart.PLACES to fields.copy(places = places).digest(),
         HikePart.WALKS to fields.copy(walks = walks).digest()
     )
+}
+
+/** Compare the synchronized content without considering writer IDs, edit order or SQLite tokens. */
+fun ArchivedHike.driveContentDigest(): String = contentDigest(fingerprints())
+
+private fun contentDigest(parts: Map<HikePart, String>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    for (part in HikePart.entries) digest.update(parts.getValue(part).encodeToByteArray())
+    return digest.digest().toHexString()
 }
 
 private fun ArchivedHike.digest(): String {

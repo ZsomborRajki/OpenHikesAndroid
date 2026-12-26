@@ -9,7 +9,6 @@ import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -95,18 +94,6 @@ class DriveHikeCodec(
         }
 
         fun records(): Map<DriveFile, DriveHike> = heads.mapValues { checkNotNull(it.value.record) }
-
-        // The same join can be published by phones that listed the files in opposite orders.
-        private fun DriveVersion.fingerprint(): String {
-            val ordered = places.toSortedMap().mapValues { (_, mark) ->
-                mark.copy(
-                    others = mark.others.toSortedMap(),
-                    alternatives = mark.alternatives.map { it.copy(writes = it.writes.toSortedMap()) }
-                )
-            }
-            val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered).encode()
-            return MessageDigest.getInstance("SHA-256").digest(json.encodeToByteArray()).toHexString()
-        }
     }
 
     private fun validate(record: DriveHike, id: String) {

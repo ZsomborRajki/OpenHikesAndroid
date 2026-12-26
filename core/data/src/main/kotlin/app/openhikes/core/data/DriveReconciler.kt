@@ -9,6 +9,7 @@ import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveVersion
+import app.openhikes.core.common.sync.driveContentDigest
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.database.entity.HikeRevisionEntity
@@ -131,7 +132,14 @@ internal class RoomDriveReconciler @Inject constructor(
                     joined.version.encode()
                 )
                 checkpoints.prepare(PendingDriveCheckpoint(pending))
-                library.apply(before, joined.hike, token, receipt(token, joined))
+                val normal = receipt(token, joined)
+                val retained = if (joined.hike == null) {
+                    val content = convert { checkNotNull(before.hike).driveContentDigest() }
+                    receipt(token, joined, content)
+                } else {
+                    normal
+                }
+                library.apply(before, joined.hike, token) { if (it) retained else normal }
                 device.withTransaction {
                     checkpoints.save(pending)
                     checkpoints.clear(pending.accountId, pending.hikeId)
@@ -142,10 +150,14 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
-        private fun receipt(token: String, record: DriveHike): String {
+        private fun receipt(token: String, record: DriveHike, retained: String? = null): String {
             val owner = connection.fingerprint(token)
-            val state = if (record.hike == null) "deleted" else "live"
-            return "$token:$owner:$state:${record.version.encode().digest()}"
+            val state = when {
+                retained != null -> "retained-$retained"
+                record.hike == null -> "deleted"
+                else -> "live-${record.version.contentDigest()}"
+            }
+            return "$token:$owner:$state:${record.version.fingerprint()}"
         }
 
         // A healthy portable library may survive replacement of just the device-local database.
@@ -158,16 +170,26 @@ internal class RoomDriveReconciler @Inject constructor(
             // Even a matched ancestor can precede a write whose upload response was lost.
             fun fork() = "${connection.replica}.${UUID.randomUUID()}"
             return when {
+                agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
                 ancestor != null -> record(ancestor, agreed.token, fork())
-                agreed?.token == token && (remote.isNotEmpty() || agreed.deleted) -> null
                 hike == null || remote.any { it.hike == hike } -> null
-                agreed == null && remote.isNotEmpty() && remote.all { it.hike == null } -> throw DriveHikeBusy()
+                // Without the older version, a fork would restamp every field and place.
+                // Keep both copies when a previous agreement proves this is an edit.
+                remote.isNotEmpty() && (agreed != null || remote.all { it.hike == null }) -> throw DriveHikeBusy()
                 else -> DriveHike.changed(id, hike, null, fork())
             }
         }
 
-        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?): DriveHike? =
-            record(saved?.let { DriveVersion.decode(it.versionJson) }, saved?.revision)
+        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?): DriveHike? {
+            val base = saved?.let { DriveVersion.decode(it.versionJson) }
+            val retained = if (base?.parts?.isEmpty() == true && hike != null && saved.revision != token) {
+                revision?.appliedRevision?.let { Receipt(it, connection) }
+            } else {
+                null
+            }
+            val reverted = retained != null && retained.matches && retained.deleted && retained.unchanged(this)
+            return record(base, if (reverted) token else saved?.revision)
+        }
 
         private fun LocalDriveHike.record(
             base: DriveVersion?,
@@ -239,12 +261,16 @@ internal class RoomDriveReconciler @Inject constructor(
         private val fields = value.split(':')
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
-        val deleted = fields.getOrNull(2) == "deleted"
+        private val state = fields.getOrNull(2).orEmpty()
+        val deleted = !state.startsWith("live-")
         var ancestor: DriveVersion? = null
             private set
 
+        fun unchanged(local: LocalDriveHike): Boolean =
+            token == local.token || local.hike?.driveContentDigest() == state.substringAfter('-')
+
         fun observe(version: DriveVersion) {
-            if (matches && version.encode().digest() == fields.last()) ancestor = version
+            if (matches && version.fingerprint() == fields.last()) ancestor = version
         }
     }
 
@@ -256,6 +282,6 @@ internal class RoomDriveReconciler @Inject constructor(
     }
 }
 
-private fun DriveConnection.fingerprint(token: String) = "$token:$replica:${account.id}".digest()
+private fun DriveConnection.fingerprint(token: String) = "$token:${account.id}".digest()
 
 private fun String.digest() = MessageDigest.getInstance("SHA-256").digest(encodeToByteArray()).toHexString()

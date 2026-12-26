@@ -214,6 +214,8 @@ class RoomDriveReconcilerTest {
         first.sync()
         second.sync()
         second.hikes.markCommonsPhotosAsked("hill")
+        second.hikes.updateAutoFollowEnabled("hill", false)
+        second.hikes.updateAutoFollowEnabled("hill", true)
         second.sync()
         first.sync()
         assertThat(second.photos.getById("picture")).isEqualTo(photo())
@@ -544,12 +546,91 @@ class RoomDriveReconcilerTest {
     }
 
     @Test
+    fun aRevertedFollowEditCannotResurrectACompactedDeletionAfterRecovery() = runTest {
+        val (first, second) = paired()
+        second.hikes.updateAutoFollowEnabled("hill", false)
+        second.hikes.updateAutoFollowEnabled("hill", true)
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        second.loseCheckpoints()
+        second.sync()
+        assertThat(second.read()).isNull()
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun reconnectingTheSameDriveBeforeRecoveryStillRecognizesItsDeletion() = runTest {
+        val (first, second) = paired()
+        val reconnected = DriveConnection(files.account, "next-writer")
+        second.sync(reconnected)
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        second.loseCheckpoints()
+        second.sync(reconnected)
+        assertThat(second.read()).isNull()
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aDifferentAccountCannotUseTheReceiptEvenWithTheSameWriterId() = runTest {
+        val (first, second) = paired()
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        second.loseCheckpoints()
+        val unrelated = DriveConnection(files.account.copy(id = "unrelated"), "phone-1")
+        assertThat(runCatching { second.sync(unrelated) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(second.read()).isNotNull()
+        assertThat(remote().hike).isNull()
+    }
+
+    @Test
+    fun aRetiredAncestorCannotCostTheRecoveredPhoneItsOfflineRename() = runTest {
+        val (first, second) = paired()
+        first.hikes.updateCustomName("hill", "Agreed")
+        first.sync()
+        second.sync()
+        second.hikes.updateCustomName("hill", "Saved offline")
+        second.loseCheckpoints()
+        first.hikes.updateAutoFollowEnabled("hill", false)
+        first.sync()
+        val previous = remote()
+        second.seed(trail.copy(id = "lake", places = emptyList(), walks = emptyList()))
+        second.expectRetry()
+        assertThat(second.read()?.customName).isEqualTo("Saved offline")
+        assertThat(files.records.keys.map { it.hikeId }).containsExactly("hill", "lake")
+        val kept = files.records.entries.single { it.key.hikeId == "hill" }
+        assertThat(codec.decode("hill", kept.value)).isEqualTo(previous)
+
+        // Reverting the local edit restores the last agreed content. Drive can now advance it.
+        second.hikes.updateCustomName("hill", "Agreed")
+        second.sync()
+        assertThat(second.read()).isEqualTo(previous.hike)
+    }
+
+    @Test
+    fun anOfflineAdditionCannotReintroduceARemovedPlaceAfterLosingTheBase() = runTest {
+        val (first, second) = paired()
+        val spring = checkNotNull(second.places.getById("spring"))
+        second.places.insert(spring.copy(id = "shelter"))
+        second.loseCheckpoints()
+        first.places.deleteById("hill", "spring")
+        first.sync()
+        second.expectRetry()
+        assertThat(second.places.getById("shelter")).isNotNull()
+        assertThat(remote().hike?.places).isEmpty()
+    }
+
+    @Test
     fun aPhotoProtectedCopyStaysPrivateAcrossLocalStorageRecovery() = runTest {
         val (first, second) = paired()
         second.photos.insert(photo())
         first.hikes.deleteHikeById("hill")
         first.sync()
         second.sync()
+        second.hikes.updateAutoFollowEnabled("hill", false)
+        second.hikes.updateAutoFollowEnabled("hill", true)
         second.loseCheckpoints()
         second.sync()
         assertThat(second.read()).isNotNull()
