@@ -199,7 +199,7 @@ fun OpenHikesApp(
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
 
-    ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
+    ShellHapticsEffect(shellViewModel.confirmedActivityHaptics, shellViewModel.interactionHaptics)
     PhotoCaptureRequests(shellViewModel.pendingPhotoRequest, shellViewModel.photoAlert, state.photoCallbacks)
     MyLocationRequests(
         shellViewModel.myLocationPermissionRequest,

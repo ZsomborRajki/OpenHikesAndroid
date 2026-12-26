@@ -1,6 +1,9 @@
 package app.openhikes.feature.hikes
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +18,8 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.WatchTrailSendOutcome
 import app.openhikes.core.testing.android.FakeWatchTrailSender
+import app.openhikes.core.testing.android.RecordingHapticFeedback
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,15 +37,19 @@ class HikeWatchSendTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val feedback = RecordingHapticFeedback()
     private val sender = FakeWatchTrailSender()
     private val scope = TestScope(UnconfinedTestDispatcher())
     private val watchSend = HikeWatchSend(HikeId("h1"), sender, scope)
 
     private fun setButton() {
         composeRule.setContent {
-            OpenHikesTheme {
-                val state by watchSend.state.collectAsStateWithLifecycle()
-                HikeSendToWatchButton(state = state, onSend = watchSend::send)
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                InteractionHapticsEffect(watchSend.haptics)
+                OpenHikesTheme {
+                    val state by watchSend.state.collectAsStateWithLifecycle()
+                    HikeSendToWatchButton(state = state, onSend = watchSend::send)
+                }
             }
         }
     }
@@ -61,12 +70,14 @@ class HikeWatchSendTest {
         watchSend.send()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_BUTTON).assertIsNotEnabled()
         assertThat(sender.sentHikeIds).containsExactly(HikeId("h1"))
+        assertThat(feedback.types).isEmpty()
 
         sender.answer(WatchTrailSendOutcome.UNREACHABLE)
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_STATUS)
             .assertTextEquals("Couldn’t reach your watch. Open OpenHikes on it and try again.")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
 
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.Reject)
         sender.nextOutcome = WatchTrailSendOutcome.SENT
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_STATUS)
@@ -74,5 +85,13 @@ class HikeWatchSendTest {
                 "Sent to your watch. Follow it there, even without your phone. " +
                     "The map follows while your phone is nearby."
             )
+        // Even a second immediate success is a new send.
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEND_TO_WATCH_BUTTON).performClick()
+        composeRule.waitForIdle()
+        assertThat(feedback.types).containsExactly(
+            HapticFeedbackType.Reject,
+            HapticFeedbackType.Confirm,
+            HapticFeedbackType.Confirm
+        ).inOrder()
     }
 }

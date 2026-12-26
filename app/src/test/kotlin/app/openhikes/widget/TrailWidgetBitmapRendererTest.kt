@@ -20,11 +20,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailWidgetBitmapRendererTest {
     @Test
-    fun gridAndProgressTrackAreTransparentMasks() {
-        val grid = TrailWidgetBitmapRenderer.gridMask()
+    fun progressTrackIsATransparentMask() {
         val track = TrailStatsBitmapRenderer.renderBarTrack(240, 8)
-        assertThat(Color.alpha(grid.getPixel(1, 1))).isEqualTo(0)
-        assertThat(Color.alpha(grid.getPixel(grid.width / 2, 1))).isIn(1..254)
         assertThat(Color.alpha(track.getPixel(120, 4))).isIn(1..254)
     }
 
@@ -53,8 +50,7 @@ class TrailWidgetBitmapRendererTest {
             lineWidthPx = 8f,
             widthPx = 240,
             heightPx = 240,
-            insetPx = 24f,
-            isDarkTheme = false
+            insetPx = 24f
         )
 
         assertThat(bitmap.width).isEqualTo(240)
@@ -93,7 +89,7 @@ class TrailWidgetBitmapRendererTest {
         val tint = Color.rgb(46, 125, 50)
         val trail = returningTrail()
 
-        for (bitmap in listOf(trace(trail, isDarkTheme = false), panel(trail))) {
+        for (bitmap in listOf(trace(trail), panel(trail))) {
             assertThat(bitmap.getPixel(60, 50)).isEqualTo(tint)
             assertThat(bitmap.getPixel(60, 53)).isNotEqualTo(tint)
             assertThat(bitmap.getPixel(140, 53)).isEqualTo(tint)
@@ -106,7 +102,7 @@ class TrailWidgetBitmapRendererTest {
     fun theThinWayAheadKeepsALightBorderOnADarkGround() {
         val trail = returningTrail()
 
-        for (bitmap in listOf(trace(trail, isDarkTheme = true), panel(trail))) {
+        for (bitmap in listOf(trace(trail), panel(trail))) {
             assertThat(isNearWhite(bitmap.getPixel(60, 52))).isTrue()
         }
     }
@@ -115,7 +111,7 @@ class TrailWidgetBitmapRendererTest {
     fun aPaleTrailKeepsItsLineAndMarksDistinctOnALightGround() {
         val trail = returningTrail().copy(tintHex = "#FFFFFF")
 
-        for (bitmap in listOf(trace(trail, isDarkTheme = false), panel(trail))) {
+        for (bitmap in listOf(trace(trail), panel(trail))) {
             val casing = ColorUtils.compositeColors(bitmap.getPixel(60, 52), Color.WHITE)
             assertThat(ColorUtils.calculateContrast(casing, Color.WHITE)).isAtLeast(3.0)
             assertThat(bitmap.getPixel(20, 50)).isEqualTo(Color.BLACK) // start hole
@@ -154,20 +150,18 @@ class TrailWidgetBitmapRendererTest {
         updatedAtEpochMillis = 0L
     )
 
-    private fun trace(trail: SharedTrailSnapshot, isDarkTheme: Boolean): Bitmap =
-        TrailWidgetBitmapRenderer.renderTrailBitmap(
-            polyline = trail.polyline,
-            pauseIndices = trail.pauseIndices,
-            liveFix = trail.liveFix?.coordinate,
-            tintColorArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
-            lineWidthPx = 8f,
-            widthPx = 200,
-            heightPx = 100,
-            insetPx = 20f,
-            isDarkTheme = isDarkTheme,
-            markEnds = true,
-            position = trail.widgetPosition
-        )
+    private fun trace(trail: SharedTrailSnapshot): Bitmap = TrailWidgetBitmapRenderer.renderTrailBitmap(
+        polyline = trail.polyline,
+        pauseIndices = trail.pauseIndices,
+        liveFix = trail.liveFix?.coordinate,
+        tintColorArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
+        lineWidthPx = 8f,
+        widthPx = 200,
+        heightPx = 100,
+        insetPx = 20f,
+        markEnds = true,
+        position = trail.widgetPosition
+    )
 
     private fun panel(trail: SharedTrailSnapshot): Bitmap = TrailStatsBitmapRenderer.renderPanelLine(
         polyline = trail.polyline,

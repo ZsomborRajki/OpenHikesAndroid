@@ -2,7 +2,10 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
@@ -26,6 +30,7 @@ import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.shell.SHEET_HALF_SCREEN_TOP_FRACTION
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -38,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Camera moves that frame something keep a raised sheet clear, while dragging the sheet never
@@ -130,6 +136,35 @@ class SheetCameraFramingJourneyTest {
                 .isWithin(1f)
                 .of(HALF_SHEET_BOTTOM.value - PEEK_SHEET_BOTTOM.value)
             assertThat(viewportBottom()).isEqualTo(PEEK_SHEET_BOTTOM)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLongHikeNameLeavesTheChartInReachAndTheMapInViewWhileScrubbing() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false, importGpx = true)).use {
+            openThumseeFromSearch()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_CHART), JOURNEY_WAIT_MILLIS)
+            val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
+            val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).getUnclippedBoundsInRoot()
+            assertThat(chart.getUnclippedBoundsInRoot().bottom).isAtMost(list.bottom)
+            val halfSheetTop = 640f * SHEET_HALF_SCREEN_TOP_FRACTION * density()
+            assertThat(renderer.sheetTop()).isWithin(1f).of(halfSheetTop)
+
+            chart.performTouchInput {
+                down(Offset(width * 0.1f, centerY))
+                moveTo(Offset(width * 0.3f, centerY))
+            }
+            composeRule.waitUntilMainLooperShows { renderer.lastHighlight.value != null }
+            val first = checkNotNull(renderer.lastHighlight.value).coordinate
+            chart.performTouchInput { moveTo(Offset(width * 0.8f, centerY)) }
+            composeRule.waitUntilMainLooperShows {
+                val current = renderer.lastHighlight.value
+                current != null && current.coordinate != first
+            }
+            assertThat(renderer.sheetTop()).isWithin(1f).of(halfSheetTop)
+            chart.performTouchInput { up() }
         }
     }
 

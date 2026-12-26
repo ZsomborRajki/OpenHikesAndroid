@@ -155,12 +155,16 @@ data class WalkShareMapView(
                 width = WalkShareLayout.REFERENCE_WIDTH,
                 height = WalkShareLayout.REFERENCE_WIDTH / format.aspect
             )
+            return fitting(box, card, trailFrame(card))
+        }
+
+        /** The same north-up camera for a share card or a widget with its own room for the line. */
+        internal fun fitting(box: LibraryFootprint, card: WalkShareSize, frame: WalkShareRect): WalkShareMapView {
             val north = mercatorY(box.northLat.coerceIn(-MAXIMUM_LATITUDE, MAXIMUM_LATITUDE))
             val south = mercatorY(box.southLat.coerceIn(-MAXIMUM_LATITUDE, MAXIMUM_LATITUDE))
             val west = (box.westLon + HALF_TURN) / FULL_TURN
             val width = box.lonSpan / FULL_TURN
             val height = south - north
-            val frame = trailFrame(card)
             val middleLatitude = (box.southLat + box.northLat) / HALF
             val cosine = max(cos(middleLatitude * PI / HALF_TURN), MINIMUM_COSINE)
             val minimumSpan = MINIMUM_SPAN_METERS / (EQUATOR_METERS * cosine)

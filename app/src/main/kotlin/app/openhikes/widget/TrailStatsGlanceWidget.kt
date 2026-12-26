@@ -92,7 +92,7 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
     override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(MEDIUM_SIZE, LARGE_SIZE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideTrailWidgetSession(context, id, TrailStatsDrawing)
+        provideTrailWidgetSession(context, id) { TrailStatsDrawing }
     }
 
     /**

@@ -15,6 +15,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailWidgetPosition
 import app.openhikes.core.model.TrailWidgetProjection
 import app.openhikes.core.model.WalkSharePoint
+import app.openhikes.core.model.WalkShareSize
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -28,15 +29,12 @@ object TrailWidgetBitmapRenderer {
     const val DEFAULT_TRAIL_TINT_ARGB: Int = 0xFF2E7D32.toInt()
 
     private const val PAUSED_ALPHA = 102
-    private const val GRID_ALPHA_LIGHT = 18
-    private const val GRID_ALPHA_DARK = 26
     private const val CASING_WIDTH_BONUS = 2.5f
     private const val DOT_DASH_LENGTH = 0.5f
     private const val DOT_DASH_GAP_FACTOR = 2.0f
     private const val FIX_RING_MULTIPLIER = 2.6f
     private const val FIX_DOT_MULTIPLIER = 1.6f
     private const val AHEAD_WIDTH_SHARE = 0.52f
-    private const val GRID_DIVISIONS = 4
     private const val HEX_LENGTH_RGB = 6
     private const val HEX_LENGTH_RGBA = 8
     private const val SHIFT_RED = 16
@@ -74,12 +72,12 @@ object TrailWidgetBitmapRenderer {
     }
 
     /**
-     * Renders a transparent [Bitmap] with subtle cartographic grid lines, dotted paused stretches,
+     * Renders the [map] (or a transparent background) with dotted paused stretches,
      * cased walked trail runs, and an optional live position marker. The line keeps [insetPx] from
      * the sides, [insetTopPx] from the top and [insetBottomPx] from the bottom.
      */
     @Suppress("LongParameterList")
-    fun renderTrailBitmap(
+    internal fun renderTrailBitmap(
         polyline: List<GeoCoordinate>,
         pauseIndices: List<Int>,
         liveFix: GeoCoordinate?,
@@ -88,16 +86,16 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        isDarkTheme: Boolean,
         insetTopPx: Float = insetPx,
         insetBottomPx: Float = insetPx,
         markEnds: Boolean = false,
-        position: TrailWidgetPosition? = null
+        position: TrailWidgetPosition? = null,
+        map: TrailWidgetMap? = null
     ): Bitmap {
         val safeWidth = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val safeHeight = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val bitmap = createBitmap(safeWidth, safeHeight)
-        drawTrail(
+        drawLine(
             canvas = Canvas(bitmap),
             polyline = polyline,
             pauseIndices = pauseIndices,
@@ -109,61 +107,17 @@ object TrailWidgetBitmapRenderer {
             insetPx = insetPx,
             insetTopPx = insetTopPx,
             insetBottomPx = insetBottomPx,
-            isDarkTheme = isDarkTheme,
+            casingArgb = if (map != null || markEnds) trailCasing(tintColorArgb) else null,
             markEnds = markEnds,
-            position = position
+            position = position,
+            map = map
         )
         return bitmap
     }
 
     /**
-     * Draws [renderTrailBitmap]'s grid, line and live position onto [canvas], fitted to a
-     * [widthPx] by [heightPx] area at its origin, so another renderer can put them on its own ground.
-     */
-    @Suppress("LongParameterList")
-    internal fun drawTrail(
-        canvas: Canvas,
-        polyline: List<GeoCoordinate>,
-        pauseIndices: List<Int>,
-        liveFix: GeoCoordinate?,
-        @ColorInt tintColorArgb: Int,
-        lineWidthPx: Float,
-        widthPx: Int,
-        heightPx: Int,
-        insetPx: Float,
-        isDarkTheme: Boolean,
-        insetTopPx: Float = insetPx,
-        insetBottomPx: Float = insetPx,
-        markEnds: Boolean = false,
-        position: TrailWidgetPosition? = null
-    ) {
-        drawSubtleGrid(canvas, widthPx, heightPx, isDarkTheme)
-        drawLine(
-            canvas = canvas,
-            polyline = polyline,
-            pauseIndices = pauseIndices,
-            liveFix = liveFix,
-            tintColorArgb = tintColorArgb,
-            lineWidthPx = lineWidthPx,
-            widthPx = widthPx,
-            heightPx = heightPx,
-            insetPx = insetPx,
-            insetTopPx = insetTopPx,
-            insetBottomPx = insetBottomPx,
-            casingArgb = when {
-                markEnds -> trailCasing(tintColorArgb)
-                isDarkTheme -> DARK_CASING_ARGB
-                else -> LIGHT_CASING_ARGB
-            },
-            markEnds = markEnds,
-            position = position
-        )
-    }
-
-    /**
-     * Draws the trail alone, fitted as [drawTrail] fits it: its paused stretches, its walked runs
-     * cased in [casingArgb] where there is one, and the live position. Nothing in it depends on the
-     * theme without a casing, so it can lie over a ground the launcher colors.
+     * Draw the trail and fix in [map]'s projection, or fit them to the same space on their own
+     * when the map cannot be drawn. Both keep the same pauses and direction of travel.
      */
     @Suppress("LongParameterList")
     internal fun drawLine(
@@ -180,19 +134,26 @@ object TrailWidgetBitmapRenderer {
         insetTopPx: Float = insetPx,
         insetBottomPx: Float = insetPx,
         markEnds: Boolean = false,
-        position: TrailWidgetPosition? = null
+        position: TrailWidgetPosition? = null,
+        map: TrailWidgetMap? = null
     ) {
-        val projected = TrailWidgetProjection.project(
-            polyline = polyline,
-            pauseIndices = pauseIndices,
-            liveFix = liveFix,
-            widthPx = widthPx.toDouble(),
-            heightPx = heightPx.toDouble(),
-            insetPx = insetPx.toDouble(),
-            insetTopPx = insetTopPx.toDouble(),
-            insetBottomPx = insetBottomPx.toDouble(),
-            position = position
-        ) ?: return
+        val projected = if (map == null) {
+            TrailWidgetProjection.project(
+                polyline = polyline,
+                pauseIndices = pauseIndices,
+                liveFix = liveFix,
+                widthPx = widthPx.toDouble(),
+                heightPx = heightPx.toDouble(),
+                insetPx = insetPx.toDouble(),
+                insetTopPx = insetTopPx.toDouble(),
+                insetBottomPx = insetBottomPx.toDouble(),
+                position = position
+            )
+        } else {
+            map.drawBackground(canvas)
+            val pixels = WalkShareSize(widthPx.toDouble(), heightPx.toDouble())
+            TrailWidgetProjection.onMap(map.view, polyline, pauseIndices, liveFix, position, pixels)
+        } ?: return
 
         val strokeWidth = max(lineWidthPx, 1.5f)
         val markGround = if (markEnds) trailMarkGround(tintColorArgb) else Color.WHITE
@@ -258,30 +219,6 @@ object TrailWidgetBitmapRenderer {
             )
         }
         return bitmap
-    }
-
-    /** A transparent mask. The launcher supplies the foreground color on every theme change. */
-    internal fun gridMask(): Bitmap {
-        val edge = TrailWidgetPixels.GRID_EDGE
-        return createBitmap(edge, edge).also { drawSubtleGrid(Canvas(it), edge, edge, isDarkTheme = true) }
-    }
-
-    private fun drawSubtleGrid(canvas: Canvas, width: Int, height: Int, isDarkTheme: Boolean) {
-        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkTheme) {
-                Color.argb(GRID_ALPHA_DARK, BYTE_MASK, BYTE_MASK, BYTE_MASK)
-            } else {
-                Color.argb(GRID_ALPHA_LIGHT, 0, 0, 0)
-            }
-            strokeWidth = 1f
-            style = Paint.Style.STROKE
-        }
-        for (i in 1 until GRID_DIVISIONS) {
-            val x = width * i / GRID_DIVISIONS.toFloat()
-            val y = height * i / GRID_DIVISIONS.toFloat()
-            canvas.drawLine(x, 0f, x, height.toFloat(), gridPaint)
-            canvas.drawLine(0f, y, width.toFloat(), y, gridPaint)
-        }
     }
 
     private fun drawPausedStretches(

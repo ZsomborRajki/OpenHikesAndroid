@@ -51,6 +51,7 @@ import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import app.openhikes.core.ui.share.HikeFileShareSheet
@@ -74,6 +75,7 @@ fun RecordingRoute(
     weatherChip: @Composable () -> Unit = {},
     viewModel: RecordingViewModel = hiltViewModel()
 ) {
+    InteractionHapticsEffect(viewModel.pinHaptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val stopNameDraft = viewModel.stopNameDraft.collectAsCurrentValue()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)

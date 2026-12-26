@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -72,6 +73,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberFocusReturn
 import app.openhikes.core.ui.format.coordinateText
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -241,6 +243,7 @@ fun CommonsPhotoDetailRoute(
         ) { factory -> factory.create(photoId) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val feedback = LocalHapticFeedback.current
     val shareState by viewModel.shareState.collectAsStateWithLifecycle()
     val openLink = rememberLinkOpener()
 
@@ -253,7 +256,12 @@ fun CommonsPhotoDetailRoute(
         uiState = uiState,
         onBack = onBack,
         onOpenViewer = { photo -> onOpenViewer(photo.id) },
-        onPlanTrailHere = { viewModel.onPlanTrailHere(onNavigateToTrailMaker) },
+        onPlanTrailHere = {
+            viewModel.onPlanTrailHere {
+                feedback.performHapticFeedback(InteractionHaptic.TARGET_HIT.type)
+                onNavigateToTrailMaker()
+            }
+        },
         onShowOnMap = { viewModel.onShowOnMap(onCollapseSheet) },
         onShare = viewModel::onShare,
         onOpenUrl = openLink,

@@ -115,6 +115,8 @@ import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
@@ -153,6 +155,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -502,6 +505,14 @@ class MapShellViewModel internal constructor(
     val pendingPhotoRequest: StateFlow<PhotoCaptureRequest?> = photoCaptureController.pendingRequest
     val addPlaceRequest: StateFlow<Long?> = addPlaceRequestRelay.pendingRequest
     val photoAlert: StateFlow<PhotoCaptureAlert?> = photoCaptureController.alert
+
+    // Only the requests made by a hit, never a camera move, a programmatic selection or a dismissal.
+    internal val interactionHaptics = merge(
+        openHikeFromMapRequest.hapticsOnChange(InteractionHaptic.TARGET_HIT),
+        communityMapNavigationEvent.hapticsOnChange(InteractionHaptic.TARGET_HIT),
+        trailPhotosOverlayState.pinHaptics,
+        photoAlert.hapticsOnChange(InteractionHaptic.FAILED)
+    )
     val searchAreaPillState: StateFlow<MapSearchAreaPillState?> = combine(
         trailPlacesOverlayState.claims,
         mapClaimCoordinator.activeClaim

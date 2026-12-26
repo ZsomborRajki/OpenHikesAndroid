@@ -62,6 +62,7 @@ import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -97,6 +98,7 @@ fun HikeLibraryRoute(
     historyViewModel: LibraryHistoryViewModel = hiltViewModel()
 ) {
     NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
+    InteractionHapticsEffect(viewModel.moveHaptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by historyViewModel.uiState.collectAsStateWithLifecycle()
     if (history.isShown) {

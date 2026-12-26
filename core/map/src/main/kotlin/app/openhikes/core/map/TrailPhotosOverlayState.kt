@@ -6,6 +6,8 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MAP_METERS_PER_DEGREE
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -91,6 +93,8 @@ data class TrailPhotosClaim(
 class TrailPhotosOverlayState @Inject constructor() {
     private val lock = Any()
     private val tokenGenerator = AtomicLong(0L)
+    private val haptics = InteractionHaptics()
+    val pinHaptics = haptics.changes
     private val claimsByRoute = LinkedHashMap<Any, TrailPhotosClaim>()
     private val claimsFlow = MutableStateFlow<Map<Any, TrailPhotosClaim>>(emptyMap())
 
@@ -140,7 +144,9 @@ class TrailPhotosOverlayState @Inject constructor() {
         synchronized(lock) {
             val current = claimsByRoute[routeKey] ?: return
             val tapped = current.overlay.pins.firstOrNull { it.contains(photoId) }
-            selectPin(current, tapped?.id?.takeIf { it != current.overlay.selectedPinId })
+            val opening = tapped?.id?.takeIf { it != current.overlay.selectedPinId }
+            selectPin(current, opening)
+            if (opening != null) haptics.signal(InteractionHaptic.TARGET_HIT)
         }
     }
 

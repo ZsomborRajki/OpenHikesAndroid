@@ -36,6 +36,8 @@ import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WikidataPlace
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -109,6 +111,8 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val showSaveRefusalState = MutableStateFlow(false)
     private val shareState = MutableStateFlow(PlaceShareState())
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
+    private val feedback = InteractionHaptics()
+    internal val haptics = feedback.changes
 
     /**
      * A long press dropped on the map, waiting for the route to open Add Place. Kept apart from
@@ -118,10 +122,11 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     val pendingLongPressCoordinate: StateFlow<GeoCoordinate?> = pendingLongPressState.asStateFlow()
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
-        override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
-        override fun onTapCandidatePin(placeId: String) = onSelectPlace(placeId)
+        override fun onTapPlacePin(placeId: String) = selectPlace(placeId, fromPin = true)
+        override fun onTapCandidatePin(placeId: String) = selectPlace(placeId, fromPin = true)
         override fun onLongPressMap(coordinate: GeoCoordinate) {
             pendingLongPressState.value = coordinate
+            feedback.signal(InteractionHaptic.PIN_DROPPED)
         }
     }
 
@@ -270,15 +275,21 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             val result = hikeRepository.addPlace(hikeId, place)
             if (result.isFailure) {
                 showSaveRefusalState.value = true
+            } else if (result.getOrNull() == true) {
+                feedback.signal(InteractionHaptic.TARGET_HIT)
             }
         }
     }
 
-    fun onSelectPlace(placeId: String) {
+    fun onSelectPlace(placeId: String) = selectPlace(placeId, fromPin = false)
+
+    private fun selectPlace(placeId: String, fromPin: Boolean) {
+        val changed = selectedIdState.value != placeId
         selectedIdState.value = placeId
         val place = latestHeldPlaces.firstOrNull { it.id == placeId }
             ?: searchState.value.found.firstOrNull { it.id == placeId }?.place
         selectedWikidata.select(place?.osm?.wikidata)
+        if (fromPin && changed && place != null) feedback.signal(InteractionHaptic.TARGET_HIT)
     }
 
     fun onCloseCard() {

@@ -63,6 +63,7 @@ import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.announced
+import app.openhikes.core.ui.haptics.withChoiceHaptics
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.testing.RouteStyleTestTags
 import app.openhikes.core.ui.theme.OpenHikesMapLand
@@ -167,7 +168,7 @@ fun RouteStyleScreen(
                     borderHex = uiState.borderHex,
                     mapIsDark = mapIsDark,
                     onWidthChanged = onWidthChanged,
-                    onPatternSelected = onPatternSelected
+                    onPatternSelected = withChoiceHaptics(uiState.linePattern, onPatternSelected)
                 )
             }
             item(key = "all_hikes") {

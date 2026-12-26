@@ -38,12 +38,51 @@ internal data class TrailWidgetFoot(
     /** The width text has between the content's sides, and the height between its top and the foot. */
     val contentWidthDp: Float,
     val headHeightDp: Float,
-    val textScale: Float
+    val textScale: Float,
+    /** A map's source line below the figures and the ribbon. No map takes no space. */
+    val creditHeightDp: Int = 0
 ) {
     /** How the arrival is written, longest first. */
     enum class ArrivalForm {
         WORDS,
         TIME
+    }
+
+    val chipHeightDp: Float
+        get() = max(GLYPH_DP.toFloat(), TRAILING_SP * textScale * LINE_HEIGHT_FACTOR)
+
+    /** A full row has to fit above the line. The spoken summary still includes the temperature. */
+    val showsTemperature: Boolean
+        get() = creditHeightDp == 0 || headHeightDp >= HEADER_TEMPERATURE_SP * textScale * LINE_HEIGHT_FACTOR
+
+    /** Keep the clock and climb clear of the credit even at the smallest size and largest text. */
+    fun withCredit(
+        widthDp: Float,
+        heightDp: Float,
+        credit: String,
+        measure: TrailStatsTextMeasure = PaintTextMeasure
+    ): TrailWidgetFoot {
+        val width = measure.widthDp(credit, CREDIT_DP, Weight.NORMAL)
+        val creditHeight = if (width <= widthDp - CREDIT_SIDES_DP) CREDIT_ONE_LINE_DP else CREDIT_TWO_LINES_DP
+        val available = heightDp - lineTopInsetDp - lineBottomInsetDp
+        val shrink = (creditHeight + MIN_LINE_DP - available).coerceAtLeast(0f).toInt()
+            .coerceAtMost((ribbonHeightDp - MIN_RIBBON_DP).coerceAtLeast(0))
+        val extra = if (ribbonHeightDp > 0) creditHeight - shrink else creditHeight + SPACING_DP - bottomPaddingDp
+        val bottom = lineBottomInsetDp + extra
+        // The route can point straight at either corner. Only give the header space above the
+        // line, leaving a little room for its end marks and giving up a chip before the line.
+        val padding = sizeClass.paddingDp.toFloat()
+        val limit = (heightDp - bottom - MIN_LINE_DP).coerceAtLeast(padding)
+        val header = padding + sizeClass.metricLimit * chipHeightDp + sizeClass.routeLineWidthDp
+        val top = minOf(limit, header)
+        return copy(
+            ribbonHeightDp = ribbonHeightDp - shrink,
+            bottomPaddingDp = bottomPaddingDp + extra,
+            lineTopInsetDp = top,
+            lineBottomInsetDp = bottom,
+            headHeightDp = top - padding,
+            creditHeightDp = creditHeight
+        )
     }
 
     companion object {
@@ -52,6 +91,12 @@ internal data class TrailWidgetFoot(
         const val GLYPH_DP = 11
         const val GLYPH_GAP_DP = 3
         const val BAR_HEIGHT_DP = 3
+        const val CREDIT_DP = 9f
+        const val CREDIT_ONE_LINE_DP = 15
+        private const val CREDIT_TWO_LINES_DP = 26
+        private const val CREDIT_SIDES_DP = 32
+        private const val MIN_LINE_DP = 20
+        private const val MIN_RIBBON_DP = 8
 
         /** Between the bottom line and the ribbon or the bar under it. */
         const val SPACING_DP = 4

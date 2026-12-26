@@ -1,5 +1,6 @@
 package app.openhikes.widget
 
+import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.TrailWidgetSizeClass
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
@@ -67,6 +68,30 @@ class TrailWidgetFootTest {
             assertThat(foot.lineTopInsetDp).isAtLeast(28f)
             assertThat(SMALLEST_DP - foot.lineTopInsetDp - foot.lineBottomInsetDp).isGreaterThan(20f)
         }
+    }
+
+    @Test
+    fun mapCreditsLeaveTheRouteClearOfTheClockOrRibbonAndLargeText() {
+        val credit = MapAttribution.forMapPictures.compactText
+        for (size in listOf(SMALLEST_DP, COMPACT_DP)) {
+            for (footer in listOf(null, walk, recording)) {
+                val mapped = foot(footer, size, size, fontScale = 2f, hasRibbon = footer != recording)
+                    .withCredit(size, size, credit, measure)
+                assertThat(mapped.creditHeightDp).isGreaterThan(TrailWidgetFoot.CREDIT_ONE_LINE_DP)
+                assertThat(mapped.bottomPaddingDp).isAtLeast(mapped.creditHeightDp)
+                assertThat(mapped.lineTopInsetDp + mapped.lineBottomInsetDp).isAtMost(size - 20f)
+                assertThat(mapped.headHeightDp + mapped.sizeClass.paddingDp).isAtMost(mapped.lineTopInsetDp)
+                if (footer == walk) {
+                    assertThat(mapped.showsTemperature).isEqualTo(size == COMPACT_DP)
+                    assertThat(mapped.headHeightDp).isLessThan(2 * mapped.chipHeightDp)
+                    assertThat(mapped.bottomPaddingDp).isEqualTo(
+                        mapped.ribbonHeightDp + mapped.creditHeightDp + TrailWidgetFoot.SPACING_DP
+                    )
+                }
+            }
+        }
+        val wide = foot(walk, widthDp = 300f).withCredit(300f, COMPACT_DP, credit, measure)
+        assertThat(wide.creditHeightDp).isEqualTo(TrailWidgetFoot.CREDIT_ONE_LINE_DP)
     }
 
     @Test

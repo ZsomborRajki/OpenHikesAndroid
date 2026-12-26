@@ -60,6 +60,7 @@ import app.openhikes.core.ui.components.RowReorderMenu
 import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.components.rowMoveAccessibilityActions
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -89,6 +90,7 @@ fun CommunityBrowseRoute(
     headerAction: @Composable () -> Unit = {},
     viewModel: CommunityBrowseViewModel = hiltViewModel()
 ) {
+    InteractionHapticsEffect(viewModel.moveHaptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Collected here and handed down unread: only each row's tile reads it.
     val lines = rememberHikeLineLookup(viewModel.rowLines.collectAsStateWithLifecycle())
