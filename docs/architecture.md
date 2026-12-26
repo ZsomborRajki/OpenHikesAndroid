@@ -246,7 +246,8 @@ in Settings → Backup.
     stages that checkpoint in the local database. The portable transaction writes
     a matching random token alongside the hike. On restart only a matching token
     completes the checkpoint, even if the hiker made another edit in the meantime.
-    A portable receipt also records the last agreed revision token, an account
+    Each hike keeps portable receipts for up to eight accounts, newest first.
+    A receipt records the last agreed revision token, an account
     fingerprint scoped to that token, a deletion flag and separate digests of
     the visible content and the canonical joined version. Reconnecting the same
     account can replace its writer ID without losing that evidence. A reverted
@@ -256,7 +257,8 @@ in Settings → Backup.
     and a fresh writer so no lost counter is reused. If that ancestor is gone
     and the copies differ, sync leaves both in place and reports a retry. The
     same applies to a remote deletion without evidence tying the local copy
-    to the account. Other hikes still sync. A later pass can proceed if the
+    to the account, or to conflicting copies when an older account’s receipt
+    may have been evicted. Other hikes still sync. A later pass can proceed if the
     ancestor reappears, the copies agree or the hiker reverts the local edit
     to the last agreed content. Retrying alone cannot resolve a persistent
     disagreement. Account and Drive file IDs stay in the local

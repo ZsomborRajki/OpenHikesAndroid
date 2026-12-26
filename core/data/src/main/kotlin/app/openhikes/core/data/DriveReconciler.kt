@@ -108,9 +108,9 @@ internal class RoomDriveReconciler @Inject constructor(
             val before = library.read(entry.id)
             val recovering = entry.saved == null &&
                 (entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty())
-            val history = before.revision?.appliedRevision?.takeIf { recovering }?.let { Receipt(it, connection) }
-            val known = if (recovering) null else convert { before.record(entry.saved) }
-            val there = readVersions(entry, known, history)
+            val history = Receipts(before.revision?.appliedRevision, connection)
+            val known = if (recovering) null else convert { before.record(entry.saved, history) }
+            val there = readVersions(entry, known, history.agreed.takeIf { recovering })
             val here = if (recovering) convert { before.recover(history, there.values) } else known
             val all = there.values + listOfNotNull(here)
             if (all.isEmpty()) return
@@ -120,7 +120,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val keep = same ?: publish(before, here, joined)
             currentCoroutineContext().ensureActive()
             if (before.hike == joined.hike) {
-                revisions.rememberSync(before.id, receipt(before.token, joined))
+                revisions.rememberSync(before.id, history.update(receipt(before.token, joined)))
                 save(joined, before.token, keep.id)
             } else {
                 val token = UUID.randomUUID().toString()
@@ -132,10 +132,10 @@ internal class RoomDriveReconciler @Inject constructor(
                     joined.version.encode()
                 )
                 checkpoints.prepare(PendingDriveCheckpoint(pending))
-                val normal = receipt(token, joined)
+                val normal = history.update(receipt(token, joined))
                 val retained = if (joined.hike == null) {
                     val content = convert { checkNotNull(before.hike).driveContentDigest() }
-                    receipt(token, joined, content)
+                    history.update(receipt(token, joined, content))
                 } else {
                     normal
                 }
@@ -163,8 +163,8 @@ internal class RoomDriveReconciler @Inject constructor(
         // A healthy portable library may survive replacement of just the device-local database.
         // Never start the old writer at tick one. Reconstruct the base when we saw its file,
         // even if a newer file superseded it. An unchanged copy can simply take the remote heads.
-        private fun LocalDriveHike.recover(history: Receipt?, remote: Collection<DriveHike>): DriveHike? {
-            val agreed = history?.takeIf { it.matches }
+        private fun LocalDriveHike.recover(history: Receipts, remote: Collection<DriveHike>): DriveHike? {
+            val agreed = history.agreed
             val ancestor = agreed?.ancestor
 
             // Even a matched ancestor can precede a write whose upload response was lost.
@@ -175,19 +175,20 @@ internal class RoomDriveReconciler @Inject constructor(
                 hike == null || remote.any { it.hike == hike } -> null
                 // Without the older version, a fork would restamp every field and place.
                 // Keep both copies when a previous agreement proves this is an edit.
-                remote.isNotEmpty() && (agreed != null || remote.all { it.hike == null }) -> throw DriveHikeBusy()
+                history.ambiguous(remote) -> throw DriveHikeBusy()
                 else -> DriveHike.changed(id, hike, null, fork())
             }
         }
 
-        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?): DriveHike? {
+        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?, history: Receipts): DriveHike? {
             val base = saved?.let { DriveVersion.decode(it.versionJson) }
             val retained = if (base?.parts?.isEmpty() == true && hike != null && saved.revision != token) {
-                revision?.appliedRevision?.let { Receipt(it, connection) }
+                if (history.possiblyEvicted) throw DriveHikeBusy()
+                history.agreed
             } else {
                 null
             }
-            val reverted = retained != null && retained.matches && retained.deleted && retained.unchanged(this)
+            val reverted = retained != null && retained.deleted && retained.unchanged(this)
             return record(base, if (reverted) token else saved?.revision)
         }
 
@@ -257,7 +258,26 @@ internal class RoomDriveReconciler @Inject constructor(
         }
     }
 
-    private class Receipt(value: String, connection: DriveConnection) {
+    /**
+     * A switch to a different Drive must not destroy the last agreement with this one.
+     * Each line contains only tokens, digests and state. A single receipt from an older
+     * build is already a one-line history. Keep the latest first for [recoverPulls].
+     */
+    private class Receipts(value: String?, connection: DriveConnection) {
+        private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
+        val agreed = entries.firstOrNull { it.matches }
+        val possiblyEvicted = agreed == null && entries.size >= MAX_RECEIPTS
+
+        fun update(latest: String): String {
+            val others = entries.filterNot { it.matches }.take(MAX_RECEIPTS - 1)
+            return (listOf(latest) + others.map { it.value }).joinToString("\n")
+        }
+
+        fun ambiguous(remote: Collection<DriveHike>): Boolean =
+            remote.isNotEmpty() && (agreed != null || possiblyEvicted || remote.all { it.hike == null })
+    }
+
+    private class Receipt(val value: String, connection: DriveConnection) {
         private val fields = value.split(':')
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
@@ -279,6 +299,7 @@ internal class RoomDriveReconciler @Inject constructor(
     private companion object {
         const val MAX_CONCURRENT_FILES = 32
         const val RECEIPT_FIELDS = 4
+        const val MAX_RECEIPTS = 8
     }
 }
 
