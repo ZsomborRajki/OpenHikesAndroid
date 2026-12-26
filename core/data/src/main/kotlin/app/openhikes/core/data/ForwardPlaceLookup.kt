@@ -112,22 +112,25 @@ internal class ForwardPlaceLookup(
         } else {
             null
         }
-        val originals = first.places + worldwide?.places.orEmpty()
+        fun onMap(hit: Hit) = area?.covers(hit.place.coordinate) == true
+        val originals = (first.places + worldwide?.places.orEmpty()).sortedByDescending(::onMap)
         val failure = first.failure ?: worldwide?.failure
         if (originals.isEmpty()) return failure?.let { ForwardPlaceAnswer.Failed(it) } ?: NOTHING_FOUND
 
-        val search = originals.asSequence().mapNotNull { it.locality }.distinct()
-            .firstNotNullOfOrNull { TownPlaceQuery.from(query, it) }
-        fun matches(hit: Hit) = search?.matches(hit.place, hit.locality) == true
-        val (matching, other) = originals.partition(::matches)
+        // A provider can put an off-map namesake first. Anchor both replies to the town in sight.
+        val search = originals.firstNotNullOfOrNull { hit ->
+            TownPlaceQuery.from(query, hit.address.locality)?.let { TownSearch(it, hit.address) }
+        }
+        val (matching, other) = originals.partition { search?.matches(it) == true }
         val best = if (failure == null && search != null && matching.isEmpty()) {
             val timeout = minOf(requestTimeoutMillis, ALTERNATE_TIMEOUT_MILLIS)
-            ask(search.alternate, bounds = null, maxResults, timeout).places.filter(::matches)
+            ask(search.query.alternate, bounds = null, maxResults, timeout).places
+                .filter(search::matches)
+                .sortedByDescending(::onMap)
         } else {
             matching
         }
-        val found = listOf(best, other)
-            .flatMap { group -> group.sortedByDescending { area?.covers(it.place.coordinate) } }
+        val found = (best + other)
             .map { it.place }
             .distinct()
             .take(maxResults)
@@ -140,7 +143,26 @@ internal class ForwardPlaceLookup(
     private fun GeoBoundingBox.covers(coordinate: GeoCoordinate): Boolean =
         coordinate.latitude in southLat..northLat && coordinate.longitude in westLon..eastLon
 
-    private data class Hit(val place: MapPlaceSuggestion, val locality: String?)
+    private data class Hit(val place: MapPlaceSuggestion, val address: Address)
+
+    private class TownSearch(val query: TownPlaceQuery, private val town: Address) {
+        fun matches(hit: Hit): Boolean {
+            val address = hit.address
+            val sameCountry = if (town.countryCode.isNullOrBlank() || address.countryCode.isNullOrBlank()) {
+                compatible(town.countryName, address.countryName)
+            } else {
+                compatible(town.countryCode, address.countryCode)
+            }
+            return sameCountry &&
+                compatible(town.adminArea, address.adminArea) &&
+                compatible(town.subAdminArea, address.subAdminArea) &&
+                query.matches(hit.place, address.locality)
+        }
+
+        // Geocoder fields are optional. Only explicit disagreements rule a place out.
+        private fun compatible(first: String?, second: String?): Boolean =
+            first.isNullOrBlank() || second.isNullOrBlank() || first.trim().equals(second.trim(), ignoreCase = true)
+    }
 
     private data class Reply(val places: List<Hit> = emptyList(), val failure: MapSearchFailureReason? = null)
 
@@ -157,7 +179,7 @@ internal class ForwardPlaceLookup(
         return when (answer) {
             is GeocoderAnswer.Addresses -> Reply(
                 answer.values.mapNotNull { address ->
-                    address.toPlaceSuggestionOrNull()?.let { Hit(it, address.locality) }
+                    address.toPlaceSuggestionOrNull()?.let { Hit(it, address) }
                 }
             )
             is GeocoderAnswer.Error -> when (val reason = classifyGeocoderError(answer.message)) {

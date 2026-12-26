@@ -63,6 +63,44 @@ class PlaceSearchRelevanceTest {
     }
 
     @Test
+    fun aStreetInAnotherSpringfieldDoesNotReplaceTheTownOnTheMap() = runTest {
+        val illinois = CommunityMapRegion(GeoCoordinate(39.80, -89.65), latitudeDelta = 0.1, longitudeDelta = 0.1)
+        val town = Address(Locale.US).apply {
+            locality = "Springfield"
+            adminArea = "Illinois"
+            countryCode = "US"
+            latitude = illinois.center.latitude
+            longitude = illinois.center.longitude
+        }
+        val suggestions = async { home().suggest("Springfield Main Street", illinois) }
+        answer(town)
+        answer(
+            street("Main Street", 42.10, -72.59).apply {
+                locality = "Springfield"
+                adminArea = "Massachusetts"
+                countryCode = "US"
+                countryName = "United States"
+            }
+        )
+
+        assertThat(geocoder.forwardQueries).containsExactly("Springfield Main Street", "Main Street Springfield")
+            .inOrder()
+        assertThat(suggestions.await().single().coordinate).isEqualTo(illinois.center)
+    }
+
+    @Test
+    fun theTownInSightDeterminesTheCountryEvenWhenTheProviderListsANamesakeFirst() = runTest {
+        val namesake = street("Vásár tér", 31.7, -83.3).apply { countryName = "United States" }
+        val suggestions = async { home().suggest("Budapest Vásár", center) }
+        answer(namesake, city)
+        answer(street)
+
+        assertThat(suggestions.await().map { it.title })
+            .containsExactly("Vásár utca", "Budapest", "Vásár tér")
+            .inOrder()
+    }
+
+    @Test
     fun aDistantTownFoundOnlyWorldwideCanStillLeadToAStop() = runTest {
         val source = AndroidStopPlaceSearchSource(
             context,

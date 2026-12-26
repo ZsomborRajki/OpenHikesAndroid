@@ -23,9 +23,10 @@ class TownPlaceQuery private constructor(
     /** A street, landmark or address in the right town that also accounts for the rest of the text. */
     fun matches(place: MapPlaceSuggestion, locality: String?): Boolean {
         if (townKey(locality, locale) != town) return false
-        // “Budapest” alone must not match both words of “Budapest Buda”.
-        val line = HikeNameMatch.key("${place.title} ${place.subtitle}", locale)
-        val words = wordsIn(line.replace(townName, " "))
+        // Keep “New York” in “New York Public Library”, but never count the locality itself twice.
+        val title = townKey(place.title, locale).takeUnless { it == town }.orEmpty()
+        val address = HikeNameMatch.key(place.subtitle, locale).replace(townName, " ")
+        val words = wordsIn("$title $address")
         return terms.all { term -> words.any { it.startsWith(term) } }
     }
 

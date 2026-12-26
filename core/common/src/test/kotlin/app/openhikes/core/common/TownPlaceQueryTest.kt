@@ -40,6 +40,15 @@ class TownPlaceQueryTest {
     }
 
     @Test
+    fun aTownCanBePartOfALandmarksOwnName() {
+        val search = requireNotNull(TownPlaceQuery.from("New York, New York Public Library", "New York"))
+
+        assertThat(search.matches(place("New York Public Library", "New York, NY"), "New York")).isTrue()
+        assertThat(search.matches(place("Public Library", "New York, NY"), "New York")).isFalse()
+        assertThat(search.matches(place("New York", "New York, NY"), "New York")).isFalse()
+    }
+
+    @Test
     fun theTownDoesNotCountAsThePlaceInIt() {
         val search = requireNotNull(TownPlaceQuery.from("Budapest Buda", "Budapest"))
 
