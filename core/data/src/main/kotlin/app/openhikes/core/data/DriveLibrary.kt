@@ -126,7 +126,12 @@ internal class DriveLibrary @Inject constructor(
     private fun inUse(id: String) = controller.isActive(HikeId(id)) || changes.isEditing(HikeId(id))
 
     private suspend fun checkUnchanged(before: LocalDriveHike, existing: HikeEntity?) {
-        val replaced = (existing == null) != (before.hike == null) || revisions.get(before.id) != before.revision
+        // Publishing can update our own receipt between read and commit. Only the content
+        // token and deletion flag track a change to the portable hike or its children.
+        val current = revisions.get(before.id)
+        val replaced = (existing == null) != (before.hike == null) ||
+            current?.revision != before.revision?.revision ||
+            current?.deleted != before.revision?.deleted
         if (existing?.isRecording == true || inUse(before.id) || replaced) {
             throw DriveHikeBusy()
         }

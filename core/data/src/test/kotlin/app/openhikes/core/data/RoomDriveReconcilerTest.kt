@@ -381,6 +381,40 @@ internal class RoomDriveReconcilerTest : RoomDriveFixture() {
     }
 
     @Test
+    fun firstContactMergesDistinctPlacesInOnePass() = runTest {
+        val first = phone()
+        val second = phone()
+        val spring = trail.places.single()
+        first.seed(trail.copy(places = listOf(spring, spring.copy(id = "shelter"))))
+        second.seed(trail.copy(places = listOf(spring, spring.copy(id = "viewpoint"))))
+        first.sync()
+        second.sync()
+        assertThat(second.read()?.places?.map { it.id }).containsExactly("spring", "shelter", "viewpoint")
+        assertThat(second.read()).isEqualTo(remote().hike)
+        assertThat(files.uploads).isEqualTo(2)
+        assertThat(second.db.local.driveCheckpointDao().pending()).isEmpty()
+    }
+
+    @Test
+    fun aLocalEditDuringFirstContactUploadStillPreventsTheMergeFromOverwritingIt() = runTest {
+        val first = phone()
+        val second = phone()
+        val spring = trail.places.single()
+        first.seed(trail.copy(places = listOf(spring.copy(id = "shelter"))))
+        second.seed()
+        first.sync()
+        files.afterCreate = { second.hikes.updateCustomName("hill", "While uploading") }
+        second.expectRetry()
+        assertThat(second.read()?.customName).isEqualTo("While uploading")
+        assertThat(second.read()?.places?.map { it.id }).containsExactly("spring")
+        files.afterCreate = {}
+        second.sync()
+        assertThat(remote().hike?.customName).isEqualTo("While uploading")
+        assertThat(second.read()?.places?.map { it.id }).containsExactly("spring", "shelter")
+        assertThat(second.read()).isEqualTo(remote().hike)
+    }
+
+    @Test
     fun twoIndependentlyAddedPlacesBothSurviveSync() = runTest {
         val (first, second) = paired()
         first.places.insert(checkNotNull(first.places.getById("spring")).copy(id = "viewpoint", name = "Viewpoint"))
