@@ -1,14 +1,22 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -34,28 +42,39 @@ class HikeDetailTopBarTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /**
-     * *Start Hike* is wider than *Pause* and *Resume*, so a name that only just fails to fit beside
-     * it would put the button under the name and then, once tapped, beside it. Each prefix of a long
-     * name is tried, so whichever one sits on that edge is among them.
-     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port")
+    fun longNameTakesOneLineAndOpensInFullWhenTapped() {
+        val name = "Thumsee, Listsee and Höllenbachalm Loop from Bad Reichenhall"
+        showTopBar { uiState(title = name, phase = null) }
+
+        val title = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_TITLE).assertTextEquals(name)
+        val layouts = mutableListOf<TextLayoutResult>()
+        title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertThat(layouts.single().lineCount).isEqualTo(1)
+        assertThat(layouts.single().isLineEllipsized(0)).isTrue()
+        title.performClick()
+        composeRule.onNode(hasText(name) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "fr-rFR-w320dp-h640dp-port")
+    fun aWideWalkButtonLeavesRoomToTapTheShortenedName() {
+        showTopBar { uiState(title = "Boucle du lac de Thumsee au départ de Bad Reichenhall", phase = null) }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_TITLE)
+            .assertHasClickAction()
+            .assertWidthIsAtLeast(48.dp)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).assertIsDisplayed()
+    }
+
+    /** The walk button should stay put both beside a short name and beside a shortened one. */
     @Test
     fun walkButtonStaysWhereItWasTappedWhateverItsLabel() {
         val words = "Thumsee Ridge Path and Listsee Loop from Bad Reichenhall".split(" ")
         var title by mutableStateOf(words.first())
         var phase by mutableStateOf<TrailWalkPhase?>(null)
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                Box(modifier = Modifier.width(411.dp)) {
-                    HikeDetailTopBar(
-                        uiState = uiState(title = title, phase = phase),
-                        sheetActions = SheetContextActions(),
-                        onBack = {},
-                        onToggleWalk = {}
-                    )
-                }
-            }
-        }
+        showTopBar { uiState(title = title, phase = phase) }
 
         for (count in 1..words.size) {
             title = words.take(count).joinToString(" ")
@@ -64,6 +83,19 @@ class HikeDetailTopBarTest {
             for (next in listOf(TrailWalkPhase.FOLLOWING, TrailWalkPhase.PAUSED)) {
                 phase = next
                 assertThat(walkButton()).isEqualTo(start)
+            }
+        }
+    }
+
+    private fun showTopBar(state: () -> HikeDetailUiState) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailTopBar(
+                    uiState = state(),
+                    sheetActions = SheetContextActions(),
+                    onBack = {},
+                    onToggleWalk = {}
+                )
             }
         }
     }

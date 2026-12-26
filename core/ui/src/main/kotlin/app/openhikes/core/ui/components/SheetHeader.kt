@@ -130,20 +130,18 @@ enum class SheetHeaderNavigation {
  * heading, and [subtitle] sits directly under it for status that belongs to the title (the
  * recording phase).
  *
- * The title stays on one line beside the [actions] when it fits there, and otherwise takes a second
- * line beside them. When two lines are not enough, a word would not fit, or the text is large (at
- * 200% *Start Hike* and Close left a hike's name six letters), the actions move to a row of their
- * own under the title and subtitle, and the title wraps beside the Close or Back button alone. The
- * choice depends only on widths, so it never changes while a sheet is dragged. Wherever the title
- * wraps beside that button alone, the button keeps its 48dp target on the title's first line, and
- * TalkBack reads the header in one order either way: Back, title, subtitle, actions, Close, chips.
+ * By default the title can take two lines beside the [actions]. When that would break a word,
+ * take a third line or wrap at large text sizes, the actions move under the title and subtitle.
+ * The Close or Back button keeps its 48dp target on the title's first line. TalkBack reads Back,
+ * title, subtitle, actions, Close and chips in that order either way.
  *
- * The screen's own content sits under the header, usually in a list pinned below it, so the header
- * never takes more than [HEADER_MAX_WINDOW_HEIGHT_FRACTION] of the window's height: a title that
- * would push it past that ends in an ellipsis after the lines that fit, and always keeps one. Only a
- * long name at large text in a short window (a landscape phone) is shortened. TalkBack still reads
- * the whole title, and tapping it shows the whole title in a dialog. The cap comes from
- * the window height so the title stays steady as the sheet is dragged.
+ * [singleLineTitle] keeps the title on one line so a long name leaves room for the content below.
+ * At normal text sizes the actions stay beside it if the title has room for a full touch target.
+ *
+ * The header uses at most [HEADER_MAX_WINDOW_HEIGHT_FRACTION] of the window's height, always
+ * keeping at least one title line. Using the window height keeps the title steady as the sheet
+ * is dragged. A title shortened by either limit ends in an ellipsis. TalkBack reads it in full,
+ * and tapping it shows the whole title in a dialog.
  *
  * [navigationTestTag] and [titleTestTag] keep each screen's own tags on these leaves, and
  * [navigationDescription] replaces the default *Close* / *Back* label where the screen has a more
@@ -157,6 +155,7 @@ fun SheetHeader(
     navigationTestTag: String,
     modifier: Modifier = Modifier,
     titleTestTag: String? = null,
+    singleLineTitle: Boolean = false,
     navigationEnabled: Boolean = true,
     navigationDescription: String? = null,
     contextActions: SheetContextActions = SheetContextActions(),
@@ -172,8 +171,8 @@ fun SheetHeader(
     } else {
         (windowHeight * HEADER_MAX_WINDOW_HEIGHT_FRACTION).toInt()
     }
-    val measurePolicy = remember(isBack, maxHeaderHeight) {
-        SheetHeaderMeasurePolicy(isBack = isBack, maxHeaderHeight = maxHeaderHeight)
+    val measurePolicy = remember(isBack, maxHeaderHeight, singleLineTitle) {
+        SheetHeaderMeasurePolicy(isBack, maxHeaderHeight, singleLineTitle)
     }
     Layout(
         contents = listOf(
@@ -198,6 +197,7 @@ fun SheetHeader(
                 SheetHeaderTitle(
                     title = title,
                     titleTestTag = titleTestTag,
+                    singleLine = singleLineTitle,
                     onShowWholeTitle = { isWholeTitleShown = true }
                 )
             },
@@ -251,8 +251,11 @@ private fun SheetHeaderContextActions(actions: SheetContextActions) {
  * chip row beneath either way. The title is given only the height left under [maxHeaderHeight].
  * The intrinsic sizes follow the same plan as [measure]. See [SheetHeader].
  */
-private class SheetHeaderMeasurePolicy(private val isBack: Boolean, private val maxHeaderHeight: Int) :
-    MultiContentMeasurePolicy {
+private class SheetHeaderMeasurePolicy(
+    private val isBack: Boolean,
+    private val maxHeaderHeight: Int,
+    private val singleLineTitle: Boolean
+) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val insets = insets()
         val navigation = measurables[NAVIGATION_SLOT].first().measure(Constraints())
@@ -388,19 +391,22 @@ private class SheetHeaderMeasurePolicy(private val isBack: Boolean, private val 
         return sizes.headerHeight(insets, titleHeight)
     }
 
-    /**
-     * Whether the title gets the first row beside Close or Back to itself, with any actions under
-     * it: when it does not fit beside the actions, or, with no actions, when it wraps.
-     */
+    /** Whether the title gets the first row beside Close or Back to itself. */
     private fun IntrinsicMeasureScope.isStacked(
         title: IntrinsicMeasurable,
         roomAfterNavigation: Int,
         actionsSpace: Int
-    ): Boolean = if (actionsSpace > 0) {
-        val roomBesideActions = (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
-        !title.fitsBeside(roomBesideActions, allowSecondLine = fontScale < LARGE_TEXT_FONT_SCALE)
-    } else {
-        title.maxIntrinsicWidth(Constraints.Infinity) > roomAfterNavigation
+    ): Boolean {
+        val width = (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
+        return when {
+            title.maxIntrinsicWidth(Constraints.Infinity) <= width -> false
+            actionsSpace == 0 || fontScale >= LARGE_TEXT_FONT_SCALE -> true
+            // A shortened title opens the full name on tap. Leave room for that tap.
+            singleLineTitle -> width < HeaderTouchTarget.roundToPx()
+            title.minIntrinsicWidth(Constraints.Infinity) > width -> true
+            else -> title.minIntrinsicHeight(width) >
+                title.minIntrinsicHeight(Constraints.Infinity) * MAX_TITLE_LINES_BESIDE_ACTIONS
+        }
     }
 
     private fun IntrinsicMeasureScope.insets() = HeaderInsets(
@@ -515,22 +521,9 @@ private class HeaderSizes(
     }
 }
 
-/**
- * Whether the title fits in [width] on one line, or, when [allowSecondLine], on two lines without
- * breaking a word.
- */
-private fun IntrinsicMeasurable.fitsBeside(width: Int, allowSecondLine: Boolean): Boolean = when {
-    maxIntrinsicWidth(Constraints.Infinity) <= width -> true
-    !allowSecondLine || minIntrinsicWidth(Constraints.Infinity) > width -> false
-    else -> minIntrinsicHeight(width) <= minIntrinsicHeight(Constraints.Infinity) * MAX_TITLE_LINES_BESIDE_ACTIONS
-}
-
-/**
- * The title, ending in an ellipsis when the header's height cap shortens it. Only then can it be
- * tapped, to show the whole title in a dialog; TalkBack reads it whole either way.
- */
+/** Only a shortened title is tappable. TalkBack reads it in full either way. */
 @Composable
-private fun SheetHeaderTitle(title: String, titleTestTag: String?, onShowWholeTitle: () -> Unit) {
+private fun SheetHeaderTitle(title: String, titleTestTag: String?, singleLine: Boolean, onShowWholeTitle: () -> Unit) {
     var isShortened by remember(title) { mutableStateOf(false) }
     val toggle = if (isShortened) {
         val label = stringResource(R.string.sheet_header_title_show_whole)
@@ -544,6 +537,7 @@ private fun SheetHeaderTitle(title: String, titleTestTag: String?, onShowWholeTi
         text = title,
         style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurface,
+        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout -> isShortened = layout.hasVisualOverflow },
         modifier = toggle
