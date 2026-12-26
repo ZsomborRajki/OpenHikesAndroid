@@ -177,7 +177,7 @@ class OpenHikesDatabaseMigrationTest {
             assertThat(it.getInt(0)).isEqualTo(0)
         }
         migrated.query("SELECT * FROM hike_revisions").use { assertThat(it.count).isEqualTo(0) }
-        migrated.execSQL("INSERT INTO hike_revisions VALUES ('${FrozenLibraryRows.HIKE_ID}', 'before', 0)")
+        migrated.execSQL("INSERT INTO hike_revisions VALUES ('${FrozenLibraryRows.HIKE_ID}', 'before', 0, NULL)")
         migrated.execSQL(FrozenLibraryRows.INSERT_WALK)
         migrated.query("SELECT revision FROM hike_revisions").use {
             assertThat(it.moveToFirst()).isTrue()
@@ -187,6 +187,27 @@ class OpenHikesDatabaseMigrationTest {
         migrated.query("SELECT deleted FROM hike_revisions").use {
             assertThat(it.moveToFirst()).isTrue()
             assertThat(it.getInt(0)).isEqualTo(1)
+        }
+        migrated.close()
+    }
+
+    @Test
+    fun existingSyncHistorySurvivesWithoutAnInventedPull() {
+        val name = "hike_revisions-history.db"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_HIKE_REVISIONS_VERSION).apply {
+            execSQL("INSERT INTO hike_revisions VALUES ('hill','prior',0)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+        migrated.query("SELECT revision, applied_revision FROM hike_revisions").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getString(0)).isEqualTo("prior")
+            assertThat(it.isNull(1)).isTrue()
         }
         migrated.close()
     }
@@ -213,7 +234,8 @@ class OpenHikesDatabaseMigrationTest {
         val EXPORTED_IDENTITIES = mapOf(
             9 to "8a6486396fcb65eda88fdc464c04a27f",
             10 to "edea433949b1efe8e0f802375ca454d3",
-            11 to "17de721a4a2c04a85b18554cf441634e"
+            11 to "17de721a4a2c04a85b18554cf441634e",
+            12 to "a1d348ee217e443156f56bcc602ec3be"
         )
     }
 }

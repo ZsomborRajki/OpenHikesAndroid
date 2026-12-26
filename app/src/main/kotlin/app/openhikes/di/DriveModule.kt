@@ -32,7 +32,8 @@ interface DriveModule {
                 current.walkedHikeId == id || current.arrivingTrail?.hikeId == id
             },
             onDeleted = controller::onHikeDeleted,
-            onRerouted = controller::onHikeRouteChanged
+            onRerouted = controller::onHikeRouteChanged,
+            commitFollow = controller::commitSyncedFollow
         )
     }
 }

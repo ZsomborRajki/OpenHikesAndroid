@@ -37,17 +37,29 @@ class DriveHikeCodec(
 
     fun decode(id: String, bytes: ByteArray): DriveHike = Reader(id).decode(bytes)
 
-    /** Concurrent versions of the same hike stay in memory together, so share one expansion limit. */
+    /**
+     * Allow any pair of valid siblings. Only concurrent heads count against retained memory,
+     * so a chain of replacements left behind by failed uploads costs one head and one read.
+     * Callers drop records no longer in [Reader.heads] before decoding the next file.
+     */
     inner class Reader(private val id: String) {
-        private var remaining = limits.maxHikeRecordBytes
+        private val sizes = mutableMapOf<DriveVersion, Long>()
+        val heads: Set<DriveVersion> get() = sizes.keys
 
         fun decode(bytes: ByteArray): DriveHike {
             require(bytes.size <= limits.maxHikeRecordBytes)
-            val record = GZIPInputStream(ByteArrayInputStream(bytes)).use { gzip ->
-                val input = LimitedInput(gzip, remaining)
-                Json.decodeFromStream<DriveHike>(input).also { remaining = input.left }
+            val limit = limits.maxHikeRecordBytes
+            val (record, size) = GZIPInputStream(ByteArrayInputStream(bytes)).use { gzip ->
+                val input = LimitedInput(gzip, limit)
+                Json.decodeFromStream<DriveHike>(input) to (limit - input.left)
             }
             validate(record, id)
+            val version = record.version
+            if (sizes.keys.none { it.succeeds(version) }) {
+                sizes.keys.removeAll { version.succeeds(it) }
+                sizes[version] = size
+                if (sizes.values.sum() > limit * 2) throw IOException("Concurrent Drive hikes too large")
+            }
             return record
         }
     }
@@ -60,10 +72,15 @@ class DriveHikeCodec(
         require(version.parts.values.all { it.order in 1..version.clock.values.sum() })
         val hike = record.hike
         if (hike == null) {
-            require(version.parts.isEmpty())
+            require(version.parts.isEmpty() && version.places.isEmpty())
         } else {
             require(hike.id == id && sanitized(hike) == hike)
             require(version.parts.mapValues { it.value.digest } == hike.fingerprints())
+            require(version.places.size == hike.places.size)
+            require(hike.places.all { it.digest() in version.places })
+            require(version.places.values.all { it.tick in 1..(version.clock[it.writer] ?: 0L) })
+            // Keep each Room checkpoint below Android's cursor window even with long writer IDs.
+            require(version.encode().length <= MAX_VERSION_BYTES)
         }
     }
 
@@ -80,6 +97,7 @@ class DriveHikeCodec(
         ids.all(LibraryArchiveSanitizer::isSafeId) && ids.toSet().size == ids.size
 
     private companion object {
+        const val MAX_VERSION_BYTES = 1_800_000
         const val MAX_WRITERS = 256
         const val MAX_TICK = 1_000_000_000L
     }

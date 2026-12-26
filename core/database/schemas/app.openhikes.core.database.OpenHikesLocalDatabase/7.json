@@ -1,0 +1,338 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 7,
+    "identityHash": "6c12a7b5838239d99b6f6b958a96e223",
+    "entities": [
+      {
+        "tableName": "hike_local_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `list_order` INTEGER, `climb_meters` REAL, `descent_meters` REAL, `elevation_route_revision` TEXT, `owns_recording_draft` INTEGER NOT NULL, `auto_saved_tile_keys_json` TEXT NOT NULL, `walk_in_progress_json` TEXT, PRIMARY KEY(`hike_id`))",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "listOrder",
+            "columnName": "list_order",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "climbMeters",
+            "columnName": "climb_meters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "descentMeters",
+            "columnName": "descent_meters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "elevationRouteRevision",
+            "columnName": "elevation_route_revision",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ownsRecordingDraft",
+            "columnName": "owns_recording_draft",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "autoSavedTileKeysJson",
+            "columnName": "auto_saved_tile_keys_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "walkInProgressJson",
+            "columnName": "walk_in_progress_json",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id"
+          ]
+        }
+      },
+      {
+        "tableName": "trail_draft",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `draft_json` TEXT NOT NULL, `updated_at_epoch_millis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "draftJson",
+            "columnName": "draft_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMillis",
+            "columnName": "updated_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "trail_stop_recents",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `subtitle` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `used_at_epoch_millis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subtitle",
+            "columnName": "subtitle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "usedAtEpochMillis",
+            "columnName": "used_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_trail_stop_recents_used_at_epoch_millis",
+            "unique": false,
+            "columnNames": [
+              "used_at_epoch_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_trail_stop_recents_used_at_epoch_millis` ON `${TABLE_NAME}` (`used_at_epoch_millis`)"
+          }
+        ]
+      },
+      {
+        "tableName": "health_connect_export",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `version` INTEGER NOT NULL, `is_owed` INTEGER NOT NULL, `was_asked` INTEGER NOT NULL, PRIMARY KEY(`hike_id`))",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOwed",
+            "columnName": "is_owed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wasAsked",
+            "columnName": "was_asked",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id"
+          ]
+        }
+      },
+      {
+        "tableName": "hike_links",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`link_key` TEXT NOT NULL, `hike_id` TEXT NOT NULL, `digest` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `is_confirmed` INTEGER NOT NULL, `is_stopping` INTEGER NOT NULL, PRIMARY KEY(`link_key`))",
+        "fields": [
+          {
+            "fieldPath": "linkKey",
+            "columnName": "link_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "digest",
+            "columnName": "digest",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMillis",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isConfirmed",
+            "columnName": "is_confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isStopping",
+            "columnName": "is_stopping",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "link_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_links_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_links_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "drive_checkpoints",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account_id` TEXT NOT NULL, `hike_id` TEXT NOT NULL, `revision` TEXT NOT NULL, `file_id` TEXT NOT NULL, `version_json` TEXT NOT NULL, PRIMARY KEY(`account_id`, `hike_id`))",
+        "fields": [
+          {
+            "fieldPath": "accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileId",
+            "columnName": "file_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionJson",
+            "columnName": "version_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "account_id",
+            "hike_id"
+          ]
+        }
+      },
+      {
+        "tableName": "pending_drive_checkpoints",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account_id` TEXT NOT NULL, `hike_id` TEXT NOT NULL, `revision` TEXT NOT NULL, `file_id` TEXT NOT NULL, `version_json` TEXT NOT NULL, PRIMARY KEY(`account_id`, `hike_id`))",
+        "fields": [
+          {
+            "fieldPath": "checkpoint.accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkpoint.hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkpoint.revision",
+            "columnName": "revision",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkpoint.fileId",
+            "columnName": "file_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkpoint.versionJson",
+            "columnName": "version_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "account_id",
+            "hike_id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6c12a7b5838239d99b6f6b958a96e223')"
+    ]
+  }
+}

@@ -12,6 +12,7 @@ import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.database.entity.HealthConnectExportEntity
 import app.openhikes.core.database.entity.HikeLinkEntity
 import app.openhikes.core.database.entity.HikeLocalStateEntity
+import app.openhikes.core.database.entity.PendingDriveCheckpoint
 import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.database.entity.TrailStopRecentEntity
 
@@ -29,9 +30,10 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
         TrailStopRecentEntity::class,
         HealthConnectExportEntity::class,
         HikeLinkEntity::class,
-        DriveCheckpointEntity::class
+        DriveCheckpointEntity::class,
+        PendingDriveCheckpoint::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class OpenHikesLocalDatabase : RoomDatabase() {

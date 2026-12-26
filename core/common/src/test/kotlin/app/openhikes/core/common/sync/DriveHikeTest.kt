@@ -1,6 +1,7 @@
 package app.openhikes.core.common.sync
 
 import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.ArchivedPlace
 import app.openhikes.core.common.backup.ArchivedRouteStyle
 import app.openhikes.core.common.backup.ArchivedWalk
 import app.openhikes.core.model.TrailWalkEndReason
@@ -89,6 +90,22 @@ class DriveHikeTest {
         val a = edit("a", trail.copy(walks = listOf(walk("same"))))
         val b = edit("b", trail.copy(walks = listOf(walk("same").copy(distanceMeters = 100.0))))
         assertThrows(IOException::class.java) { DriveHike.merge(listOf(a, b)) }
+    }
+
+    @Test
+    fun deletingOnePlaceKeepsAnUnseenAdditionAndAnEditOfAnotherPlace() {
+        val spring = ArchivedPlace("spring", 43.2, 17.3)
+        val hut = spring.copy(id = "hut")
+        val bench = spring.copy(id = "bench")
+        val base = edit("a", trail.copy(places = listOf(spring, hut)))
+        val renamed = hut.copy(name = "Lodge")
+        val a = DriveHike.changed(trail.id, trail.copy(places = listOf(hut)), base.version, "a")
+        val b = DriveHike.changed(trail.id, trail.copy(places = listOf(spring, renamed, bench)), base.version, "b")
+        val merged = DriveHike.merge(listOf(a, b))
+        assertThat(merged).isEqualTo(DriveHike.merge(listOf(b, a)))
+        assertThat(merged.hike?.places).containsExactly(renamed, bench)
+        val removed = DriveHike.changed(trail.id, trail, base.version, "c")
+        assertThat(DriveHike.merge(listOf(merged, removed)).hike?.places).containsExactly(renamed, bench)
     }
 
     private fun edit(writer: String, hike: ArchivedHike?) = DriveHike.changed(trail.id, hike, initial.version, writer)

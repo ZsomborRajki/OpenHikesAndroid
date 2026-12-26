@@ -242,7 +242,11 @@ in Settings → Backup.
   - `RoomDriveReconciler` lists the private app folder once per pass. The portable
     database tracks each participating hike’s changes and explicit deletion in
     `hike_revisions` in the same transaction. The local database remembers the
-    last joined version and Drive file ID per account and hike. Unchanged hikes
+    last joined version and Drive file ID per account and hike. Before a pull it
+    stages that checkpoint in the local database. The portable transaction writes
+    a matching random token alongside the hike. On restart only a matching token
+    completes the checkpoint, even if the hiker made another edit in the meantime.
+    Account and Drive file IDs stay in the local database. Unchanged hikes
     cost no route reads or file transfers. No file contains credentials, account
     details, device state, images, photo metadata or pending photo requests.
   - Each new revision is a bounded gzip JSON record for one saved hike, including
@@ -250,12 +254,18 @@ in Settings → Backup.
     version information. Writers publish an immutable revision before retiring
     the superseded files they saw. A missing file or an empty library never
     implies deletion. Readers use version vectors, merge independent edits and
-    combine walks by ID. Concurrent changes to the same field use logical order
-    and a stable digest to break ties. An edit concurrent with a deletion survives.
+    combine walks and places by ID. A place carries the writer and counter of
+    its last edit. A removal supersedes only edits the deleting phone had seen.
+    Readers discard superseded files as they decode them and budget two full
+    records for concurrent versions. Concurrent changes to the same scalar field
+    use logical order and a stable digest to break ties. An edit concurrent with
+    a deletion survives.
   - A commit rechecks the local revision after network I/O. Open editors, active
-    walks and recording drafts are left alone. Photos stay attached to their
-    hike. A remote deletion leaves a copy on a phone with local photos until the
-    hiker deletes it there. Editing that copy can publish it again. Disconnecting
+    walks and recording drafts are left alone. A downloaded Follow change uses
+    the walk controller’s lock and updates its remembered choice before the next
+    local change. Photos stay attached to their hike. A remote deletion leaves a
+    copy on a phone with local photos until the hiker deletes it there. Editing
+    that copy can publish it again. Disconnecting
     stops transfers while preserving both libraries and the per-account history.
 - **Hiker-driven file backup.** *Settings → Backup → Back Up Library* writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*

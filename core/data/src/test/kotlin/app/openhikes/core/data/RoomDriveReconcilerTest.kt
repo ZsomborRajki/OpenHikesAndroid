@@ -104,6 +104,7 @@ class RoomDriveReconcilerTest {
         val finished = checkNotNull(first.read())
         assertThat(finished.walks.map { it.id }).containsExactly("outing", "morning", "sunset")
         assertThat(finished.autoFollowEnabled).isFalse()
+        assertThat(first.follow).containsExactly(false)
         assertThat(finished.customName).isEqualTo("Family walk")
         assertThat(files.records).hasSize(1)
         val writes = files.uploads
@@ -362,6 +363,68 @@ class RoomDriveReconcilerTest {
         assertThat(second.places.getById("spring")).isNull()
     }
 
+    @Test
+    fun aPulledHikeWhoseCheckpointFailedDoesNotUndoALaterDeletion() = runTest {
+        val first = phone()
+        val second = phone()
+        first.seed()
+        first.sync()
+
+        second.failCheckpoint()
+
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        assertThat(remote().hike).isNull()
+        second.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(second.read()).isNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aLocalDeleteAfterAnInterruptedPullStillReachesDrive() = runTest {
+        val first = phone()
+        val second = phone()
+        first.seed()
+        first.sync()
+        second.failCheckpoint()
+        second.hikes.deleteHikeById("hill")
+        second.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(second.db.local.driveCheckpointDao().pending()).isEmpty()
+    }
+
+    @Test
+    fun aRolledBackPullDoesNotAdvanceTheLocalCheckpoint() = runTest {
+        val (first, second) = paired()
+        first.hikes.updateCustomName("hill", "New on Drive")
+        first.sync()
+        val portable = second.db.portable.openHelper.writableDatabase
+        portable.execSQL(
+            "CREATE TRIGGER stop_receipt BEFORE UPDATE OF applied_revision ON hike_revisions " +
+                "BEGIN SELECT RAISE(ABORT, 'commit failed'); END"
+        )
+        assertThat(runCatching { second.sync() }.isFailure).isTrue()
+        portable.execSQL("DROP TRIGGER stop_receipt")
+        assertThat(second.read()?.customName).isNull()
+        second.hikes.updateAutoFollowEnabled("hill", false)
+        second.sync()
+        assertThat(second.read()?.customName).isEqualTo("New on Drive")
+        assertThat(remote().hike?.autoFollowEnabled).isFalse()
+    }
+
+    @Test
+    fun twoIndependentlyAddedPlacesBothSurviveSync() = runTest {
+        val (first, second) = paired()
+        first.places.insert(checkNotNull(first.places.getById("spring")).copy(id = "viewpoint", name = "Viewpoint"))
+        second.places.insert(checkNotNull(second.places.getById("spring")).copy(id = "shelter", name = "Shelter"))
+        first.sync()
+        second.sync()
+        first.sync()
+        assertThat(first.places.getByHikeId("hill").map { it.id }).containsExactly("spring", "viewpoint", "shelter")
+        assertThat(second.places.getByHikeId("hill").map { it.id }).containsExactly("spring", "viewpoint", "shelter")
+    }
+
     private fun TestScope.phone() = Phone(StandardTestDispatcher(testScheduler)).also { phones.add(it) }
 
     private suspend fun TestScope.paired(): Pair<Phone, Phone> {
@@ -392,7 +455,13 @@ class RoomDriveReconcilerTest {
         private val connection = DriveConnection(files.account, "phone-${phones.size}")
         val forgotten = mutableListOf<HikeId>()
         val reroutes = mutableListOf<List<RouteCoordinate>>()
-        private val controller = DriveWalks({ active }, { forgotten += it }, { _, route -> reroutes.add(route) })
+        val follow = mutableListOf<Boolean>()
+        private val controller = DriveWalks(
+            isActive = { active },
+            onDeleted = { forgotten += it },
+            onRerouted = { _, route -> reroutes.add(route) },
+            commitFollow = { _, enabled, commit -> commit().also { if (it) follow.add(enabled) } }
+        )
         private val library = DriveLibrary(db, codec, this, controller, changes, dispatcher, dispatcher)
         private val reconciler = RoomDriveReconciler(db, library, files, codec, dispatcher, dispatcher)
 
@@ -407,6 +476,17 @@ class RoomDriveReconcilerTest {
         suspend fun read() = library.read("hill").hike
 
         suspend fun sync(asConnection: DriveConnection = connection) = reconciler.sync(asConnection, access)
+
+        suspend fun failCheckpoint() {
+            val device = db.local.openHelper.writableDatabase
+            device.execSQL(
+                "CREATE TRIGGER stop_checkpoint BEFORE INSERT ON drive_checkpoints " +
+                    "BEGIN SELECT RAISE(ABORT, 'checkpoint failed'); END"
+            )
+            assertThat(runCatching { sync() }.isFailure).isTrue()
+            assertThat(read()).isEqualTo(trail.copy(rawRoutePointCount = 0))
+            device.execSQL("DROP TRIGGER stop_checkpoint")
+        }
 
         suspend fun expectRetry() {
             assertThat(runCatching { sync() }.exceptionOrNull()).isInstanceOf(IOException::class.java)

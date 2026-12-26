@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.sync.DriveFile
@@ -11,8 +12,10 @@ import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.database.entity.HikeRevisionEntity
+import app.openhikes.core.database.entity.PendingDriveCheckpoint
 import app.openhikes.core.model.DriveConnection
 import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,10 +43,12 @@ internal class RoomDriveReconciler @Inject constructor(
     @IoDispatcher private val io: CoroutineDispatcher,
     @DefaultDispatcher private val cpu: CoroutineDispatcher
 ) : DriveReconciler {
-    private val checkpoints = databases.local.driveCheckpointDao()
+    private val device = databases.local
+    private val checkpoints = device.driveCheckpointDao()
     private val revisions = databases.portable.hikeRevisionDao()
 
     override suspend fun sync(connection: DriveConnection, access: DriveGrant.Access) = withContext(io) {
+        recoverPulls()
         val remote = files.list(access).groupBy { it.hikeId }
         val saved = checkpoints.forAccount(connection.account.id).associateBy { it.hikeId }
         val local = revisions.all().associateBy { it.hikeId }
@@ -66,6 +71,18 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
         if (!complete) throw IOException("Some hikes still need sync")
+    }
+
+    // DriveSync serializes passes, including account switches. Finish any interrupted handoff
+    // before comparing versions. Local edits move revision but leave appliedRevision intact.
+    private suspend fun recoverPulls() {
+        for ((pending) in checkpoints.pending()) {
+            val applied = revisions.get(pending.hikeId)?.appliedRevision == pending.revision
+            device.withTransaction {
+                if (applied) checkpoints.save(pending)
+                checkpoints.clear(pending.accountId, pending.hikeId)
+            }
+        }
     }
 
     private class Entry(
@@ -96,8 +113,24 @@ internal class RoomDriveReconciler @Inject constructor(
             val same = there.filterValues { it == joined }.keys.minByOrNull { it.id }
             val keep = same ?: publish(before, here, joined)
             currentCoroutineContext().ensureActive()
-            val revision = library.apply(before, joined.hike)
-            save(joined, revision, keep.id)
+            if (before.hike == joined.hike) {
+                save(joined, before.token, keep.id)
+            } else {
+                val receipt = UUID.randomUUID().toString()
+                val pending = DriveCheckpointEntity(
+                    connection.account.id,
+                    joined.id,
+                    receipt,
+                    keep.id,
+                    joined.version.encode()
+                )
+                checkpoints.prepare(PendingDriveCheckpoint(pending))
+                library.apply(before, joined.hike, receipt)
+                device.withTransaction {
+                    checkpoints.save(pending)
+                    checkpoints.clear(pending.accountId, pending.hikeId)
+                }
+            }
             for (file in entry.remote) {
                 if (file != keep) files.remove(access, file)
             }
@@ -119,13 +152,17 @@ internal class RoomDriveReconciler @Inject constructor(
             require(entry.remote.size <= MAX_CONCURRENT_FILES)
             val versions = linkedMapOf<DriveFile, DriveHike>()
             val reader = codec.Reader(entry.id)
-            for (file in entry.remote) {
+            for (file in entry.remote.sortedBy { it.id }) {
                 if (local != null && file.id == entry.saved?.fileId) {
                     // This immutable file is either our copy, or an ancestor of a local change.
                     if (local.version.encode() == entry.saved.versionJson) versions[file] = local
                 } else {
                     val bytes = files.read(access, file)
-                    versions[file] = convert { reader.decode(bytes) }
+                    val record = convert { reader.decode(bytes) }
+                    versions.entries.removeAll { it.key.id != entry.saved?.fileId && it.value.version !in reader.heads }
+                    if (record.version in reader.heads && versions.values.none { it.version == record.version }) {
+                        versions[file] = record
+                    }
                 }
             }
             return versions

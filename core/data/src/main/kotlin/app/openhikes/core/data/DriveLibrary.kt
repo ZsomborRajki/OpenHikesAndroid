@@ -72,13 +72,11 @@ internal class DriveLibrary @Inject constructor(
         photos = emptyList()
     )
 
-    /** Returns the token that can now be checkpointed, never that of a later concurrent write. */
-    suspend fun apply(before: LocalDriveHike, incoming: ArchivedHike?): String {
-        if (before.hike == incoming) return before.token
+    /** Commit the receipt with the rows, even for a deletion retained locally for photos. */
+    suspend fun apply(before: LocalDriveHike, incoming: ArchivedHike?, token: String) {
         val id = HikeId(before.id)
         val rows = incoming?.let { withContext(cpu) { it.toRestoredRows(emptyMap()) } }
         checkAvailable(before.id)
-        var token = before.token
         val commit: suspend () -> Boolean = {
             database.withTransaction {
                 val existing = hikes.getHikeById(before.id)
@@ -89,11 +87,18 @@ internal class DriveLibrary @Inject constructor(
                     save(rows, existing, before.hike, checkNotNull(incoming))
                     true
                 }
-                token = checkNotNull(revisions.get(before.id)).revision
+                check(revisions.markApplied(before.id, token) == 1)
                 applied
             }
         }
-        val applied = if (before.hike == null) commit() else effects.applyChange(id, commit)
+        val ordered: suspend () -> Boolean = {
+            if (incoming != null && incoming.autoFollowEnabled != before.hike?.autoFollowEnabled) {
+                controller.commitFollow(id, incoming.autoFollowEnabled, commit)
+            } else {
+                commit()
+            }
+        }
+        val applied = if (before.hike == null) ordered() else effects.applyChange(id, ordered)
         if (applied) {
             withContext(NonCancellable) {
                 if (rows == null) {
@@ -106,7 +111,6 @@ internal class DriveLibrary @Inject constructor(
                 }
             }
         }
-        return token
     }
 
     private suspend fun checkAvailable(id: String) {

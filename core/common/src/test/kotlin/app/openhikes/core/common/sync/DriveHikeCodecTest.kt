@@ -2,6 +2,7 @@ package app.openhikes.core.common.sync
 
 import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.ArchivedPhoto
+import app.openhikes.core.common.backup.ArchivedPlace
 import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.common.backup.ArchivedWalk
 import app.openhikes.core.common.backup.LibraryArchiveLimits
@@ -43,6 +44,20 @@ class DriveHikeCodecTest {
     }
 
     @Test
+    fun placeMarksMustDescribeTheSavedPlacesAndBelongToAnObservedWriter() {
+        val saved = hike.copy(places = listOf(ArchivedPlace("spring", 43.2, 17.3)))
+        val record = DriveHike.changed(hike.id, saved, live.version, "phone")
+        assertThat(codec.decode(hike.id, codec.encode(record))).isEqualTo(record)
+        val invalid = record.version.places.mapValues { PlaceMark("unknown", 1) }
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.encode(record.copy(version = record.version.copy(places = invalid)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.encode(record.copy(version = record.version.copy(places = emptyMap())))
+        }
+    }
+
+    @Test
     fun onlyExplicitTombstonesCanDelete() {
         val tombstone = DriveHike.changed(hike.id, null, live.version, "phone")
         val bytes = codec.encode(tombstone)
@@ -69,14 +84,31 @@ class DriveHikeCodecTest {
     }
 
     @Test
-    fun concurrentRevisionsShareOneExpansionLimit() {
-        val bytes = codec.encode(live)
-        val limit = unzip(bytes).toByteArray().size.toLong() + 1
+    fun fullSizeReplacementsAndDuplicateUploadsRetainOnlyTheLatestRevisionInEitherOrder() {
+        val replacement = DriveHike.changed(hike.id, hike.copy(customName = "Summit"), live.version, "phone")
+        val last = DriveHike.changed(hike.id, hike.copy(customName = "Picnic"), replacement.version, "phone")
+        val records = listOf(live, replacement, last, last)
+        val limit = records.maxOf { unzip(codec.encode(it)).toByteArray().size.toLong() }
+        val small = DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit))
+        for (sequence in listOf(records, records.reversed())) {
+            val reader = small.Reader(hike.id)
+            for (record in sequence) assertThat(reader.decode(codec.encode(record))).isEqualTo(record)
+            assertThat(reader.heads).containsExactly(last.version)
+        }
+    }
+
+    @Test
+    fun twoFullSizeSiblingsFitButRetainedConcurrentDataIsBounded() {
+        val siblings = listOf("a", "b", "c").map {
+            codec.encode(DriveHike.changed(hike.id, hike.copy(customName = it), live.version, it))
+        }
+        val limit = siblings.maxOf { unzip(it).toByteArray().size.toLong() }
         val small = DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit))
         val reader = small.Reader(hike.id)
-        assertThat(reader.decode(bytes)).isEqualTo(live)
-        assertThrows(IOException::class.java) { reader.decode(bytes) }
-        assertThat(small.decode(hike.id, bytes)).isEqualTo(live)
+        reader.decode(siblings.first())
+        reader.decode(siblings[1])
+        assertThat(reader.heads).hasSize(2)
+        assertThrows(IOException::class.java) { reader.decode(siblings.last()) }
     }
 
     @Test

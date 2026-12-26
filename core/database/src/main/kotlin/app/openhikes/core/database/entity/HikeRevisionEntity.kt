@@ -13,5 +13,7 @@ import androidx.room.PrimaryKey
 data class HikeRevisionEntity(
     @PrimaryKey @ColumnInfo(name = "hike_id") val hikeId: String,
     val revision: String,
-    val deleted: Boolean
+    val deleted: Boolean,
+    /** Opaque commit token. Local edits move [revision] without losing the last pull's receipt. */
+    @ColumnInfo(name = "applied_revision") val appliedRevision: String? = null
 )

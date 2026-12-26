@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.update
 class DriveWalks(
     val isActive: (HikeId) -> Boolean,
     val onDeleted: (HikeId) -> Unit,
-    val onRerouted: (HikeId, List<RouteCoordinate>) -> Unit
+    val onRerouted: (HikeId, List<RouteCoordinate>) -> Unit,
+    val commitFollow: suspend (HikeId, Boolean, suspend () -> Boolean) -> Boolean
 )
 
 /** A deleted hike leaves the map and every screen of it, even if the shell was being recreated. */

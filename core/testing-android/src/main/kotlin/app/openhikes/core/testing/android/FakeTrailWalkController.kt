@@ -277,6 +277,13 @@ class FakeTrailWalkController(
         return TrailWalkHandOff(end = end, seed = nextHandOffSeed.takeIf { ended })
     }
 
+    override suspend fun commitSyncedFollow(hikeId: HikeId, enabled: Boolean, commit: suspend () -> Boolean): Boolean {
+        if (!commit()) return false
+        lastAutoFollowChange = hikeId to enabled
+        autoFollowChanges += hikeId to enabled
+        return true
+    }
+
     override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean {
         val stored = try {
             autoFollowStore?.setAutoFollowEnabled(hikeId, enabled)?.isSuccess ?: true
