@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -35,32 +36,71 @@ class DriveHikeCodec(
         return buffer.toByteArray()
     }
 
-    fun decode(id: String, bytes: ByteArray): DriveHike = Reader(id).decode(bytes)
+    fun decode(id: String, bytes: ByteArray): DriveHike = read(id, bytes).first
+
+    private fun read(id: String, bytes: ByteArray): Pair<DriveHike, Long> {
+        val limit = limits.maxHikeRecordBytes
+        require(bytes.size <= limit)
+        val decoded = GZIPInputStream(ByteArrayInputStream(bytes)).use { gzip ->
+            val input = LimitedInput(gzip, limit)
+            Json.decodeFromStream<DriveHike>(input) to (limit - input.left)
+        }
+        validate(decoded.first, id)
+        return decoded
+    }
+
+    private class Head(val clock: Map<String, Long>, val digest: String, val size: Long, var record: DriveHike?)
 
     /**
-     * Allow any pair of valid siblings. Only concurrent heads count against retained memory,
-     * so a chain of replacements left behind by failed uploads costs one head and one read.
-     * Callers drop records no longer in [Reader.heads] before decoding the next file.
+     * The last file listed can supersede every earlier sibling. Keep only the clocks and a
+     * fingerprint for overflow records until the entire listing has been examined. Re-read
+     * only an evicted head that is still needed, checking the immutable file on the way.
      */
-    inner class Reader(private val id: String) {
-        private val sizes = mutableMapOf<DriveVersion, Long>()
-        val heads: Set<DriveVersion> get() = sizes.keys
+    inner class Reader(private val id: String, private val local: DriveHike? = null) {
+        private val heads = linkedMapOf<DriveFile, Head>()
+        private val budget = limits.maxHikeRecordBytes * 2
 
-        fun decode(bytes: ByteArray): DriveHike {
-            require(bytes.size <= limits.maxHikeRecordBytes)
-            val limit = limits.maxHikeRecordBytes
-            val (record, size) = GZIPInputStream(ByteArrayInputStream(bytes)).use { gzip ->
-                val input = LimitedInput(gzip, limit)
-                Json.decodeFromStream<DriveHike>(input) to (limit - input.left)
-            }
-            validate(record, id)
+        fun add(file: DriveFile, bytes: ByteArray) {
+            val (record, size) = read(id, bytes)
             val version = record.version
-            if (sizes.keys.none { it.succeeds(version) }) {
-                sizes.keys.removeAll { version.succeeds(it) }
-                sizes[version] = size
-                if (sizes.values.sum() > limit * 2) throw IOException("Concurrent Drive hikes too large")
+            val clock = version.clock
+            if (local?.version?.succeeds(version) == true || heads.values.any { it.clock.succeeds(clock) }) return
+            val digest = version.fingerprint()
+            if (heads.values.any { it.digest == digest }) return
+            heads.entries.removeAll { clock.succeeds(it.value.clock) }
+            val retained = heads.values.sumOf { if (it.record == null) 0L else it.size }
+            heads[file] = when {
+                version == local?.version -> Head(clock, digest, 0L, local)
+                retained + size <= budget -> Head(clock, digest, size, record)
+                else -> Head(clock, digest, size, null)
             }
-            return record
+        }
+
+        fun missing(): List<DriveFile> {
+            if (heads.values.sumOf { it.size } > budget) throw IOException("Concurrent Drive hikes too large")
+            return heads.filterValues { it.record == null }.keys.toList()
+        }
+
+        fun restore(file: DriveFile, bytes: ByteArray) {
+            require(file in missing())
+            val head = heads.getValue(file)
+            val (record, size) = read(id, bytes)
+            require(size == head.size && record.version.fingerprint() == head.digest)
+            head.record = record
+        }
+
+        fun records(): Map<DriveFile, DriveHike> = heads.mapValues { checkNotNull(it.value.record) }
+
+        // The same join can be published by phones that listed the files in opposite orders.
+        private fun DriveVersion.fingerprint(): String {
+            val ordered = places.toSortedMap().mapValues { (_, mark) ->
+                mark.copy(
+                    others = mark.others.toSortedMap(),
+                    alternatives = mark.alternatives.map { it.copy(writes = it.writes.toSortedMap()) }
+                )
+            }
+            val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered).encode()
+            return MessageDigest.getInstance("SHA-256").digest(json.encodeToByteArray()).toHexString()
         }
     }
 
@@ -77,10 +117,31 @@ class DriveHikeCodec(
             require(hike.id == id && sanitized(hike) == hike)
             require(version.parts.mapValues { it.value.digest } == hike.fingerprints())
             require(version.places.size == hike.places.size)
-            require(hike.places.all { it.digest() in version.places })
-            require(version.places.values.all { it.tick in 1..(version.clock[it.writer] ?: 0L) })
-            // Keep each Room checkpoint below Android's cursor window even with long writer IDs.
-            require(version.encode().length <= MAX_VERSION_BYTES)
+            validatePlaces(hike, version)
+        }
+    }
+
+    private fun validatePlaces(hike: ArchivedHike, version: DriveVersion) {
+        // The checkpoint may include concurrent place notes, so count UTF-8 bytes.
+        require(version.encode().encodeToByteArray().size <= MAX_VERSION_BYTES)
+        for (place in hike.places) {
+            val digest = place.digest()
+            val mark = requireNotNull(version.places[digest])
+            require(mark.writer !in mark.others)
+            val writers = mutableSetOf<String>()
+            fun valid(writes: Map<String, Long>) = writes.isNotEmpty() &&
+                writes.all { (writer, tick) ->
+                    writers.add(writer) && tick in 1..(version.clock[writer] ?: 0L)
+                }
+            require(valid(mark.writes()))
+            var previous = digest
+            for (other in mark.alternatives) {
+                require(other.place.id == place.id && valid(other.writes))
+                require(other.place == LibraryArchiveSanitizer.sanitizePlace(other.place))
+                val next = other.place.digest()
+                require(next < previous)
+                previous = next
+            }
         }
     }
 

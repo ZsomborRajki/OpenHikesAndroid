@@ -92,8 +92,10 @@ class DriveHikeCodecTest {
         val small = DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit))
         for (sequence in listOf(records, records.reversed())) {
             val reader = small.Reader(hike.id)
-            for (record in sequence) assertThat(reader.decode(codec.encode(record))).isEqualTo(record)
-            assertThat(reader.heads).containsExactly(last.version)
+            sequence.forEachIndexed { index, record ->
+                reader.add(DriveFile("file-$index", hike.id), codec.encode(record))
+            }
+            assertThat(reader.records().values).containsExactly(last)
         }
     }
 
@@ -105,10 +107,86 @@ class DriveHikeCodecTest {
         val limit = siblings.maxOf { unzip(it).toByteArray().size.toLong() }
         val small = DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit))
         val reader = small.Reader(hike.id)
-        reader.decode(siblings.first())
-        reader.decode(siblings[1])
-        assertThat(reader.heads).hasSize(2)
-        assertThrows(IOException::class.java) { reader.decode(siblings.last()) }
+        reader.add(DriveFile("a", hike.id), siblings.first())
+        reader.add(DriveFile("b", hike.id), siblings[1])
+        assertThat(reader.records()).hasSize(2)
+        reader.add(DriveFile("c", hike.id), siblings.last())
+        assertThrows(IOException::class.java) { reader.missing() }
+    }
+
+    @Test
+    fun aJoinedFileListedAfterThreeOversizeSiblingsNeedsNoSecondRead() {
+        val siblings = listOf("a", "b", "c").map {
+            DriveHike.changed(hike.id, hike.copy(customName = it), live.version, it)
+        }
+        val joined = DriveHike.merge(siblings)
+        val all = siblings + joined + DriveHike.merge(siblings.reversed())
+        val limit = all.maxOf { unzip(codec.encode(it)).toByteArray().size.toLong() }
+        val small = DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit))
+        for (sequence in listOf(all, all.reversed())) {
+            val reader = small.Reader(hike.id)
+            sequence.forEachIndexed { index, record ->
+                reader.add(DriveFile("file-$index", hike.id), codec.encode(record))
+            }
+            assertThat(reader.missing()).isEmpty()
+            assertThat(reader.records().values).containsExactly(joined)
+        }
+    }
+
+    @Test
+    fun onlyAnEvictedSiblingThatStillSurvivesNeedsAnotherRead() {
+        val siblings = listOf("a", "b", "c").map {
+            DriveHike.changed(hike.id, hike.copy(customName = it), live.version, it)
+        }
+        val joined = DriveHike.merge(siblings.take(2))
+        val all = siblings + joined
+        val limit = all.maxOf { unzip(codec.encode(it)).toByteArray().size.toLong() }
+        val small = DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit))
+        val reader = small.Reader(hike.id)
+        all.forEachIndexed { index, record -> reader.add(DriveFile("file-$index", hike.id), codec.encode(record)) }
+        val missing = DriveFile("file-2", hike.id)
+        assertThat(reader.missing()).containsExactly(missing)
+        reader.restore(missing, codec.encode(siblings.last()))
+        assertThat(reader.records().values).containsExactly(joined, siblings.last())
+    }
+
+    @Test
+    fun concurrentPlaceNotesSurviveCheckpointAndWireRoundTripsOnlyUntilResolved() {
+        val place = ArchivedPlace("spring", 43.2, 17.3)
+        val edits = listOf("a", "b").map {
+            DriveHike.changed(hike.id, hike.copy(places = listOf(place.copy(note = it))), live.version, it)
+        }
+        val merged = DriveHike.merge(edits)
+        val restored = codec.decode(hike.id, codec.encode(merged))
+        val version = DriveVersion.decode(restored.version.encode())
+        assertThat(version.places.values.single().alternatives).hasSize(1)
+        val renamed = checkNotNull(restored.hike).copy(customName = "Lake")
+        val kept = DriveHike.changed(hike.id, renamed, version, "c")
+        assertThat(kept.version.places).isEqualTo(version.places)
+        val removed = DriveHike.changed(hike.id, hike, kept.version, "c")
+        assertThat(removed.version.places).isEmpty()
+        val resolved = DriveHike.changed(hike.id, hike.copy(places = listOf(place)), kept.version, "c")
+        assertThat(resolved.version.places.values.single().alternatives).isEmpty()
+    }
+
+    @Test
+    fun alternativesCannotSmuggleAnUnrelatedPlaceOrReuseAnObservedWriter() {
+        val place = ArchivedPlace("spring", 43.2, 17.3)
+        val edits = listOf("a", "b").map {
+            DriveHike.changed(hike.id, hike.copy(places = listOf(place.copy(note = it))), live.version, it)
+        }
+        val merged = DriveHike.merge(edits)
+        val mark = merged.version.places.values.single()
+        val alternative = mark.alternatives.single()
+        for (invalid in listOf(
+            alternative.copy(place = alternative.place.copy(id = "other")),
+            alternative.copy(writes = mark.writes())
+        )) {
+            val marks = merged.version.places.mapValues { mark.copy(alternatives = listOf(invalid)) }
+            assertThrows(IllegalArgumentException::class.java) {
+                codec.encode(merged.copy(version = merged.version.copy(places = marks)))
+            }
+        }
     }
 
     @Test

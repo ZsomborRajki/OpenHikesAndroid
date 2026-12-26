@@ -135,7 +135,7 @@ object LibraryArchiveSanitizer {
         .take(MAX_BREAKDOWN_ENTRIES)
         .associate { it.key to it.value }
 
-    private fun sanitizePlace(place: ArchivedPlace): ArchivedPlace? = if (
+    internal fun sanitizePlace(place: ArchivedPlace): ArchivedPlace? = if (
         GeoCoordinate.isOnGlobe(place.latitude, place.longitude)
     ) {
         place.copy(

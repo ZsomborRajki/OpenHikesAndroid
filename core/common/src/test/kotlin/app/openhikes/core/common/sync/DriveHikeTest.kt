@@ -108,6 +108,31 @@ class DriveHikeTest {
         assertThat(DriveHike.merge(listOf(merged, removed)).hike?.places).containsExactly(renamed, bench)
     }
 
+    @Test
+    fun deletingOneWritersPlaceKeepsUnseenWritesAfterCompaction() {
+        val spring = ArchivedPlace("spring", 43.2, 17.3)
+        val base = edit("base", trail.copy(places = listOf(spring)))
+        fun change(writer: String, name: String): DriveHike {
+            val hike = trail.copy(places = listOf(spring.copy(name = name)))
+            return DriveHike.changed(trail.id, hike, base.version, writer)
+        }
+        val a = change("a", "Cold spring")
+        for (b in listOf(change("b", "Cold spring"), change("b", "Fountain"))) {
+            val compacted = DriveHike.merge(listOf(a, b))
+            assertThat(DriveHike.merge(listOf(b, a))).isEqualTo(compacted)
+            for ((removed, kept) in listOf(a to b, b to a)) {
+                val writer = if (removed == a) "a" else "b"
+                val deletion = DriveHike.changed(trail.id, trail, removed.version, writer)
+                val direct = DriveHike.merge(listOf(a, b, deletion))
+                assertThat(direct.hike).isEqualTo(kept.hike)
+                assertThat(DriveHike.merge(listOf(compacted, deletion))).isEqualTo(direct)
+                assertThat(DriveHike.merge(listOf(deletion, compacted))).isEqualTo(direct)
+            }
+            val removed = DriveHike.changed(trail.id, trail, compacted.version, "c")
+            assertThat(DriveHike.merge(listOf(a, b, removed)).hike?.places).isEmpty()
+        }
+    }
+
     private fun edit(writer: String, hike: ArchivedHike?) = DriveHike.changed(trail.id, hike, initial.version, writer)
 
     private fun walk(id: String) = ArchivedWalk(id, 50L, 100L, 10.0, 5.0)

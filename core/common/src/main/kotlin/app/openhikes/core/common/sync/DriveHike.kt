@@ -99,8 +99,7 @@ data class DriveVersion(
 ) {
     fun encode(): String = Json.encodeToString(this)
 
-    internal fun succeeds(other: DriveVersion): Boolean = clock != other.clock &&
-        other.clock.all { (writer, tick) -> (clock[writer] ?: 0L) >= tick }
+    internal fun succeeds(other: DriveVersion): Boolean = clock.succeeds(other.clock)
 
     internal fun changed(digests: Map<HikePart, String>, replica: String, saved: List<ArchivedPlace>): DriveVersion {
         if (digests == parts.mapValues { it.value.digest }) return this
@@ -123,35 +122,63 @@ data class DriveVersion(
     }
 }
 
-/** The write that introduced a particular place value, including its stable ID. */
+internal fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
+    this != other && other.all { (writer, tick) -> (this[writer] ?: 0L) >= tick }
+
+/** Each surviving concurrent write matters, even when two phones chose the same value. */
 @Serializable
-data class PlaceMark(val writer: String, val tick: Long)
+data class PlaceMark(
+    val writer: String,
+    val tick: Long,
+    val others: Map<String, Long> = emptyMap(),
+    val alternatives: List<PlaceAlternative> = emptyList()
+) {
+    internal fun writes() = others + (writer to tick)
+}
+
+@Serializable
+data class PlaceAlternative(val place: ArchivedPlace, val writes: Map<String, Long>)
 
 private data class PlaceEdit(val place: ArchivedPlace, val digest: String, val mark: PlaceMark)
 
+/** Keep the alternatives behind the displayed value until a write has observed them. */
+private fun DriveHike.placeValues(): Map<String, PlaceAlternative> = buildMap {
+    for (place in checkNotNull(hike).places) {
+        val digest = place.digest()
+        val mark = version.places.getValue(digest)
+        put(digest, PlaceAlternative(place, mark.writes()))
+        for (other in mark.alternatives) put(other.place.digest(), other)
+    }
+}
+
 /**
- * An absent value was removed only if the other phone had already seen its write. A change
- * to the same ID gets a fresh mark, so an unseen edit survives a removal. No deleted notes
- * or growing list of deleted IDs is needed. Break ties between concurrent edits by digest.
+ * An absent write was removed only if the other phone had seen it. Group surviving writes
+ * by value before choosing which to display per ID. Deleting a winner on one phone can then
+ * reveal another phone's unseen edit, even after an intermediate reader compacted the files.
  */
 private fun mergePlaces(live: List<DriveHike>): Map<String, PlaceEdit> {
-    val result = mutableMapOf<String, PlaceEdit>()
-    val order = compareBy<PlaceEdit>({ it.digest }, { it.mark.writer }, { it.mark.tick })
-    for (record in live) {
-        for (place in checkNotNull(record.hike).places) {
-            val digest = place.digest()
-            val mark = record.version.places.getValue(digest)
-            val removed = live.any {
-                val seen = (it.version.clock[mark.writer] ?: 0L) >= mark.tick
-                seen && it.version.places[digest] != mark
+    val versions = live.map { it.version.clock to it.placeValues() }
+    val surviving = mutableMapOf<String, PlaceAlternative>()
+    for ((_, values) in versions) {
+        for ((digest, edit) in values) {
+            val writes = edit.writes.filter { (writer, tick) ->
+                versions.none { (clock, seen) ->
+                    (clock[writer] ?: 0L) >= tick && seen[digest]?.writes?.get(writer) != tick
+                }
             }
-            if (!removed) {
-                val edit = PlaceEdit(place, digest, mark)
-                result.merge(place.id, edit) { a, b -> maxOf(a, b, order) }
+            if (writes.isNotEmpty()) {
+                surviving[digest] = edit.copy(writes = surviving[digest]?.writes.orEmpty() + writes)
             }
         }
     }
-    return result
+    return surviving.entries.groupBy { it.value.place.id }.mapValues { (_, entries) ->
+        val sorted = entries.sortedByDescending { it.key }
+        val (digest, winner) = sorted.first()
+        val writer = winner.writes.keys.min()
+        val alternatives = sorted.drop(1).map { it.value }
+        val mark = PlaceMark(writer, winner.writes.getValue(writer), winner.writes - writer, alternatives)
+        PlaceEdit(winner.place, digest, mark)
+    }
 }
 
 private fun orderedPlaces(preferred: List<ArchivedPlace>, edits: Map<String, PlaceEdit>): List<ArchivedPlace> {

@@ -254,12 +254,17 @@ in Settings → Backup.
     version information. Writers publish an immutable revision before retiring
     the superseded files they saw. A missing file or an empty library never
     implies deletion. Readers use version vectors, merge independent edits and
-    combine walks and places by ID. A place carries the writer and counter of
-    its last edit. A removal supersedes only edits the deleting phone had seen.
-    Readers discard superseded files as they decode them and budget two full
-    records for concurrent versions. Concurrent changes to the same scalar field
-    use logical order and a stable digest to break ties. An edit concurrent with
-    a deletion survives.
+    combine walks and places by ID. Each place value carries the writers and
+    counters of all surviving edits, even when two phones chose the same value.
+    A removal supersedes only edits the deleting phone had seen. The version
+    keeps concurrent alternatives for the same ID until a later edit or removal
+    observes them. They pass the same place checks and the entire checkpoint
+    version is bounded to 1,800,000 UTF-8 bytes.
+    Readers keep two full records’ worth of concurrent data and examine the
+    entire bounded listing before enforcing that limit. Only a discarded record
+    still needed after the last file is read needs another download. Concurrent
+    changes to the same scalar field use logical order and a stable digest to
+    break ties. An edit concurrent with a deletion survives.
   - A commit rechecks the local revision after network I/O. Open editors, active
     walks and recording drafts are left alone. A downloaded Follow change uses
     the walk controller’s lock and updates its remembered choice before the next

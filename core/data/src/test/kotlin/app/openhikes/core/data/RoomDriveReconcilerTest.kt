@@ -5,6 +5,7 @@ import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.ArchivedPlace
 import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.common.backup.ArchivedWalk
+import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.common.sync.DriveHike
@@ -429,7 +430,31 @@ class RoomDriveReconcilerTest {
         assertThat(second.places.getByHikeId("hill").map { it.id }).containsExactly("spring", "viewpoint", "shelter")
     }
 
-    private fun TestScope.phone() = Phone(StandardTestDispatcher(testScheduler)).also { phones.add(it) }
+    @Test
+    fun aFreshPhoneRecoversWhenThreeLargeSiblingsPrecedeTheirJoinedUpload() = runTest {
+        val siblings = listOf("a", "b", "c").map {
+            DriveHike.changed(trail.id, trail.copy(customName = it, rawRoutePointCount = 0), null, it)
+        }
+        val joined = DriveHike.merge(siblings)
+        val versions = siblings + joined
+        versions.forEachIndexed { index, record ->
+            files.records[DriveFile("file-$index", trail.id)] = codec.encode(record)
+        }
+        val sizes = files.records.values.map { bytes ->
+            GZIPInputStream(bytes.inputStream()).use { it.readBytes().size.toLong() }
+        }
+        val limit = sizes.max()
+        assertThat(sizes.take(3).sum()).isGreaterThan(limit * 2)
+        val fresh = phone(DriveHikeCodec(EnglishHikeTitleWords, LibraryArchiveLimits(maxHikeRecordBytes = limit)))
+        fresh.sync()
+        assertThat(fresh.read()).isEqualTo(joined.hike)
+        assertThat(files.reads).hasSize(4)
+        assertThat(files.uploads).isEqualTo(0)
+        assertThat(remote()).isEqualTo(joined)
+    }
+
+    private fun TestScope.phone(reader: DriveHikeCodec = codec) =
+        Phone(StandardTestDispatcher(testScheduler), reader).also { phones.add(it) }
 
     private suspend fun TestScope.paired(): Pair<Phone, Phone> {
         val first = phone()
@@ -446,7 +471,7 @@ class RoomDriveReconcilerTest {
 
     private fun walk(id: String) = HikeWalkEntity(id, "hill", 77L, 123L, 300.0, 10.0)
 
-    private inner class Phone(dispatcher: CoroutineDispatcher) : DriveLibraryEffects {
+    private inner class Phone(dispatcher: CoroutineDispatcher, reader: DriveHikeCodec) : DriveLibraryEffects {
         val db = OpenHikesDatabases.inMemory(ApplicationProvider.getApplicationContext())
         val hikes = db.portable.hikeDao()
         val photos = db.portable.hikePhotoDao()
@@ -466,8 +491,8 @@ class RoomDriveReconcilerTest {
             onRerouted = { _, route -> reroutes.add(route) },
             commitFollow = { _, enabled, commit -> commit().also { if (it) follow.add(enabled) } }
         )
-        private val library = DriveLibrary(db, codec, this, controller, changes, dispatcher, dispatcher)
-        private val reconciler = RoomDriveReconciler(db, library, files, codec, dispatcher, dispatcher)
+        private val library = DriveLibrary(db, reader, this, controller, changes, dispatcher, dispatcher)
+        private val reconciler = RoomDriveReconciler(db, library, files, reader, dispatcher, dispatcher)
 
         suspend fun seed(archive: ArchivedHike = trail) {
             val rows = archive.toRestoredRows(emptyMap())

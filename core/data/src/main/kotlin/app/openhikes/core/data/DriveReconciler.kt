@@ -151,20 +151,21 @@ internal class RoomDriveReconciler @Inject constructor(
         private suspend fun readVersions(entry: Entry, local: DriveHike?): Map<DriveFile, DriveHike> {
             require(entry.remote.size <= MAX_CONCURRENT_FILES)
             val versions = linkedMapOf<DriveFile, DriveHike>()
-            val reader = codec.Reader(entry.id)
+            val reader = codec.Reader(entry.id, local)
             for (file in entry.remote.sortedBy { it.id }) {
                 if (local != null && file.id == entry.saved?.fileId) {
                     // This immutable file is either our copy, or an ancestor of a local change.
                     if (local.version.encode() == entry.saved.versionJson) versions[file] = local
                 } else {
                     val bytes = files.read(access, file)
-                    val record = convert { reader.decode(bytes) }
-                    versions.entries.removeAll { it.key.id != entry.saved?.fileId && it.value.version !in reader.heads }
-                    if (record.version in reader.heads && versions.values.none { it.version == record.version }) {
-                        versions[file] = record
-                    }
+                    convert { reader.add(file, bytes) }
                 }
             }
+            for (file in convert { reader.missing() }) {
+                val bytes = files.read(access, file)
+                convert { reader.restore(file, bytes) }
+            }
+            versions.putAll(reader.records())
             return versions
         }
 
