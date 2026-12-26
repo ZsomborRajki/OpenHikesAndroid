@@ -11,9 +11,16 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import app.openhikes.core.model.DriveAccount
+import app.openhikes.core.model.DriveSyncState
+import app.openhikes.core.model.DriveSyncStatus
+import app.openhikes.core.testing.android.FakeDriveSync
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +28,9 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 class MainActivityInstrumentedTest {
+    @Inject
+    lateinit var drive: FakeDriveSync
+
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
@@ -31,6 +41,22 @@ class MainActivityInstrumentedTest {
     fun setUp() {
         hiltRule.inject()
         composeRule.enableAccessibilityChecks()
+    }
+
+    @Test
+    fun driveAndFileBackupsHaveSeparateAccessibleControls() {
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SETTINGS_BACKUP))
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACKUP).performScrollTo().performClick()
+        composeRule.awaitExactlyOne(hasTestTag(LibraryStorageTestTags.CONNECT_DRIVE))
+        composeRule.onNodeWithTag(LibraryStorageTestTags.CONNECT_DRIVE).assertIsDisplayed().performClick()
+        assertThat(drive.connects).isEqualTo(1)
+        drive.state.value = DriveSyncState(DriveAccount("42", "alex@example.org"), DriveSyncStatus.RECONNECT)
+        composeRule.awaitExactlyOne(hasTestTag(LibraryStorageTestTags.DRIVE_STATUS))
+        composeRule.onRoot().tryPerformAccessibilityChecks()
+        composeRule.onNodeWithTag(LibraryStorageTestTags.DISCONNECT_DRIVE).performScrollTo().performClick()
+        assertThat(drive.disconnects).isEqualTo(1)
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).performScrollTo().assertIsDisplayed()
     }
 
     @Test

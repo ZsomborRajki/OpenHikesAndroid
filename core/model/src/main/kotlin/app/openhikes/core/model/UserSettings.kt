@@ -69,7 +69,9 @@ data class UserSettings(
      * once notifications are allowed, so a hiker whose grant Android itself takes back from an app
      * unused all winter is asked again.
      */
-    val notificationsDeclined: Boolean = false
+    val notificationsDeclined: Boolean = false,
+    /** Used by the empty library and deletion confirmation. Account details stay in Backup. */
+    val driveSyncEnabled: Boolean = false
 ) {
     val distanceUnit: DistanceUnit
         get() = units.distance

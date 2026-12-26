@@ -2,14 +2,17 @@ package app.openhikes.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import app.openhikes.core.database.dao.DriveCheckpointDao
 import app.openhikes.core.database.dao.HealthConnectExportDao
 import app.openhikes.core.database.dao.HikeLinkDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.TrailDraftDao
 import app.openhikes.core.database.dao.TrailStopRecentDao
+import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.database.entity.HealthConnectExportEntity
 import app.openhikes.core.database.entity.HikeLinkEntity
 import app.openhikes.core.database.entity.HikeLocalStateEntity
+import app.openhikes.core.database.entity.PendingDriveCheckpoint
 import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.database.entity.TrailStopRecentEntity
 
@@ -26,9 +29,11 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
         TrailDraftEntity::class,
         TrailStopRecentEntity::class,
         HealthConnectExportEntity::class,
-        HikeLinkEntity::class
+        HikeLinkEntity::class,
+        DriveCheckpointEntity::class,
+        PendingDriveCheckpoint::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = true
 )
 abstract class OpenHikesLocalDatabase : RoomDatabase() {
@@ -41,4 +46,6 @@ abstract class OpenHikesLocalDatabase : RoomDatabase() {
     abstract fun healthConnectExportDao(): HealthConnectExportDao
 
     abstract fun hikeLinkDao(): HikeLinkDao
+
+    abstract fun driveCheckpointDao(): DriveCheckpointDao
 }

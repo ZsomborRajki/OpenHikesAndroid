@@ -130,6 +130,49 @@ class OpenHikesLocalDatabaseMigrationTest {
 
     private fun currentVersion(): Int = compiledSchema().first
 
+    @Test
+    fun versionFiveKeepsItsLinksAndStartsWithNoDriveCheckpoints() {
+        val name = "local-before-sync.db"
+        helper.createDatabase(name, OpenHikesMigrations.LOCAL_HIKE_LINKS_VERSION).apply {
+            execSQL("INSERT INTO hike_links VALUES ('key', 'hike', 'digest', 2, 1, 0)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.local.toTypedArray()
+        )
+        migrated.query("SELECT link_key FROM hike_links").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getString(0)).isEqualTo("key")
+        }
+        migrated.query("SELECT * FROM drive_checkpoints").use { assertThat(it.count).isEqualTo(0) }
+        migrated.close()
+    }
+
+    @Test
+    fun existingSyncHistorySurvivesWithoutAnInventedPull() {
+        val name = "drive_checkpoints-history.db"
+        helper.createDatabase(name, OpenHikesMigrations.LOCAL_DRIVE_CHECKPOINTS_VERSION).apply {
+            execSQL("INSERT INTO drive_checkpoints VALUES ('account','hill','prior','file','{}')")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.local.toTypedArray()
+        )
+        migrated.query("SELECT revision, file_id FROM drive_checkpoints").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getString(0)).isEqualTo("prior")
+            assertThat(it.getString(1)).isEqualTo("file")
+        }
+        migrated.query("SELECT * FROM pending_drive_checkpoints").use { assertThat(it.count).isEqualTo(0) }
+        migrated.close()
+    }
+
     /** The version and identity hash Room writes into a database this build creates. */
     private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build()
@@ -151,7 +194,9 @@ class OpenHikesLocalDatabaseMigrationTest {
          */
         val EXPORTED_IDENTITIES = mapOf(
             4 to "eb75a437ae0b0135c16e1e377623a933",
-            5 to "f1e7a84707bbb429aa2cc2d79dbf6c59"
+            5 to "f1e7a84707bbb429aa2cc2d79dbf6c59",
+            6 to "c9e7e783ec9823671f54d66c73111e31",
+            7 to "6c12a7b5838239d99b6f6b958a96e223"
         )
     }
 }

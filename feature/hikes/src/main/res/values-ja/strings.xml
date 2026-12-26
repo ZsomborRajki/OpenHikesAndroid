@@ -121,6 +121,8 @@
     <string name="hikes_import_batch_unnamed_file">ファイル%1$d</string>
     <string name="hikes_delete_dialog_title">ハイキングを削除しますか?</string>
     <string name="hikes_delete_dialog_body">ライブラリから「%1$s」を削除しますか? 保存されたルートと場所がこのデバイスから削除されます。</string>
+    <string name="hikes_empty_drive_title">Google ドライブとの同期はオンです</string>
+    <string name="hikes_delete_synced_dialog_body">ライブラリから「%1$s」を削除しますか?削除内容はGoogle ドライブを通じて他のデバイスにも反映されます。</string>
     <string name="hikes_delete_confirm">ハイキングを削除</string>
     <string name="hikes_delete_cancel">キャンセル</string>
     <string name="hikes_delete_failed_error">このハイキングを削除できませんでした。もう一度お試しください。</string>

@@ -147,6 +147,8 @@
 
     <string name="hikes_delete_dialog_title">Delete Hike?</string>
     <string name="hikes_delete_dialog_body">Remove “%1$s” from your library? This removes its saved route and places from this device.</string>
+    <string name="hikes_empty_drive_title">Google Drive sync is on</string>
+    <string name="hikes_delete_synced_dialog_body">Remove “%1$s” from your library? This deletion will sync to your other devices through Google Drive.</string>
     <string name="hikes_delete_confirm">Delete Hike</string>
     <string name="hikes_delete_cancel">Cancel</string>
     <string name="hikes_delete_failed_error">Couldn’t delete this hike. Please try again.</string>

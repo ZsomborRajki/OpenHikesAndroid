@@ -64,6 +64,8 @@
     <string name="hikes_error_dismiss">Sluit</string>
     <string name="hikes_delete_dialog_title">Wandeling verwijderen?</string>
     <string name="hikes_delete_dialog_body">‘%1$s’ uit je bibliotheek verwijderen? De bewaarde route en plaatsen worden van dit apparaat verwijderd.</string>
+    <string name="hikes_empty_drive_title">Synchronisatie met Google Drive staat aan</string>
+    <string name="hikes_delete_synced_dialog_body">‘%1$s’ uit je bibliotheek verwijderen? De verwijdering wordt via Google Drive met je andere apparaten gesynchroniseerd.</string>
     <string name="hikes_delete_confirm">Verwijder wandeling</string>
     <string name="hikes_delete_cancel">Annuleer</string>
     <string name="hikes_delete_failed_error">Kon deze wandeling niet verwijderen. Probeer het opnieuw.</string>

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.unavailability
+import app.openhikes.core.data.DriveSync
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
@@ -59,6 +60,7 @@ class SettingsViewModel @Inject constructor(
     offlineCountryRepository: OfflineCountryRepository,
     hikeRepository: HikeRepository,
     private val libraryBackupRepository: LibraryBackupRepository,
+    internal val driveSync: DriveSync,
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
     private val healthConnectGateway: HealthConnectGateway,
@@ -248,6 +250,17 @@ class SettingsViewModel @Inject constructor(
         persistPreference(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY) {
             userSettingsRepository.setSavePhotosToLibrary(enabled)
         }
+    }
+
+    private var requestedDrive = false
+
+    fun onConnectDrive() {
+        requestedDrive = true
+        driveSync.connect()
+    }
+
+    override fun onCleared() {
+        if (requestedDrive) driveSync.answerConsent(null)
     }
 
     /** Name the system save dialog suggests for a new library backup. */

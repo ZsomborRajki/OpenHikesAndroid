@@ -65,6 +65,8 @@
     <string name="hikes_error_dismiss">Cerrar</string>
     <string name="hikes_delete_dialog_title">¿Eliminar la excursión?</string>
     <string name="hikes_delete_dialog_body">¿Quitar «%1$s» de tu biblioteca? Se eliminarán de este dispositivo su ruta y sus lugares guardados.</string>
+    <string name="hikes_empty_drive_title">Sincronización con Google Drive activada</string>
+    <string name="hikes_delete_synced_dialog_body">¿Quitar «%1$s» de tu biblioteca? La eliminación se sincronizará con tus otros dispositivos a través de Google Drive.</string>
     <string name="hikes_delete_confirm">Eliminar excursión</string>
     <string name="hikes_delete_cancel">Cancelar</string>
     <string name="hikes_delete_failed_error">No se ha podido eliminar esta excursión. Vuelve a intentarlo.</string>

@@ -156,6 +156,7 @@ class HikeLibraryViewModel @Inject constructor(
         HikeLibraryUiState(
             hikes = arranged,
             distanceUnit = settings.distanceUnit,
+            driveSyncEnabled = settings.driveSyncEnabled,
             sort = settings.hikeListSort,
             isCustomOrder = isCustomOrder,
             isReordering = effectiveReordering,

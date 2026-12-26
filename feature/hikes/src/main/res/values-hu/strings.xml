@@ -64,6 +64,8 @@
     <string name="hikes_error_dismiss">Bezárás</string>
     <string name="hikes_delete_dialog_title">Törli a túrát?</string>
     <string name="hikes_delete_dialog_body">Eltávolítja a(z) „%1$s” túrát a könyvtárából? Ezzel a mentett útvonala és helyei is törlődnek erről a készülékről.</string>
+    <string name="hikes_empty_drive_title">A Google Drive-szinkronizálás be van kapcsolva</string>
+    <string name="hikes_delete_synced_dialog_body">Eltávolítja a(z) „%1$s” túrát a könyvtárából? A törlés a Google Drive-on keresztül a többi eszközén is érvénybe lép.</string>
     <string name="hikes_delete_confirm">Túra törlése</string>
     <string name="hikes_delete_cancel">Mégsem</string>
     <string name="hikes_delete_failed_error">Nem sikerült törölni ezt a túrát. Próbálja újra.</string>

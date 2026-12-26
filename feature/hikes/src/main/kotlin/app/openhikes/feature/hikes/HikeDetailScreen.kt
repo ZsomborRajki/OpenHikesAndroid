@@ -398,6 +398,7 @@ private fun HikeDetailDialogs(
         DeleteHikeConfirmationDialog(
             hikeTitle = hike.displayTitle,
             hasLink = linkState.hasLink,
+            driveSyncEnabled = uiState.driveSyncEnabled,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
         )

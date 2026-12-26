@@ -25,6 +25,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.data.DriveLibraryChanges
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.ActivityEndingEvent
@@ -247,6 +248,7 @@ internal data class ShellExternalNavRequests(
     val activityEndingEvent: ActivityEndingEvent? = null,
     val addPlaceRequest: Long? = null,
     val proceedToRecordingRequest: ProceedToRecordingRequest? = null,
+    val driveChanges: DriveLibraryChanges? = null,
     val onConsumeAddPlaceRequest: (Long) -> Unit = {},
     val onConsumeProceedToRecordingRequest: (Long) -> Unit = {},
     val onConsumeLibraryLineHikeRequest: (Int) -> Unit = {},
@@ -279,6 +281,7 @@ internal fun rememberShellNavigationHost(
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet, shellLayout, weather)
+    DriveHikeScreens(controllers, externalRequests.driveChanges)
     val endWalkRequestCount = externalRequests.openWalkConflictRequestCount
     LaunchedEffect(endWalkRequestCount) {
         if (endWalkRequestCount > 0 && isWalkActive && !isRecordingActive) walkDialogs.onRequestEndWalkForRecording()

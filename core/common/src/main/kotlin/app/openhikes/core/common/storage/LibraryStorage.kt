@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.flow
  * - place edits, which never replace the recording journal’s shareable waypoint snapshot from the
  *   stand-in;
  * - Health Connect, which is neither filed with nor written to from the stand-in;
+ * - Google Drive sync, which neither asks for access nor reads, writes or deletes hikes or
+ *   their sync records on either side while the library is unavailable;
  * - the Trail widget's selected and pinned snapshots, which are neither pruned, replaced, nor added to;
  * - the launcher's recent-hike shortcuts, which are neither reordered, removed, disabled, nor enabled;
  * - a paired watch, which is offered no trail and whose trail check goes unanswered rather than

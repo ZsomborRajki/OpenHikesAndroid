@@ -265,6 +265,7 @@ fun HikeLibraryScreen(
         DeleteHikeConfirmationDialog(
             hikeTitle = hike.displayTitle,
             hasLink = uiState.pendingDeleteHasLink,
+            driveSyncEnabled = uiState.driveSyncEnabled,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
         )
@@ -333,7 +334,7 @@ private fun HikeLibraryBody(
         !uiState.isLoaded -> Spacer(modifier = modifier)
         uiState.hikes.isEmpty() -> {
             Column(modifier = modifier.fillMaxWidth()) {
-                EmptyLibraryCard()
+                EmptyLibraryCard(uiState.driveSyncEnabled)
             }
         }
         else -> {
@@ -500,7 +501,7 @@ private fun LibraryActionsHeader(
 }
 
 @Composable
-private fun EmptyLibraryCard() {
+private fun EmptyLibraryCard(driveSyncEnabled: Boolean) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(CardCornerRadius),
@@ -519,7 +520,9 @@ private fun EmptyLibraryCard() {
                 modifier = Modifier.size(EmptyIconSize)
             )
             Text(
-                text = stringResource(R.string.hikes_empty_title),
+                text = stringResource(
+                    if (driveSyncEnabled) R.string.hikes_empty_drive_title else R.string.hikes_empty_title
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -604,6 +607,7 @@ internal fun LibraryBanner(
 internal fun DeleteHikeConfirmationDialog(
     hikeTitle: String,
     hasLink: Boolean,
+    driveSyncEnabled: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -613,7 +617,12 @@ internal fun DeleteHikeConfirmationDialog(
         title = { Text(text = stringResource(R.string.hikes_delete_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = stringResource(R.string.hikes_delete_dialog_body, hikeTitle))
+                val message = if (driveSyncEnabled) {
+                    R.string.hikes_delete_synced_dialog_body
+                } else {
+                    R.string.hikes_delete_dialog_body
+                }
+                Text(text = stringResource(message, hikeTitle))
                 if (hasLink) Text(text = stringResource(R.string.hike_link_delete_note))
             }
         },

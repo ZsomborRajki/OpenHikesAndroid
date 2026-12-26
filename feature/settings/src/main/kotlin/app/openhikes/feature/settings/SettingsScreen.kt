@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DriveSyncState
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HealthConnectLinks
 import app.openhikes.core.model.LegalLinks
@@ -84,6 +85,8 @@ internal fun SettingsCategoryRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val libraryBackup = viewModel.libraryBackup.collectAsStateWithLifecycle()
+    val drive = viewModel.driveSync.state.collectAsStateWithLifecycle()
+    if (category == SettingsCategory.BACKUP) DriveConsent(viewModel.driveSync)
     val openLink = rememberLinkOpener()
     val pickers = if (category == SettingsCategory.BACKUP) rememberBackupPickers(viewModel) else null
     if (category == SettingsCategory.HEALTH_PHOTOS) {
@@ -131,6 +134,9 @@ internal fun SettingsCategoryRoute(
         onBackUpLibrary = pickers?.backUp ?: {},
         onRestoreLibrary = pickers?.restore ?: {},
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
+        drive = { drive.value },
+        onConnectDrive = viewModel::onConnectDrive,
+        onDisconnectDrive = viewModel.driveSync::disconnect,
         onDeleteRetainedLibrary = viewModel::onDeleteRetainedLibrary,
         onClearMapCache = viewModel::onClearMapCache,
         onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
@@ -225,6 +231,9 @@ fun SettingsCategoryScreen(
     onDeleteAllKeptTiles: () -> Unit = {},
     onMotionSensorsClick: () -> Unit = {},
     backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions(),
+    drive: () -> DriveSyncState = { DriveSyncState() },
+    onConnectDrive: () -> Unit = {},
+    onDisconnectDrive: () -> Unit = {},
     libraryBackup: () -> LibraryBackupState = { LibraryBackupState.Idle }
 ) {
     SettingsPage(
@@ -269,19 +278,50 @@ fun SettingsCategoryScreen(
                     onDeleteAllKeptTiles = onDeleteAllKeptTiles
                 )
             )
-            SettingsCategory.BACKUP -> SettingsLibraryBackupSection(
-                state = libraryBackup(),
-                library = uiState.libraryToBackUp,
+            SettingsCategory.BACKUP -> SettingsBackupPage(
+                uiState = uiState,
+                drive = drive(),
+                backup = libraryBackup(),
+                onConnect = onConnectDrive,
+                onDisconnect = onDisconnectDrive,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome,
-                pickerFailure = uiState.backupPickerFailure,
-                retainedLibrary = uiState.retainedLibrary,
                 onDeleteRetainedLibrary = onDeleteRetainedLibrary
             )
             SettingsCategory.ABOUT -> SettingsAboutSection(uiState.appVersion, onOpenUrl)
         }
     }
+}
+
+@Composable
+private fun SettingsBackupPage(
+    uiState: SettingsUiState,
+    drive: DriveSyncState,
+    backup: LibraryBackupState,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onBackUpLibrary: () -> Unit,
+    onRestoreLibrary: () -> Unit,
+    onDismissOutcome: () -> Unit,
+    onDeleteRetainedLibrary: () -> Unit
+) {
+    SettingsDriveSection(
+        state = drive,
+        available = uiState.libraryToBackUp != LibraryToBackUp.UNAVAILABLE,
+        onConnect = onConnect,
+        onDisconnect = onDisconnect
+    )
+    SettingsLibraryBackupSection(
+        state = backup,
+        library = uiState.libraryToBackUp,
+        onBackUpLibrary = onBackUpLibrary,
+        onRestoreLibrary = onRestoreLibrary,
+        onDismissOutcome = onDismissOutcome,
+        pickerFailure = uiState.backupPickerFailure,
+        retainedLibrary = uiState.retainedLibrary,
+        onDeleteRetainedLibrary = onDeleteRetainedLibrary
+    )
 }
 
 @Composable

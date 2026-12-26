@@ -18,9 +18,9 @@ cases as a genuinely native Android app.
   recording, route details, and offline maps live in an adaptive sheet or side
   panel over/beside it, and map chrome sits where Google Maps puts it (see
   *Navigation 3 & adaptive map-first shell*).
-- **Private and local-first, with no account.** Hikes live on the device and
+- **Private and local-first, with no required account.** Hikes live on the device and
   work with zero signal. Never introduce mandatory sign-in, telemetry, or a
-  server holding a hiker’s private library. Keep the private hike library out of
+  developer server holding a hiker’s private library. Keep the private hike library out of
   Android Auto Backup and exclude device-bound state from device-to-device
   transfers (see *Storage & backup policy*).
 - **Foundations before feature parity.** Build clean module boundaries,
@@ -188,7 +188,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    `:core:model`; the link codec (`WatchLinkCodec`) and transport seam
    (`WearableMessageLink`) live in `:core:common`.
 7. `:core:wearable` is the only module that touches `com.google.android.gms.*`
-   (the Wearable Data Layer), and only `:app` and `:wear` depend on it. It sends
+   (the Wearable Data Layer and the phone’s `PlayDriveAuthorization`), and only
+   `:app` and `:wear` depend on it. The watch excludes the authorization library.
+   The Wearable Data Layer sends
    `MessageClient` messages to nearby nodes only — never `DataClient`, which can
    sync through the cloud — and degrades to no peers without Play services.
    Tests replace it with `FakeWearableMessageLink`. The one exception is in
@@ -212,8 +214,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   `android:dataExtractionRules="@xml/data_extraction_rules"` in `AndroidManifest.xml`
   from Phase 0 (Android Auto Backup defaults to enabled, and on Android 12+
   `allowBackup="false"` alone still allows device-to-device transfers).
-- Exclude all app databases, DataStore files, and storage from `<cloud-backup>`
-  so private hikes are never uploaded automatically.
+- Exclude all app databases, DataStore files, and storage from `<cloud-backup>`.
+  Only the hiker’s explicit opt-in in Backup enables Google Drive sync. Only
+  finished hikes and walks may sync. Keep photos and photo metadata out of Drive.
+  Never show a Google prompt at launch.
 - Exclude device-bound state (`TrackJournal` drafts, `HikeLocalState`, offline
   country PMTiles archives, atomic country index) from `<device-transfer>` as
   well, storing non-transferable caches/archives in `noBackupFilesDir` or

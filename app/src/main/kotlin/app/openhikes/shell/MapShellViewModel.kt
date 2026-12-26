@@ -13,6 +13,7 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.DarkModeAtLaunch
+import app.openhikes.core.data.DriveLibraryChanges
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
@@ -220,7 +221,8 @@ class MapShellViewModel internal constructor(
     private val routeShadingState: RouteShadingState = RouteShadingState(),
     recordingEntryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator(),
     mapStyleIdUntilRead: String = MapStyleCatalog.default.id,
-    applicationScope: CoroutineScope? = null
+    applicationScope: CoroutineScope? = null,
+    internal val driveChanges: DriveLibraryChanges = DriveLibraryChanges()
 ) : ViewModel() {
     @Inject
     constructor(
@@ -262,6 +264,7 @@ class MapShellViewModel internal constructor(
         recordingEntryCoordinator: RecordingEntryCoordinator,
         darkModeAtLaunch: DarkModeAtLaunch,
         @ApplicationScope applicationScope: CoroutineScope,
+        driveChanges: DriveLibraryChanges,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -302,7 +305,8 @@ class MapShellViewModel internal constructor(
         routeShadingState = routeShadingState,
         recordingEntryCoordinator = recordingEntryCoordinator,
         mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId,
-        applicationScope = applicationScope
+        applicationScope = applicationScope,
+        driveChanges = driveChanges
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)

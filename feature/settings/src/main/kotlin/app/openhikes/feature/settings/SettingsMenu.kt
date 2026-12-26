@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DriveSyncState
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -46,6 +47,7 @@ internal fun SettingsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val libraryBackup = viewModel.libraryBackup.collectAsStateWithLifecycle()
+    val drive = viewModel.driveSync.state.collectAsStateWithLifecycle()
     SettingsScreen(
         uiState = uiState,
         onClose = onClose,
@@ -53,6 +55,7 @@ internal fun SettingsRoute(
         onOpenOfflineMaps = onOpenOfflineMaps,
         onRetrySave = viewModel::onRetrySave,
         onDismissSaveError = viewModel::onDismissSaveError,
+        drive = { drive.value },
         libraryBackup = { libraryBackup.value }
     )
 }
@@ -79,6 +82,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onRetrySave: () -> Unit = {},
     onDismissSaveError: () -> Unit = {},
+    drive: () -> DriveSyncState = { DriveSyncState() },
     libraryBackup: () -> LibraryBackupState = { LibraryBackupState.Idle }
 ) {
     // Composable so that each page's lambda is kept between passes, and its row can be left alone.
@@ -128,7 +132,7 @@ fun SettingsScreen(
             ),
             page(
                 SettingsCategory.BACKUP,
-                { MenuSummary(backupSummary(libraryBackup())) },
+                { MenuSummary(backupSummary(libraryBackup(), drive())) },
                 OpenHikesIcons.FolderZip,
                 OpenHikesTestTags.SETTINGS_BACKUP
             )
@@ -165,10 +169,10 @@ private fun offlineMapsItem(bytes: Long, onClick: () -> Unit) = MenuItem(
 
 @Composable
 @ReadOnlyComposable
-private fun backupSummary(backup: LibraryBackupState): String = if (backup is LibraryBackupState.Running) {
-    backupProgressLabel(backup)
-} else {
-    stringResource(R.string.settings_backup_menu_summary)
+private fun backupSummary(backup: LibraryBackupState, drive: DriveSyncState): String = when {
+    backup is LibraryBackupState.Running -> backupProgressLabel(backup)
+    drive.account != null && drive.status.message != null -> stringResource(requireNotNull(drive.status.message))
+    else -> stringResource(R.string.settings_backup_menu_summary)
 }
 
 @Composable

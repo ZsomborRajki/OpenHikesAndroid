@@ -89,9 +89,8 @@ sensitive-permission declarations are missing.
 
 7. **Data safety readings** (section 5.7). Google exempts internal testing from the Data safety
    section, so the form first matters for closed testing. Recommendation: the answers as written:
-   - Health Connect writes **shared** (judgment 4). This is the safe answer: one switch turned on
-     in Settings is a weak fit for the “specific user-initiated action” Google exempts. The
-     favorable answer, not shared, removes health and fitness from the listing’s *data shared*;
+   - count Health Connect writes (judgment 4) and optional Google Drive sync (judgment 8)
+     as shared. Both can send data automatically after the first permission grant.
    - search text for the device’s geocoder **not declared**, on the user-initiated exemption, since
      the hiker types it into a search box that shows its results (judgment 5);
    - precise and approximate location **shared**, because of the automatic forecast, the Commons
@@ -155,7 +154,9 @@ payments profile or anything under *Monetize* (section 6).
    bundles,** as [`docs/releasing.md`](releasing.md#one-time-setup) (*One-time setup*) says; it
    owns signing, version codes, the Wear OS form factor and every upload. What this record adds:
    choose English (United States) as the default language and *App* as the type, and remember that
-   an internal test takes up to 100 testers.
+   an internal test takes up to 100 testers. Register the Play app signing certificate for
+   [Google Drive sync](releasing.md#google-drive-sync), check the OAuth audience and allow
+   reviewers access. Check section 11 of the published privacy policy in every app language.
 4. **App content — the forms in section 5**, in the order the Console lists them. **Owner:** record
    the declaration videos (sections 5.12.2 and 5.12.4) and put them on YouTube, unlisted.
 5. **Store presence — main store listing and store settings** (sections 9 and 10). **Owner:** the
@@ -184,7 +185,7 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 
 | Kind | Name | What it is for, and what Play asks |
 |---|---|---|
-| Permission | `android.permission.INTERNET` | Maps, weather, places, photos and shared links (section 4). No form. |
+| Permission | `android.permission.INTERNET` | Maps, weather, places, photos, shared links and optional Drive sync (section 4). No form. |
 | Permission | `android.permission.ACCESS_NETWORK_STATE` | Checks for offline and Data Saver before any request. No form. |
 | Permission | `android.permission.health.WRITE_EXERCISE` | *Save Hikes to Health Connect*: the hiking session. Health apps declaration (section 5.10). |
 | Permission | `android.permission.health.WRITE_EXERCISE_ROUTE` | The session’s route. Health apps declaration. |
@@ -265,6 +266,7 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
+| `www.googleapis.com` | Google Drive | Saved hikes and walks including routes, times, saved places, notes and the per-hike Follow choice | After connecting Google Drive, on phone app launches and on *Sync Now* | Optional collection and sharing (section 5.7, judgment 8) | §11 |
 | `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, the map tiles and elevation squares **around the hiker** for the cards of Map Modes, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. The Trail widget can fetch missing tiles around the selected trail or recording when it refreshes, even with the app closed. It stays offline during background arrival confirmation. After a background walk starts or Android restarts the app in the background, it stays offline until the app opens, even if the walk ends first. The map’s tiles along a trail sent to the watch are fetched when the watch asks for its map. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
 | `openhikes.app` | The developer | Opening a shared link: nothing, only the link’s id. Sharing a hike by link: **the hike’s line and places** | When a shared link is opened; when the hiker taps *Share Link*. *Stop Sharing Link*, deleting a shared hike, and a later opening of the app that finishes either send a link’s id and key alone | First party: collected, not shared. Whoever the hiker sends the link to sees the hike by the hiker’s own action | §8 |
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates of the area shown, and **of the tiles around the hiker** for the cards of Map Modes | The map: only after the hiker picks the Liberty or OpenStreetMap style. The cards: **automatically**, when the hiker opens Map Modes with location allowed and the phone knows a position, whichever style is picked. OpenFreeMap is also asked for that style’s own files (style, symbols, lettering), which name no place. Without location or a position, OpenStreetMap’s card shows a fixed valley and OpenFreeMap is asked for nothing | The map is user-initiated: the hiker chose a style named for its provider. The cards: **shared**: opening Map Modes does not ask for the hiker’s area to be sent to a provider they have not picked | §2 |
@@ -274,13 +276,15 @@ be shared” is not sharing either.
 | `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org` | Wikimedia Foundation | An area the hiker browses; **stretches of a saved hike’s line** | Area photos when the hiker browses community trails, opens a preview, or taps *Search This Area* in Trail Maker; one saved photo’s file name when the hiker taps *Try Again* on it; the hike’s line **automatically**, the first time a hike without photos is opened, while a setting that starts on is on | Area photos and *Try Again* user-initiated. The line: **shared**, conservatively: opening a hike does not ask for its line to be sent | §6, §10 |
 | `www.wikidata.org`, `<lang>.wikipedia.org` (and Commons for the place’s image) | Wikimedia Foundation | Nothing: Wikidata ids, article titles and Commons file titles | When a place’s description is shown | Not location | §6 |
 
-**So location is shared**, precise and approximate, because of three automatic flows: the forecast
+**Location is shared**, precise and approximate. Automatic transfers include the forecast
 for the hiker’s own position (Open-Meteo, and the National Weather Service in the United States),
 Commons searched along a saved hike’s line, and the tiles around the hiker that OpenFreeMap and
-OpenStreetMap serve for their cards in Map Modes. Every other host is the developer, its processor,
+OpenStreetMap serve for their cards in Map Modes. Optional Google Drive sync sends precise
+locations on subsequent launches. Every other host is the developer, its processor,
 or reached on the hiker’s own action. If the owner wanted the answer to become **not shared**, the
 app would have to change, not the form:
 
+- address the standing permission for Drive transfers (judgment 8),
 - fetch the forecast and warnings for the hiker’s own position only when the hiker asks for weather
   (opens the weather sheet), or after a prominent in-app disclosure the hiker accepts, as the User
   Data policy describes it. Taking forecasts from a provider bound by data processing terms to act
@@ -300,6 +304,8 @@ Other data goes out through Android or Google services, not through OpenHikes’
   screen, and coordinates. It is a platform service, provided by Google Play services on phones that
   have them, and it passes them to its own provider (§4). Each lookup follows an action of the hiker (section 5.7, judgment 5).
 - **The Play In-App Review library** asks the Play Store app (§14).
+- **Google Play services** handles the Google account choice and authorization for the
+  private Drive folder on the phone (§11). The watch has no Drive client.
 - **The Wearable Data Layer** carries messages between the phone and a nearby watch only, through
   Google Play services (§12, §17).
 - **Health Connect** stays on the device (§9).
@@ -323,10 +329,10 @@ active, not a PDF, and not geofenced.
 
 ### 5.2 App access
 
-Answer: **some functionality is restricted**. There is no sign-in and nothing to buy. The
-Console’s instructions field should explain these restrictions:
+Answer **some functionality is restricted**. Check that the OAuth audience allows the reviewer
+to connect a Google account. Supply any required review access through Play Console only.
 
-> OpenHikes has no account or login, and nothing in it is paid. Everything works without one. The Wear OS app needs a phone with OpenHikes installed. It records a hike on its own (Record a hike, then Start hike) and hands it to the phone when the phone is in reach, shows the phone’s recording, and follows trails sent from the phone. Background Trail Tracking acts only when the user physically arrives at a trail. The background location video shows it working.
+> OpenHikes is free. Only optional Google Drive sync needs a Google account. On the phone, open Settings → Backup → Connect Google Drive and allow access to the private app folder. The Wear OS app needs a phone with OpenHikes installed. It records a hike on its own (Record a hike, then Start hike) and hands it to the phone when the phone is in reach, shows the phone’s recording, and follows trails sent from the phone. Background Trail Tracking acts only when the user physically arrives at a trail. The background location video shows it working.
 
 ### 5.3 Ads
 
@@ -380,13 +386,15 @@ Google’s definitions decide each answer (section 11, *Data safety section*):
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
 | Location → Approximate location | Yes | Yes | No | Optional | App functionality | Shared: the map tiles around the hiker, asked of OpenFreeMap and OpenStreetMap for their cards when Map Modes opens (section 4). Collected, not shared: map tile and grid-square coordinates sent to the developer, its processors, and the map providers the hiker picked. They include map tiles for the Trail widget and the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, Commons searched along a saved hike’s line, and Map Modes’ card tiles where one covers less than 3 km² (section 4, judgment 1). Also shared: the route of each hike written to Health Connect (judgment 4). Collected, not shared: positions sent on the hiker’s own action, the line and places of a hike shared by link (judgment 7), the route of a trail sent to the watch, a hike the watch recorded and sent to the phone (judgment 3), Trail widget tiles smaller than 3 km², and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §8, §9, §10, §12, §17 |
-| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 3); and the distance, climb and times of a hike shared by link (judgment 7). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 4), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §8, §9, §12, §17 |
-| App activity → Other user-generated content | Yes | No | No | Optional | App functionality | The title, place names and place notes of a hike shared by link (judgment 7), a hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 6). | §8, §12, §14, §17 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: synced routes and places on Google Drive (judgment 8), the automatic forecast for the hiker’s position, Commons searched along a saved hike’s line, and Map Modes’ card tiles where one covers less than 3 km² (section 4, judgment 1). Also shared: the route of each hike written to Health Connect (judgment 4). Collected, not shared: positions sent on the hiker’s own action, the line and places of a hike shared by link (judgment 7), the route of a trail sent to the watch, a hike the watch recorded and sent to the phone (judgment 3), Trail widget tiles smaller than 3 km², and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §8, §9, §10, §11, §12, §17 |
+| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 3); and the distance, climb and times of a hike shared by link (judgment 7). Shared: hikes and walks synced to Google Drive (judgment 8), hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 4), and what the watch face the hiker adds OpenHikes to is handed, which can be another developer’s app: a hike’s distance and time, or, while a trail is followed on the watch, the distance left and the share of it walked. | §8, §9, §11, §12, §17 |
+| App activity → Other user-generated content | Yes | Yes | No | Optional | App functionality | Drive sync includes titles, descriptions and notes (judgment 8). Also collected are the title, place names and place notes of a hike shared by link (judgment 7), a hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 6). | §8, §11, §12, §14, §17 |
+| Personal info → Email address and User IDs | Yes | Yes | No | Optional | App functionality | Google account used for Drive authorization and to check which Drive to sync (judgment 8). | §11 |
+| Device or other IDs | Yes | Yes | No | Optional | App functionality | Random ID for each Drive connection used to merge offline edits (judgment 8). | §11 |
 
-On the listing this reads: **data shared** — location, and health and fitness; **data collected**
-— location, health and fitness, and app activity. With the favorable Health Connect answer (judgment 4), health and fitness
-leaves *data shared*.
+The conservative reading includes location, health and fitness, app activity, personal info
+and device or other IDs under both collection and sharing. Confirm the SDK disclosures and
+judgment 8 with the owner before filing.
 
 **Security practices**
 
@@ -494,9 +502,7 @@ leaves *data shared*.
      not hold here, because the policy wants the disclosure “displayed in the normal usage of the
      app and not require the user to navigate into a menu or settings”, and this switch lives in
      Settings.
-   - *The safe reading*, shared, costs one more category, health and fitness, in the listing’s
-     *data shared* (location is there anyway, so the route adds nothing). Declaring a sharing that
-     a reviewer might call exempt breaks no rule; leaving out one a reviewer calls sharing does.
+   - The watch face and Google Drive flows also contribute to the health and fitness category.
    - **Recommendation: shared.** Google’s Health Connect pages (section 11) say nothing on how a
      write is declared in Data safety. Asking the hiker in the app at the end of each recording, or
      a disclosure shown in normal use before the first write, would support not shared; neither
@@ -530,6 +536,17 @@ leaves *data shared*.
    anyone with the link can see it. The line is precise location, the figures and times are fitness
    info, and the title, place names and notes are user-generated content. All three are declared as
    collected already, so the label does not change.
+8. **Google Drive sync is optional collection and sharing under the conservative reading.**
+   [Google’s form guidance](https://support.google.com/googleplay/android-developer/answer/10787469)
+   covers off-device transfers including SDKs. The hiker chooses Google Drive and grants
+   [app folder access](https://developers.google.com/workspace/drive/api/guides/appdata)
+   in Backup. Later launches send new hikes, walks and changes without another tap. Count
+   those transfers even though the developer never receives a copy. Account details identify
+   the Drive to use. Treat the random per-connection writer ID as an app identifier for this
+   declaration. Google stores the synced records until replaced or deleted. Disconnecting
+   leaves the Drive copy in place. The privacy policy (§11) explains how to delete it.
+   There is no OpenHikes account to create or delete. Drive sync excludes photos and their
+   metadata. It reads nothing from Health Connect.
 
 **Not declared, and why**
 
@@ -551,8 +568,8 @@ leaves *data shared*.
   discards it (§1).
 - **Search text** handed to the device’s geocoder (judgment 5).
 - **Purchase history.** The app sells nothing and has no billing library (section 6).
-- **Personal info, contacts, messages, calendar, audio, web browsing, device or other ids, crash
-  logs.** Nothing of these is sent. OpenHikes has no crash reporting.
+- **Contacts, messages, calendar, audio, web browsing and crash logs.** None of these is sent.
+  OpenHikes has no crash reporting.
 - **IP address.** It reaches each host as part of any request, and OpenHikes does not use it to
   find a location. Google asks for it to be declared “where developers use IP addresses as a means
   to determine location”.
@@ -797,7 +814,7 @@ does today. In particular:
 
 - there is no satellite map;
 - the app cannot publish a hike to community trails: a hike is shared as a file or by link;
-- there is no sync;
+- optional Google Drive sync covers the Android phone library and excludes photos,
 - a hike recorded on the watch goes to the phone app, not to Health Connect.
 
 Its tone follows the iOS app and its site: private, local-first, offline maps of any country.
@@ -823,11 +840,11 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
   German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
   language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (2,956 of 4,000 characters, leaving room for languages that run longer
+**Full description** (3,059 of 4,000 characters, leaving room for languages that run longer
 than English, such as German and Hungarian):
 
 ```text
-OpenHikes is a private hiking app with free offline maps of any country. Record a hike, open a GPX file or draw a trail, then walk it with its elevation profile in hand. There is no account, and your hikes stay on your phone.
+OpenHikes is a private hiking app with free offline maps of any country. Record a hike, open a GPX file or draw a trail, then walk it with its elevation profile in hand. Hikes stay on your phone by default.
 
 Offline maps
 • Download the OpenHikes map of any country, or of a US state, Canadian province or Russian region, free over Wi-Fi. Every path and summit is there with no signal.
@@ -860,11 +877,12 @@ Wear OS
 
 And more
 • Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.
-• Back up your library to one file and restore it on a new phone.
+• Sync hikes and walks with Google Drive when you open the app. It’s optional. Deletions sync, too. Photos stay on your phone.
+• Back up your library with photos to one file and restore it on a new phone.
 • Widgets, a Quick Settings tile, and translations into eighteen languages.
 
 Private by design
-Free, with nothing to buy. No account, no ads, no tracking. Your hikes are left out of Android’s cloud backup. The privacy policy says what each feature sends, and to whom: https://openhikes.app/privacy/
+Free, with nothing to buy. No account required, no ads, no tracking. Android’s automatic cloud backup stays off. See what each feature sends and to whom at https://openhikes.app/privacy/
 
 Open source: https://github.com/ZsomborRajki/OpenHikesAndroid
 ```

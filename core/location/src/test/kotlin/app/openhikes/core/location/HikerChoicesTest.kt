@@ -92,6 +92,46 @@ class HikerChoicesTest {
     }
 
     @Test
+    fun aDownloadedFollowChangeOverridesAWarmChoiceAndLateReads() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        controller.commitSyncedFollow(hike.id, false) {
+            hikeRepository.setAutoFollowEnabled(hike.id, false).isSuccess
+        }
+        assertThat(locationFeed.activeProfile.value).isNull()
+        controller.attachForegroundHike(hike.copy(autoFollowEnabled = false), profile)
+        controller.attachForegroundHike(hike, profile)
+        walkOntoTheTrail()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+    }
+
+    @Test
+    fun aLocalFollowWriteWaitsForTheDownloadedHikeToCommit() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        val reply = CompletableDeferred<Unit>()
+        hikeRepository.autoFollowReplies.add(reply)
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val download = launch(dispatcher) {
+            controller.commitSyncedFollow(hike.id, false) {
+                hikeRepository.setAutoFollowEnabled(hike.id, false).isSuccess
+            }
+        }
+        val screen = launch(dispatcher) { controller.setAutoFollowEnabled(hike.id, true) }
+        runCurrent()
+        assertThat(screen.isCompleted).isFalse()
+        reply.complete(Unit)
+        runCurrent()
+        assertThat(download.isCompleted && screen.isCompleted).isTrue()
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
+        controller.attachForegroundHike(hike.copy(autoFollowEnabled = false), profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
     fun aCopyOfTheHikeReadWhileFollowWasOnDoesNotUndoTurningItOff() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)

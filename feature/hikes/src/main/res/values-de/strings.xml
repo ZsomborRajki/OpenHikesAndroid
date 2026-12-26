@@ -64,6 +64,8 @@
     <string name="hikes_error_dismiss">Schließen</string>
     <string name="hikes_delete_dialog_title">Wanderung löschen?</string>
     <string name="hikes_delete_dialog_body">„%1$s“ aus deiner Bibliothek entfernen? Dadurch werden die gespeicherte Route und die Orte von diesem Gerät entfernt.</string>
+    <string name="hikes_empty_drive_title">Synchronisierung mit Google Drive ist aktiv</string>
+    <string name="hikes_delete_synced_dialog_body">„%1$s“ aus deiner Bibliothek entfernen? Die Löschung wird über Google Drive mit deinen anderen Geräten synchronisiert.</string>
     <string name="hikes_delete_confirm">Wanderung löschen</string>
     <string name="hikes_delete_cancel">Abbrechen</string>
     <string name="hikes_delete_failed_error">Diese Wanderung konnte nicht gelöscht werden. Bitte versuche es erneut.</string>

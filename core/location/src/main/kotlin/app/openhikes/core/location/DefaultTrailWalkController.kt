@@ -603,22 +603,29 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun TrailWalkRecord.matches(expectedWalk: AskedWalkKey, expectedWalkId: String): Boolean =
         expectedWalkId.isNotBlank() && matches(expectedWalk) && durableWalkId == expectedWalkId
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = withContext(engineContext) {
-        // The write and its applying are one step, so the walk remembers the value stored last.
-        autoFollowWriteMutex.withLock {
-            val stored = try {
-                hikeRepository.trySetAutoFollowEnabled(hikeId, enabled)
-            } catch (cancelled: CancellationException) {
-                // Cancelled with the row written or not: remember no choice, so the next read decides.
-                choices.forgetFollow(hikeId)
-                throw cancelled
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean =
+        storeFollow(hikeId, enabled) { hikeRepository.trySetAutoFollowEnabled(hikeId, enabled) }
+
+    override suspend fun commitSyncedFollow(hikeId: HikeId, enabled: Boolean, commit: suspend () -> Boolean): Boolean =
+        storeFollow(hikeId, enabled) { withContext(NonCancellable) { commit() } }
+
+    private suspend fun storeFollow(hikeId: HikeId, enabled: Boolean, write: suspend () -> Boolean): Boolean =
+        withContext(engineContext) {
+            // The write and its applying are one step, so the walk remembers the value stored last.
+            autoFollowWriteMutex.withLock {
+                val stored = try {
+                    write()
+                } catch (cancelled: CancellationException) {
+                    // Cancelled with the row written or not: remember no choice, so the next read decides.
+                    choices.forgetFollow(hikeId)
+                    throw cancelled
+                }
+                if (!stored) return@withLock false
+                // Once stored, remembering it cannot be cancelled: a choice older than the store would win.
+                withContext(NonCancellable) { applyStoredAutoFollow(hikeId, enabled) }
+                true
             }
-            if (!stored) return@withLock false
-            // Once stored, remembering it cannot be cancelled: a choice older than the store would win.
-            withContext(NonCancellable) { applyStoredAutoFollow(hikeId, enabled) }
-            true
         }
-    }
 
     /** Remembers and applies a Follow value just stored; called holding [autoFollowWriteMutex]. */
     private suspend fun applyStoredAutoFollow(hikeId: HikeId, enabled: Boolean) = mutex.withLock {

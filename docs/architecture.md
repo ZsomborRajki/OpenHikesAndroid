@@ -47,8 +47,8 @@ OpenHikesAndroid/
 │   │                            #   Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
-│   ├── wearable/                # The only Play services module: Wearable Data
-│   │                            #   Layer MessageClient behind WearableMessageLink
+│   ├── wearable/                # Play services boundary for WearableMessageLink
+│   │                            #   and the phone’s PlayDriveAuthorization
 │   ├── testing/                 # Pure JVM: TestClock, TestDispatchers, domain &
 │   │                            #   repository fakes, bundled GPX/graph fixtures
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
@@ -109,9 +109,9 @@ measurements.
 ## Storage, backup & device-transfer layout
 
 The backup rules are in [AGENTS.md](../AGENTS.md#storage--backup-policy). Both
-apps exclude everything they store from cloud backup and from device transfer
-(`res/xml/data_extraction_rules.xml`). That stays so until there is a way to
-transfer portable data alone. What is stored where:
+apps exclude everything they store from Android Auto Backup and device transfer
+(`res/xml/data_extraction_rules.xml`). The phone offers two independent choices
+in Settings → Backup.
 
 - **No-backup directory:** Store non-transferable files (the device-local
   database `openhikes_local.db`, offline country PMTiles archives, atomic
@@ -232,8 +232,67 @@ transfer portable data alone. What is stored where:
   logs find to reuse, so `LibraryStorage.isPhoneFull()` has the map shell name
   the storage on either. The watch's home screen asks `WatchStorage` each time
   it shows.
-- **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
-  library leaves the phone whole is *Settings → Backup → Back Up Library*, which writes
+- **Optional Google Drive sync.** Only *Connect Google Drive* can start account
+  selection. The phone remembers the Drive permission ID, account email, a random
+  writer ID and last successful sync time in its excluded Proto DataStore. On
+  foreground launch, `DriveSync` checks durable storage and network policy, obtains
+  a short-lived grant silently and checks the account ID before listing or
+  transferring anything. A missing grant needs another tap in Backup. See
+  [Google Drive setup](releasing.md#google-drive-sync).
+  - `RoomDriveReconciler` lists the private app folder once per pass. The portable
+    database tracks each participating hike’s changes and explicit deletion in
+    `hike_revisions` in the same transaction. The local database remembers the
+    last joined version and Drive file ID per account and hike. Before a pull it
+    stages that checkpoint in the local database. The portable transaction writes
+    a matching random token alongside the hike. On restart only a matching token
+    completes the checkpoint, even if the hiker made another edit in the meantime.
+    Each hike keeps portable receipts for up to eight accounts, newest first.
+    Before the first upload, a provisional receipt identifies the attempted
+    local version. If the reply and the local database are lost, only a matching
+    validated Drive file establishes that base. An empty listing still allows
+    the upload to retry. A conflicting successor without the base is deferred.
+    A receipt records the last agreed revision token, an account
+    fingerprint scoped to that token, a deletion flag and separate digests of
+    the visible content and the canonical joined version. Reconnecting the same
+    account can replace its writer ID without losing that evidence. A reverted
+    edit can change the SQLite token while leaving the content unchanged.
+    If recovery replaces the local database, an unchanged copy can follow Drive’s
+    deletion. An offline edit uses the matching ancestor if it is still listed
+    and a fresh writer so no lost counter is reused. If that ancestor is gone
+    and the copies differ, sync leaves both in place and reports a retry. The
+    same applies to a remote deletion without evidence tying the local copy
+    to the account, or to conflicting copies when an older account’s receipt
+    may have been evicted. Other hikes still sync. A later pass can proceed if the
+    ancestor reappears, the copies agree or the hiker reverts the local edit
+    to the last agreed content. Retrying alone cannot resolve a persistent
+    disagreement. Account and Drive file IDs stay in the local
+    database. Unchanged hikes cost no route reads or file transfers. No file
+    contains credentials, account
+    details, device state, images, photo metadata or pending photo requests.
+  - Each new revision is a bounded gzip JSON record for one saved hike, including
+    its route lines, places and walks. A deletion keeps only the hike ID and
+    version information. Writers publish an immutable revision before retiring
+    the superseded files they saw. A missing file or an empty library never
+    implies deletion. Readers use version vectors, merge independent edits and
+    combine walks and places by ID. Each place value carries the writers and
+    counters of all surviving edits, even when two phones chose the same value.
+    A removal supersedes only edits the deleting phone had seen. The version
+    keeps concurrent alternatives for the same ID until a later edit or removal
+    observes them. They pass the same place checks and the entire checkpoint
+    version is bounded to 1,800,000 UTF-8 bytes.
+    Readers keep two full records’ worth of concurrent data and examine the
+    entire bounded listing before enforcing that limit. Only a discarded record
+    still needed after the last file is read needs another download. Concurrent
+    changes to the same scalar field use logical order and a stable digest to
+    break ties. An edit concurrent with a deletion survives.
+  - A commit rechecks the local revision after network I/O. Open editors, active
+    walks and recording drafts are left alone. A downloaded Follow change uses
+    the walk controller’s lock and updates its remembered choice before the next
+    local change. Photos stay attached to their hike. A remote deletion leaves a
+    copy on a phone with local photos until the hiker deletes it there. Editing
+    that copy can publish it again. Disconnecting
+    stops transfers while preserving both libraries and the per-account history.
+- **Hiker-driven file backup.** *Settings → Backup → Back Up Library* writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
   reads one back (`OpenDocument`). No account, no server. The format
   (`LibraryArchiveLayout`, version 1) is:

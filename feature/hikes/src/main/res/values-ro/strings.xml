@@ -65,6 +65,8 @@
     <string name="hikes_error_dismiss">Închideți</string>
     <string name="hikes_delete_dialog_title">Ștergeți drumeția?</string>
     <string name="hikes_delete_dialog_body">Eliminați „%1$s” din bibliotecă? Ruta și locurile salvate vor fi eliminate de pe acest dispozitiv.</string>
+    <string name="hikes_empty_drive_title">Sincronizarea cu Google Drive este activată</string>
+    <string name="hikes_delete_synced_dialog_body">Eliminați „%1$s” din bibliotecă? Ștergerea se va sincroniza cu celelalte dispozitive prin Google Drive.</string>
     <string name="hikes_delete_confirm">Ștergeți drumeția</string>
     <string name="hikes_delete_cancel">Anulați</string>
     <string name="hikes_delete_failed_error">Această drumeție nu a putut fi ștearsă. Reîncercați.</string>

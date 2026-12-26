@@ -13,6 +13,7 @@ import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
@@ -24,7 +25,9 @@ class OpenHikesPreferencesDataSource @Inject constructor(
     private val clock: OpenHikesClock
 ) {
     /** The actual switch, including read failures. A default must never erase the trail being watched. */
-    val trackingSettings: Flow<UserSettings> = userPreferences.data.map { it.toUserSettings() }
+    val trackingSettings: Flow<UserSettings> = userPreferences.data
+        .map { it.toUserSettings() }
+        .distinctUntilChanged() // A new Drive sync time alone changes no setting.
 
     val userSettings: Flow<UserSettings> = trackingSettings
         .catch { exception ->
@@ -235,10 +238,7 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     backgroundTrailTrackingEnabled = backgroundTrailTrackingEnabled,
     backgroundTrailTrackingOffAt = trackingOffAt(),
     mapStyleChoice = mapStyleId.takeIf { it.isNotBlank() }?.let { styleId ->
-        MapStyleChoice(
-            styleId = styleId,
-            pickedInDarkMode = mapStylePickedInDarkMode
-        )
+        MapStyleChoice(styleId = styleId, pickedInDarkMode = mapStylePickedInDarkMode)
     },
     offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
         offlineCountriesExtraDetail
@@ -258,6 +258,7 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     },
     hiddenPlaceSymbols = hiddenPlaceSymbolsList.mapNotNull(TrailPlaceSymbol::fromStoredId).toSet(),
     hikeListSort = HikeListSort.fromStoredId(hikeListSort),
+    driveSyncEnabled = hasDriveConnection,
     routeColoring = RouteColoring.fromStoredId(routeColoring),
     walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson),
     commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }

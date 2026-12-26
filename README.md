@@ -3,7 +3,7 @@
 OpenHikes is a native, local-first hiking map and trail app for Android built
 with Kotlin, Jetpack Compose, Material 3 Expressive, Jetpack Navigation 3, and
 MapLibre Compose. It requires no account, includes no telemetry, and keeps your
-hike library private on your device.
+hike library on your device by default.
 
 Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bug-reports).
 
@@ -34,6 +34,10 @@ Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bu
   hike someone shared as such a link. Back Up Library and Restore
   Library in Settings move every hike with its walks, places, and photos as
   one file you keep, with no account or server.
+- **Google Drive sync (optional).** In Settings → Backup, tap *Connect Google
+  Drive* and choose your Google account. OpenHikes syncs your saved hikes and
+  walks each time you open the app. Deletions sync too. Photos stay on the
+  phone. Building your own copy? See [Drive setup](docs/releasing.md#google-drive-sync).
 - **Health Connect (optional):** Save the hikes you record as hiking sessions
   with their route, distance, climb, and pauses. It’s off until you turn it
   on, and OpenHikes only writes to Health Connect, never reads from it.

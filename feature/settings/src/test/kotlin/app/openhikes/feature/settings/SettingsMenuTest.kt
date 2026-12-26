@@ -63,7 +63,7 @@ class SettingsMenuTest {
             Triple(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS, "Health & Photos", "Health Connect"),
             Triple(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS, "Offline Maps", "No downloads"),
             Triple(OpenHikesTestTags.SETTINGS_STORAGE, "Storage", "map cache"),
-            Triple(OpenHikesTestTags.SETTINGS_BACKUP, "Backup", "restore"),
+            Triple(OpenHikesTestTags.SETTINGS_BACKUP, "Backup", "Google Drive"),
             Triple(OpenHikesTestTags.SETTINGS_ABOUT, "About", "Privacy")
         )
         for ((tag, title, summary) in rows) {

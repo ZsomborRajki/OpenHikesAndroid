@@ -14,6 +14,7 @@ import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.common.walkWasEndedAndSaved
+import app.openhikes.core.data.DriveLibraryChanges
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeLinkRepository
@@ -164,7 +165,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     savedState: SavedStateHandle,
     mapFocusGate: MapFocusGate = MapFocusGate(),
     routeShadingState: RouteShadingState = RouteShadingState(),
-    libraryStorage: LibraryStorage = LibraryStorage.Durable
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    private val driveChanges: DriveLibraryChanges = DriveLibraryChanges()
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -184,6 +186,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     val linkControl = HikeLinkControl(linkRequest.state, linkRequest)
     private val hasAutoFitted = AtomicBoolean(false)
 
+    private var renameGuard: AutoCloseable? = null
     private val isRenamingState = MutableStateFlow(false)
     private val titleDraftState = MutableStateFlow("")
 
@@ -485,6 +488,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             statistics = prepared?.statistics,
             routeSegments = prepared?.segments.orEmpty(),
             distanceUnit = settings.distanceUnit,
+            driveSyncEnabled = settings.driveSyncEnabled,
             offlineCoverage = buildOfflineCoverageState(
                 coverage = bundle.coverage,
                 repoState = bundle.repoState,
@@ -666,6 +670,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
+        onCancelRename()
         trailWalkController.detachForegroundHike(hikeId)
         routeHighlightState.clearIfHike(hikeId)
         trailPlacesOverlayState.clearClaim(routeKey)
@@ -1362,6 +1367,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     fun onStartRename() {
+        if (renameGuard == null) renameGuard = driveChanges.beginRename(hikeId)
         val currentTitle = uiState.value.hike?.displayTitle.orEmpty()
         titleDraftState.value = currentTitle
         isRenamingState.value = true
@@ -1374,6 +1380,8 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     fun onCancelRename() {
         isRenamingState.value = false
+        renameGuard?.close()
+        renameGuard = null
     }
 
     fun onCommitRename() {
@@ -1382,7 +1390,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val result = hikeRepository.renameHike(hikeId, draft)
             if (result.isSuccess) {
-                isRenamingState.value = false
+                onCancelRename()
                 clearActionError()
             } else {
                 showActionError(HikeDetailError.RENAME_FAILED)

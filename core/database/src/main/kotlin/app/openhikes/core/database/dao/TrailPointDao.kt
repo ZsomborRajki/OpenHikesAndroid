@@ -46,4 +46,7 @@ interface TrailPointDao {
 
     @Query("DELETE FROM trail_points WHERE id = :id AND hike_id = :hikeId")
     suspend fun deleteById(hikeId: String, id: String): Int
+
+    @Query("DELETE FROM trail_points WHERE hike_id = :hikeId")
+    suspend fun deleteByHikeId(hikeId: String)
 }

@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.DarkModeAtLaunch
+import app.openhikes.core.data.DriveSync
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -148,6 +149,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var darkModeAtLaunch: DarkModeAtLaunch
 
+    @Inject
+    lateinit var driveSync: DriveSync
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -213,6 +217,7 @@ class MainActivity : ComponentActivity() {
         // Android keeps the app's screen after Back or Home, so a tap on the icon is most launches.
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
             darkModeAtLaunch.onAppOpened()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) driveSync.onAppForegrounded()
         }
         handleLaunchNavigationIntent(intent)
     }
@@ -235,6 +240,7 @@ class MainActivity : ComponentActivity() {
         interruptedHikeNotice.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
         hikeLinks.onAppForegrounded()
+        driveSync.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()

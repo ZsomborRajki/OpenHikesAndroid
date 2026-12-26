@@ -17,6 +17,9 @@ interface HikePhotoDao {
     @Query("SELECT * FROM hike_photos WHERE hike_id = :hikeId ORDER BY captured_at_epoch_millis ASC, id ASC")
     suspend fun getByHikeId(hikeId: String): List<HikePhotoEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM hike_photos WHERE hike_id = :hikeId)")
+    suspend fun hasPhotos(hikeId: String): Boolean
+
     @Query("SELECT * FROM hike_photos")
     suspend fun getAll(): List<HikePhotoEntity>
 

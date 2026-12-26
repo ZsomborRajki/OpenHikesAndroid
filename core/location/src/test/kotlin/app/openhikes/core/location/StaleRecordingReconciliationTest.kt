@@ -394,6 +394,12 @@ class StaleRecordingReconciliationTest {
         override suspend fun resume(): Boolean = false
         override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
         override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = TrailWalkEnd.Discarded
+        override suspend fun commitSyncedFollow(
+            hikeId: HikeId,
+            enabled: Boolean,
+            commit: suspend () -> Boolean
+        ): Boolean = commit()
+
         override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = true
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit

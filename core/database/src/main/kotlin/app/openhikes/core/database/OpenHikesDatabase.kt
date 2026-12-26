@@ -4,12 +4,14 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
+import app.openhikes.core.database.dao.HikeRevisionDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
 import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
+import app.openhikes.core.database.entity.HikeRevisionEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
@@ -31,9 +33,10 @@ import app.openhikes.core.database.entity.TrailPointEntity
         TrailPointEntity::class,
         HikeWalkEntity::class,
         HikePhotoEntity::class,
-        PendingCommonsPhotoEntity::class
+        PendingCommonsPhotoEntity::class,
+        HikeRevisionEntity::class
     ],
-    version = 10,
+    version = 12,
     exportSchema = true
 )
 abstract class OpenHikesDatabase : RoomDatabase() {
@@ -44,4 +47,6 @@ abstract class OpenHikesDatabase : RoomDatabase() {
     abstract fun hikeWalkDao(): HikeWalkDao
 
     abstract fun hikePhotoDao(): HikePhotoDao
+
+    abstract fun hikeRevisionDao(): HikeRevisionDao
 }

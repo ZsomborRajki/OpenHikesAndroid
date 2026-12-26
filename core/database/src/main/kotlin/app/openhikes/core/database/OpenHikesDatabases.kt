@@ -78,6 +78,7 @@ class OpenHikesDatabases private constructor(
             File(localPath).parentFile?.mkdirs()
             val factory = KeepingOpenHelperFactory(opening)
             val portable = Room.databaseBuilder(context, OpenHikesDatabase::class.java, portableName)
+                .addCallback(HikeRevisions)
                 .openHelperFactory(factory)
                 .migrating(OpenHikesMigrations.portable, policy)
                 .build()
@@ -106,7 +107,9 @@ class OpenHikesDatabases private constructor(
 
         /** A library that lives as long as the process, for UI-testing launches. */
         fun inMemory(context: Context): OpenHikesDatabases = OpenHikesDatabases(
-            portable = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build(),
+            portable = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
+                .addCallback(HikeRevisions)
+                .build(),
             local = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build(),
             storage = LibraryStorage.Durable
         )

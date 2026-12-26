@@ -1,0 +1,253 @@
+package app.openhikes.core.common.sync
+
+import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.ArchivedPlace
+import app.openhikes.core.common.backup.ArchivedRouteStyle
+import app.openhikes.core.common.backup.ArchivedWalk
+import app.openhikes.core.common.backup.LibraryArchiveCodec
+import app.openhikes.core.model.TrailWalkEndReason
+import java.io.IOException
+import java.io.OutputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * One immutable Drive file per revision of a finished hike. A deletion is an explicit version
+ * with a null hike. Neither an empty listing nor a missing local row is a deletion.
+ *
+ * The version vector records what each writer had seen. Two phones can both publish after
+ * reading the same file. Each removes only files it read, so the next reader sees both edits.
+ * A deletion supersedes only versions it knew about. A concurrent edit or a new walk survives.
+ */
+@Serializable
+data class DriveHike(val format: Int, val id: String, val version: DriveVersion, val hike: ArchivedHike?) {
+    companion object {
+        const val FORMAT = 1
+
+        /** Only an actual local deletion of a previously synced hike may mint a tombstone. */
+        fun changed(id: String, hike: ArchivedHike?, base: DriveVersion?, replica: String): DriveHike {
+            require(hike?.id == id || (hike == null && base != null))
+            val known = base ?: DriveVersion(emptyMap(), emptyMap())
+            val parts = hike?.fingerprints().orEmpty()
+            val next = known.changed(parts, replica, hike?.places.orEmpty())
+            return DriveHike(FORMAT, id, next, hike)
+        }
+
+        /** Discard ancestors before merging. Equal versions can follow an interrupted upload. */
+        fun merge(records: List<DriveHike>): DriveHike {
+            require(records.isNotEmpty() && records.all { it.id == records.first().id })
+            val current = records.filter { item -> records.none { it.version.succeeds(item.version) } }
+            if (current.size == 1) return current.single()
+            val live = current.filter { it.hike != null }
+            val clock = current.map { it.version.clock }.fold(emptyMap<String, Long>()) { result, next ->
+                result + next.mapValues { (writer, tick) -> maxOf(tick, result[writer] ?: 0L) }
+            }
+            val places = mergePlaces(live)
+            val joined = live.takeIf { it.isNotEmpty() }?.let { mergeLive(it, places) }
+            val stamps = joined?.fingerprints()?.mapValues { (part, digest) ->
+                val latest = live.maxOf { it.version.parts.getValue(part).order }
+                PartVersion(latest, digest)
+            }.orEmpty()
+            val marks = places.values.associate { it.digest to it.mark }
+            return DriveHike(FORMAT, current.first().id, DriveVersion(clock, stamps, marks), joined)
+        }
+
+        private fun mergeLive(live: List<DriveHike>, places: Map<String, PlaceEdit>): ArchivedHike {
+            fun newest(part: HikePart): ArchivedHike = checkNotNull(
+                live.maxWith(
+                    compareBy<DriveHike> { it.version.parts.getValue(part).order }
+                        .thenBy { it.version.parts.getValue(part).digest }
+                ).hike
+            )
+
+            val trail = newest(HikePart.TRAIL)
+            return trail.copy(
+                customName = newest(HikePart.NAME).customName,
+                style = newest(HikePart.STYLE).style,
+                autoFollowEnabled = newest(HikePart.FOLLOW).autoFollowEnabled,
+                places = orderedPlaces(newest(HikePart.PLACES).places, places),
+                walks = mergeWalks(live, trail)
+            )
+        }
+
+        private fun mergeWalks(live: List<DriveHike>, trail: ArchivedHike): List<ArchivedWalk> {
+            val walks = mutableMapOf<String, ArchivedWalk>()
+            val recorded = trail.walks.filter { it.isRecording }.mapTo(hashSetOf()) { it.id }
+            for (record in live) {
+                val hike = checkNotNull(record.hike)
+                for (walk in hike.walks) {
+                    // Trimming or restoring a recording rewrites its own walk. Keep that
+                    // distance and coverage with the line they describe.
+                    if (walk.isRecording && walk.id in recorded && hike !== trail) continue
+                    val previous = walks.put(walk.id, walk)
+                    if (previous != null && previous != walk) throw IOException("Conflicting walk IDs")
+                }
+            }
+            return walks.values.sortedWith(compareBy<ArchivedWalk> { it.startedAtEpochMillis }.thenBy { it.id })
+        }
+    }
+}
+
+/** Small enough to checkpoint without keeping a second copy of the hiker's line. */
+@Serializable
+data class DriveVersion(
+    val clock: Map<String, Long>,
+    val parts: Map<HikePart, PartVersion>,
+    val places: Map<String, PlaceMark> = emptyMap()
+) {
+    fun encode(): String = Json.encodeToString(this)
+
+    fun contentDigest(): String = contentDigest(parts.mapValues { it.value.digest })
+
+    // The same join can be published by phones that listed the files in opposite orders.
+    fun fingerprint(): String {
+        val ordered = places.toSortedMap().mapValues { (_, mark) ->
+            mark.copy(
+                others = mark.others.toSortedMap(),
+                alternatives = mark.alternatives.map { it.copy(writes = it.writes.toSortedMap()) }
+            )
+        }
+        val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered).encode()
+        return MessageDigest.getInstance("SHA-256").digest(json.encodeToByteArray()).toHexString()
+    }
+
+    internal fun succeeds(other: DriveVersion): Boolean = clock.succeeds(other.clock)
+
+    internal fun changed(digests: Map<HikePart, String>, replica: String, saved: List<ArchivedPlace>): DriveVersion {
+        if (digests == parts.mapValues { it.value.digest }) return this
+        val next = clock + (replica to ((clock[replica] ?: 0L) + 1L))
+        val order = next.values.sum()
+        return DriveVersion(
+            next,
+            digests.mapValues { (part, digest) ->
+                parts[part]?.takeIf { it.digest == digest } ?: PartVersion(order, digest)
+            },
+            saved.associate { place ->
+                val digest = place.digest()
+                digest to (places[digest] ?: PlaceMark(replica, next.getValue(replica)))
+            }
+        )
+    }
+
+    companion object {
+        fun decode(json: String): DriveVersion = Json.decodeFromString(json)
+    }
+}
+
+internal fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
+    this != other && other.all { (writer, tick) -> (this[writer] ?: 0L) >= tick }
+
+/** Each surviving concurrent write matters, even when two phones chose the same value. */
+@Serializable
+data class PlaceMark(
+    val writer: String,
+    val tick: Long,
+    val others: Map<String, Long> = emptyMap(),
+    val alternatives: List<PlaceAlternative> = emptyList()
+) {
+    internal fun writes() = others + (writer to tick)
+}
+
+@Serializable
+data class PlaceAlternative(val place: ArchivedPlace, val writes: Map<String, Long>)
+
+private data class PlaceEdit(val place: ArchivedPlace, val digest: String, val mark: PlaceMark)
+
+/** Keep the alternatives behind the displayed value until a write has observed them. */
+private fun DriveHike.placeValues(): Map<String, PlaceAlternative> = buildMap {
+    for (place in checkNotNull(hike).places) {
+        val digest = place.digest()
+        val mark = version.places.getValue(digest)
+        put(digest, PlaceAlternative(place, mark.writes()))
+        for (other in mark.alternatives) put(other.place.digest(), other)
+    }
+}
+
+/**
+ * An absent write was removed only if the other phone had seen it. Group surviving writes
+ * by value before choosing which to display per ID. Deleting a winner on one phone can then
+ * reveal another phone's unseen edit, even after an intermediate reader compacted the files.
+ */
+private fun mergePlaces(live: List<DriveHike>): Map<String, PlaceEdit> {
+    val versions = live.map { it.version.clock to it.placeValues() }
+    val surviving = mutableMapOf<String, PlaceAlternative>()
+    for ((_, values) in versions) {
+        for ((digest, edit) in values) {
+            val writes = edit.writes.filter { (writer, tick) ->
+                versions.none { (clock, seen) ->
+                    (clock[writer] ?: 0L) >= tick && seen[digest]?.writes?.get(writer) != tick
+                }
+            }
+            if (writes.isNotEmpty()) {
+                surviving[digest] = edit.copy(writes = surviving[digest]?.writes.orEmpty() + writes)
+            }
+        }
+    }
+    return surviving.entries.groupBy { it.value.place.id }.mapValues { (_, entries) ->
+        val sorted = entries.sortedByDescending { it.key }
+        val (digest, winner) = sorted.first()
+        val writer = winner.writes.keys.min()
+        val alternatives = sorted.drop(1).map { it.value }
+        val mark = PlaceMark(writer, winner.writes.getValue(writer), winner.writes - writer, alternatives)
+        PlaceEdit(winner.place, digest, mark)
+    }
+}
+
+private fun orderedPlaces(preferred: List<ArchivedPlace>, edits: Map<String, PlaceEdit>): List<ArchivedPlace> {
+    val positions = preferred.mapIndexed { index, place -> place.id to index }.toMap()
+    return edits.values.map { it.place }.sortedWith(
+        compareBy<ArchivedPlace> { positions[it.id] ?: Int.MAX_VALUE }.thenBy { it.id }
+    )
+}
+
+internal fun ArchivedPlace.digest(): String =
+    ArchivedHike(id, title = "", distanceMeters = 0.0, dateEpochMillis = 0L, places = listOf(this)).digest()
+
+@Serializable
+data class PartVersion(val order: Long, val digest: String)
+
+enum class HikePart { TRAIL, NAME, STYLE, FOLLOW, PLACES, WALKS }
+
+private val ArchivedWalk.isRecording: Boolean get() = endReason == TrailWalkEndReason.RECORDED.storedId
+
+/**
+ * A rename made offline and a style change on another phone can both land. A walk is never a
+ * route edit. The logical order of a change is the number of changes it has seen, with the
+ * digest breaking ties for simultaneous edits of the same field. No phone clock participates.
+ */
+internal fun ArchivedHike.fingerprints(): Map<HikePart, String> {
+    require(photos.isEmpty() && pendingCommunityPhotos.isEmpty() && !commonsPhotosAsked)
+    val line = copy(
+        customName = null,
+        style = ArchivedRouteStyle(),
+        autoFollowEnabled = true,
+        places = emptyList(),
+        walks = walks.filter { it.isRecording }
+    )
+    val fields = ArchivedHike(id, title = "", distanceMeters = 0.0, dateEpochMillis = 0L)
+    return mapOf(
+        HikePart.TRAIL to line.digest(),
+        HikePart.NAME to fields.copy(customName = customName).digest(),
+        HikePart.STYLE to fields.copy(style = style).digest(),
+        HikePart.FOLLOW to fields.copy(autoFollowEnabled = autoFollowEnabled).digest(),
+        HikePart.PLACES to fields.copy(places = places).digest(),
+        HikePart.WALKS to fields.copy(walks = walks).digest()
+    )
+}
+
+/** Compare the synchronized content without considering writer IDs, edit order or SQLite tokens. */
+fun ArchivedHike.driveContentDigest(): String = contentDigest(fingerprints())
+
+private fun contentDigest(parts: Map<HikePart, String>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    for (part in HikePart.entries) digest.update(parts.getValue(part).encodeToByteArray())
+    return digest.digest().toHexString()
+}
+
+private fun ArchivedHike.digest(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    LibraryArchiveCodec.encodeHike(this, DigestOutputStream(OutputStream.nullOutputStream(), digest))
+    return digest.digest().toHexString()
+}

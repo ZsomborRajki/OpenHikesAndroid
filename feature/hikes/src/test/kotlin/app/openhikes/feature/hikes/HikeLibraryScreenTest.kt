@@ -170,6 +170,29 @@ class HikeLibraryScreenTest {
     }
 
     @Test
+    fun aConnectedLibraryExplainsThatDeletionSyncsAndDoesNotPromiseLocalOnlyStorage() {
+        val hike = sampleReorderHikes().first
+        var state by mutableStateOf(HikeLibraryUiState(driveSyncEnabled = true))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = state,
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("Google Drive sync is on").assertIsDisplayed()
+        state = state.copy(hikes = listOf(hike), pendingDeleteHike = hike)
+        composeRule.onNodeWithText("Google Drive", substring = true).assertIsDisplayed()
+        state = state.copy(driveSyncEnabled = false)
+        composeRule.onNodeWithText("Google Drive", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("from this device", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun rendersEmptyPopulatedErrorAndDeleteDialogStates() {
         val sample = HikeSummary(
             id = HikeId("h1"),

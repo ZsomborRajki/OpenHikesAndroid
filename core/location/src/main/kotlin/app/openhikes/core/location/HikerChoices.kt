@@ -8,7 +8,8 @@ import java.util.concurrent.ConcurrentHashMap
  * The switches of the hiker's that the walk obeys, as they were last stored: *Follow This Trail* for
  * each hike and junction warnings. The walk stores each itself
  * ([TrailWalkController.setAutoFollowEnabled], [TrailWalkController.setJunctionWarningsEnabled]),
- * nothing else changes them, and it records a change here only once stored, under the same lock as
+ * and serializes downloaded Follow changes through [TrailWalkController.commitSyncedFollow].
+ * It records a change here only once stored, under the same lock as
  * the write, one change at a time across every screen. So a choice here is always the value the
  * store holds now, and a write that failed leaves the earlier one in place.
  *

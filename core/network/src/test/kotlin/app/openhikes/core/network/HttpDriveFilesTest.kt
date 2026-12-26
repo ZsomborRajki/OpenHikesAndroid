@@ -1,0 +1,152 @@
+package app.openhikes.core.network
+
+import app.openhikes.core.common.sync.DriveAccessDeniedException
+import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.model.DriveAccount
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HttpDriveFilesTest {
+    private lateinit var server: MockWebServer
+    private val grant = DriveGrant.Access("only-in-the-header")
+    private val item = """{"id":"id-1","name":"openhikes-hike-v1-hill"}"""
+    private val file = DriveFile("id-1", "hill")
+
+    @Before
+    fun open() {
+        server = MockWebServer().apply { start() }
+    }
+
+    @After
+    fun close() {
+        server.close()
+    }
+
+    @Test
+    fun checksTheAccountAndWalksEveryPageOfTheHiddenAppFolder() = runTest {
+        val drive = client()
+        server.enqueue(MockResponse(body = """{"user":{"emailAddress":"alex@example.org","permissionId":"42"}}"""))
+        server.enqueue(MockResponse(body = """{"files":[],"nextPageToken":"a+b"}"""))
+        server.enqueue(MockResponse(body = """{"files":[$item],"incompleteSearch":false}"""))
+        assertThat(drive.account(grant)).isEqualTo(DriveAccount("42", "alex@example.org"))
+        assertThat(drive.list(grant)).containsExactly(file)
+        val about = server.takeRequest()
+        assertThat(about.url.encodedPath).isEqualTo("/drive/v3/about")
+        assertThat(about.url.queryParameter("fields")).isEqualTo("user(permissionId,emailAddress)")
+        repeat(2) { page ->
+            val request = server.takeRequest()
+            assertThat(request.url.queryParameter("pageToken")).isEqualTo(if (page == 0) null else "a+b")
+            assertThat(request.url.queryParameter("spaces")).isEqualTo("appDataFolder")
+            assertThat(request.url.queryParameter("q")).contains("openhikes-hike-v1-")
+            assertThat(request.headers["Authorization"]).isEqualTo("Bearer only-in-the-header")
+            assertThat(request.url.toString()).doesNotContain(grant.token)
+        }
+    }
+
+    @Test
+    fun sendsOneMultipartFileToAppDataAndOnlyRemovesThatFileById() = runTest {
+        val drive = client()
+        server.enqueue(MockResponse(body = item))
+        server.enqueue(MockResponse(body = "revision"))
+        server.enqueue(MockResponse(code = 204))
+        server.enqueue(MockResponse(code = 404))
+        val created = drive.create(grant, "hill", "revision".toByteArray())
+        assertThat(created).isEqualTo(file)
+        val create = server.takeRequest()
+        assertThat(create.method).isEqualTo("POST")
+        assertThat(create.url.encodedPath).isEqualTo("/upload/drive/v3/files")
+        assertThat(create.url.queryParameter("uploadType")).isEqualTo("multipart")
+        assertThat(create.headers["Content-Type"]).startsWith("multipart/related")
+        val body = checkNotNull(create.body).utf8()
+        assertThat(body).contains(""""parents":["appDataFolder"]""")
+        assertThat(body).contains("openhikes-hike-v1-hill")
+        assertThat(body).contains("revision")
+        assertThat(body).doesNotContain(grant.token)
+        assertThat(drive.read(grant, file).decodeToString()).isEqualTo("revision")
+        val read = server.takeRequest()
+        assertThat(read.url.queryParameter("alt")).isEqualTo("media")
+        assertThat(read.url.encodedPath).isEqualTo("/drive/v3/files/id-1")
+        repeat(2) {
+            drive.remove(grant, file)
+            val delete = server.takeRequest()
+            assertThat(delete.method).isEqualTo("DELETE")
+            assertThat(delete.url.encodedPath).isEqualTo("/drive/v3/files/id-1")
+        }
+    }
+
+    @Test
+    fun largeHikeUploadsToASameOriginSessionOnly() = runTest {
+        val drive = client()
+        val contents = ByteArray(5_000_001)
+        server.enqueue(MockResponse.Builder().addHeader("Location", server.url("/session")).build())
+        server.enqueue(MockResponse(body = item))
+        assertThat(drive.create(grant, "hill", contents)).isEqualTo(file)
+        val start = server.takeRequest()
+        assertThat(start.url.queryParameter("uploadType")).isEqualTo("resumable")
+        assertThat(start.headers["X-Upload-Content-Length"]).isEqualTo(contents.size.toString())
+        val upload = server.takeRequest()
+        assertThat(upload.method).isEqualTo("PUT")
+        assertThat(upload.url.encodedPath).isEqualTo("/session")
+        assertThat(upload.body?.size).isEqualTo(contents.size.toLong())
+        server.enqueue(MockResponse.Builder().addHeader("Location", "https://example.invalid/session").build())
+        val refused = runCatching { drive.create(grant, "hill", contents) }
+        assertThat(refused.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(server.requestCount).isEqualTo(3)
+    }
+
+    @Test
+    fun redirectsCannotForwardTokensOrUploadsAndOnlyUnauthorizedResponsesRequestNewAccess() = runTest {
+        val drive = client()
+        server.enqueue(MockResponse.Builder().code(307).addHeader("Location", server.url("/other")).build())
+        server.enqueue(MockResponse(code = 401))
+        server.enqueue(MockResponse(code = 403))
+        assertThat(runCatching { drive.read(grant, file) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(runCatching { drive.list(grant) }.exceptionOrNull())
+            .isInstanceOf(DriveAccessDeniedException::class.java)
+        val denied = runCatching { drive.create(grant, "hill", byteArrayOf(3)) }.exceptionOrNull()
+        assertThat(denied).isInstanceOf(IOException::class.java)
+        assertThat(denied).isNotInstanceOf(DriveAccessDeniedException::class.java)
+    }
+
+    @Test
+    fun incompleteMalformedAndCyclicListingsNeverCountAsAnEmptyDrive() = runTest {
+        val drive = client()
+        server.enqueue(MockResponse(body = """{"files":[],"incompleteSearch":true}"""))
+        server.enqueue(MockResponse(body = """{"files":[{"id":"../unsafe","name":"openhikes-hike-v1-hill"}]}"""))
+        server.enqueue(MockResponse(body = """{"files":[],"nextPageToken":"next"}"""))
+        server.enqueue(MockResponse(body = """{"files":[],"nextPageToken":"next"}"""))
+        repeat(3) { assertThat(runCatching { drive.list(grant) }.isFailure).isTrue() }
+        assertThat(server.requestCount).isEqualTo(4)
+    }
+
+    @Test
+    fun aNetworkDenialBetweenPagesStopsBeforeTheNextRequest() = runTest {
+        var decisions = 0
+        val drive = client { ++decisions == 1 }
+        server.enqueue(MockResponse(body = """{"files":[],"nextPageToken":"next"}"""))
+        server.enqueue(MockResponse(body = """{"files":[]}"""))
+
+        assertThat(runCatching { drive.list(grant) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    private fun TestScope.client(requestAllowed: suspend () -> Boolean = { true }) = HttpDriveFiles(
+        OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
+        UnconfinedTestDispatcher(testScheduler),
+        server.url("/"),
+        requestAllowed
+    )
+}
