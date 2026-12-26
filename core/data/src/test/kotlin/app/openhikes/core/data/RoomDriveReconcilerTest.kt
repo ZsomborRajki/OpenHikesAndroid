@@ -453,6 +453,110 @@ class RoomDriveReconcilerTest {
         assertThat(remote()).isEqualTo(joined)
     }
 
+    @Test
+    fun recoveringOnlyTheLocalDatabaseDoesNotEraseAnUnsentPlace() = runTest {
+        val original = phone()
+        val accountKeptInPreferences = DriveConnection(files.account, "kept-writer")
+        original.seed()
+        original.sync(accountKeptInPreferences)
+        assertThat(remote().version.clock).containsExactly("kept-writer", 1L)
+
+        // The corruption recovery copied the healthy portable library, but not its local checkpoint.
+        val recovered = phone()
+        recovered.seed()
+        assertThat(recovered.read()).isNotNull()
+        recovered.places.insert(
+            checkNotNull(recovered.places.getById("spring")).copy(
+                id = "shelter",
+                name = "Shelter",
+                note = "Saved offline"
+            )
+        )
+        assertThat(recovered.db.local.driveCheckpointDao().forAccount(files.account.id)).isEmpty()
+        recovered.sync(accountKeptInPreferences)
+        assertThat(remote().hike?.places?.map { it.id }).containsExactly("spring", "shelter")
+        assertThat(recovered.places.getByHikeId("hill").map { it.id }).containsExactly("spring", "shelter")
+    }
+
+    @Test
+    fun replacingOnlyLocalStorageRebasesAnOfflineNoteOnItsPreviousUpload() = runTest {
+        val first = phone()
+        first.seed()
+        first.sync()
+        val writer = remote().version.clock.keys.single()
+        first.places.updateDetails("spring", "Spring", null, "Water here")
+        first.loseCheckpoints()
+        first.sync()
+        assertThat(remote().version.clock).hasSize(2)
+        assertThat(remote().version.clock[writer]).isEqualTo(1L)
+        assertThat(remote().hike?.places?.single()?.note).isEqualTo("Water here")
+        assertThat(first.places.getById("spring")?.note).isEqualTo("Water here")
+    }
+
+    @Test
+    fun recoveringAfterAnUnacknowledgedUploadCannotReuseItsPlaceWrite() = runTest {
+        val first = phone()
+        first.seed()
+        first.sync()
+        files.afterCreate = { throw IOException("Reply lost") }
+        first.places.updateDetails("spring", "Spring", null, "Morning")
+        first.expectRetry()
+        files.afterCreate = {}
+        first.places.updateDetails("spring", "Spring", null, "Evening")
+        first.loseCheckpoints()
+        first.sync()
+        val saved = remote()
+        val displayed = checkNotNull(saved.hike).places.single().note
+        val other = saved.version.places.values.single().alternatives.single().place.note
+        assertThat(listOf(displayed, other)).containsExactly("Morning", "Evening")
+    }
+
+    @Test
+    fun replacingOnlyLocalStorageDoesNotResurrectAnUnchangedUploadOrDownload() = runTest {
+        val (first, second) = paired()
+        val third = phone()
+        third.sync()
+        third.hikes.deleteHikeById("hill")
+        third.sync()
+        for (copy in listOf(first, second)) {
+            copy.loseCheckpoints()
+            copy.sync()
+            assertThat(copy.read()).isNull()
+            assertThat(remote().hike).isNull()
+        }
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun anUnrelatedTombstoneCannotDeleteOrBeOverwrittenByAnUntrackedCopy() = runTest {
+        val first = phone()
+        first.seed()
+        first.sync()
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+
+        val other = phone()
+        other.seed()
+        other.expectRetry()
+        assertThat(remote().hike).isNull()
+        assertThat(other.read()).isNotNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aPhotoProtectedCopyStaysPrivateAcrossLocalStorageRecovery() = runTest {
+        val (first, second) = paired()
+        second.photos.insert(photo())
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        second.sync()
+        second.loseCheckpoints()
+        second.sync()
+        assertThat(second.read()).isNotNull()
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
     private fun TestScope.phone(reader: DriveHikeCodec = codec) =
         Phone(StandardTestDispatcher(testScheduler), reader).also { phones.add(it) }
 
@@ -505,6 +609,10 @@ class RoomDriveReconcilerTest {
         suspend fun read() = library.read("hill").hike
 
         suspend fun sync(asConnection: DriveConnection = connection) = reconciler.sync(asConnection, access)
+
+        fun loseCheckpoints() {
+            db.local.openHelper.writableDatabase.execSQL("DELETE FROM drive_checkpoints")
+        }
 
         suspend fun failCheckpoint() {
             val device = db.local.openHelper.writableDatabase

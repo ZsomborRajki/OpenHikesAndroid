@@ -20,8 +20,11 @@ interface HikeRevisionDao {
     @Query("SELECT * FROM hike_revisions WHERE hike_id = :id")
     suspend fun get(id: String): HikeRevisionEntity?
 
-    @Query("UPDATE hike_revisions SET revision = :token, applied_revision = :token WHERE hike_id = :id")
-    suspend fun markApplied(id: String, token: String): Int
+    @Query("UPDATE hike_revisions SET revision = :token, applied_revision = :receipt WHERE hike_id = :id")
+    suspend fun markApplied(id: String, token: String, receipt: String): Int
+
+    @Query("UPDATE hike_revisions SET applied_revision = :receipt WHERE hike_id = :id")
+    suspend fun rememberSync(id: String, receipt: String)
 
     @Query("INSERT OR IGNORE INTO hike_revisions (hike_id, revision, deleted) VALUES (:id, hex(randomblob(16)), 0)")
     suspend fun track(id: String)

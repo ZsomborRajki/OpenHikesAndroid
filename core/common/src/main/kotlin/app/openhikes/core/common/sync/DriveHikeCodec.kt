@@ -56,13 +56,18 @@ class DriveHikeCodec(
      * fingerprint for overflow records until the entire listing has been examined. Re-read
      * only an evicted head that is still needed, checking the immutable file on the way.
      */
-    inner class Reader(private val id: String, private val local: DriveHike? = null) {
+    inner class Reader(
+        private val id: String,
+        private val local: DriveHike? = null,
+        private val observe: (DriveVersion) -> Unit = {}
+    ) {
         private val heads = linkedMapOf<DriveFile, Head>()
         private val budget = limits.maxHikeRecordBytes * 2
 
         fun add(file: DriveFile, bytes: ByteArray) {
             val (record, size) = read(id, bytes)
             val version = record.version
+            observe(version)
             val clock = version.clock
             if (local?.version?.succeeds(version) == true || heads.values.any { it.clock.succeeds(clock) }) return
             val digest = version.fingerprint()

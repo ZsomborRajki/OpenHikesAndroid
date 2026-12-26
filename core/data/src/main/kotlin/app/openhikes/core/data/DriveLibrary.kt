@@ -73,7 +73,7 @@ internal class DriveLibrary @Inject constructor(
     )
 
     /** Commit the receipt with the rows, even for a deletion retained locally for photos. */
-    suspend fun apply(before: LocalDriveHike, incoming: ArchivedHike?, token: String) {
+    suspend fun apply(before: LocalDriveHike, incoming: ArchivedHike?, token: String, receipt: String) {
         val id = HikeId(before.id)
         val rows = incoming?.let { withContext(cpu) { it.toRestoredRows(emptyMap()) } }
         checkAvailable(before.id)
@@ -87,7 +87,7 @@ internal class DriveLibrary @Inject constructor(
                     save(rows, existing, before.hike, checkNotNull(incoming))
                     true
                 }
-                check(revisions.markApplied(before.id, token) == 1)
+                check(revisions.markApplied(before.id, token, receipt) == 1)
                 applied
             }
         }

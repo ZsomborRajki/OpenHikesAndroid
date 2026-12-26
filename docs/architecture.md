@@ -246,7 +246,14 @@ in Settings → Backup.
     stages that checkpoint in the local database. The portable transaction writes
     a matching random token alongside the hike. On restart only a matching token
     completes the checkpoint, even if the hiker made another edit in the meantime.
-    Account and Drive file IDs stay in the local database. Unchanged hikes
+    A portable receipt also records the last agreed revision token, a connection
+    fingerprint scoped to that token, a deletion flag and a digest of the joined
+    version. If recovery replaces the local database, an unchanged copy can
+    follow Drive’s deletion. An offline edit uses the matching ancestor if it
+    is still listed and a fresh writer so no lost counter is reused. Without
+    evidence tying a copy to the connection, a remote deletion and the local
+    copy are both left untouched. Account and Drive file IDs stay in the local
+    database. Unchanged hikes
     cost no route reads or file transfers. No file contains credentials, account
     details, device state, images, photo metadata or pending photo requests.
   - Each new revision is a bounded gzip JSON record for one saved hike, including
