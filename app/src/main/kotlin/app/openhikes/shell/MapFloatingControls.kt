@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -417,6 +419,25 @@ private data class MapBottomDock(
         get() = shellLayout == ShellLayout.BOTTOM_SHEET
 }
 
+/** Reserve a second column beside the credits only when the walk controls need to wrap. */
+@Composable
+private fun shouldWrapWarnings(dock: MapBottomDock, hasWarnings: Boolean, isOnHome: Boolean): Boolean {
+    val density = LocalDensity.current
+    val wrapWarnings by remember(dock, density, hasWarnings, isOnHome) {
+        derivedStateOf {
+            if (!hasWarnings || !dock.isAboveSheet) return@derivedStateOf false
+            with(density) {
+                val floor = (dock.sheetTopOffsetProvider() - BottomDockSheetGap.toPx()).roundToInt()
+                val available = floor - dock.toolbarBottomProvider() - TopControlsGap.toPx()
+                val step = MapActionSize.roundToPx() + BottomEndStackSpacing.roundToPx()
+                val stack = MapActionSize.roundToPx() + if (isOnHome) 2 * step else step
+                available >= MapActionSize.roundToPx() && available < stack
+            }
+        }
+    }
+    return wrapWarnings
+}
+
 /**
  * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
  * pill, and the Record tip, with the scale bar floating just above the stack while zooming; the
@@ -450,13 +471,16 @@ private fun BoxScope.MapBottomChrome(
     val layoutDirection = LocalLayoutDirection.current
     val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + BottomActionInset
 
+    val hasWarnings = !isRecordingActive && activityChrome.walkSession.junctionWarningsWalk != null
+    val wrapWarnings = shouldWrapWarnings(dock, hasWarnings, isOnHome)
+    val extraClearance = if (wrapWarnings) MapActionSize + BottomEndStackSpacing else 0.dp
     MapBottomDockBox(
         dock = dock,
         startPadding = dock.startPadding,
         endPadding = endPadding,
         modifier = Modifier.matchParentSize()
     ) {
-        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset)) {
+        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset + extraClearance)) {
             MapBottomLeadingStack(
                 overlayState = overlayState,
                 activityChrome = activityChrome.takeIf { mayShowCapsule },
@@ -483,6 +507,7 @@ private fun BoxScope.MapBottomChrome(
         modifier = Modifier.matchParentSize()
     ) {
         MapTrailingActions(
+            wrapWarnings = wrapWarnings,
             dock = dock,
             isOnHome = isOnHome,
             isRecordingActive = isRecordingActive,
@@ -541,6 +566,21 @@ private fun Modifier.floatAbove(gap: Dp): Modifier = layout { measurable, constr
 /** One object, so the scale bar's slot is left alone when the chrome around it changes. */
 private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpacing)
 
+@Composable
+private fun MapJunctionWarnings(activityChrome: MapActivityChromeState, isRecordingActive: Boolean) {
+    val session = activityChrome.walkSession
+    val walk = session.junctionWarningsWalk
+    if (walk != null && !isRecordingActive) {
+        val shown = activityChrome.shownJunctionWarnings.collectAsStateWithLifecycle()
+        JunctionWarningsButton(
+            isOn = shown.value ?: session.isJunctionWarningsEnabled,
+            speechStatus = session.junctionSpeechStatus,
+            onToggle = { activityChrome.onToggleJunctionWarnings(walk) },
+            modifier = Modifier.mapMarkerObstruction()
+        )
+    }
+}
+
 /**
  * Fill the trailing edge from the bottom up, leaving the top buttons out as the gap between
  * the sheet and toolbar shrinks. Reading the moving edges during placement keeps a sheet drag
@@ -548,6 +588,7 @@ private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpaci
  */
 @Composable
 private fun MapTrailingActions(
+    wrapWarnings: Boolean,
     dock: MapBottomDock,
     isOnHome: Boolean,
     isRecordingActive: Boolean,
@@ -562,17 +603,7 @@ private fun MapTrailingActions(
     val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
     Layout(
         content = {
-            val session = activityChrome.walkSession
-            val walk = session.junctionWarningsWalk
-            if (walk != null && !isRecordingActive) {
-                val shown = activityChrome.shownJunctionWarnings.collectAsStateWithLifecycle()
-                JunctionWarningsButton(
-                    isOn = shown.value ?: session.isJunctionWarningsEnabled,
-                    speechStatus = session.junctionSpeechStatus,
-                    onToggle = { activityChrome.onToggleJunctionWarnings(walk) },
-                    modifier = Modifier.mapMarkerObstruction()
-                )
-            }
+            MapJunctionWarnings(activityChrome, isRecordingActive)
             MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
             if (isOnHome && !isRecordingActive) {
                 RecordFloatingButton(
@@ -595,7 +626,16 @@ private fun MapTrailingActions(
             val toolbarBottomPx = dock.toolbarBottomProvider()
             val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + toolbarGapPx
             var bottomPx = floorPx.roundToInt()
-            for (button in buttons) {
+            if (wrapWarnings) {
+                val warnings = buttons.last()
+                warnings.placeRelative(
+                    x = constraints.maxWidth - buttons.first().width - spacingPx - warnings.width,
+                    y = bottomPx - warnings.height
+                )
+            }
+            val stackSize = if (wrapWarnings) buttons.lastIndex else buttons.size
+            for (index in 0 until stackSize) {
+                val button = buttons[index]
                 bottomPx -= button.height
                 if (bottomPx < ceilingPx) break
                 button.placeRelative(x = constraints.maxWidth - button.width, y = bottomPx)

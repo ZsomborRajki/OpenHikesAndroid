@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,14 +30,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h600dp-port")
+@Config(sdk = [36], qualifiers = "w360dp-h640dp-port")
 class MapJunctionWarningsButtonTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    fun aRisingSheetLeavesTheToolbarClearAndLoweringItRestoresTheButton() {
+    fun aRotatedMapAtHalfHeightFitsWarningsBesideLocationUntilTheSheetCoversBoth() {
         var sheetTop by mutableStateOf(400.dp)
+        var toggles = 0
         var dimmed by mutableStateOf(false)
         val session = TrailWalkSessionState(
             walkedHikeId = HikeId("trail"),
@@ -47,7 +49,7 @@ class MapJunctionWarningsButtonTest {
         composeRule.setContent {
             val density = LocalDensity.current
             OpenHikesTheme(dynamicColor = false) {
-                Box(modifier = Modifier.size(360.dp, 600.dp)) {
+                Box(modifier = Modifier.size(360.dp, 640.dp)) {
                     MapFloatingControls(
                         shellLayout = ShellLayout.BOTTOM_SHEET,
                         sheetDetent = SheetDetent.HALF,
@@ -60,7 +62,13 @@ class MapJunctionWarningsButtonTest {
                         onDismissAttributionDialog = {},
                         onOpenUrl = {},
                         isDimmed = dimmed,
-                        activityChrome = MapActivityChromeState(walkSession = session, hikeOnTop = session.walkedHikeId)
+                        topChromeInset = 88.dp,
+                        cameraChrome = MapCameraChromeState(isRotatedFlow = MutableStateFlow(true)),
+                        activityChrome = MapActivityChromeState(
+                            walkSession = session,
+                            hikeOnTop = session.walkedHikeId,
+                            onToggleJunctionWarnings = { toggles++ }
+                        )
                     )
                 }
             }
@@ -68,9 +76,21 @@ class MapJunctionWarningsButtonTest {
 
         val warnings = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
         warnings.assertIsDisplayed()
+        sheetTop = 320.dp
+        val compass = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON).assertIsDisplayed()
+        val location = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).assertIsDisplayed()
+        val credits = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsDisplayed()
+        val bounds = warnings.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertThat(bounds.right - bounds.left).isAtLeast(48.dp)
+        assertThat(bounds.bottom - bounds.top).isAtLeast(48.dp)
+        assertThat(bounds.left).isAtLeast(credits.getUnclippedBoundsInRoot().right)
+        assertThat(bounds.right).isAtMost(location.getUnclippedBoundsInRoot().left)
+        assertThat(bounds.top).isAtLeast(compass.getUnclippedBoundsInRoot().bottom)
+        warnings.performClick()
+        assertThat(toggles).isEqualTo(1)
         sheetTop = 168.dp
         warnings.assertIsNotDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).assertIsDisplayed()
+        location.assertIsNotDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).assertIsDisplayed()
         sheetTop = 400.dp
         warnings.assertIsDisplayed()
