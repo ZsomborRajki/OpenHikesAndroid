@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,7 +62,6 @@ import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.ui.components.SearchBarTouchTarget
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
-import app.openhikes.core.ui.components.compactSearchField
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.components.searchPillTextStyle
 import app.openhikes.core.ui.format.mapStyleDisplayName
@@ -147,6 +147,8 @@ private fun OfflineMapsSearchField(
             inputTransformation = typed.report,
             lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = searchPillTextStyle(),
+            // Keep the focus bounds inside the pill so Clear can return focus to the page.
+            contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(top = 12.dp, bottom = 12.dp),
             placeholder = {
                 Text(
                     text = stringResource(R.string.offline_maps_search_placeholder),
@@ -187,9 +189,9 @@ private fun OfflineMapsSearchField(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = SearchBarTouchTarget)
                 .onFocusChanged { onFocusChanged(it.isFocused) }
                 .testTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH)
-                .compactSearchField()
         )
     }
 }

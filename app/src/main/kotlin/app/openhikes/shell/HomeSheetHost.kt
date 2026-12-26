@@ -59,7 +59,6 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
-import app.openhikes.core.ui.components.compactSearchField
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
