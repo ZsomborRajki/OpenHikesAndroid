@@ -298,6 +298,8 @@ object OpenHikesTestTags {
     const val MAP_BASEMAP_NOTICE_DISMISS = "map-basemap-notice-dismiss"
     const val WALK_TIME_LEFT = "walk-time-left"
     const val MAP_JUNCTION_WARNINGS_BUTTON = "map-junction-warnings-button"
+    const val MAP_JUNCTION_SAVE_ERROR = "map-junction-save-error"
+    const val MAP_JUNCTION_SAVE_RETRY = "map-junction-save-retry"
     const val MAP_JUNCTION_SPEECH_UNAVAILABLE = "map-junction-speech-unavailable"
     const val MAP_JUNCTION_SPEECH_RETRY = "map-junction-speech-retry"
     const val MAP_JUNCTION_COVERAGE_NOTICE = "map-junction-coverage-notice"

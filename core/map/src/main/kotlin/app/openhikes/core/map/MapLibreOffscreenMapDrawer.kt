@@ -59,8 +59,8 @@ import org.maplibre.spatialk.geojson.Position
 @Suppress("LongParameterList")
 internal class MapLibreOffscreenMapDrawer @Inject constructor(
     @ApplicationContext private val context: Context,
-    basemapTileProvider: OpenHikesBasemapTileProvider,
-    extrasTileProvider: OpenHikesExtrasTileProvider,
+    private val basemapTileProvider: OpenHikesBasemapTileProvider,
+    private val extrasTileProvider: OpenHikesExtrasTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     private val waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     private val labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
@@ -74,8 +74,6 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
     /** The last other provider's map MapLibre had not let go of in time. Guarded by [drawing]. */
     private var leftBehind: MapSnapshotter? = null
 
-    private val pictureBasemap = basemapTileProvider.forPictures()
-    private val pictureExtras = extrasTileProvider.forPictures()
     private val pictureContours = contourTileProviderFactory.forPictures()
 
     override suspend fun draw(request: OffscreenMapRequest): Bitmap? = drawing.withLock {
@@ -156,7 +154,8 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
         ground: OffscreenMapGround.OpenHikes,
         failed: AtomicBoolean
     ): MapSnapshotter {
-        val basemap = FailureWatchingTileProvider(pictureBasemap, failed)
+        val basemap = FailureWatchingTileProvider(basemapTileProvider.forPictures(ground.onDeviceOnly), failed)
+        val extras = extrasTileProvider.forPictures(ground.onDeviceOnly)
         return DefaultMapRuntime.instance.createSnapshotter(OpenHikesGlyphs.baseStyle) {
             CompositionLocalProvider(
                 LocalContext provides context,
@@ -168,7 +167,7 @@ internal class MapLibreOffscreenMapDrawer @Inject constructor(
                     reliefStyle = ground.reliefStyle,
                     distanceUnit = DistanceUnit.METRIC,
                     basemapProvider = basemap,
-                    extrasProvider = pictureExtras,
+                    extrasProvider = extras,
                     contourTileProviderFactory = pictureContours,
                     waterTileProviderFactory = waterTileProviderFactory,
                     labelTileProviderFactory = labelTileProviderFactory,

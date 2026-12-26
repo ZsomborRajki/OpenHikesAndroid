@@ -8,8 +8,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -74,9 +77,19 @@ class WalkInstrumentedTest {
             composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
+            val warnings = hasTestTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
+            composeRule.onNode(warnings).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
             composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.WALK_CONTROLS))
+            composeRule.awaitDisplayed(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
+            composeRule.onNode(warnings)
+                .assertContentDescriptionContains("Junction Warnings")
+                .assertIsNotSelected()
+                .performClick()
+            composeRule.awaitExactlyOne(warnings and isSelected())
             composeRule.onRoot().tryPerformAccessibilityChecks()
+            composeRule.onNode(warnings).performClick()
+            composeRule.awaitExactlyOne(warnings and isNotSelected())
 
             val seededWalk = awaitSeededHalfLoopWalk()
             assertThat(seededWalk.endReason).isEqualTo(TrailWalkEndReason.ENDED)

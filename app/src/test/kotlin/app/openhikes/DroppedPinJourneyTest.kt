@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -30,6 +31,7 @@ import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.lastWindowHaptic
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -84,6 +86,7 @@ class DroppedPinJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
             composeRule.onNodeWithText("Dropped pin").assertIsDisplayed()
+            assertThat(mapNode().lastWindowHaptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_COORDINATES)
                 .assertTextEquals("47.80000° N, 12.70000° E")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_PLACE_MARKER), WAIT_MILLIS)
@@ -116,6 +119,7 @@ class DroppedPinJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN).assertDoesNotExist()
             assertThat(renderer.lastPlaceMarker.value).isNull()
+            assertThat(mapNode().lastWindowHaptic()).isEqualTo(HapticFeedbackConstants.NO_HAPTICS)
             // Nor does the map offer TalkBack a pin there.
             assertThat(mapActionLabels()).doesNotContain(DROP_PIN_ACTION)
         }
@@ -135,6 +139,7 @@ class DroppedPinJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
             composeRule.onNodeWithText("Dropped pin").assertIsDisplayed()
+            assertThat(mapNode().lastWindowHaptic()).isEqualTo(HapticFeedbackConstants.LONG_PRESS)
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_COORDINATES)
                 .assertTextEquals("47.75000° N, 12.76000° E")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_PLACE_MARKER), WAIT_MILLIS)

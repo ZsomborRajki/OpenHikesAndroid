@@ -24,7 +24,6 @@ internal class TrailWidgetPixels private constructor(
     val heightPx = (height * density).toInt().coerceAtLeast(1)
 
     companion object {
-        const val GRID_EDGE = 192
         private const val LONGEST_EDGE = 1_200f
         private const val MAP_PIXELS = 360_000
         private const val RIBBON_PIXELS = 95_000

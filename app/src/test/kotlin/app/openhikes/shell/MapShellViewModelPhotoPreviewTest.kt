@@ -1,5 +1,6 @@
 package app.openhikes.shell
 
+import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.map.AddPlaceRequestRelay
@@ -9,6 +10,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPhotoPinItem
+import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.map.RouteHighlightState
@@ -37,6 +39,7 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
@@ -86,6 +89,36 @@ class MapShellViewModelPhotoPreviewTest {
                 .that(claimCoordinator.pendingMapTap.value).isEqualTo(handedOnBefore)
             // The next tap on bare map means what it did before the preview opened.
             assertWithMessage("$route").that(shellVm.onMapTap(OFF_TRAIL)).isFalse()
+        }
+    }
+
+    @Test
+    fun onlyOpeningAPreviewByHandOrHittingATrailPlaysATapAndOnlyANewPhotoFailurePlaysARefusal() = runTest {
+        val claims = MapClaimCoordinator()
+        val photos = TrailPhotosOverlayState()
+        val shell = shellBesideATrail(claims, photos)
+        val route = HikeDetailRoute(PHOTOS_HIKE)
+        shell.interactionHaptics.test {
+            openPhotoPreview(shell, claims, photos, route)
+            shell.onMapTap(ON_TRAIL) // Dismisses the programmatically opened preview.
+            shell.onMapTap(OFF_TRAIL)
+            advanceUntilIdle()
+            expectNoEvents()
+
+            photos.togglePin(route, "photo")
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            photos.togglePin(route, "photo")
+            advanceUntilIdle()
+            expectNoEvents()
+            shell.onMapTap(ON_TRAIL)
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            shell.onConsumeOpenHikeFromMapRequest(requireNotNull(shell.openHikeFromMapRequest.value).first)
+
+            shell.onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.FAILED)
+            shell.onDismissPhotoAlert()
+            advanceUntilIdle()
+            expectNoEvents()
         }
     }
 

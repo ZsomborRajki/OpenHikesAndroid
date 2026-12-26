@@ -89,6 +89,8 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.samplesOf
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.permission.PreciseLocationRequests
 import dagger.assisted.Assisted
@@ -120,6 +122,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -213,6 +216,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
+    internal val haptics = merge(
+        pendingOpenPlaceIdState.hapticsOnChange(InteractionHaptic.TARGET_HIT),
+        pendingAddPlaceCoordinateState.hapticsOnChange(InteractionHaptic.PIN_DROPPED),
+        watchSend.haptics
+    )
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private val isReadingElevationState = MutableStateFlow(false)
     private val isRetryingCommunityPhotosState = MutableStateFlow(false)
@@ -248,7 +256,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         scope = applicationScope,
         writers = mapOf(
             HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
-            HikeControl.JUNCTION_WARNINGS to ::saveJunctionWarnings,
             HikeControl.PLACE_PINS to ::savePlacePins
         )
     )
@@ -1171,14 +1178,6 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> controlSaves.save(HikeControl.FOLLOW_TRAIL, action.enabled)
             is HikeWalkAction.SelectTab -> selectedTabState.value = action.tab
-            // A tap asks for the opposite of what the chip shows, which during a save is the value asked for.
-            HikeWalkAction.ToggleJunctionWarnings -> controlSaves.save(
-                HikeControl.JUNCTION_WARNINGS,
-                !controlSaves.shownValue(
-                    HikeControl.JUNCTION_WARNINGS,
-                    unreported = trailWalkController.sessionState.value.isJunctionWarningsEnabled
-                )
-            )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
             is HikeWalkAction.OpenWalkShare -> onOpenWalkShare(hikeId, action.walkId)
@@ -1288,12 +1287,6 @@ class HikeDetailViewModel @AssistedInject constructor(
                 .collect { controlSaves.onStored(HikeControl.FOLLOW_TRAIL, it) }
         }
         viewModelScope.launch {
-            trailWalkController.sessionState
-                .map { it.isJunctionWarningsEnabled }
-                .distinctUntilChanged()
-                .collect { controlSaves.onStored(HikeControl.JUNCTION_WARNINGS, it) }
-        }
-        viewModelScope.launch {
             userSettingsRepository.userSettings
                 .map { it.showsPlacePins }
                 .distinctUntilChanged()
@@ -1309,13 +1302,6 @@ class HikeDetailViewModel @AssistedInject constructor(
     } catch (_: Exception) {
         false
     }
-
-    private suspend fun saveJunctionWarnings(enabled: Boolean): ControlSaveOutcome =
-        if (trailWalkController.setJunctionWarningsEnabled(enabled)) {
-            ControlSaveOutcome.SAVED
-        } else {
-            ControlSaveOutcome.FAILED
-        }
 
     private suspend fun savePlacePins(enabled: Boolean): ControlSaveOutcome = try {
         userSettingsRepository.setShowsPlacePins(enabled)

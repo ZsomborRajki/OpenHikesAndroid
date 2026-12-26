@@ -62,8 +62,7 @@ fun HikeDetailLargeFontPreview() {
     HikeDetailPreviewSurface(darkTheme = false)
 }
 
-// A long hike name stays whole: the header's actions move under it at 200%, and at normal size too
-// once two lines beside them are not enough.
+// The pinned name takes one line at both text sizes. The full name follows the elevation chart.
 @PreviewTest
 @Preview(name = "Hike Detail Long Name", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable

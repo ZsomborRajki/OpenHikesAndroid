@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.AppReviewPrompt
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
@@ -115,6 +116,8 @@ import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
@@ -132,6 +135,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -152,6 +156,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -216,6 +221,7 @@ class MapShellViewModel internal constructor(
     private val routeShadingState: RouteShadingState = RouteShadingState(),
     recordingEntryCoordinator: RecordingEntryCoordinator = RecordingEntryCoordinator(),
     mapStyleIdUntilRead: String = MapStyleCatalog.default.id,
+    applicationScope: CoroutineScope? = null,
     internal val driveChanges: DriveLibraryChanges = DriveLibraryChanges()
 ) : ViewModel() {
     @Inject
@@ -257,6 +263,7 @@ class MapShellViewModel internal constructor(
         routeShadingState: RouteShadingState,
         recordingEntryCoordinator: RecordingEntryCoordinator,
         darkModeAtLaunch: DarkModeAtLaunch,
+        @ApplicationScope applicationScope: CoroutineScope,
         driveChanges: DriveLibraryChanges,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -298,6 +305,7 @@ class MapShellViewModel internal constructor(
         routeShadingState = routeShadingState,
         recordingEntryCoordinator = recordingEntryCoordinator,
         mapStyleIdUntilRead = darkModeAtLaunch.defaultMapStyleId,
+        applicationScope = applicationScope,
         driveChanges = driveChanges
     )
     private val showAttributionDialog = MutableStateFlow(false)
@@ -307,6 +315,11 @@ class MapShellViewModel internal constructor(
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
+    private val junctionWarnings = MapJunctionWarnings(
+        controller = trailWalkController,
+        scope = viewModelScope,
+        applicationScope = applicationScope ?: viewModelScope
+    )
     private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
@@ -496,6 +509,14 @@ class MapShellViewModel internal constructor(
     val pendingPhotoRequest: StateFlow<PhotoCaptureRequest?> = photoCaptureController.pendingRequest
     val addPlaceRequest: StateFlow<Long?> = addPlaceRequestRelay.pendingRequest
     val photoAlert: StateFlow<PhotoCaptureAlert?> = photoCaptureController.alert
+
+    // Only the requests made by a hit, never a camera move, a programmatic selection or a dismissal.
+    internal val interactionHaptics = merge(
+        openHikeFromMapRequest.hapticsOnChange(InteractionHaptic.TARGET_HIT),
+        communityMapNavigationEvent.hapticsOnChange(InteractionHaptic.TARGET_HIT),
+        trailPhotosOverlayState.pinHaptics,
+        photoAlert.hapticsOnChange(InteractionHaptic.FAILED)
+    )
     val searchAreaPillState: StateFlow<MapSearchAreaPillState?> = combine(
         trailPlacesOverlayState.claims,
         mapClaimCoordinator.activeClaim
@@ -1106,6 +1127,8 @@ class MapShellViewModel internal constructor(
             recordingElapsedSecondsProvider = recordingController::elapsedSeconds,
             walkSession = walkSession,
             walkActiveSecondsProvider = trailWalkController::activeSeconds,
+            shownJunctionWarnings = junctionWarnings.shown,
+            onToggleJunctionWarnings = junctionWarnings::toggle,
             isRecordWaitingFlow = walkSwitchCoordinator.isRecordWaiting,
             onStop = ::onCapsuleStop,
             onTogglePause = activityCapsuleCoordinator::onTogglePause
@@ -1262,7 +1285,10 @@ class MapShellViewModel internal constructor(
         onConfirmEndWalkForRecording = ::onConfirmEndWalkForRecording,
         onCancelEndWalkForRecording = ::onCancelEndWalkForRecording,
         onKeepFollowingOffTrail = ::onKeepFollowingOffTrail,
-        onRecordInsteadFromOffTrail = ::onRecordInsteadFromOffTrail
+        onRecordInsteadFromOffTrail = ::onRecordInsteadFromOffTrail,
+        junctionSaveFailed = junctionWarnings.saveFailed,
+        onRetryJunctionSave = junctionWarnings::retry,
+        onDismissJunctionSaveError = junctionWarnings::dismiss
     )
 
     fun syncBackStack(keysInOrder: List<Any>) {

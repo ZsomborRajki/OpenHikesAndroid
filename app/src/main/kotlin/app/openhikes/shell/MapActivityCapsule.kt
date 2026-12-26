@@ -48,6 +48,7 @@ import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.CapsulePauseControl
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
@@ -93,13 +94,14 @@ private val EmptyRecordingSessionFlow: StateFlow<RecordingSessionState> =
     MutableStateFlow(RecordingSessionState())
 private val EmptyRecordingStatsFlow: StateFlow<RecordingStatsSnapshot> =
     MutableStateFlow(RecordingStatsSnapshot())
+private val StoredJunctionWarningsFlow: StateFlow<Boolean?> = MutableStateFlow(null)
 private val RecordNeverWaitsFlow: StateFlow<Boolean> = MutableStateFlow(false)
 
 /**
  * Coarse activity state and callbacks supplied to [MapFloatingControls] for rendering the floating
- * Map Activity Capsule while a recording or trail walk is active away from its own screen, and the
- * Record button while none is ([isRecordWaitingFlow]: tapped, and waiting for the launch to say
- * what the last one left open).
+ * Map Activity Capsule, Junction Warnings and Record. The capsule steps aside on the activity’s
+ * own page. The map switch stays there too, showing [shownJunctionWarnings] during a save.
+ * [isRecordWaitingFlow] tells whether a tap on Record is waiting for launch recovery.
  */
 @Immutable
 data class MapActivityChromeState(
@@ -108,6 +110,8 @@ data class MapActivityChromeState(
     val recordingElapsedSecondsProvider: () -> Double = { 0.0 },
     val walkSession: TrailWalkSessionState = TrailWalkSessionState(),
     val walkActiveSecondsProvider: () -> Double = { 0.0 },
+    val shownJunctionWarnings: StateFlow<Boolean?> = StoredJunctionWarningsFlow,
+    val onToggleJunctionWarnings: (AskedWalkKey) -> Unit = {},
     val recordingOnTop: Boolean = false,
     val hikeOnTop: HikeId? = null,
     val isRecordWaitingFlow: StateFlow<Boolean> = RecordNeverWaitsFlow,

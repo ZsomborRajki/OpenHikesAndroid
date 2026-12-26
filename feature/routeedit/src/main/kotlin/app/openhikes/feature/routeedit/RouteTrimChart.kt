@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +48,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
@@ -279,6 +281,7 @@ private fun TrimmerHandle(
     val latestPlacement by rememberUpdatedState(placement)
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnAdjust by rememberUpdatedState(onAdjust)
+    val feedback = LocalHapticFeedback.current
     val label = trimmerHandleLabel(isStart, isSelectingStretch)
     val forwardLabel = stringResource(R.string.route_edit_handle_move_forward)
     val backwardLabel = stringResource(R.string.route_edit_handle_move_backward)
@@ -293,11 +296,12 @@ private fun TrimmerHandle(
             }
             .width(HandleHitWidth)
             .height(TrimmerHeight)
-            .pointerInput(isStart) {
+            .pointerInput(isStart, feedback) {
                 var dragOriginMeters = 0.0
                 var accumulatedPx = 0f
                 detectHorizontalDragGestures(
                     onDragStart = {
+                        feedback.performHapticFeedback(InteractionHaptic.TARGET_HIT.type)
                         dragOriginMeters = latestPlacement.positionMeters(isStart)
                         accumulatedPx = 0f
                     },

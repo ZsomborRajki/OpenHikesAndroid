@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -36,6 +38,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -63,6 +66,7 @@ import app.openhikes.core.model.WalkShareWidgetPlacement
 import app.openhikes.core.model.drawnCenter
 import app.openhikes.core.model.fitFactor
 import app.openhikes.core.model.target
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -382,6 +386,20 @@ private fun backingOpacityUnder(
 /** The lines a dragged box is sitting on, drawn across the card. Runs as they appear and go. */
 @Composable
 private fun WalkShareGuideLines(guides: () -> WalkShareGuides) {
+    val feedback = LocalHapticFeedback.current
+    val currentGuides by rememberUpdatedState(guides)
+    LaunchedEffect(feedback) {
+        // Only a new alignment. Sliding along a guide or letting go of one is silent.
+        var previous = WalkShareGuides.Empty
+        snapshotFlow { currentGuides() }.collect { lines ->
+            val across = lines.vertical != null && lines.vertical != previous.vertical
+            val down = lines.horizontal != null && lines.horizontal != previous.horizontal
+            if (across || down) {
+                feedback.performHapticFeedback(InteractionHaptic.SNAPPED.type)
+            }
+            previous = lines
+        }
+    }
     val isOnALine by remember(guides) { derivedStateOf { !guides().isEmpty } }
     if (!isOnALine) return
     Spacer(

@@ -31,6 +31,8 @@ import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.RoutedStretchWay
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -86,6 +88,9 @@ class RouteEditViewModel @AssistedInject constructor(
     val uiState: StateFlow<RouteEditUiState> = uiStateFlow.asStateFlow()
     val rangeState: StateFlow<RouteTrimRangeState> = rangeStateFlow.asStateFlow()
 
+    private val feedback = InteractionHaptics()
+    internal val haptics = feedback.changes
+
     private val mapInteractionHandler = object : RouteEditMapInteractionHandler {
         override fun onDragHandle(handle: RouteTrimHandle, towards: GeoCoordinate) {
             if (session.moveHandleTowards(handle, towards)) {
@@ -95,15 +100,15 @@ class RouteEditViewModel @AssistedInject constructor(
         }
 
         override fun onAdjustHandle(handle: RouteTrimHandle, direction: Int) {
-            if (session.adjustHandle(handle, direction)) {
-                publishRangeAndOverlay()
-                publishCoarseState()
-            }
+            adjustTrimHandle(handle, direction)
         }
 
         override fun onBeginPull(coordinate: GeoCoordinate, reachMeters: Double): Boolean {
             val started = session.beginPull(coordinate, reachMeters)
-            if (started) publishOverlay()
+            if (started) {
+                feedback.signal(InteractionHaptic.TARGET_HIT)
+                publishOverlay()
+            }
             return started
         }
 
@@ -154,7 +159,10 @@ class RouteEditViewModel @AssistedInject constructor(
     fun onAction(action: RouteEditAction) {
         when (action) {
             is RouteEditAction.MoveHandle -> moveTrimHandle(action.isStart, action.meters)
-            is RouteEditAction.AdjustHandle -> adjustTrimHandle(action.isStart, action.direction)
+            is RouteEditAction.AdjustHandle -> adjustTrimHandle(
+                if (action.isStart) RouteTrimHandle.START else RouteTrimHandle.END,
+                action.direction
+            )
             RouteEditAction.RemoveCarriedStart -> applyCarriedOffer(RouteTrimHandle.START)
             RouteEditAction.RemoveCarriedEnd -> applyCarriedOffer(RouteTrimHandle.END)
             is RouteEditAction.FocusCheck -> focusCheck(action.checkId)
@@ -190,9 +198,9 @@ class RouteEditViewModel @AssistedInject constructor(
         }
     }
 
-    private fun adjustTrimHandle(isStart: Boolean, direction: Int) {
-        val handle = if (isStart) RouteTrimHandle.START else RouteTrimHandle.END
+    private fun adjustTrimHandle(handle: RouteTrimHandle, direction: Int) {
         if (session.adjustHandle(handle, direction)) {
+            feedback.signal(InteractionHaptic.TARGET_HIT)
             publishRangeAndOverlay()
             publishCoarseState()
         }

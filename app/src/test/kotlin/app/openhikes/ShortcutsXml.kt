@@ -5,14 +5,17 @@ import android.content.Intent
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 
-/**
- * Reads `res/xml/shortcuts.xml` the way the platform's shortcut parser does, so journeys launch
- * exactly the intents a launcher would.
- */
+/** Reads the packaged launcher shortcuts and Assistant capabilities. */
 internal object ShortcutsXml {
     private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
-    data class StaticShortcut(val id: String, val shortLabel: String, val longLabel: String, val intent: Intent)
+    data class StaticShortcut(
+        val id: String,
+        val shortLabel: String,
+        val longLabel: String,
+        val rawTargetPackage: String?,
+        val intent: Intent
+    )
 
     fun staticShortcuts(context: Context): List<StaticShortcut> {
         val resources = context.resources
@@ -32,8 +35,9 @@ internal object ShortcutsXml {
                         resources.getString(parser.getAttributeResourceValue(ANDROID_NS, "shortcutLongLabel", 0))
                 }
                 parser.name == "intent" && parser.depth == SHORTCUT_INTENT_DEPTH && id != null -> {
+                    val rawTargetPackage = parser.getAttributeValue(ANDROID_NS, "targetPackage")
                     val intent = Intent.parseIntent(resources, parser, Xml.asAttributeSet(parser))
-                    shortcuts += StaticShortcut(checkNotNull(id), shortLabel, longLabel, intent)
+                    shortcuts += StaticShortcut(checkNotNull(id), shortLabel, longLabel, rawTargetPackage, intent)
                     id = null
                 }
             }

@@ -1,5 +1,6 @@
 package app.openhikes.feature.routeedit
 
+import app.cash.turbine.test
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
@@ -21,6 +22,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.parseSingle
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import kotlin.math.abs
@@ -124,6 +126,21 @@ class RouteEditPullTest {
         val exported = GpxExporter.export(saved, ZoneOffset.UTC)
         val reparsed = (GpxParser.parseSingle(exported.xml.encodeToByteArray()) as GpxParseResult.Success).value
         return saved to reparsed.route
+    }
+
+    @Test
+    fun onlyGrabbingTheLineGivesFeedbackOncePerPull() = runTest(testDispatcher) {
+        val harness = openEditor(twoRunTimedHike())
+        val handler = requireNotNull(harness.overlayState.interactionHandler)
+        harness.viewModel.haptics.test {
+            assertThat(handler.onBeginPull(GeoCoordinate(47.0, 12.0), reachMeters = 70.0)).isFalse()
+            expectNoEvents()
+            assertThat(handler.onBeginPull(GeoCoordinate(47.0018, 12.0), reachMeters = 70.0)).isTrue()
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
+            handler.onMovePull(GeoCoordinate(47.0018, 12.0003))
+            handler.onCancelPull()
+            expectNoEvents()
+        }
     }
 
     @Test

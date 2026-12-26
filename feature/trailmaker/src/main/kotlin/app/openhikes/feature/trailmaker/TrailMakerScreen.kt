@@ -51,6 +51,7 @@ import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.share.PhotoShareSheet
@@ -91,6 +92,7 @@ fun TrailMakerRoute(
         )
     }
 ) {
+    InteractionHapticsEffect(viewModel.haptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Read only by the windows they are typed in, so a letter leaves the screen behind them alone.
     val nameDraft = viewModel.nameDraft.collectAsCurrentValue()

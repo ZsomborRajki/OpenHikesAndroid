@@ -362,6 +362,9 @@ interface TrailWalkController {
 
     fun onAppForegrounded()
 
+    /** Also covers the redraw after a background walk has cleared its final position. */
+    fun keepsWidgetMapsOnPhone(): Boolean = keepsPositionOnPhone()
+
     /**
      * Whether trail following keeps where the hiker is on the phone right now: OpenHikes is not on
      * screen, and no walk is under way that they have had it open for. Unlike

@@ -29,6 +29,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -416,7 +417,10 @@ class PlacesNearbyViewModelTest {
             assertThat(early.overlay.allowLongPressDrop).isTrue()
             assertThat(early.overlay.pins).isEmpty()
             val dropped = GeoCoordinate(47.7200, 12.8330)
-            checkNotNull(early.handler).onLongPressMap(dropped)
+            viewModel.haptics.test {
+                checkNotNull(early.handler).onLongPressMap(dropped)
+                assertThat(awaitItem()).isEqualTo(InteractionHaptic.PIN_DROPPED)
+            }
 
             // Add Place opens from the drop before the settings have been read.
             assertThat(viewModel.pendingLongPressCoordinate.value).isEqualTo(dropped)

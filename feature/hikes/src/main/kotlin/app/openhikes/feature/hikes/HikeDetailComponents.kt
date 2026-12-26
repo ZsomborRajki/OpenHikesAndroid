@@ -49,7 +49,6 @@ import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.WeatherSubject
-import app.openhikes.core.ui.components.JunctionWarningsNotice
 import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
@@ -96,6 +95,7 @@ internal fun HikeDetailTopBar(
         navigationTestTag = OpenHikesTestTags.HIKE_DETAIL_BACK,
         modifier = modifier,
         titleTestTag = OpenHikesTestTags.HIKE_DETAIL_TITLE,
+        singleLineTitle = true,
         contextActions = if (mapActions == null) sheetActions else SheetContextActions()
     ) {
         if (uiState.hike != null) {
@@ -106,9 +106,6 @@ internal fun HikeDetailTopBar(
                 onClick = onToggleWalk
             )
         }
-    }
-    if (mapActions != null) {
-        sheetActions.junctionWarnings?.let { JunctionWarningsNotice(action = it) }
     }
 }
 

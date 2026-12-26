@@ -744,8 +744,9 @@ decision diverges them:
   exercise capabilities use `openhikes://recording/ask-start` and
   `openhikes://recording/ask-stop`, which open the recording screen with the
   question up; pause and resume use `openhikes://recording`. Their targets are
-  `url-template`s, so they need no package name; the static shortcuts name
-  theirs through the per-variant `shortcut_target_package` res value.
+  `url-template`s, so they need no package name. For static shortcuts, AAPT
+  expands the per-variant `shortcut_target_package` macro to the literal
+  application ID so Android never treats a resource ID as the package name.
   `RecentHikeShortcutPublisher` keeps the two most recently opened hikes as
   dynamic shortcuts over `openhikes://hike/<id>`, follows renames, disables
   pins of deleted hikes, and enables them again when the hike is back under
@@ -853,8 +854,11 @@ is in the KDoc of the types named here.
     `VerticalFloatingToolbar` with the compass while rotated and zoom on
     side-panel layouts. `MapControlButton` gives the small Map Modes and credit
     surfaces a full 48dp target above the tappable map.
-    `FloatingActionButton`s for My Location and, on the home map alone, Record
-    dock above the sheet. The compass (`MapCompassButton`) is a drawn red-north
+    `MapFloatingActionButton` gives Junction Warnings, My Location and Record
+    the same shape, size and elevation. The shell saves the warnings switch
+    through `TrailWalkController` so it works away from the hike’s page. That
+    page keeps the speech and trail data notices and the voice retry action.
+    The compass (`MapCompassButton`) is a drawn red-north
     needle turned against the camera bearing in the draw phase, so rotating the
     map never recomposes it; TalkBack hears which of eight points the map faces.
     In heading-up, My Location shows a heading arrow rather than a compass, so
@@ -892,16 +896,15 @@ is in the KDoc of the types named here.
     then stops beneath the chips). `HomeChipTips` (`:core:model`) picks the tip
     and its host. *Make a trail* and *Offline maps* always open at the half
     detent, because both are used by tapping the map.
-  - `SheetHeader` (`:core:ui`) on every sheet screen: a title that wraps,
-    optional subtitle, the screen’s own actions, and its
-    `SheetContextActionRow`. A title that does not fit beside the actions takes
-    a second line; at large text, or when two lines are not enough, the actions
-    move to a row under the title instead. The whole header stays within 45% of
-    the window’s height, so in a short window (a landscape phone’s side panel)
-    a long name at large text ends in an ellipsis after the lines that fit and
-    the screen’s own list keeps the rest; tapping the title shows it whole in a
-    dialog. Photo viewers and the walk share editor keep their own bars, because
-    they draw over a photo instead of the sheet.
+  - Every sheet screen uses `SheetHeader` (`:core:ui`) for its title, optional
+    subtitle, actions, and `SheetContextActionRow`. By default the title wraps
+    beside the actions. If the title would wrap at large text sizes or take
+    more than two lines, the actions move below it. On the hike details screen,
+    the pinned name takes one line so the elevation chart stays in reach with
+    the map in view. The full name appears below the chart. The header uses at
+    most 45% of the window’s height. Shortened titles end in an ellipsis and
+    open in full in a dialog when tapped. Photo viewers and the walk share
+    editor keep their own bars because they draw over a photo.
   - The weather chip (`WeatherChipSlot`, `:feature:weather`) reaches the other
     features through the shell, which alone sees both: `ShellHomeScope.weatherChip`
     for the home sheet’s title in both lists, and `OpenHikesNavigator.weatherChip`
@@ -928,7 +931,7 @@ is in the KDoc of the types named here.
     `TrailPhotosOverlayState.openPhotoPin`).
   - Each screen builds its `SheetContextActions` from its own state and ViewModel.
     `SheetContextActionRow` draws them as tonal buttons, and over the map as
-    opaque 48dp pills. Junction warnings are a `FilterChip` in both.
+    opaque 48dp pills.
     For compact hike details, `HikeDetailMapActions` lets the top entry supply
     the shell’s row. Its measured height keeps the camera framing, floating
     controls, and expanded sheet clear of the chips. *Add Place* reaches

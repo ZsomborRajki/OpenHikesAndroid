@@ -43,6 +43,7 @@ import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
+import app.openhikes.core.ui.components.JunctionWarningsNotice
 import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
@@ -50,6 +51,7 @@ import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.rememberIs24HourClock
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.permission.PreciseLocationRequestEffect
 import app.openhikes.core.ui.permission.PreciseLocationRequests
@@ -95,6 +97,7 @@ fun HikeDetailRoute(
 ) {
     NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
     NavigateAfterWork(viewModel.savedWalks) { onOpenWalkSummary(hikeId, it) }
+    InteractionHapticsEffect(viewModel.haptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     val titleDraft = viewModel.titleDraft.collectAsCurrentValue()
@@ -297,11 +300,19 @@ fun HikeDetailScreen(
         HikeDetailTopBar(
             uiState = uiState,
             mapActions = mapActions,
-            sheetActions = uiState.sheetContextActions(onWalkAction, onPlaceAction, onPhotoAction),
+            sheetActions = uiState.sheetContextActions(onPlaceAction, onPhotoAction),
             onBack = onBack,
             onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) },
             weatherChip = weatherChip
         )
+        if (uiState.isWalkingThisHike && uiState.walkSession.isJunctionWarningsEnabled) {
+            JunctionWarningsNotice(
+                speechStatus = uiState.walkSession.junctionSpeechStatus,
+                coverage = uiState.walkSession.junctionCoverage,
+                onRetrySpeech = { onWalkAction(HikeWalkAction.RetryJunctionSpeech) },
+                modifier = Modifier.padding(horizontal = DetailHorizontalPadding, vertical = 4.dp)
+            )
+        }
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
         if (uiState.failedControlSaves.isNotEmpty()) {
             HikeControlSaveBanner(

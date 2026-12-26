@@ -51,6 +51,7 @@ import app.openhikes.core.ui.components.rememberDisplayName
 import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
 import app.openhikes.core.ui.navigation.RouteBackHandler
@@ -105,6 +106,7 @@ fun HikePlaceDetailRoute(
     },
     openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
+    InteractionHapticsEffect(viewModel.pinHaptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val editName = viewModel.editName.collectAsCurrentValue()
     val editNote = viewModel.editNote.collectAsCurrentValue()

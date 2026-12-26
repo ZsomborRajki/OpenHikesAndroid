@@ -278,6 +278,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     Hike*), and never a second way to begin beside it. My Location stays on
     every screen the map shows beside, and cycles free → follow → heading-up;
     any hand gesture on the map releases the camera.
+  - **Junction Warnings** sits above My Location while following a trail,
+    including pauses, even when the hike’s details are closed. It shares the
+    switch in Settings, which starts off.
   - A short **secondary toolbar** at the top trailing edge holds Map Modes, the
     compass only while the map is turned or tilted, and zoom buttons only on
     side-panel layouts (phones expose zoom as accessibility actions on the
@@ -294,9 +297,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     read but not used, by TalkBack or a keyboard either. *Offline Maps* opened
     over the map stays in the sheet, because countries are tapped there.
   - **Contextual actions** live in a scrolling row under the sheet screen’s title.
-    Only hike details on the compact bottom-sheet layout move the photo,
-    Add Place, and junction warning chips to the top of the map. Side panels
-    keep the row under the title. Share, Edit, and Delete stay in the sheet.
+    Only hike details on the compact bottom-sheet layout move the photo and
+    Add Place chips to the top of the map. Side panels keep the row under the
+    title. Share, Edit, and Delete stay in the sheet.
   - The **weather** is a small chip (icon and temperature) at the trailing end
     of the sheet’s title: on the home sheet in both lists, on a hike, on a
     community trail, and on the recording. Nothing about the weather floats over

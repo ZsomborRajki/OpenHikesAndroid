@@ -4,18 +4,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.testing.android.RecordingHapticFeedback
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -27,6 +33,54 @@ import org.robolectric.RobolectricTestRunner
 class HikeLibrarySortBarTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun historyAnswersEachToggleAndTheOrderOnlyAnswersANewChoice() {
+        val feedback = RecordingHapticFeedback()
+        val history = mutableStateOf(false)
+        val sort = mutableStateOf(HikeListSort.NEWEST)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                OpenHikesTheme(dynamicColor = false) {
+                    HikeLibrarySortBar(
+                        sort = sort.value,
+                        isCustomOrder = false,
+                        isReordering = false,
+                        canReorder = true,
+                        onSelectSort = { sort.value = it },
+                        onEnterReorderMode = {},
+                        onExitReorderMode = {},
+                        onOpenTotals = {},
+                        isHistoryShown = history.value,
+                        onToggleHistory = { history.value = !history.value }
+                    )
+                }
+            }
+        }
+
+        val toggle = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
+        toggle.performTouchInput { click() }
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.ToggleOn)
+        toggle.performClick()
+        val order = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON)
+        order.performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeSortOption(HikeListSort.NEWEST.rawValue)).performClick()
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.ToggleOn, HapticFeedbackType.ToggleOff).inOrder()
+
+        order.performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeSortOption(HikeListSort.LONGEST.rawValue)).performClick()
+        assertThat(sort.value).isEqualTo(HikeListSort.LONGEST)
+        // Restoring another selection without a tap must not play it.
+        history.value = true
+        sort.value = HikeListSort.ALPHABETICAL
+        composeRule.waitForIdle()
+        assertThat(feedback.types).containsExactly(
+            HapticFeedbackType.ToggleOn,
+            HapticFeedbackType.ToggleOff,
+            HapticFeedbackType.SegmentTick
+        ).inOrder()
+    }
 
     @Test
     fun theHistorySwitchStandsAsHighAsTheOrderAndTotalsAtDoubleText() {

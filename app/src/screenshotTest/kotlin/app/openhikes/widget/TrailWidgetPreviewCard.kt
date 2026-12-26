@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -159,7 +160,10 @@ private fun PreviewRecordingContent(
             footer = footer
         )
     }
-    val foot = rememberPreviewFoot(size, sizeClass, footer)
+    val plainFoot = rememberPreviewFoot(size, sizeClass, footer)
+    val map = rememberPreviewMap(size, plainFoot, snapshot.polyline, snapshot.polyline.lastOrNull(), isDarkTheme)
+    val foot = map.foot
+    val headerWeather = weather.takeIf { foot.showsTemperature }
     val traceBitmap = rememberPreviewTrailBitmap(
         polyline = snapshot.polyline,
         pauseIndices = snapshot.pauseIndices,
@@ -167,36 +171,21 @@ private fun PreviewRecordingContent(
         tintColorArgb = TrailWidgetBitmapRenderer.RECORDING_TINT_ARGB,
         size = size,
         sizeClass = sizeClass,
-        foot = foot,
-        isDarkTheme = isDarkTheme
+        map = map
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .semantics(mergeDescendants = true) { contentDescription = spoken }
-    ) {
-        Image(
-            bitmap = traceBitmap,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize()
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(sizeClass.paddingDp.dp)
+    PreviewMapLayout(map, traceBitmap, spoken) {
+        PreviewHeaderRow(
+            metrics = foot.headerChips(metrics, headerWeather, units.temperature, hasIndicator = true)
         ) {
-            PreviewHeaderRow(metrics = foot.headerChips(metrics, weather, units.temperature, hasIndicator = true)) {
-                PreviewRecordingLeading(
-                    isCapturingFixes = snapshot.isCapturingFixes,
-                    weather = weather,
-                    units = units
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            PreviewFooterLine(footer = footer, foot = foot, clockSeconds = clockSeconds)
+            PreviewRecordingLeading(
+                isCapturingFixes = snapshot.isCapturingFixes,
+                weather = headerWeather,
+                units = units
+            )
         }
+        Spacer(modifier = Modifier.weight(1f))
+        PreviewFooterLine(footer = footer, foot = foot, clockSeconds = clockSeconds)
     }
 }
 
@@ -249,7 +238,10 @@ private fun PreviewTrailContent(
     val spoken = remember(snapshot, metrics, weather, units, words, footer) {
         TrailWidgetFormatter.trailAccessibilityDescription(snapshot, metrics, weather, units, words, footer = footer)
     }
-    val foot = rememberPreviewFoot(size, sizeClass, footer, snapshot)
+    val plainFoot = rememberPreviewFoot(size, sizeClass, footer, snapshot)
+    val map = rememberPreviewMap(size, plainFoot, snapshot.polyline, snapshot.liveFix?.coordinate, isDarkTheme)
+    val foot = map.foot
+    val headerWeather = weather.takeIf { foot.showsTemperature }
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)
     val trailBitmap = rememberPreviewTrailBitmap(
         polyline = snapshot.polyline,
@@ -258,43 +250,25 @@ private fun PreviewTrailContent(
         tintColorArgb = tintColor,
         size = size,
         sizeClass = sizeClass,
-        foot = foot,
-        isDarkTheme = isDarkTheme,
+        map = map,
         markEnds = true,
         position = snapshot.widgetPosition,
         ribbon = snapshot.statsProfile?.let { PreviewRibbon(it, snapshot.shareBehind) }
     )
 
-    Box(modifier = Modifier.fillMaxSize().semantics(mergeDescendants = true) { contentDescription = spoken }) {
-        Image(
-            bitmap = trailBitmap,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize()
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = sizeClass.paddingDp.dp,
-                    top = sizeClass.paddingDp.dp,
-                    end = sizeClass.paddingDp.dp,
-                    bottom = foot.bottomPaddingDp.dp
-                )
-        ) {
-            val chips = foot.headerChips(metrics, weather, units.temperature)
-            PreviewHeaderRow(metrics = chips) { PreviewWeatherLabel(weather, units) }
-            Spacer(modifier = Modifier.weight(1f))
-            if (footer != null) PreviewFooterLine(footer = footer, foot = foot)
-            snapshot.barFraction?.let { fraction ->
-                if (footer != null) Spacer(modifier = Modifier.height(TrailWidgetFoot.SPACING_DP.dp))
-                PreviewProgressBar(
-                    fraction = fraction,
-                    widthDp = size.width.value - sizeClass.paddingDp * 2,
-                    tintColor = tintColor,
-                    isDarkTheme = isDarkTheme
-                )
-            }
+    PreviewMapLayout(map, trailBitmap, spoken) {
+        val chips = foot.headerChips(metrics, headerWeather, units.temperature)
+        PreviewHeaderRow(metrics = chips) { PreviewWeatherLabel(headerWeather, units) }
+        Spacer(modifier = Modifier.weight(1f))
+        if (footer != null) PreviewFooterLine(footer = footer, foot = foot)
+        snapshot.barFraction?.let { fraction ->
+            if (footer != null) Spacer(modifier = Modifier.height(TrailWidgetFoot.SPACING_DP.dp))
+            PreviewProgressBar(
+                fraction = fraction,
+                widthDp = size.width.value - sizeClass.paddingDp * 2,
+                tintColor = tintColor,
+                isDarkTheme = isDarkTheme
+            )
         }
     }
 }
@@ -331,6 +305,39 @@ private fun rememberPreviewFoot(
     }
 }
 
+@Composable
+private fun PreviewMapLayout(
+    map: TrailWidgetMap,
+    bitmap: ImageBitmap,
+    spoken: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val foot = map.foot
+    val padding = foot.sizeClass.paddingDp.dp
+    Box(modifier = Modifier.fillMaxSize().semantics(mergeDescendants = true) { contentDescription = spoken }) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize()
+        )
+        val size = (TrailWidgetFoot.CREDIT_DP / foot.textScale).sp
+        Text(
+            text = map.creditText,
+            modifier = Modifier.align(Alignment.BottomCenter).height(foot.creditHeightDp.dp),
+            style = TextStyle(fontSize = size, lineHeight = size * 1.2f, textAlign = TextAlign.Center),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = map.creditLines
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = padding, top = padding, end = padding, bottom = foot.bottomPaddingDp.dp),
+            content = content
+        )
+    }
+}
+
 /** What [TrailRibbonRenderer] draws along the card's bottom edge. */
 private data class PreviewRibbon(val profile: TrailStatsProfile, val behind: ClosedFloatingPointRange<Double>?)
 
@@ -344,8 +351,7 @@ private fun rememberPreviewTrailBitmap(
     tintColorArgb: Int,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
-    foot: TrailWidgetFoot,
-    isDarkTheme: Boolean,
+    map: TrailWidgetMap,
     markEnds: Boolean = false,
     position: TrailWidgetPosition? = null,
     ribbon: PreviewRibbon? = null
@@ -354,9 +360,10 @@ private fun rememberPreviewTrailBitmap(
     val ground = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     return remember(
-        polyline, pauseIndices, liveFix, tintColorArgb, size, sizeClass, foot, isDarkTheme, markEnds, position,
+        polyline, pauseIndices, liveFix, tintColorArgb, size, sizeClass, map, markEnds, position,
         ribbon, density, ground, secondary
     ) {
+        val foot = map.foot
         val widthPx = (size.width.value * density).roundToInt()
         val heightPx = (size.height.value * density).roundToInt()
         val line = TrailWidgetBitmapRenderer.renderTrailBitmap(
@@ -370,18 +377,19 @@ private fun rememberPreviewTrailBitmap(
             insetPx = (sizeClass.paddingDp + TrailWidgetFoot.LINE_EXTRA_INSET_DP) * density,
             insetTopPx = foot.lineTopInsetDp * density,
             insetBottomPx = foot.lineBottomInsetDp * density,
-            isDarkTheme = isDarkTheme,
+            map = map,
             markEnds = markEnds,
             position = position
         )
         val ribbonPx = (foot.ribbonHeightDp * density).roundToInt()
+        val ribbonTop = heightPx - ribbonPx - (foot.creditHeightDp * density).roundToInt()
         val sideInsetPx = sizeClass.paddingDp * density
         val ribbonLayers = ribbon?.let { (profile, behind) ->
             listOfNotNull(
                 TrailStatsBitmapRenderer.Layer(
                     TrailRibbonRenderer.renderGround(profile, widthPx, ribbonPx, sideInsetPx, density),
                     tintArgb = secondary,
-                    topPx = heightPx - ribbonPx
+                    topPx = ribbonTop
                 ),
                 behind?.let {
                     TrailStatsBitmapRenderer.Layer(
@@ -394,7 +402,7 @@ private fun rememberPreviewTrailBitmap(
                             sideInsetPx,
                             density
                         ),
-                        topPx = heightPx - ribbonPx
+                        topPx = ribbonTop
                     )
                 }
             )

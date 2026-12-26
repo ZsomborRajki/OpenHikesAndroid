@@ -14,7 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -58,6 +60,7 @@ import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.WalkShareWidgetPlacement
+import app.openhikes.core.testing.android.RecordingHapticFeedback
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
@@ -166,6 +169,8 @@ class WalkShareScreenTest {
             val card = cardBounds()
             assertThat((card.width / card.height).toDouble()).isWithin(0.01).of(format.aspect)
         }
+        // Story was already selected. Only the two changes tick.
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.SegmentTick, HapticFeedbackType.SegmentTick)
         bitmap.recycle()
     }
 
@@ -321,6 +326,7 @@ class WalkShareScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.walkShareLineColorOption(WalkShareLineColor.BLACK.rawValue))
             .performClick()
         assertThat(state.layout.lineColor).isEqualTo(WalkShareLineColor.BLACK)
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.SegmentTick, HapticFeedbackType.SegmentTick)
 
         routeBox.performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_CONTROLS).assertDoesNotExist()
@@ -355,9 +361,13 @@ class WalkShareScreenTest {
         }
         assertThat(statsNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
             .isEqualTo(settledPlacement)
+        statsNode.performTouchInput { moveBy(Offset(x = 4.dp.toPx(), y = 0f)) }
+        composeRule.waitForIdle()
+        assertThat(feedback.types).containsExactly(HapticFeedbackType.GestureThresholdActivate)
         statsNode.performTouchInput { up() }
 
         val after = statsNode.getUnclippedBoundsInRoot()
+        assertThat(feedback.types).hasSize(1)
         assertThat(after.left).isGreaterThan(before.left)
         assertThat(state.layout.stats.center.x).isEqualTo(1.0)
         assertThat(after.right.value).isWithin(1.5f).of(card.right.value - card.width.value * 0.045f)
@@ -574,9 +584,13 @@ class WalkShareScreenTest {
         }
     }
 
+    private val feedback = RecordingHapticFeedback()
+
     private fun setEditor(content: @Composable () -> Unit) {
         composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) { content() }
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                OpenHikesTheme(dynamicColor = false) { content() }
+            }
         }
     }
 

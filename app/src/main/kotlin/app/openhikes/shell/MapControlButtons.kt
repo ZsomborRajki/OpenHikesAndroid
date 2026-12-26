@@ -21,11 +21,13 @@ import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -34,6 +36,7 @@ import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.MapControlButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -96,6 +99,62 @@ internal fun MapSecondaryToolbar(
     }
 }
 
+/** The right-hand map buttons share a full-size painted target, shape and shadow. */
+@Composable
+internal fun MapFloatingActionButton(
+    onClick: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+        modifier = modifier.size(MapActionSize),
+        content = content
+    )
+}
+
+/** A fork on the trail. A failed voice leaves warnings selected so a tap still turns them off. */
+@Composable
+internal fun JunctionWarningsButton(
+    isOn: Boolean,
+    speechStatus: JunctionSpeechStatus,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val unavailable = isOn && speechStatus.isUnavailable
+    val unavailableLabel = stringResource(CoreUiR.string.sheet_action_junction_warnings_unavailable_state)
+    MapFloatingActionButton(
+        onClick = onToggle,
+        containerColor = when {
+            unavailable -> colors.errorContainer
+            isOn -> colors.primary
+            else -> colors.mapControlSurface
+        },
+        contentColor = when {
+            unavailable -> colors.onErrorContainer
+            isOn -> colors.onPrimary
+            else -> colors.onSurface
+        },
+        modifier = modifier
+            .semantics {
+                selected = isOn
+                if (unavailable) stateDescription = unavailableLabel
+            }
+            .testTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(if (unavailable) OpenHikesIcons.Warning else OpenHikesIcons.PoiJunction),
+            contentDescription = stringResource(CoreUiR.string.sheet_action_junction_warnings)
+        )
+    }
+}
+
 /**
  * The home map alone offers this button to start recording a hike. Hidden while a recording
  * is under way, when the activity capsule takes over. Tapped before the launch knows what the last
@@ -110,13 +169,11 @@ internal fun RecordFloatingButton(
     val isWaiting by isWaitingFlow.collectAsStateWithLifecycle()
     val label = stringResource(R.string.action_record_hike)
     val waitingState = stringResource(CoreUiR.string.offline_download_status_checking)
-    FloatingActionButton(
+    MapFloatingActionButton(
         onClick = onOpenRecording,
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
         modifier = modifier
-            .size(MapActionSize)
             .semantics { if (isWaiting) stateDescription = waitingState }
             .testTag(OpenHikesTestTags.RECORD_BUTTON)
     ) {

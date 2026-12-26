@@ -29,6 +29,7 @@ import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlBorder
 import app.openhikes.core.designsystem.theme.mapControlSurface
+import app.openhikes.core.ui.haptics.withToggleHaptics
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
 
@@ -99,7 +100,7 @@ internal fun HomeChipRow(
             CommunityChip(
                 isSelected = chips.isCommunitySelected,
                 floatsOverMap = floatsOverMap,
-                onToggle = chips.onToggleCommunity
+                onToggle = withToggleHaptics(chips.isCommunitySelected, chips.onToggleCommunity)
             )
         }
         HomeShortcutChip(

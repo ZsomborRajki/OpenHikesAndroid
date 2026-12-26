@@ -25,6 +25,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -340,6 +341,29 @@ class HikeLibraryViewModelTest {
                 .inOrder()
 
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun onlyAReorderThatWasSavedPlaysTheMove() = runTest {
+        val repo = FakeHikeRepository(sampleSortTestHikes().toList())
+        val viewModel = createSortViewModel(repo, FakeRecordingController())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        viewModel.moveHaptics.test {
+            viewModel.onEnterReorderMode()
+            viewModel.onMoveHike(0, -1)
+            repo.nextOrderFailure = IOException("Disk locked")
+            viewModel.onMoveHike(1, 0)
+            advanceUntilIdle()
+            expectNoEvents()
+
+            viewModel.onMoveHike(1, 0)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(InteractionHaptic.MOVED)
+            viewModel.onExitReorderMode()
+            advanceUntilIdle()
+            expectNoEvents()
         }
     }
 

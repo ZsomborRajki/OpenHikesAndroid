@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -111,6 +112,39 @@ class OfflineMapsJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("group-US-US-CO")
             composeRule.onNodeWithText("Colorado").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun offlineSearchMatchesTheMapSearchHeight() {
+        assertSearchHeightsMatch()
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun offlineSearchMatchesTheMapSearchHeightWithLargeText() {
+        assertSearchHeightsMatch()
+    }
+
+    private fun assertSearchHeightsMatch() {
+        ActivityScenario.launch<MainActivity>(seededIntent()).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), JOURNEY_WAIT_MILLIS)
+            val mapSearch = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+            // Compare the visible pills, excluding the padding inside Material's text fields.
+            val mapHeight = mapSearch.fetchSemanticsNode().boundsInRoot.height
+
+            openOfflineMapsFromToolbar()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            val offlineSearch = composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH)
+            assertThat(offlineSearch.fetchSemanticsNode().boundsInRoot.height).isEqualTo(mapHeight)
+            offlineSearch.performTextReplacement("Austria")
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_CLEAR_SEARCH).assertIsDisplayed()
+            assertThat(offlineSearch.fetchSemanticsNode().boundsInRoot.height).isEqualTo(mapHeight)
         }
     }
 

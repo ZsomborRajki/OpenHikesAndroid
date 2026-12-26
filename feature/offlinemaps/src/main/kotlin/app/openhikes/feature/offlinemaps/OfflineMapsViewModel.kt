@@ -27,6 +27,8 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineRemoval
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.hapticsOnChange
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -112,6 +114,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
     private val selectedCountryIdState = MutableStateFlow<String?>(null)
     private val expandedGroupsState = MutableStateFlow<Set<String>>(emptySet())
     private val scrollRevealState = MutableStateFlow<Pair<String?, Long>>(null to 0L)
+    internal val countryHaptics = scrollRevealState.hapticsOnChange(InteractionHaptic.TARGET_HIT)
     private val retryingHoldingsState = MutableStateFlow(false)
     private val retryingCatalogState = MutableStateFlow(false)
 

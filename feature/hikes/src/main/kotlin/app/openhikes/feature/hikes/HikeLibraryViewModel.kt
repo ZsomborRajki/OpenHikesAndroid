@@ -25,6 +25,8 @@ import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.outlinesByHike
+import app.openhikes.core.ui.haptics.InteractionHaptic
+import app.openhikes.core.ui.haptics.InteractionHaptics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -181,6 +183,9 @@ class HikeLibraryViewModel @Inject constructor(
         initialValue = HikeLibraryUiState(isLoaded = false)
     )
 
+    private val moveFeedback = InteractionHaptics()
+    internal val moveHaptics = moveFeedback.changes
+
     private val lineSketches = HikeLineSketchCache.forLibrary()
 
     /**
@@ -211,6 +216,7 @@ class HikeLibraryViewModel @Inject constructor(
                         val result = hikeRepository.saveCustomHikeOrder(action.orderedIds)
                         if (result.isSuccess) {
                             hasSavedCustomOrder = true
+                            moveFeedback.signal(InteractionHaptic.MOVED)
                             actionErrorState.value = null
                         } else {
                             actionErrorState.value = SORT_ERROR_KEY

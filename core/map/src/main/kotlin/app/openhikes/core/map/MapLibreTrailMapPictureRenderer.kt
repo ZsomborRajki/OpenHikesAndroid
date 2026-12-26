@@ -38,15 +38,15 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
     override val attribution: MapAttribution = MapAttribution.forMapPictures
 
     override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
-        val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) sourceSpec(request.view) else null
-        return sourceSpec?.let { spec -> drawer.draw(offscreenRequest(request, spec)) }
+        if (request.pixelWidth <= 0 || request.pixelHeight <= 0) return null
+        return sourceSpec(request.view, request.onDeviceOnly())?.let { drawer.draw(offscreenRequest(request, it)) }
     }
 
-    private suspend fun sourceSpec(view: WalkShareMapView): OpenHikesVectorSourceSpec? {
+    private suspend fun sourceSpec(view: WalkShareMapView, onDeviceOnly: Boolean): OpenHikesVectorSourceSpec? {
         val active = vectorTileArchivesManager.activeSource.value
         return trailMapPictureSourceSpec(
             view = view,
-            allowsNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed,
+            allowsNetwork = !onDeviceOnly && tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed,
             active = active,
             offline = offlineTileArchives
         ) ?: heldMapPictureSourceSpec(view, active, offlineTileArchives.archiveRevision.value) { square ->
@@ -62,7 +62,8 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
                     WalkShareMapLook.DARK -> OpenHikesVectorPaletteId.DARK
                 },
                 reliefStyle = null,
-                sourceSpec = sourceSpec
+                sourceSpec = sourceSpec,
+                onDeviceOnly = request.onDeviceOnly
             ),
             center = request.view.center,
             zoom = request.view.zoom,

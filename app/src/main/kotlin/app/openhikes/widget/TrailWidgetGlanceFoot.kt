@@ -25,11 +25,13 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.semantics.contentDescription
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.openhikes.R
@@ -72,7 +74,7 @@ internal fun GlanceRibbon(snapshot: SharedTrailSnapshot, tintColor: Int, foot: T
     val heightPx = pixels.heightPx
     val sideInsetPx = foot.sizeClass.paddingDp * density
     val ribbonModifier = GlanceModifier.fillMaxWidth().height(foot.ribbonHeightDp.dp)
-    Column(modifier = GlanceModifier.fillMaxSize()) {
+    Column(modifier = GlanceModifier.fillMaxSize().padding(bottom = foot.creditHeightDp.dp)) {
         Spacer(modifier = GlanceModifier.defaultWeight())
         Box(modifier = ribbonModifier) {
             Image(
@@ -103,6 +105,24 @@ internal fun GlanceRibbon(snapshot: SharedTrailSnapshot, tintColor: Int, foot: T
                 )
             }
         }
+    }
+}
+
+/** A map label at the picture's scale, in the launcher's text color. Keep provider names whole. */
+@Composable
+internal fun GlanceMapCredit(map: TrailWidgetMap) {
+    val foot = map.foot
+    Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Text(
+            text = map.creditText,
+            style = TextStyle(
+                color = GlanceTheme.colors.onSurfaceVariant,
+                fontSize = (TrailWidgetFoot.CREDIT_DP / foot.textScale).sp,
+                textAlign = TextAlign.Center
+            ),
+            modifier = GlanceModifier.fillMaxWidth().height(foot.creditHeightDp.dp),
+            maxLines = map.creditLines
+        )
     }
 }
 

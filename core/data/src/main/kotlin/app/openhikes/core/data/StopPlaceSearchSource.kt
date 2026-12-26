@@ -24,8 +24,8 @@ import kotlinx.coroutines.withContext
  */
 interface StopPlaceSearchSource {
     /**
-     * Places that go by [query], looked for in [biasRegion] first (what the map shows, or `null` before
-     * it shows anything) and worldwide as well only when none it finds is there.
+     * Places that go by [query], with the same preference for [biasRegion] and the same retries
+     * as home map search.
      */
     suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer
 
@@ -73,7 +73,7 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         if (launchConfigHolder.current.value.isUiTesting) {
             return TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
         }
-        return when (val answer = placeLookup.find(query, biasRegion, MAX_SEARCH_RESULTS)) {
+        return when (val answer = placeLookup.find(query, biasRegion)) {
             is ForwardPlaceAnswer.Places -> if (answer.places.isEmpty()) {
                 TrailStopSearchAnswer.Failed(MapSearchFailureReason.NO_RESULTS)
             } else {
@@ -129,7 +129,6 @@ internal class AndroidStopPlaceSearchSource internal constructor(
     }
 
     private companion object {
-        const val MAX_SEARCH_RESULTS = 8
         const val FARTHEST_STOP_NAME_METERS = 1_000.0
     }
 }
