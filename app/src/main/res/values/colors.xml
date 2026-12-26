@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="launch_background">@android:color/system_surface_light</color>
     <!-- Launcher shortcut icons: the theme’s pine green on a pale tonal disc. -->
     <color name="shortcut_icon_background">#DCEFE2</color>
     <color name="shortcut_icon_glyph">#1B5E3A</color>
