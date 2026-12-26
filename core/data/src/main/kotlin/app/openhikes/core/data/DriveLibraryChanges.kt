@@ -26,6 +26,18 @@ class DriveLibraryChanges @Inject constructor() {
     @Volatile
     var editing: Set<HikeId> = emptySet()
 
+    // A detail screen can hold a draft even when another route covers it. Each open copy
+    // releases only its own draft, independently of the shell's route editors.
+    private val renames = MutableStateFlow<Map<Any, HikeId>>(emptyMap())
+
+    fun beginRename(id: HikeId): AutoCloseable {
+        val owner = Any()
+        renames.update { it + (owner to id) }
+        return AutoCloseable { renames.update { it - owner } }
+    }
+
+    fun isEditing(id: HikeId): Boolean = id in editing || id in renames.value.values
+
     internal fun removed(id: HikeId) = pending.update { it + id }
 
     fun handled(ids: Set<HikeId>) = pending.update { it - ids }

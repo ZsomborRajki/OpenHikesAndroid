@@ -7,6 +7,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.data.DriveLibraryChanges
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkProgressState
@@ -679,6 +680,34 @@ class HikeDetailViewModelTest {
         }
     }
 
+    @Test
+    fun driveWaitsForEachInlineRenameUntilSavedCancelledOrCleared() = runTest {
+        val changes = DriveLibraryChanges()
+        val hike = sampleDetailHike()
+        val repo = FakeHikeRepository(listOf(hike))
+        val first = createViewModel(hike, repo, driveChanges = changes)
+        val second = createViewModel(hike, repo, driveChanges = changes)
+        val store = ViewModelStore().apply { put("second", second) }
+        assertThat(changes.isEditing(hike.id)).isFalse()
+
+        first.onStartRename()
+        first.onTitleDraftChange("Sunny Loop")
+        repo.nextRenameFailure = IOException()
+        first.onCommitRename()
+        advanceUntilIdle()
+        assertThat(changes.isEditing(hike.id)).isTrue()
+        first.onCommitRename()
+        advanceUntilIdle()
+        assertThat(changes.isEditing(hike.id)).isFalse()
+
+        first.onStartRename()
+        second.onStartRename()
+        first.onCancelRename()
+        assertThat(changes.isEditing(hike.id)).isTrue()
+        store.clear()
+        assertThat(changes.isEditing(hike.id)).isFalse()
+    }
+
     private fun createViewModel(
         hike: Hike,
         repo: FakeHikeRepository = FakeHikeRepository(listOf(hike)),
@@ -694,8 +723,10 @@ class HikeDetailViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource: RouteElevationSource = FakeRouteElevationSource(isAvailable = false),
         launchConfigHolder: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false)
+        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false),
+        driveChanges: DriveLibraryChanges = DriveLibraryChanges()
     ): HikeDetailViewModel = HikeDetailViewModel(
+        driveChanges = driveChanges,
         savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,

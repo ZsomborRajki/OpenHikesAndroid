@@ -132,9 +132,21 @@ class HttpDriveFilesTest {
         assertThat(server.requestCount).isEqualTo(4)
     }
 
-    private fun TestScope.client() = HttpDriveFiles(
+    @Test
+    fun aNetworkDenialBetweenPagesStopsBeforeTheNextRequest() = runTest {
+        var decisions = 0
+        val drive = client { ++decisions == 1 }
+        server.enqueue(MockResponse(body = """{"files":[],"nextPageToken":"next"}"""))
+        server.enqueue(MockResponse(body = """{"files":[]}"""))
+
+        assertThat(runCatching { drive.list(grant) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    private fun TestScope.client(requestAllowed: suspend () -> Boolean = { true }) = HttpDriveFiles(
         OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
         UnconfinedTestDispatcher(testScheduler),
-        server.url("/")
+        server.url("/"),
+        requestAllowed
     )
 }

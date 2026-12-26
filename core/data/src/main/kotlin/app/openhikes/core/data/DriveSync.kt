@@ -30,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,7 +121,27 @@ internal class DefaultDriveSync @Inject constructor(
         when {
             !session.library.isDurable() -> show(DriveSyncStatus.LIBRARY_UNAVAILABLE)
             !session.network.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed -> show(DriveSyncStatus.RETRY)
-            else -> authorize(saved, interactive)?.let { transferWithRefresh(saved, it) }
+            else -> authorize(saved, interactive)?.let { transferWhileAllowed(session, saved, it) }
+        }
+    }
+
+    /** Consent can outlast the first network decision. Cancel even a blocked upload on a later denial. */
+    private suspend fun transferWhileAllowed(
+        session: DriveServices,
+        saved: DriveConnection?,
+        access: DriveGrant.Access
+    ) = coroutineScope {
+        val network = session.network
+        if (!network.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed) throw IOException()
+        val observer = launch {
+            network.conditions.collect {
+                if (!network.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed) throw IOException()
+            }
+        }
+        try {
+            transferWithRefresh(saved, access)
+        } finally {
+            observer.cancel()
         }
     }
 

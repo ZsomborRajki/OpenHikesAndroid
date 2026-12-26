@@ -263,6 +263,49 @@ class DefaultDriveSyncTest {
         assertThat(store.connection).isNull()
     }
 
+    @Test
+    fun dataSaverTurningOnDuringConsentHoldsAllDriveTransfers() = runTest {
+        val sync = service()
+        val request = prompt()
+        auth.requestGrant = { DriveGrant.Consent(request) }
+        sync.connect()
+        runCurrent()
+        assertThat(sync.takeConsent(request)).isTrue()
+
+        network.setConditions(TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true))
+        sync.answerConsent(Intent())
+        runCurrent()
+
+        assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.RETRY)
+        assertThat(store.connection).isNull()
+        assertThat(passes).isEmpty()
+        assertThat(files.lists).isEqualTo(0)
+    }
+
+    @Test
+    fun dataSaverCancelsABlockedTransferAndKeepsTheLastSyncTime() = runTest {
+        val sync = service()
+        store.connection = saved
+        var cancelled = false
+        files.beforeList = {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }
+        sync.onAppForegrounded()
+        runCurrent()
+        assertThat(files.lists).isEqualTo(1)
+
+        network.setConditions(TileNetworkConditions(isMetered = true, isDataSaverEnabled = true))
+        runCurrent()
+
+        assertThat(cancelled).isTrue()
+        assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.RETRY)
+        assertThat(store.connection).isEqualTo(saved)
+    }
+
     private fun prompt(): PendingIntent {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return PendingIntent.getActivity(

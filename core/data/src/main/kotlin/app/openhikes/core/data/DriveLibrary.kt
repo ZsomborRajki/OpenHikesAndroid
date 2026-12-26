@@ -118,7 +118,7 @@ internal class DriveLibrary @Inject constructor(
         if (inUse(id) || state?.walkInProgressJson != null || state?.ownsRecordingDraft == true) throw DriveHikeBusy()
     }
 
-    private fun inUse(id: String) = controller.isActive(HikeId(id)) || HikeId(id) in changes.editing
+    private fun inUse(id: String) = controller.isActive(HikeId(id)) || changes.isEditing(HikeId(id))
 
     private suspend fun checkUnchanged(before: LocalDriveHike, existing: HikeEntity?) {
         val replaced = (existing == null) != (before.hike == null) || revisions.get(before.id) != before.revision

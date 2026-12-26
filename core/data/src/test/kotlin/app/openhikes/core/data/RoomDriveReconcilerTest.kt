@@ -339,7 +339,11 @@ class RoomDriveReconcilerTest {
         second.active = false
         second.changes.editing = setOf(HikeId("hill"))
         second.expectRetry()
+        val rename = second.changes.beginRename(HikeId("hill"))
         second.changes.editing = emptySet()
+        second.expectRetry()
+        assertThat(second.deleted).isEmpty()
+        rename.close()
         second.local.upsertWalkInProgress("hill", "local")
         second.expectRetry()
         assertThat(second.hikes.getHikeById("hill")).isNotNull()

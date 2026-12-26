@@ -8,6 +8,7 @@ import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.model.DriveAccount
+import app.openhikes.core.model.TileNetworkPurpose
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -32,11 +33,17 @@ import okhttp3.Response
 class HttpDriveFiles internal constructor(
     http: OkHttpClient,
     private val io: CoroutineDispatcher,
-    private val base: HttpUrl
+    private val base: HttpUrl,
+    private val requestAllowed: suspend () -> Boolean
 ) : DriveFiles {
     @Inject
-    constructor(@DownloadOkHttpClient http: OkHttpClient, @IoDispatcher io: CoroutineDispatcher) :
-        this(http, io, "https://www.googleapis.com/".toHttpUrl())
+    constructor(
+        @DownloadOkHttpClient http: OkHttpClient,
+        @IoDispatcher io: CoroutineDispatcher,
+        network: TileNetworkPolicy
+    ) : this(http, io, "https://www.googleapis.com/".toHttpUrl(), {
+        network.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
+    })
 
     private val client = http.newBuilder()
         .followRedirects(false)
@@ -138,6 +145,8 @@ class HttpDriveFiles internal constructor(
             .header("Authorization", "Bearer ${access.token}")
             .apply(method)
             .build()
+        // A listing or resumable upload may span multiple requests on different networks.
+        if (!requestAllowed()) throw IOException("Drive request blocked by network policy")
         client.executeCancellably(request) { response ->
             when {
                 response.code == UNAUTHORIZED -> throw DriveAccessDeniedException()
