@@ -23,7 +23,6 @@ import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailDifficultyBreakdown
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailSurfaceBreakdown
-import app.openhikes.core.ui.components.JunctionWarningsAction
 import app.openhikes.core.ui.components.SheetContextActions
 
 /**
@@ -242,7 +241,6 @@ sealed interface HikeWalkAction {
 
     /** *Share Picture*: the card of [walkId], the hike's latest walk. */
     data class OpenWalkShare(val walkId: String) : HikeWalkAction
-    data object ToggleJunctionWarnings : HikeWalkAction
     data object RetryJunctionSpeech : HikeWalkAction
 }
 
@@ -266,14 +264,12 @@ sealed interface HikePhotoAction {
 }
 
 /**
- * Chip-row actions for the hike sheet: photos and Add Place once the hike has loaded, and the
- * junction warnings toggle while this is the trail being followed.
+ * Photo and Add Place actions once the hike has loaded.
  *
  * Built anew from each state, so its callbacks are [SendAction]s: they compare by value, the actions
  * of two states that offer the same chips are equal, and the header is left alone.
  */
 internal fun HikeDetailUiState.sheetContextActions(
-    onWalkAction: (HikeWalkAction) -> Unit,
     onPlaceAction: (HikePlaceAction) -> Unit,
     onPhotoAction: (HikePhotoAction) -> Unit
 ): SheetContextActions = SheetContextActions(
@@ -281,19 +277,7 @@ internal fun HikeDetailUiState.sheetContextActions(
     onTakePhoto = SendAction(onPhotoAction, HikePhotoAction.TakePhoto),
     onAddPhotosFromLibrary = SendAction(onPhotoAction, HikePhotoAction.AddPhotosFromLibrary),
     showAddPlace = hike != null,
-    onAddPlace = SendAction(onPlaceAction, HikePlaceAction.AddPlaceOnMap),
-    junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
-        JunctionWarningsAction(
-            isEnabled = shownControlValues[HikeControl.JUNCTION_WARNINGS]
-                ?: walkSession.isJunctionWarningsEnabled,
-            onToggle = SendAction(onWalkAction, HikeWalkAction.ToggleJunctionWarnings),
-            speechStatus = walkSession.junctionSpeechStatus,
-            coverage = walkSession.junctionCoverage,
-            onRetrySpeech = SendAction(onWalkAction, HikeWalkAction.RetryJunctionSpeech)
-        )
-    } else {
-        null
-    }
+    onAddPlace = SendAction(onPlaceAction, HikePlaceAction.AddPlaceOnMap)
 )
 
 /** The choice to hand off a GPX whose encoded bytes or points exceed the import limit. */

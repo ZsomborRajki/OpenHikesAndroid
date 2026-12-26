@@ -640,7 +640,7 @@ class HikeDetailViewModelTest {
     }
 
     @Test
-    fun exposesJunctionSpeechStatusInContextActionsAndForwardsRetrySpeech() = runTest {
+    fun exposesTheWalksJunctionSpeechStatusAndForwardsRetrySpeech() = runTest {
         val hike = sampleDetailHike()
         val walkController = FakeTrailWalkController()
         val viewModel = createViewModel(hike = hike, walkController = walkController)
@@ -650,26 +650,21 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
 
             viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
-            viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
             advanceUntilIdle()
             walkController.setSession(
                 walkController.sessionState.value.copy(
+                    isJunctionWarningsEnabled = true,
                     junctionSpeechStatus = JunctionSpeechStatus.FAILED
                 )
             )
             advanceUntilIdle()
 
-            val failedActions = expectMostRecentItem().sheetContextActions(
-                onWalkAction = { action -> viewModel.onWalkAction(action) { _, _ -> } },
-                onPlaceAction = {},
-                onPhotoAction = {}
-            )
-            val failedWarnings = checkNotNull(failedActions.junctionWarnings)
-            assertThat(failedWarnings.isEnabled).isTrue()
-            assertThat(failedWarnings.speechStatus).isEqualTo(JunctionSpeechStatus.FAILED)
+            val failedWalk = expectMostRecentItem().walkSession
+            assertThat(failedWalk.isJunctionWarningsEnabled).isTrue()
+            assertThat(failedWalk.junctionSpeechStatus).isEqualTo(JunctionSpeechStatus.FAILED)
 
             walkController.nextRetryJunctionSpeechStatus = JunctionSpeechStatus.READY
-            failedWarnings.onRetrySpeech()
+            viewModel.onWalkAction(HikeWalkAction.RetryJunctionSpeech) { _, _ -> }
             advanceUntilIdle()
 
             assertThat(walkController.retryJunctionSpeechCalls).isEqualTo(1)

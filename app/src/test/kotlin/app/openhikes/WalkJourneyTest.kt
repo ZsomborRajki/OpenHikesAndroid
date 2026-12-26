@@ -7,7 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -15,7 +17,9 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
@@ -133,6 +138,7 @@ class WalkJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_STARTED_PILL), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_PHASE).assertIsDisplayed()
             assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+            awaitJunctionButtonAboveLocation()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_STARTED_PILL_DISMISS).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_STARTED_PILL), WAIT_TIMEOUT_MILLIS)
@@ -496,30 +502,73 @@ class WalkJourneyTest {
     }
 
     @Test
-    fun junctionWarningsMapButtonAppearsDuringWalkAndTogglesSelection() {
+    fun junctionWarningsMoveWithTheMapAndRemainUsableWhenPausedOrAwayFromDetails() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            val warnings = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
+            warnings.assertDoesNotExist()
             openSeededHikeDetailAndWaitForFollowFeed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertDoesNotExist()
+            warnings.assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            awaitJunctionButtonAboveLocation()
+            warnings.assertIsNotSelected().performTouchInput { click() }
+            composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.isJunctionWarningsEnabled }
+            warnings.assertIsSelected()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasText("Resume Hike"), WAIT_TIMEOUT_MILLIS)
+            warnings.assertIsDisplayed().assertIsSelected().performClick()
+            composeRule.waitUntilMainLooperShows { !trailWalkController.sessionState.value.isJunctionWarningsEnabled }
+            warnings.assertIsNotSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasText("Pause Hike"), WAIT_TIMEOUT_MILLIS)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+            awaitJunctionButtonAboveLocation()
+            warnings.assertIsNotSelected().performClick()
+            composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.isJunctionWarningsEnabled }
+            warnings.assertIsSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STOP).performClick()
             composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_END_CONFIRM_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_END_CONFIRM_BUTTON).performClick()
+            composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsNotSelected()
-
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
-            composeRule.waitUntilMainLooperShows {
-                trailWalkController.sessionState.value.isJunctionWarningsEnabled
-            }
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsSelected()
-
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
-            composeRule.waitUntilMainLooperShows {
-                !trailWalkController.sessionState.value.isJunctionWarningsEnabled
-            }
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsNotSelected()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun aWalkInTheSidePanelHasOneJunctionButtonOnTheMap() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            openSeededHikeDetailAndWaitForFollowFeed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            awaitJunctionButtonAboveLocation()
+            composeRule.onNodeWithText("Junction Warnings").assertDoesNotExist()
+        }
+    }
+
+    private fun awaitJunctionButtonAboveLocation() {
+        val tag = OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON
+        composeRule.waitUntilExactlyOneExists(hasTestTag(tag), WAIT_TIMEOUT_MILLIS)
+        val button = composeRule.onNodeWithTag(tag)
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("Junction Warnings")
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
+            .getUnclippedBoundsInRoot()
+        val location = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        val attribution = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertThat(button.right).isEqualTo(location.right)
+        assertThat(button.bottom).isLessThan(location.top)
+        assertThat(button.bottom).isLessThan(attribution.top)
+        assertThat(button.left).isGreaterThan(attribution.right)
     }
 
     @Test
@@ -534,13 +583,15 @@ class WalkJourneyTest {
             )
 
             junctionVoice.setSpeechStatus(JunctionSpeechStatus.FAILED)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
                 WAIT_TIMEOUT_MILLIS
             )
-            // The chip, and the notice with it, show warnings on the moment the chip is tapped, but the
-            // walk turns them on only once the setting is stored, and ignores Retry until then.
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
+                .assertIsSelected()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Speech unavailable"))
             composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.isJunctionWarningsEnabled }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).performClick()
 
@@ -578,6 +629,7 @@ class WalkJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
             assertThat(trailWalkController.sessionState.value.isWalkActive).isFalse()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertDoesNotExist()
         }
     }
 

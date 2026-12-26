@@ -64,6 +64,7 @@ private val EmptyHikerPositionFlow: StateFlow<HikerPosition?> = MutableStateFlow
 private val EmptyHikerTrackingModeFlow: StateFlow<HikerTrackingMode> = MutableStateFlow(HikerTrackingMode.FREE)
 private val EmptyPlaceMarkerFlow: StateFlow<MapPlaceMarker?> = MutableStateFlow(null)
 private val EmptyWalkTimeLeftFlow: StateFlow<MapWalkTimeLeft?> = MutableStateFlow(null)
+private val NoJunctionSaveFailure: StateFlow<Boolean> = MutableStateFlow(false)
 
 @Immutable
 internal data class ShellFloatingChromeBundle(
@@ -125,7 +126,10 @@ internal data class ShellWalkDialogCallbacks(
     val onConfirmEndWalkForRecording: (AskedWalkKey) -> Unit = {},
     val onCancelEndWalkForRecording: () -> Unit = {},
     val onKeepFollowingOffTrail: (AskedWalkKey) -> Unit = {},
-    val onRecordInsteadFromOffTrail: (AskedWalkKey) -> Unit = {}
+    val onRecordInsteadFromOffTrail: (AskedWalkKey) -> Unit = {},
+    val junctionSaveFailed: StateFlow<Boolean> = NoJunctionSaveFailure,
+    val onRetryJunctionSave: () -> Unit = {},
+    val onDismissJunctionSaveError: () -> Unit = {}
 )
 
 /**
@@ -546,6 +550,12 @@ private fun ShellWalkDialogs(
     isRecordingActive: Boolean,
     walkDialogs: ShellWalkDialogCallbacks
 ) {
+    // A settings write can finish after the walk ends.
+    JunctionWarningsSaveError(
+        failed = walkDialogs.junctionSaveFailed,
+        onRetry = walkDialogs.onRetryJunctionSave,
+        onDismiss = walkDialogs.onDismissJunctionSaveError
+    )
     val activeWalk = walkSession.activeWalkKey
     if (isRecordingActive || activeWalk == null) return
     val endPrompt = walkDialogs.endWalkForRecordingPrompt

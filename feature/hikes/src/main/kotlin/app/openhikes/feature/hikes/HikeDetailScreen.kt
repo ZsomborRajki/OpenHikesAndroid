@@ -43,6 +43,7 @@ import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
 import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
+import app.openhikes.core.ui.components.JunctionWarningsNotice
 import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
@@ -299,11 +300,19 @@ fun HikeDetailScreen(
         HikeDetailTopBar(
             uiState = uiState,
             mapActions = mapActions,
-            sheetActions = uiState.sheetContextActions(onWalkAction, onPlaceAction, onPhotoAction),
+            sheetActions = uiState.sheetContextActions(onPlaceAction, onPhotoAction),
             onBack = onBack,
             onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) },
             weatherChip = weatherChip
         )
+        if (uiState.isWalkingThisHike && uiState.walkSession.isJunctionWarningsEnabled) {
+            JunctionWarningsNotice(
+                speechStatus = uiState.walkSession.junctionSpeechStatus,
+                coverage = uiState.walkSession.junctionCoverage,
+                onRetrySpeech = { onWalkAction(HikeWalkAction.RetryJunctionSpeech) },
+                modifier = Modifier.padding(horizontal = DetailHorizontalPadding, vertical = 4.dp)
+            )
+        }
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
         if (uiState.failedControlSaves.isNotEmpty()) {
             HikeControlSaveBanner(

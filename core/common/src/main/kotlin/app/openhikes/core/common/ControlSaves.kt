@@ -25,8 +25,8 @@ enum class ControlSaveOutcome {
 
 /**
  * Saves a screen's switches one write at a time per control, and keeps the ones that failed so the
- * screen can offer to try again. The hike sheet (Follow This Trail, Junction Warnings, place Pins)
- * and Offline Maps (Extra Detail, Elevation Data, Use the OpenHikes Map) share it.
+ * screen can offer to try again. The hike sheet (Follow This Trail, place Pins), the map (Junction
+ * Warnings) and Offline Maps (Extra Detail, Elevation Data, Use the OpenHikes Map) share it.
  *
  * Nothing takes effect before it is stored: each writer applies its change only once the store has
  * it, and reports [ControlSaveOutcome.FAILED] otherwise. The newest request for a control wins: one

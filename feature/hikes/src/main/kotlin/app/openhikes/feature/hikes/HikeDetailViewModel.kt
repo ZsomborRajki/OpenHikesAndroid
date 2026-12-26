@@ -253,7 +253,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         scope = applicationScope,
         writers = mapOf(
             HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
-            HikeControl.JUNCTION_WARNINGS to ::saveJunctionWarnings,
             HikeControl.PLACE_PINS to ::savePlacePins
         )
     )
@@ -1174,14 +1173,6 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> controlSaves.save(HikeControl.FOLLOW_TRAIL, action.enabled)
             is HikeWalkAction.SelectTab -> selectedTabState.value = action.tab
-            // A tap asks for the opposite of what the chip shows, which during a save is the value asked for.
-            HikeWalkAction.ToggleJunctionWarnings -> controlSaves.save(
-                HikeControl.JUNCTION_WARNINGS,
-                !controlSaves.shownValue(
-                    HikeControl.JUNCTION_WARNINGS,
-                    unreported = trailWalkController.sessionState.value.isJunctionWarningsEnabled
-                )
-            )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
             is HikeWalkAction.OpenWalkShare -> onOpenWalkShare(hikeId, action.walkId)
@@ -1291,12 +1282,6 @@ class HikeDetailViewModel @AssistedInject constructor(
                 .collect { controlSaves.onStored(HikeControl.FOLLOW_TRAIL, it) }
         }
         viewModelScope.launch {
-            trailWalkController.sessionState
-                .map { it.isJunctionWarningsEnabled }
-                .distinctUntilChanged()
-                .collect { controlSaves.onStored(HikeControl.JUNCTION_WARNINGS, it) }
-        }
-        viewModelScope.launch {
             userSettingsRepository.userSettings
                 .map { it.showsPlacePins }
                 .distinctUntilChanged()
@@ -1312,13 +1297,6 @@ class HikeDetailViewModel @AssistedInject constructor(
     } catch (_: Exception) {
         false
     }
-
-    private suspend fun saveJunctionWarnings(enabled: Boolean): ControlSaveOutcome =
-        if (trailWalkController.setJunctionWarningsEnabled(enabled)) {
-            ControlSaveOutcome.SAVED
-        } else {
-            ControlSaveOutcome.FAILED
-        }
 
     private suspend fun savePlacePins(enabled: Boolean): ControlSaveOutcome = try {
         userSettingsRepository.setShowsPlacePins(enabled)

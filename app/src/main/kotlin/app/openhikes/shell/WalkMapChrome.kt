@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.OffTrailQuestion
@@ -32,7 +34,10 @@ import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.hikes.R as HikesR
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Floating map controls chrome specific to Places (the *Search This Area* pill).
@@ -201,6 +206,33 @@ internal fun OffTrailQuestionDialog(
             ) {
                 Text(text = stringResource(R.string.walk_off_trail_keep))
             }
+        }
+    )
+}
+
+/** Saving the map switch can fail with no hike sheet open to show a banner. */
+@Composable
+internal fun JunctionWarningsSaveError(failed: StateFlow<Boolean>, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    val show by failed.collectAsStateWithLifecycle()
+    if (!show) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            Text(
+                text = stringResource(
+                    HikesR.string.hikes_control_save_failed_error,
+                    stringResource(CoreUiR.string.sheet_action_junction_warnings)
+                ),
+                modifier = Modifier.testTag(OpenHikesTestTags.MAP_JUNCTION_SAVE_ERROR)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onRetry, modifier = Modifier.testTag(OpenHikesTestTags.MAP_JUNCTION_SAVE_RETRY)) {
+                Text(text = stringResource(HikesR.string.hikes_control_save_try_again))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(text = stringResource(HikesR.string.hikes_error_dismiss)) }
         }
     )
 }

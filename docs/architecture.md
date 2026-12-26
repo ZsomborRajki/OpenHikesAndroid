@@ -795,8 +795,11 @@ is in the KDoc of the types named here.
     `VerticalFloatingToolbar` with the compass while rotated and zoom on
     side-panel layouts. `MapControlButton` gives the small Map Modes and credit
     surfaces a full 48dp target above the tappable map.
-    `FloatingActionButton`s for My Location and, on the home map alone, Record
-    dock above the sheet. The compass (`MapCompassButton`) is a drawn red-north
+    `MapFloatingActionButton` gives Junction Warnings, My Location and Record
+    the same shape, size and elevation. The shell saves the warnings switch
+    through `TrailWalkController` so it works away from the hike’s page. That
+    page keeps the speech and trail data notices and the voice retry action.
+    The compass (`MapCompassButton`) is a drawn red-north
     needle turned against the camera bearing in the draw phase, so rotating the
     map never recomposes it; TalkBack hears which of eight points the map faces.
     In heading-up, My Location shows a heading arrow rather than a compass, so
@@ -869,7 +872,7 @@ is in the KDoc of the types named here.
     `TrailPhotosOverlayState.openPhotoPin`).
   - Each screen builds its `SheetContextActions` from its own state and ViewModel.
     `SheetContextActionRow` draws them as tonal buttons, and over the map as
-    opaque 48dp pills. Junction warnings are a `FilterChip` in both.
+    opaque 48dp pills.
     For compact hike details, `HikeDetailMapActions` lets the top entry supply
     the shell’s row. Its measured height keeps the camera framing, floating
     controls, and expanded sheet clear of the chips. *Add Place* reaches

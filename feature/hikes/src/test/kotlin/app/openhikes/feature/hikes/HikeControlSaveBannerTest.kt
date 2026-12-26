@@ -56,7 +56,7 @@ class HikeControlSaveBannerTest {
         assertThat(retries).isEqualTo(1)
 
         uiState.value = uiState.value.copy(
-            failedControlSaves = setOf(HikeControl.JUNCTION_WARNINGS, HikeControl.PLACE_PINS)
+            failedControlSaves = setOf(HikeControl.FOLLOW_TRAIL, HikeControl.PLACE_PINS)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR).assert(
             SemanticsMatcher.expectValue(

@@ -20,13 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
@@ -86,8 +88,8 @@ data class MapCameraChromeState(
 /**
  * Floating map chrome laid out the way hikers know it from Google Maps: status badges at the top
  * leading edge, a short secondary toolbar (map modes, compass, and zoom on wide windows) at the
- * top trailing edge, and the My Location and Record buttons at the bottom trailing edge just above
- * the sheet. The clickable data attribution pill and the active-activity capsule share the bottom
+ * top trailing edge, and floating actions at the bottom trailing edge just above the sheet.
+ * The clickable data attribution pill and the active-activity capsule share the bottom
  * leading edge.
  *
  * [topChromeInset] leaves room for home search and chips or the hike detail chips. [isOnHome]
@@ -417,11 +419,29 @@ private data class MapBottomDock(
         get() = shellLayout == ShellLayout.BOTTOM_SHEET
 }
 
+/** Reserve a second column beside the credits only when the walk controls need to wrap. */
+@Composable
+private fun shouldWrapWarnings(dock: MapBottomDock, hasWarnings: Boolean, isOnHome: Boolean): Boolean {
+    val density = LocalDensity.current
+    val wrapWarnings by remember(dock, density, hasWarnings, isOnHome) {
+        derivedStateOf {
+            if (!hasWarnings || !dock.isAboveSheet) return@derivedStateOf false
+            with(density) {
+                val floor = (dock.sheetTopOffsetProvider() - BottomDockSheetGap.toPx()).roundToInt()
+                val available = floor - dock.toolbarBottomProvider() - TopControlsGap.toPx()
+                val step = MapActionSize.roundToPx() + BottomEndStackSpacing.roundToPx()
+                val stack = MapActionSize.roundToPx() + if (isOnHome) 2 * step else step
+                available >= MapActionSize.roundToPx() && available < stack
+            }
+        }
+    }
+    return wrapWarnings
+}
+
 /**
  * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
  * pill, and the Record tip, with the scale bar floating just above the stack while zooming; the
- * trailing stack holds My Location above the primary Record button (on the home map alone), where
- * the thumb rests and where hikers coming from Google Maps look for them.
+ * trailing stack holds Junction Warnings during a walk, My Location and, on the home map, Record.
  *
  * Both stacks rest on the same baseline, so the Record tip at the bottom of the leading stack
  * lines up with the Record button without measuring either of them.
@@ -451,13 +471,16 @@ private fun BoxScope.MapBottomChrome(
     val layoutDirection = LocalLayoutDirection.current
     val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + BottomActionInset
 
+    val hasWarnings = !isRecordingActive && activityChrome.walkSession.junctionWarningsWalk != null
+    val wrapWarnings = shouldWrapWarnings(dock, hasWarnings, isOnHome)
+    val extraClearance = if (wrapWarnings) MapActionSize + BottomEndStackSpacing else 0.dp
     MapBottomDockBox(
         dock = dock,
         startPadding = dock.startPadding,
         endPadding = endPadding,
         modifier = Modifier.matchParentSize()
     ) {
-        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset)) {
+        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset + extraClearance)) {
             MapBottomLeadingStack(
                 overlayState = overlayState,
                 activityChrome = activityChrome.takeIf { mayShowCapsule },
@@ -484,9 +507,11 @@ private fun BoxScope.MapBottomChrome(
         modifier = Modifier.matchParentSize()
     ) {
         MapTrailingActions(
+            wrapWarnings = wrapWarnings,
             dock = dock,
-            showRecordButton = isOnHome && !isRecordingActive,
-            isRecordWaitingFlow = activityChrome.isRecordWaitingFlow,
+            isOnHome = isOnHome,
+            isRecordingActive = isRecordingActive,
+            activityChrome = activityChrome,
             myLocationChrome = myLocationChrome,
             onOpenRecording = onOpenRecording,
             modifier = Modifier
@@ -541,22 +566,33 @@ private fun Modifier.floatAbove(gap: Dp): Modifier = layout { measurable, constr
 /** One object, so the scale bar's slot is left alone when the chrome around it changes. */
 private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpacing)
 
+@Composable
+private fun MapJunctionWarnings(activityChrome: MapActivityChromeState, isRecordingActive: Boolean) {
+    val session = activityChrome.walkSession
+    val walk = session.junctionWarningsWalk
+    if (walk != null && !isRecordingActive) {
+        val shown = activityChrome.shownJunctionWarnings.collectAsStateWithLifecycle()
+        JunctionWarningsButton(
+            isOn = shown.value ?: session.isJunctionWarningsEnabled,
+            speechStatus = session.junctionSpeechStatus,
+            onToggle = { activityChrome.onToggleJunctionWarnings(walk) },
+            modifier = Modifier.mapMarkerObstruction()
+        )
+    }
+}
+
 /**
- * My Location above the primary Record button at the trailing edge, resting on the sheet's top
- * edge (or the window's bottom edge beside the side panel) and never rising into the secondary
- * toolbar above them.
- *
- * When the sheet climbs so high, or the window is so short, that both buttons no longer fit
- * between the toolbar and that edge, only the one hikers came for stays: Record, or My Location
- * where there is no Record. When not even that fits, the buttons step aside entirely, as
- * they do for the fully expanded sheet, rather than covering the toolbar or sliding under the
- * sheet. The decision is made while placing, so dragging the sheet never recomposes map chrome.
+ * Fill the trailing edge from the bottom up, leaving the top buttons out as the gap between
+ * the sheet and toolbar shrinks. Reading the moving edges during placement keeps a sheet drag
+ * from recomposing the map controls.
  */
 @Composable
 private fun MapTrailingActions(
+    wrapWarnings: Boolean,
     dock: MapBottomDock,
-    showRecordButton: Boolean,
-    isRecordWaitingFlow: StateFlow<Boolean>,
+    isOnHome: Boolean,
+    isRecordingActive: Boolean,
+    activityChrome: MapActivityChromeState,
     myLocationChrome: MapMyLocationChromeState,
     onOpenRecording: () -> Unit,
     modifier: Modifier = Modifier
@@ -567,10 +603,11 @@ private fun MapTrailingActions(
     val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
     Layout(
         content = {
+            MapJunctionWarnings(activityChrome, isRecordingActive)
             MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
-            if (showRecordButton) {
+            if (isOnHome && !isRecordingActive) {
                 RecordFloatingButton(
-                    isWaitingFlow = isRecordWaitingFlow,
+                    isWaitingFlow = activityChrome.isRecordWaitingFlow,
                     onOpenRecording = onOpenRecording,
                     modifier = Modifier.mapMarkerObstruction()
                 )
@@ -579,8 +616,7 @@ private fun MapTrailingActions(
         modifier = modifier
     ) { measurables, constraints ->
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val myLocation = measurables[0].measure(looseConstraints)
-        val record = measurables.getOrNull(1)?.measure(looseConstraints)
+        val buttons = measurables.map { it.measure(looseConstraints) }.asReversed()
         layout(constraints.maxWidth, constraints.maxHeight) {
             val floorPx = if (dock.isAboveSheet) {
                 dock.sheetTopOffsetProvider() - sheetGapPx
@@ -589,38 +625,23 @@ private fun MapTrailingActions(
             }
             val toolbarBottomPx = dock.toolbarBottomProvider()
             val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + toolbarGapPx
-            val shown = trailingActionsThatFit(
-                availableHeightPx = floorPx - ceilingPx,
-                myLocation = myLocation,
-                record = record,
-                spacingPx = spacingPx
-            )
             var bottomPx = floorPx.roundToInt()
-            shown.asReversed().forEach { placeable ->
-                bottomPx -= placeable.height
-                placeable.placeRelative(x = constraints.maxWidth - placeable.width, y = bottomPx)
+            if (wrapWarnings) {
+                val warnings = buttons.last()
+                warnings.placeRelative(
+                    x = constraints.maxWidth - buttons.first().width - spacingPx - warnings.width,
+                    y = bottomPx - warnings.height
+                )
+            }
+            val stackSize = if (wrapWarnings) buttons.lastIndex else buttons.size
+            for (index in 0 until stackSize) {
+                val button = buttons[index]
+                bottomPx -= button.height
+                if (bottomPx < ceilingPx) break
+                button.placeRelative(x = constraints.maxWidth - button.width, y = bottomPx)
                 bottomPx -= spacingPx
             }
         }
-    }
-}
-
-/**
- * The trailing buttons that fit in [availableHeightPx], top to bottom: both stacked, else the
- * primary one alone ([record] when offered), else none.
- */
-private fun trailingActionsThatFit(
-    availableHeightPx: Float,
-    myLocation: Placeable,
-    record: Placeable?,
-    spacingPx: Int
-): List<Placeable> {
-    val both = listOfNotNull(myLocation, record)
-    val primary = record ?: myLocation
-    return when {
-        both.sumOf { it.height } + spacingPx * (both.size - 1) <= availableHeightPx -> both
-        primary.height <= availableHeightPx -> listOf(primary)
-        else -> emptyList()
     }
 }
 

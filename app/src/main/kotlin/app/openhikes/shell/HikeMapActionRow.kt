@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.Dp
 import app.openhikes.core.ui.components.SheetContextActionRow
 import app.openhikes.core.ui.navigation.HikeDetailMapActions
 
-/** Read the entry's callbacks here, so changes to the walk controls redraw only the row. */
+/** Read the entry's callbacks here, so changes to the hike’s actions redraw only the row. */
 @Composable
 internal fun HikeMapActionRow(
     host: HikeDetailMapActions,
