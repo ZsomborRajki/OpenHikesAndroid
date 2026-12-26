@@ -4,6 +4,7 @@ import android.content.Context
 import android.location.Address
 import android.location.Geocoder
 import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.common.TownPlaceQuery
 import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
@@ -70,16 +71,14 @@ internal sealed interface ForwardPlaceAnswer {
  * ([AndroidStopPlaceSearchSource]) alike, so both look in the same area, follow the same network
  * policy and describe a place the same way.
  *
- * It looks in the area the map shows first and, only when no place found there is on that map, once
- * more worldwide: the visible map ranks first without fencing out a distant destination, as iOS's
- * `.default` region priority does. Android's geocoder takes the area as a hint and may answer from
- * outside it, so what it found decides by where it is whether the second lookup goes out, and is
- * never thrown away: a place just past the edge of the map may be the one meant.
+ * The geocoder can answer from outside the area it was given. When nothing it found is in sight,
+ * ask worldwide as well. If the hiker named a town and a place in it, but the geocoder missed the
+ * place, try those same words once in the other order without bounds ([TownPlaceQuery]). The town
+ * center can be in sight while the street the hiker meant is just off the map.
  *
- * Each of the two lookups asks the live network policy again and has [requestTimeoutMillis] of its
- * own. The limit is there for a geocoder that has gone silent, and one that has just answered for the
- * area has not, so a slow first answer must not leave the second no time. Canceling the caller
- * cancels whichever is under way.
+ * Each lookup checks the live network policy again. A slow answer for the visible area leaves the
+ * worldwide lookup its full [requestTimeoutMillis]. The extra try with the town moved is shorter
+ * because a place is already waiting to be shown. Canceling the caller cancels whichever is under way.
  */
 internal class ForwardPlaceLookup(
     private val context: Context,
@@ -88,7 +87,7 @@ internal class ForwardPlaceLookup(
     private val geocoderBackend: ForwardGeocoderBackend,
     private val requestTimeoutMillis: Long = GEOCODER_REQUEST_TIMEOUT_MILLIS
 ) {
-    suspend fun find(query: String, region: CommunityMapRegion?, maxResults: Int): ForwardPlaceAnswer {
+    suspend fun find(query: String, region: CommunityMapRegion?, maxResults: Int = MAX_RESULTS): ForwardPlaceAnswer {
         val trimmed = query.trim()
         val denial = tileNetworkPolicy.geocoderDenialReason()
         return when {
@@ -102,49 +101,109 @@ internal class ForwardPlaceLookup(
     }
 
     /**
-     * Places on the map come first, then the others the geocoder gave for the area, then the rest of
-     * the world's, each group in the geocoder's own order. A worldwide lookup that fails takes nothing
-     * from what the first one found.
+     * Prefer matches for the whole query, then places on the map, preserving provider order within
+     * each group. A failed request never loses earlier places or triggers another request.
      */
     private suspend fun findOnMapFirst(query: String, area: GeoBoundingBox?, maxResults: Int): ForwardPlaceAnswer {
-        if (area == null) return ask(query, bounds = null, maxResults = maxResults)
-        val near = ask(query, area, maxResults)
-        val isNoneOnMap = near is ForwardPlaceAnswer.Places && near.places.none { area.covers(it.coordinate) }
-        val worldwide = if (isNoneOnMap) ask(query, bounds = null, maxResults = maxResults) else null
-        val found = listOfNotNull(near, worldwide)
-            .filterIsInstance<ForwardPlaceAnswer.Places>()
-            .flatMap { it.places }
-            .distinctBy { it.copy(id = "") }
-            .sortedByDescending { area.covers(it.coordinate) }
+        val first = ask(query, area, maxResults)
+        val missedMap = area != null && first.places.none { area.covers(it.place.coordinate) }
+        val worldwide = if (missedMap && first.failure == null) {
+            ask(query, bounds = null, maxResults)
+        } else {
+            null
+        }
+        fun onMap(hit: Hit) = area?.covers(hit.place.coordinate) == true
+        val originals = (first.places + worldwide?.places.orEmpty()).sortedByDescending(::onMap)
+        val failure = first.failure ?: worldwide?.failure
+        if (originals.isEmpty()) return failure?.let { ForwardPlaceAnswer.Failed(it) } ?: NOTHING_FOUND
+
+        // A provider can put an off-map namesake first. Use the town in sight unless the hiker named a region.
+        val search = originals.firstNotNullOfOrNull { hit ->
+            TownPlaceQuery.from(query, hit.address.locality)?.let { TownSearch(it, hit.address) }
+        }
+        val (matching, other) = originals.partition { search?.matches(it) == true }
+        val best = if (failure == null && search != null && matching.isEmpty()) {
+            val timeout = minOf(requestTimeoutMillis, ALTERNATE_TIMEOUT_MILLIS)
+            ask(search.query.alternate, bounds = null, maxResults, timeout).places
+                .filter(search::matches)
+                .sortedByDescending(::onMap)
+        } else {
+            matching
+        }
+        val ranked = best.sortedByDescending { search?.matchesRegion(it) == true }
+        val found = (ranked + other)
+            .map { it.place }
+            .distinct()
             .take(maxResults)
-        return if (found.isEmpty()) worldwide ?: near else ForwardPlaceAnswer.Places(found)
+            .mapIndexed { index, place ->
+                place.copy(id = "place-$index-${place.coordinate.latitude}-${place.coordinate.longitude}")
+            }
+        return ForwardPlaceAnswer.Places(found)
     }
 
     private fun GeoBoundingBox.covers(coordinate: GeoCoordinate): Boolean =
         coordinate.latitude in southLat..northLat && coordinate.longitude in westLon..eastLon
 
-    private suspend fun ask(query: String, bounds: GeoBoundingBox?, maxResults: Int): ForwardPlaceAnswer {
+    private data class Hit(val place: MapPlaceSuggestion, val address: Address)
+
+    private class TownSearch(val query: TownPlaceQuery, private val town: Address) {
+        fun matchesRegion(hit: Hit): Boolean = with(hit.address) {
+            // A shared country alone cannot distinguish two Springfields in different states.
+            if (sameCountry(hit.address) && !compatible(town.adminArea, adminArea)) {
+                query.matchesRegion(hit.place, locality, adminArea)
+            } else {
+                query.matchesRegion(hit.place, locality, adminArea, countryName, countryCode)
+            }
+        }
+
+        fun matches(hit: Hit): Boolean {
+            if (matchesRegion(hit)) return true
+            val address = hit.address
+            // County lines can run through a city, as in Kansas City, Missouri.
+            return sameCountry(address) &&
+                compatible(town.adminArea, address.adminArea) &&
+                query.matches(hit.place, address.locality)
+        }
+
+        private fun sameCountry(address: Address): Boolean =
+            if (town.countryCode.isNullOrBlank() || address.countryCode.isNullOrBlank()) {
+                compatible(town.countryName, address.countryName)
+            } else {
+                compatible(town.countryCode, address.countryCode)
+            }
+
+        // Geocoder fields are optional. Only explicit disagreements rule a place out.
+        private fun compatible(first: String?, second: String?): Boolean =
+            first.isNullOrBlank() || second.isNullOrBlank() || first.trim().equals(second.trim(), ignoreCase = true)
+    }
+
+    private data class Reply(val places: List<Hit> = emptyList(), val failure: MapSearchFailureReason? = null)
+
+    private suspend fun ask(
+        query: String,
+        bounds: GeoBoundingBox?,
+        maxResults: Int,
+        timeoutMillis: Long = requestTimeoutMillis
+    ): Reply {
         val locale = Locale.getDefault()
-        val answer = tileNetworkPolicy.requestGeocoder(requestTimeoutMillis) { listener ->
+        val answer = tileNetworkPolicy.requestGeocoder(timeoutMillis) { listener ->
             geocoderBackend.lookup(context, locale, query, maxResults, bounds, listener)
         }
-        // Both lookups' places can share one list, whose rows need ids of their own.
-        val idPrefix = if (bounds == null) "place" else "near"
         return when (answer) {
-            is GeocoderAnswer.Addresses -> ForwardPlaceAnswer.Places(
-                answer.values.mapIndexedNotNull { index, address ->
-                    address.toPlaceSuggestionOrNull("$idPrefix-$index")
+            is GeocoderAnswer.Addresses -> Reply(
+                answer.values.mapNotNull { address ->
+                    address.toPlaceSuggestionOrNull()?.let { Hit(it, address) }
                 }
             )
             is GeocoderAnswer.Error -> when (val reason = classifyGeocoderError(answer.message)) {
                 // The geocoder was asked, and answered.
-                MapSearchFailureReason.NO_RESULTS -> NOTHING_FOUND
+                MapSearchFailureReason.NO_RESULTS -> Reply()
                 // The connection may have gone, or Data Saver come on, while the geocoder was asked.
-                else -> ForwardPlaceAnswer.Failed(
-                    tileNetworkPolicy.geocoderDenialReason()?.toSearchFailureReason() ?: reason
+                else -> Reply(
+                    failure = tileNetworkPolicy.geocoderDenialReason()?.toSearchFailureReason() ?: reason
                 )
             }
-            is GeocoderAnswer.NetworkDenied -> ForwardPlaceAnswer.Failed(answer.reason.toSearchFailureReason())
+            is GeocoderAnswer.NetworkDenied -> Reply(failure = answer.reason.toSearchFailureReason())
         }
     }
 
@@ -155,7 +214,7 @@ internal class ForwardPlaceLookup(
             MapSearchFailureReason.OFFLINE
         }
 
-    private fun Address.toPlaceSuggestionOrNull(idStart: String): MapPlaceSuggestion? {
+    private fun Address.toPlaceSuggestionOrNull(): MapPlaceSuggestion? {
         val coordinate = coordinateOrNull() ?: return null
         val title = toGeocodedAddress().name()
             ?: HikeTitle.bounded(locality)
@@ -166,7 +225,8 @@ internal class ForwardPlaceLookup(
             val fullLine = fullAddressOrNull().orEmpty()
             val subtitle = if (fullLine.equals(resolvedTitle, ignoreCase = true)) "" else fullLine
             MapPlaceSuggestion(
-                id = "$idStart-${coordinate.latitude}-${coordinate.longitude}",
+                // Assign row ids after combining and deduplicating the replies.
+                id = "",
                 title = resolvedTitle,
                 subtitle = subtitle,
                 coordinate = coordinate,
@@ -190,6 +250,9 @@ internal class ForwardPlaceLookup(
     }
 
     companion object {
+        // A better match late in the reply should be in the running on submission as well as while typing.
+        private const val MAX_RESULTS = 8
+        private const val ALTERNATE_TIMEOUT_MILLIS = 2_000L
         private val NOTHING_FOUND = ForwardPlaceAnswer.Places(emptyList())
         private const val MAX_LATITUDE = 85.0
         private const val MAX_LONGITUDE = 180.0
