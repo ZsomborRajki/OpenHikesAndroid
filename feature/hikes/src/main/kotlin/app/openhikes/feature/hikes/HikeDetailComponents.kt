@@ -96,6 +96,7 @@ internal fun HikeDetailTopBar(
         navigationTestTag = OpenHikesTestTags.HIKE_DETAIL_BACK,
         modifier = modifier,
         titleTestTag = OpenHikesTestTags.HIKE_DETAIL_TITLE,
+        singleLineTitle = true,
         contextActions = if (mapActions == null) sheetActions else SheetContextActions()
     ) {
         if (uiState.hike != null) {
