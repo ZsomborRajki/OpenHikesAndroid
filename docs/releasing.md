@@ -326,6 +326,34 @@ a secret's value wherever it appears in a log, so a plain word stored as one
 
 Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
+### Google Drive sync
+
+The phone can use Google Drive after the owner registers the installed app with
+Google. This is separate from the Play upload service account. No client secret,
+web client ID, API key or Google configuration file goes in the app or the build.
+Every other feature works without this setup.
+
+1. In a Google Cloud project, enable the Drive API. In Google Auth Platform,
+   configure the OpenHikes branding, support contact, homepage, privacy policy,
+   terms and audience. Add only the
+   [private app data scope](https://developers.google.com/workspace/drive/api/guides/appdata)
+   `https://www.googleapis.com/auth/drive.appdata`. Add test users during testing.
+2. Register an [Android OAuth client](https://developer.android.com/identity/authorization)
+   for `app.openhikes` with the **SHA-1 of the app signing key certificate**
+   in Play Console. The upload key signs only what the workflow sends to Play.
+   Keep the same Cloud project across releases so existing libraries stay accessible.
+   For development register `app.openhikes.debug` and its debug certificate
+   SHA-1 (`./gradlew :app:signingReport`) in a development project. Two test
+   phones should use clients in the same test project.
+3. Before rollout, check the [Play declarations](google-play.md) and published
+   privacy and terms pages, finish any Google verification and publish the OAuth
+   app for its intended audience. Test a Play-installed build with two phones
+   and a dedicated account. Connect under Settings → Backup, save a hike with a
+   walk and a photo, then relaunch each phone. Check that the hike and walk
+   arrive, the photo stays local and neither launch asks for permission. Check
+   deletion on a hike without photos, offline edits, disconnect, and revoking
+   access in the Google account. A fresh install must start disconnected.
+
 ## Before the first tag
 
 Run the read-only check as the repository owner from a checkout of this repository.

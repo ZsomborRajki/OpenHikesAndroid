@@ -50,3 +50,7 @@ OpenHikes for Android is released under the [MIT License](https://github.com/Zso
 ## 5. Sharing a Hike by Link
 
 **Share Link** on a hike makes a link that shows it at `openhikes.app` to anybody who has it, without review. Share only what you have the right to share, and nothing unlawful or that puts someone at risk. You choose who receives the link, and **Stop Sharing Link** on the hike deletes it. The developer may take down a link that breaks these terms. What a link holds is in the [privacy policy](privacy-policy.md), section 8. The Android app cannot publish a hike to the community trails.
+
+## 6. Google Drive sync
+
+If you connect Google Drive, Google stores your synced hikes and walks under your Google account. [Google Drive’s terms](https://www.google.com/drive/terms-of-service/) apply to your use of Drive. Deletions sync across devices and photos stay on the phone. Keep a separate backup file if you want to recover a deleted hike or move photos to a new phone. See section 11 of the [privacy policy](privacy-policy.md) for what sync includes and how to disconnect or delete the Drive copy.

@@ -91,6 +91,7 @@ data class HikeDetailUiState(
     val isLoaded: Boolean = false,
     /** This launch could not open the saved hikes, so what is not here is not gone. */
     val isLibraryUnavailable: Boolean = false,
+    val driveSyncEnabled: Boolean = false,
     val isRenaming: Boolean = false,
     val titleDraft: String = "",
     val showDeleteDialog: Boolean = false,

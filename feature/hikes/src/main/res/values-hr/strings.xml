@@ -65,6 +65,8 @@
     <string name="hikes_error_dismiss">Odbaci</string>
     <string name="hikes_delete_dialog_title">Obrisati turu?</string>
     <string name="hikes_delete_dialog_body">Ukloniti “%1$s” iz biblioteke? Njezina spremljena ruta i mjesta uklonit će se s ovog uređaja.</string>
+    <string name="hikes_empty_drive_title">Sinkronizacija s Google diskom je uključena</string>
+    <string name="hikes_delete_synced_dialog_body">Ukloniti “%1$s” iz biblioteke? Brisanje će se putem Google diska sinkronizirati s vašim ostalim uređajima.</string>
     <string name="hikes_delete_confirm">Obriši turu</string>
     <string name="hikes_delete_cancel">Poništi</string>
     <string name="hikes_delete_failed_error">Ovu turu nije moguće obrisati. Pokušajte ponovno.</string>

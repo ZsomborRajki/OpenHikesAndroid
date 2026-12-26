@@ -66,6 +66,8 @@
     <string name="hikes_error_dismiss">Закрити</string>
     <string name="hikes_delete_dialog_title">Видалити похід?</string>
     <string name="hikes_delete_dialog_body">Видалити «%1$s» з бібліотеки? Збережений маршрут і місця цього походу буде видалено з пристрою.</string>
+    <string name="hikes_empty_drive_title">Синхронізацію з Google Диском увімкнено</string>
+    <string name="hikes_delete_synced_dialog_body">Видалити «%1$s» з бібліотеки? Видалення синхронізується з іншими вашими пристроями через Google Диск.</string>
     <string name="hikes_delete_confirm">Видалити похід</string>
     <string name="hikes_delete_cancel">Скасувати</string>
     <string name="hikes_delete_failed_error">Не вдалося видалити цей похід. Спробуйте ще раз.</string>

@@ -138,6 +138,8 @@
     <string name="hikes_import_batch_unnamed_file">Fil %1$d</string>
     <string name="hikes_delete_dialog_title">Radera vandringen?</string>
     <string name="hikes_delete_dialog_body">Vill du ta bort ”%1$s” från biblioteket? Den sparade rutten och dess platser tas bort från enheten.</string>
+    <string name="hikes_empty_drive_title">Synkronisering med Google Drive är på</string>
+    <string name="hikes_delete_synced_dialog_body">Vill du ta bort ”%1$s” från biblioteket? Raderingen synkroniseras med dina andra enheter via Google Drive.</string>
     <string name="hikes_delete_confirm">Radera vandring</string>
     <string name="hikes_delete_cancel">Avbryt</string>
     <string name="hikes_delete_failed_error">Det gick inte att radera vandringen. Försök igen.</string>

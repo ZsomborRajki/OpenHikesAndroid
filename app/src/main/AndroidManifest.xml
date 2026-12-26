@@ -23,6 +23,19 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenHikes">
 
+        <!-- Drive uses AuthorizationClient. The legacy Google Sign-In components in the
+             same AAR have no role here, including its exported revocation service.
+             Lint checks these removal markers against the app's compile classpath,
+             where the Play services implementation classes are intentionally absent. -->
+        <activity
+            android:name="com.google.android.gms.auth.api.signin.internal.SignInHubActivity"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.gms.auth.api.signin.RevocationBoundService"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
+
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

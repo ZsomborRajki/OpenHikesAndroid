@@ -23,6 +23,7 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
+import app.openhikes.core.testing.android.FakeDriveSync
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
@@ -177,6 +178,7 @@ class SettingsMenuRunsTest {
             offlineCountryRepository = FakeOfflineCountryRepository(),
             hikeRepository = FakeHikeRepository(),
             libraryBackupRepository = backup,
+            driveSync = FakeDriveSync(),
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),

@@ -47,8 +47,8 @@ OpenHikesAndroid/
 │   │                            #   Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
-│   ├── wearable/                # The only Play services module: Wearable Data
-│   │                            #   Layer MessageClient behind WearableMessageLink
+│   ├── wearable/                # Play services boundary for WearableMessageLink
+│   │                            #   and the phone’s PlayDriveAuthorization
 │   ├── testing/                 # Pure JVM: TestClock, TestDispatchers, domain &
 │   │                            #   repository fakes, bundled GPX/graph fixtures
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
@@ -109,9 +109,9 @@ measurements.
 ## Storage, backup & device-transfer layout
 
 The backup rules are in [AGENTS.md](../AGENTS.md#storage--backup-policy). Both
-apps exclude everything they store from cloud backup and from device transfer
-(`res/xml/data_extraction_rules.xml`). That stays so until there is a way to
-transfer portable data alone. What is stored where:
+apps exclude everything they store from Android Auto Backup and device transfer
+(`res/xml/data_extraction_rules.xml`). The phone offers two independent choices
+in Settings → Backup.
 
 - **No-backup directory:** Store non-transferable files (the device-local
   database `openhikes_local.db`, offline country PMTiles archives, atomic
@@ -232,8 +232,32 @@ transfer portable data alone. What is stored where:
   logs find to reuse, so `LibraryStorage.isPhoneFull()` has the map shell name
   the storage on either. The watch's home screen asks `WatchStorage` each time
   it shows.
-- **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
-  library leaves the phone whole is *Settings → Backup → Back Up Library*, which writes
+- **Optional Google Drive sync.** Only *Connect Google Drive* can start account
+  selection. The phone remembers the Drive permission ID, account email, a random
+  writer ID and last successful sync time in its excluded Proto DataStore. On
+  foreground launch, `DriveSync` checks durable storage and network policy, obtains
+  a short-lived grant silently and checks the account ID before listing or
+  transferring anything. A missing grant needs another tap in Backup. See
+  [Google Drive setup](releasing.md#google-drive-sync).
+  - `RoomDriveReconciler` lists the private app folder once per pass. The portable
+    database tracks each participating hike’s changes and explicit deletion in
+    `hike_revisions` in the same transaction. The local database remembers the
+    last joined version and Drive file ID per account and hike. Unchanged hikes
+    cost no route reads or file transfers. No file contains credentials, account
+    details, device state, images, photo metadata or pending photo requests.
+  - Each new revision is a bounded gzip JSON record for one saved hike, including
+    its route lines, places and walks. A deletion keeps only the hike ID and
+    version information. Writers publish an immutable revision before retiring
+    the superseded files they saw. A missing file or an empty library never
+    implies deletion. Readers use version vectors, merge independent edits and
+    combine walks by ID. Concurrent changes to the same field use logical order
+    and a stable digest to break ties. An edit concurrent with a deletion survives.
+  - A commit rechecks the local revision after network I/O. Open editors, active
+    walks and recording drafts are left alone. Photos stay attached to their
+    hike. A remote deletion leaves a copy on a phone with local photos until the
+    hiker deletes it there. Editing that copy can publish it again. Disconnecting
+    stops transfers while preserving both libraries and the per-account history.
+- **Hiker-driven file backup.** *Settings → Backup → Back Up Library* writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
   reads one back (`OpenDocument`). No account, no server. The format
   (`LibraryArchiveLayout`, version 1) is:

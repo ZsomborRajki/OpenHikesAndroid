@@ -64,6 +64,8 @@
     <string name="hikes_error_dismiss">Παράβλεψη</string>
     <string name="hikes_delete_dialog_title">Διαγραφή πεζοπορίας;</string>
     <string name="hikes_delete_dialog_body">Αφαίρεση του «%1$s» από τη βιβλιοθήκη σας; Η αποθηκευμένη διαδρομή και τα μέρη του θα αφαιρεθούν από αυτήν τη συσκευή.</string>
+    <string name="hikes_empty_drive_title">Ο συγχρονισμός με το Google Drive είναι ενεργός</string>
+    <string name="hikes_delete_synced_dialog_body">Αφαίρεση του «%1$s» από τη βιβλιοθήκη σας; Η διαγραφή θα συγχρονιστεί με τις άλλες συσκευές σας μέσω του Google Drive.</string>
     <string name="hikes_delete_confirm">Διαγραφή πεζοπορίας</string>
     <string name="hikes_delete_cancel">Ακύρωση</string>
     <string name="hikes_delete_failed_error">Αδυναμία διαγραφής αυτής της πεζοπορίας. Δοκιμάστε ξανά.</string>

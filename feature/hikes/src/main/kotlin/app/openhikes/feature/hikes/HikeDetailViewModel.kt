@@ -478,6 +478,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             statistics = prepared?.statistics,
             routeSegments = prepared?.segments.orEmpty(),
             distanceUnit = settings.distanceUnit,
+            driveSyncEnabled = settings.driveSyncEnabled,
             offlineCoverage = buildOfflineCoverageState(
                 coverage = bundle.coverage,
                 repoState = bundle.repoState,

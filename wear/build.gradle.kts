@@ -41,7 +41,10 @@ android {
 dependencies {
     implementation(projects.core.model)
     implementation(projects.core.common)
-    implementation(projects.core.wearable)
+    implementation(projects.core.wearable) {
+        // Only the phone binds the Play services adapter for Google Drive.
+        exclude(group = libs.play.services.auth.get().group, module = libs.play.services.auth.get().name)
+    }
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

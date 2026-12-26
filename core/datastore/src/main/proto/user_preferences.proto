@@ -38,4 +38,9 @@ message UserPreferences {
     // start of the phone that was. Unset while it is on or never was.
     optional int64 background_trail_tracking_off_elapsed_millis = 26;
     int32 background_trail_tracking_off_boot_count = 27;
+    // Chosen together in Backup. Empty means sync is off. No OAuth token is stored.
+    string drive_account_id = 28;
+    string drive_email = 29;
+    string drive_replica = 30;
+    optional int64 drive_last_synced_millis = 31;
 }

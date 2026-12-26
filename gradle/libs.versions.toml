@@ -40,6 +40,7 @@ javaxInject = "1"
 composeLintChecks = "1.6.1"
 screenshotValidation = "0.0.1-alpha17"
 playServicesWearable = "20.0.1"
+playServicesAuth = "22.0.0"
 playServicesBasement = "18.9.0"
 playReview = "2.0.2"
 wearCompose = "1.7.2"
@@ -134,6 +135,7 @@ turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine
 
 play-services-basement = { group = "com.google.android.gms", name = "play-services-basement", version.ref = "playServicesBasement" }
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 play-review = { group = "com.google.android.play", name = "review", version.ref = "playReview" }
 
 androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }

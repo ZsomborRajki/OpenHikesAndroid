@@ -10,12 +10,16 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.testing.android.FakeDriveSync
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +32,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class MainActivitySmokeTest {
+    @Inject
+    lateinit var drive: FakeDriveSync
+
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
@@ -48,6 +55,19 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsDisplayed()
+    }
+
+    @Test
+    fun coldAndWarmLaunchesRequestSilentSyncAndOnlyBackupCanAskForAnAccount() {
+        assertThat(drive.launches).isEqualTo(1)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertThat(drive.launches).isEqualTo(2)
+        assertThat(drive.connects).isEqualTo(0)
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACKUP).performScrollTo().performClick()
+        composeRule.onNodeWithTag(LibraryStorageTestTags.CONNECT_DRIVE).assertIsDisplayed().performClick()
+        assertThat(drive.connects).isEqualTo(1)
     }
 
     @Test

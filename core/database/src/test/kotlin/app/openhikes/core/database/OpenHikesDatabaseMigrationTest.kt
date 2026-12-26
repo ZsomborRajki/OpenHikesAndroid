@@ -158,6 +158,39 @@ class OpenHikesDatabaseMigrationTest {
 
     private fun currentVersion(): Int = compiledSchema().first
 
+    @Test
+    fun versionTenHikesSurviveAndTrackOnlyAfterJoiningSync() {
+        val name = "portable-before-sync.db"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_RAW_TRACE_COUNT_VERSION).apply {
+            execSQL(FrozenLibraryRows.INSERT_HIKE)
+            execSQL("UPDATE hikes SET raw_route_point_count = 0")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+        migrated.query("SELECT raw_route_point_count FROM hikes").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getInt(0)).isEqualTo(0)
+        }
+        migrated.query("SELECT * FROM hike_revisions").use { assertThat(it.count).isEqualTo(0) }
+        migrated.execSQL("INSERT INTO hike_revisions VALUES ('${FrozenLibraryRows.HIKE_ID}', 'before', 0)")
+        migrated.execSQL(FrozenLibraryRows.INSERT_WALK)
+        migrated.query("SELECT revision FROM hike_revisions").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getString(0)).isNotEqualTo("before")
+        }
+        migrated.execSQL("DELETE FROM hikes")
+        migrated.query("SELECT deleted FROM hike_revisions").use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getInt(0)).isEqualTo(1)
+        }
+        migrated.close()
+    }
+
     /** The version and identity hash Room writes into a database this build creates. */
     private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()
@@ -179,7 +212,8 @@ class OpenHikesDatabaseMigrationTest {
          */
         val EXPORTED_IDENTITIES = mapOf(
             9 to "8a6486396fcb65eda88fdc464c04a27f",
-            10 to "edea433949b1efe8e0f802375ca454d3"
+            10 to "edea433949b1efe8e0f802375ca454d3",
+            11 to "17de721a4a2c04a85b18554cf441634e"
         )
     }
 }

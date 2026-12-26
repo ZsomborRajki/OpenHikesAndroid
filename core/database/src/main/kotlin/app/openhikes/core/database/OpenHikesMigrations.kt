@@ -36,11 +36,40 @@ object OpenHikesMigrations {
     /** The device-local version that began keeping the links hikes were shared by. */
     internal const val LOCAL_HIKE_LINKS_VERSION = 5
 
+    internal const val PORTABLE_HIKE_REVISIONS_VERSION = 11
+    internal const val LOCAL_DRIVE_CHECKPOINTS_VERSION = 6
+
     /** Portable library migrations, oldest first. */
-    val portable: List<Migration> = listOf(PortableMigration9To10)
+    val portable: List<Migration> = listOf(PortableMigration9To10, PortableMigration10To11)
 
     /** Device-local migrations, oldest first. */
-    val local: List<Migration> = listOf(LocalMigration4To5)
+    val local: List<Migration> = listOf(LocalMigration4To5, LocalMigration5To6)
+}
+
+internal object PortableMigration10To11 : Migration(
+    OpenHikesMigrations.PORTABLE_RAW_TRACE_COUNT_VERSION,
+    OpenHikesMigrations.PORTABLE_HIKE_REVISIONS_VERSION
+) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE hike_revisions (hike_id TEXT NOT NULL, revision TEXT NOT NULL, " +
+                "deleted INTEGER NOT NULL, PRIMARY KEY(hike_id))"
+        )
+        HikeRevisions.install(db)
+    }
+}
+
+internal object LocalMigration5To6 : Migration(
+    OpenHikesMigrations.LOCAL_HIKE_LINKS_VERSION,
+    OpenHikesMigrations.LOCAL_DRIVE_CHECKPOINTS_VERSION
+) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE drive_checkpoints (account_id TEXT NOT NULL, hike_id TEXT NOT NULL, " +
+                "revision TEXT NOT NULL, file_id TEXT NOT NULL, version_json TEXT NOT NULL, " +
+                "PRIMARY KEY(account_id, hike_id))"
+        )
+    }
 }
 
 /**

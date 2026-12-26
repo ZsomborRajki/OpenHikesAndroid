@@ -509,6 +509,7 @@ private fun ShellExternalNavRequests.withShellRequests(
     shellViewModel: MapShellViewModel
 ): ShellExternalNavRequests = copy(
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
+    driveChanges = shellViewModel.driveChanges,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,
     addPlaceRequest = state.addPlaceRequest,

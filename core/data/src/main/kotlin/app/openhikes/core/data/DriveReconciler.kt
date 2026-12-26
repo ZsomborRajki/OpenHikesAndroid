@@ -1,0 +1,162 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFiles
+import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.common.sync.DriveHike
+import app.openhikes.core.common.sync.DriveHikeCodec
+import app.openhikes.core.common.sync.DriveVersion
+import app.openhikes.core.database.OpenHikesDatabases
+import app.openhikes.core.database.entity.DriveCheckpointEntity
+import app.openhikes.core.database.entity.HikeRevisionEntity
+import app.openhikes.core.model.DriveConnection
+import java.io.IOException
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+internal fun interface DriveReconciler {
+    suspend fun sync(connection: DriveConnection, access: DriveGrant.Access)
+}
+
+/**
+ * Pull and push in one pass. Checkpoints are per account. Most launches read only the small
+ * local index and Drive's directory. Unchanged hikes cost no route reads and no file transfers.
+ *
+ * Publish a new immutable file before retiring any older one. If another phone has written
+ * meanwhile, its new file is outside this listing and survives. If this process ends between
+ * the two operations the next pass joins the files. A write whose response went missing may
+ * have landed, so remember the local version before sending it, with no confirmed file ID.
+ */
+internal class RoomDriveReconciler @Inject constructor(
+    databases: OpenHikesDatabases,
+    private val library: DriveLibrary,
+    private val files: DriveFiles,
+    private val codec: DriveHikeCodec,
+    @IoDispatcher private val io: CoroutineDispatcher,
+    @DefaultDispatcher private val cpu: CoroutineDispatcher
+) : DriveReconciler {
+    private val checkpoints = databases.local.driveCheckpointDao()
+    private val revisions = databases.portable.hikeRevisionDao()
+
+    override suspend fun sync(connection: DriveConnection, access: DriveGrant.Access) = withContext(io) {
+        val remote = files.list(access).groupBy { it.hikeId }
+        val saved = checkpoints.forAccount(connection.account.id).associateBy { it.hikeId }
+        val local = revisions.all().associateBy { it.hikeId }
+        val pass = Pass(connection, access)
+        var complete = true
+        for (id in local.keys + remote.keys) {
+            currentCoroutineContext().ensureActive()
+            val entry = Entry(id, local[id], saved[id], remote[id].orEmpty())
+            if (entry.needsSync()) {
+                try {
+                    pass.sync(entry)
+                } catch (_: DriveHikeBusy) {
+                    complete = false
+                } catch (_: InvalidDriveHike) {
+                    complete = false
+                } catch (_: IllegalArgumentException) {
+                    // A record failed validation. Neither discard it nor block other hikes.
+                    complete = false
+                }
+            }
+        }
+        if (!complete) throw IOException("Some hikes still need sync")
+    }
+
+    private class Entry(
+        val id: String,
+        val local: HikeRevisionEntity?,
+        val saved: DriveCheckpointEntity?,
+        val remote: List<DriveFile>
+    ) {
+        fun needsSync(): Boolean = when {
+            saved == null -> remote.isNotEmpty() || local?.deleted == false
+            remote.singleOrNull()?.id != saved.fileId -> true
+            local == null -> saved.revision.isNotEmpty()
+            // A phone can first encounter a deletion without ever having the hike. Both
+            // that checkpoint and a later, untracked restore have an empty token.
+            else -> local.revision.isEmpty() || local.revision != saved.revision
+        }
+    }
+
+    private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
+        suspend fun sync(entry: Entry) {
+            val before = library.read(entry.id)
+            val here = convert { before.record(entry.saved) }
+            val there = readVersions(entry, here)
+            val all = there.values + listOfNotNull(here)
+            if (all.isEmpty()) return
+            val joined = convert { DriveHike.merge(all.distinctBy { it.version }) }
+            // All readers keep the same file when an upload was repeated.
+            val same = there.filterValues { it == joined }.keys.minByOrNull { it.id }
+            val keep = same ?: publish(before, here, joined)
+            currentCoroutineContext().ensureActive()
+            val revision = library.apply(before, joined.hike)
+            save(joined, revision, keep.id)
+            for (file in entry.remote) {
+                if (file != keep) files.remove(access, file)
+            }
+        }
+
+        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?): DriveHike? {
+            val base = saved?.let { DriveVersion.decode(it.versionJson) }
+            return when {
+                // A missing library row is never enough to announce a deletion.
+                hike == null && (base == null || revision?.deleted != true) -> null
+                // A deletion kept locally for its photos remains deleted everywhere else.
+                base != null && base.parts.isEmpty() && saved.revision == token ->
+                    DriveHike(DriveHike.FORMAT, id, base, null)
+                else -> DriveHike.changed(id, hike, base, connection.replica)
+            }
+        }
+
+        private suspend fun readVersions(entry: Entry, local: DriveHike?): Map<DriveFile, DriveHike> {
+            require(entry.remote.size <= MAX_CONCURRENT_FILES)
+            val versions = linkedMapOf<DriveFile, DriveHike>()
+            val reader = codec.Reader(entry.id)
+            for (file in entry.remote) {
+                if (local != null && file.id == entry.saved?.fileId) {
+                    // This immutable file is either our copy, or an ancestor of a local change.
+                    if (local.version.encode() == entry.saved.versionJson) versions[file] = local
+                } else {
+                    val bytes = files.read(access, file)
+                    versions[file] = convert { reader.decode(bytes) }
+                }
+            }
+            return versions
+        }
+
+        // A codec or merge failure belongs to one hike. Network and storage I/O failures
+        // propagate to the coordinator, so we stop a pass that can't make progress.
+        private suspend fun <T> convert(block: () -> T): T = withContext(cpu) {
+            try {
+                block()
+            } catch (_: IOException) {
+                throw InvalidDriveHike()
+            }
+        }
+
+        private suspend fun publish(before: LocalDriveHike, here: DriveHike?, result: DriveHike): DriveFile {
+            val bytes = convert { codec.encode(result) }
+            if (here != null) save(here, before.token, "")
+            return files.create(access, result.id, bytes)
+        }
+
+        private suspend fun save(hike: DriveHike, revision: String, fileId: String) {
+            checkpoints.save(
+                DriveCheckpointEntity(connection.account.id, hike.id, revision, fileId, hike.version.encode())
+            )
+        }
+    }
+
+    private class InvalidDriveHike : IOException()
+
+    private companion object {
+        const val MAX_CONCURRENT_FILES = 32
+    }
+}

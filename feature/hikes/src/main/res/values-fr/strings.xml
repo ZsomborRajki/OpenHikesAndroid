@@ -65,6 +65,8 @@
     <string name="hikes_error_dismiss">Fermer</string>
     <string name="hikes_delete_dialog_title">Supprimer la randonnée ?</string>
     <string name="hikes_delete_dialog_body">Retirer « %1$s » de votre bibliothèque ? Son itinéraire et ses lieux enregistrés seront supprimés de cet appareil.</string>
+    <string name="hikes_empty_drive_title">Synchronisation avec Google Drive activée</string>
+    <string name="hikes_delete_synced_dialog_body">Retirer « %1$s » de votre bibliothèque ? La suppression sera synchronisée sur vos autres appareils via Google Drive.</string>
     <string name="hikes_delete_confirm">Supprimer la randonnée</string>
     <string name="hikes_delete_cancel">Annuler</string>
     <string name="hikes_delete_failed_error">Impossible de supprimer cette randonnée. Veuillez réessayer.</string>

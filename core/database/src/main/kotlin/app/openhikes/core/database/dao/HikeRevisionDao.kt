@@ -1,0 +1,25 @@
+package app.openhikes.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import app.openhikes.core.database.entity.HikeRevisionEntity
+
+@Dao
+interface HikeRevisionDao {
+    /** Include every finished hike, even those never tracked. A recording never participates. */
+    @Query(
+        """
+        SELECT h.id AS hike_id, COALESCE(r.revision, '') AS revision, 0 AS deleted
+        FROM hikes h LEFT JOIN hike_revisions r ON r.hike_id = h.id WHERE h.is_recording = 0
+        UNION ALL
+        SELECT hike_id, revision, deleted FROM hike_revisions WHERE deleted = 1
+        """
+    )
+    suspend fun all(): List<HikeRevisionEntity>
+
+    @Query("SELECT * FROM hike_revisions WHERE hike_id = :id")
+    suspend fun get(id: String): HikeRevisionEntity?
+
+    @Query("INSERT OR IGNORE INTO hike_revisions (hike_id, revision, deleted) VALUES (:id, hex(randomblob(16)), 0)")
+    suspend fun track(id: String)
+}

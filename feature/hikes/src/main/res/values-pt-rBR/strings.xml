@@ -65,6 +65,8 @@
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a Trilha?</string>
     <string name="hikes_delete_dialog_body">Remover “%1$s” da sua biblioteca? A rota e os lugares salvos serão removidos deste dispositivo.</string>
+    <string name="hikes_empty_drive_title">Sincronização com o Google Drive ativada</string>
+    <string name="hikes_delete_synced_dialog_body">Remover “%1$s” da sua biblioteca? A exclusão será sincronizada com seus outros dispositivos pelo Google Drive.</string>
     <string name="hikes_delete_confirm">Apagar Trilha</string>
     <string name="hikes_delete_cancel">Cancelar</string>
     <string name="hikes_delete_failed_error">Não foi possível apagar esta trilha. Tente novamente.</string>

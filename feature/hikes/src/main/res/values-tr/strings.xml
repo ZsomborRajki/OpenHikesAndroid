@@ -64,6 +64,8 @@
     <string name="hikes_error_dismiss">Kapat</string>
     <string name="hikes_delete_dialog_title">Yürüyüş Silinsin mi?</string>
     <string name="hikes_delete_dialog_body">“%1$s” kitaplığınızdan kaldırılsın mı? Bu işlem, kayıtlı rotasını ve yerlerini bu aygıttan kaldırır.</string>
+    <string name="hikes_empty_drive_title">Google Drive ile eşzamanlama açık</string>
+    <string name="hikes_delete_synced_dialog_body">“%1$s” kitaplığınızdan kaldırılsın mı? Bu silme işlemi Google Drive üzerinden diğer cihazlarınızla eşzamanlanır.</string>
     <string name="hikes_delete_confirm">Yürüyüşü Sil</string>
     <string name="hikes_delete_cancel">Vazgeç</string>
     <string name="hikes_delete_failed_error">Bu yürüyüş silinemedi. Lütfen yeniden deneyin.</string>
