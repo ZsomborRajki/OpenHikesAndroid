@@ -142,6 +142,9 @@ resolves, with both the upload key and the Play testing tracks.
 
 ## One-time setup
 
+OpenHikes already has an upload key, both internal tracks and a working
+release workflow. For an update, start with [Before each release](#before-each-release).
+
 The owner does this once, in this order. Nothing here can be done from the
 repository, and the first upload is by hand: Play's API cannot create an app,
 and "You can only use this API to make changes to an existing app (that has at
@@ -169,13 +172,12 @@ signing); the app's signing key, which Play holds, never changes.
 1. **Create app**, package name `app.openhikes` (fixed by the first upload),
    free. New apps use Play App Signing: keep **Use a Google-generated key**.
    The key the first bundle is signed with becomes the upload key.
-2. Build both bundles locally, signed with the upload key, as run 1:
+2. For a new app only, build the first phone bundle with the upload key as run 1:
 
    ```sh
    export OPENHIKES_UPLOAD_STORE_FILE=<path to>/openhikes-upload.p12 OPENHIKES_UPLOAD_KEY_ALIAS=upload
    read -rs OPENHIKES_UPLOAD_STORE_PASSWORD && export OPENHIKES_UPLOAD_STORE_PASSWORD
    ./gradlew :app:bundleRelease -Popenhikes.release.tag=v0.1.0 -Popenhikes.release.runNumber=1
-   ./gradlew :wear:bundleRelease -Popenhikes.release.tag=v0.1.0 -Popenhikes.release.runNumber=1
    ```
 
    Run 1 is this hand-made release's; the workflow's own run 1 was the dry run
@@ -186,8 +188,9 @@ signing); the app's signing key, which Play holds, never changes.
 4. **Test and release, Advanced settings, Form factors:** add **Wear OS**, use
    a dedicated release track for it
    ([form factor tracks](https://support.google.com/googleplay/android-developer/answer/13295490)),
-   and create and roll out its internal testing release with
-   `wear/build/outputs/bundle/release/wear-release.aab`.
+   and select the internal testers for **Wear OS only**. The first tagged
+   release can supply the first watch bundle. Compare the watch draft with
+   the workflow summary before rolling it out in Play Console.
 5. Finish the app's setup before the first tag: every task under the
    Dashboard's **Set up your app** (App content's declarations, including
    [the permissions in the workflow summary](google-play.md); the
@@ -501,3 +504,15 @@ and upload of both bundles and mappings. Play returned 404 for the phone track
 `qa`. The workflow deleted its edit before committing. The app's own track list
 identified `internal` and `wear:internal`. Recovery after a lost commit response
 and Play's review refusals are covered by the fake Play tests.
+
+[Run 80](https://github.com/ZsomborRajki/OpenHikesAndroid/actions/runs/51846804288)
+committed both signed bundles and their R8 mappings as internal drafts for
+`v0.1.2-2` on December 25, 2026. The first Wear OS release prompted a check
+for a large version jump. Its code matched the fixed watch offset plus the
+run number. Both bundles had a warning about missing native debug symbols.
+
+After separate rollouts in Play Console, both releases showed **Available to
+internal testers**. The Play API reported `completed` for `internal` (80) and
+`wear:internal` (1000000080). Closed testing still held draft 2 and both
+production tracks were empty. This verified delivery to the tracks. A Play
+install and the map style checks on a device remain unverified.
