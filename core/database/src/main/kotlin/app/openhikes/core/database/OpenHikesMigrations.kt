@@ -41,11 +41,27 @@ object OpenHikesMigrations {
     internal const val PORTABLE_PULL_RECEIPTS_VERSION = 12
     internal const val LOCAL_PENDING_CHECKPOINTS_VERSION = 7
 
+    internal const val PORTABLE_WATCH_RECEIPTS_VERSION = 13
+
     /** Portable library migrations, oldest first. */
-    val portable: List<Migration> = listOf(PortableMigration9To10, PortableMigration10To11, PortableMigration11To12)
+    val portable: List<Migration> = listOf(
+        PortableMigration9To10,
+        PortableMigration10To11,
+        PortableMigration11To12,
+        PortableMigration12To13
+    )
 
     /** Device-local migrations, oldest first. */
     val local: List<Migration> = listOf(LocalMigration4To5, LocalMigration5To6, LocalMigration6To7)
+}
+
+internal object PortableMigration12To13 : Migration(
+    OpenHikesMigrations.PORTABLE_PULL_RECEIPTS_VERSION,
+    OpenHikesMigrations.PORTABLE_WATCH_RECEIPTS_VERSION
+) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE watch_walk_receipts (hike_id TEXT NOT NULL PRIMARY KEY)")
+    }
 }
 
 internal object PortableMigration11To12 : Migration(

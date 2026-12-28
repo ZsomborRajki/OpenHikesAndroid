@@ -41,6 +41,18 @@ interface HikeDao {
     )
     suspend fun getHikeByImportedListingId(listingId: String): HikeEntity?
 
+    /** The hike itself also counts for imports made before receipts were written in Room. */
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM watch_walk_receipts WHERE hike_id = :hikeId)
+            OR EXISTS(SELECT 1 FROM hikes WHERE id = :hikeId)
+        """
+    )
+    suspend fun hasStoredWatchWalk(hikeId: String): Boolean
+
+    @Query("INSERT INTO watch_walk_receipts (hike_id) VALUES (:hikeId)")
+    suspend fun recordWatchWalk(hikeId: String)
+
     @Query("SELECT COUNT(*) FROM hikes")
     suspend fun getHikeCount(): Int
 

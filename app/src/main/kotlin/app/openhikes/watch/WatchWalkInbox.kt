@@ -33,7 +33,7 @@ import javax.inject.Singleton
  *   other bytes is another version, kept as a hike of its own ([WatchWalkReceiver]).
  * - Before a walk's hike is written, an intent names it and its hike's id ([beginStoring]), and it
  *   goes once the note above is written ([markStored]). One left behind is a save that a dying
- *   process cut short somewhere, and [WatchWalkReceiver] settles it by whether the hike is there.
+ *   process cut short somewhere, and [WatchWalkReceiver] checks whether the library committed the hike.
  *
  * Not thread-safe: [WatchWalkReceiver] calls it under its lock.
  */

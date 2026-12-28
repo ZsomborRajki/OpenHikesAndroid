@@ -141,8 +141,8 @@ internal class RecordingDraftStore(
     /**
      * Keeps a walk recorded on a paired watch as [hikeId], built as [finalizeRecordingDraft] builds
      * a phone recording (the hike, its route, and its recorded walk), but only when the library has
-     * no hike under [hikeId]: the check and the writes share one transaction, so two deliveries of
-     * one walk racing each other still write it once. `null` when it was already there.
+     * no hike or receipt under [hikeId]. The check and the writes share one transaction, so two
+     * deliveries racing each other still write it once. Returns `null` for a repeat delivery.
      */
     suspend fun saveWatchWalk(
         hikeId: HikeId,
@@ -152,19 +152,20 @@ internal class RecordingDraftStore(
         prepared: PreparedRecording
     ): Result<Hike?> = withContext(ioDispatcher) {
         runStorageCatching {
-            if (hikeDao.getHikeById(hikeId.value) != null) return@runStorageCatching Result.success(null)
+            if (hikeDao.hasStoredWatchWalk(hikeId.value)) return@runStorageCatching Result.success(null)
             val entity = buildFinalizedEntity(hikeId, title, null, startedAtEpochMillis, prepared, existing = null)
             val (chunks, rawChunks) = withContext(defaultDispatcher) {
                 encodeFinalizedChunks(hikeId.value, prepared)
             }
             val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
             val written = database.withTransaction {
-                if (hikeDao.getHikeById(hikeId.value) != null) {
+                if (hikeDao.hasStoredWatchWalk(hikeId.value)) {
                     false
                 } else {
                     hikeDao.replaceHikeWithRoute(entity, chunks)
                     hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
                     hikeWalkDao.insert(walk)
+                    hikeDao.recordWatchWalk(hikeId.value)
                     true
                 }
             }

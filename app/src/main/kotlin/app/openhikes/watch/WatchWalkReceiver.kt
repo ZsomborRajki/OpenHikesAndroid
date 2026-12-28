@@ -25,12 +25,12 @@ import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
+import app.openhikes.watch.WatchWalkInbox.PendingStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,14 +59,11 @@ import kotlinx.coroutines.withContext
  *
  * ## Every crash point
  *
- * A save notes its intent first ([WatchWalkInbox.beginStoring]), then writes the hike in one
- * transaction, then notes the version stored ([WatchWalkInbox.markStored]), synced, and only then
- * answers. A process that dies before the hike is written leaves an intent with no hike, which is
- * let go, and the walk is stored when it is next sent. One that dies after leaves a hike whose id
- * says which version it is, so the next offer of it, or the next launch ([start]), finds the hike
- * and writes the note: one hike, and its version remembered, even after the hiker deletes it. The
- * launch settles every intent before anything else can reach the hike. A note that cannot be
- * written is not answered *stored*; the watch keeps the walk and sends it again.
+ * A save notes its intent first ([WatchWalkInbox.beginStoring]), writes the hike and a receipt
+ * in one library transaction, then syncs the inbox note ([WatchWalkInbox.markStored]) before
+ * answering. A retry or the next launch ([start]) can finish that note even after the hiker
+ * deletes the hike. A transaction that never committed leaves no receipt, so the watch can
+ * still send the hike. While the note cannot be written the watch keeps its copy.
  *
  * On a launch
  * whose library could not be opened ([LibraryStorage]) nothing is stored, and the watch is told to
@@ -139,10 +136,10 @@ class WatchWalkReceiver(
     }
 
     /**
-     * Settles a save begun and not noted: stored when its hike is in the library, let go when it is
-     * not; `false` when the library could not be asked, or the note could not be written.
+     * Finishes the note for a committed import and drops the intent for an uncommitted one.
+     * Returns `false` when the library could not be asked or the note could not be written.
      */
-    private suspend fun settle(pending: WatchWalkInbox.PendingStore): Boolean = when (hasHike(HikeId(pending.hikeId))) {
+    private suspend fun settle(pending: PendingStore): Boolean = when (wasStored(HikeId(pending.hikeId))) {
         true -> withContext(ioDispatcher) { inbox.markStored(pending.walkId, pending.digest) }
         false -> {
             withContext(ioDispatcher) { inbox.forgetStoring(pending.walkId, pending.digest) }
@@ -151,8 +148,8 @@ class WatchWalkReceiver(
         null -> false
     }
 
-    private suspend fun hasHike(hikeId: HikeId): Boolean? =
-        runCatching { hikeRepository.observeHike(hikeId).first() != null }.getOrNull()
+    private suspend fun wasStored(hikeId: HikeId): Boolean? =
+        runCatching { hikeRepository.hasStoredWatchWalk(hikeId) }.getOrNull()
 
     /** Answers one offer or chunk; one at a time. */
     suspend fun handle(message: WearableMessage) {
@@ -191,7 +188,7 @@ class WatchWalkReceiver(
 
     /**
      * The answer that needs no chunk: the library cannot store now, or it already has this version
-     * of the walk (noted, or its hike is there and the note is written now).
+     * of the walk (noted, or committed and the note is written now).
      */
     private suspend fun settled(offer: WatchWalkOffer): WatchWalkAnswer? {
         val stored = WatchWalkAnswer.Stored(offer.walkId, offer.digest)
@@ -199,7 +196,7 @@ class WatchWalkReceiver(
         return when {
             !libraryStorage.isDurable() -> unavailable
             withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) } -> stored
-            else -> when (hasHike(hikeIdOf(offer))) {
+            else -> when (wasStored(hikeIdOf(offer))) {
                 true -> if (withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }) {
                     stored
                 } else {
@@ -254,14 +251,12 @@ class WatchWalkReceiver(
                     endedAtEpochMillis = walk.endedAtEpochMillis,
                     prepared = prepared
                 )
-                // A save that failed may still have written its hike (it failed after the transaction),
-                // so the hike decides, as at the next launch. Without the note, a walk sent again after
-                // the hiker deleted its hike would come back; a note that will not go keeps the intent,
-                // and the next offer or launch writes it.
+                // Updating local state can fail after the library transaction committed.
+                // Settle against the same receipt a restart would see.
                 if (saved.isSuccess) {
                     withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }
                 } else {
-                    settle(WatchWalkInbox.PendingStore(offer.walkId, offer.digest, hikeId.value)) &&
+                    settle(PendingStore(offer.walkId, offer.digest, hikeId.value)) &&
                         withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) }
                 }
             }

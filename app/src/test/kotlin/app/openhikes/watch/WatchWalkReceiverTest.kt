@@ -468,6 +468,43 @@ class WatchWalkReceiverTest {
         assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
     }
 
+    private suspend fun WatchWalkReceiver.importAndDeleteBeforeNote(transfer: Transfer) {
+        val blocked = folder.root.resolve("stored")
+        blocked.writeText("in the way")
+        assertThat(sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(1)
+        hikes.deleteHike(WatchWalkReceiver.hikeIdOf(transfer.offer)).getOrThrow()
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(blocked.delete()).isTrue()
+    }
+
+    @Test
+    fun aRetryAfterDeletionRepairsTheFailedNoteWithoutRestoringTheHike() = runTest {
+        val transfer = transferOf(walk)
+        val phone = receiver()
+        phone.importAndDeleteBeforeNote(transfer)
+
+        assertThat(phone.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun restartingAfterDeletionRepairsTheFailedNoteBeforeTheWatchRetries() = runTest {
+        val transfer = transferOf(walk)
+        receiver().importAndDeleteBeforeNote(transfer)
+        val restarted = receiver()
+        restarted.start()
+        runCurrent()
+
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        assertThat(inbox.hasStored(walk.id, transfer.offer.digest)).isTrue()
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(restarted.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
     @Test
     fun anIntentThatCannotBeWrittenStoresNothing() = runTest {
         val transfer = transferOf(walk)

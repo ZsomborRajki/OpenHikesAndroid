@@ -657,6 +657,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
+    override suspend fun hasStoredWatchWalk(hikeId: HikeId): Boolean = withContext(ioDispatcher) {
+        hikeDao.hasStoredWatchWalk(hikeId.value)
+    }
+
     override suspend fun saveWatchWalk(
         hikeId: HikeId,
         title: String,

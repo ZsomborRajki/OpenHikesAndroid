@@ -16,6 +16,7 @@ import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.database.entity.TrailPointEntity
+import app.openhikes.core.database.entity.WatchWalkReceiptEntity
 
 /**
  * Portable hiking library database (hikes, routes, places, photos, and walk history).
@@ -34,9 +35,10 @@ import app.openhikes.core.database.entity.TrailPointEntity
         HikeWalkEntity::class,
         HikePhotoEntity::class,
         PendingCommonsPhotoEntity::class,
-        HikeRevisionEntity::class
+        HikeRevisionEntity::class,
+        WatchWalkReceiptEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class OpenHikesDatabase : RoomDatabase() {
