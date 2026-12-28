@@ -39,7 +39,10 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
         fun merge(records: List<DriveHike>): DriveHike {
             require(records.isNotEmpty() && records.all { it.id == records.first().id })
             val current = records.filter { item -> records.none { it.version.succeeds(item.version) } }
-            if (current.size == 1) return current.single()
+            return current.singleOrNull() ?: mergeConcurrent(current)
+        }
+
+        private fun mergeConcurrent(current: List<DriveHike>): DriveHike {
             val clock = current.map { it.version.clock }.fold(emptyMap<String, Long>()) { result, next ->
                 result + next.mapValues { (writer, tick) -> maxOf(tick, result[writer] ?: 0L) }
             }
