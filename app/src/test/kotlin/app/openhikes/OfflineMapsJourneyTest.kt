@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
@@ -67,6 +68,23 @@ class OfflineMapsJourneyTest {
     @Before
     fun setUp() {
         hiltRule.inject()
+    }
+
+    @Test
+    fun reopeningOfflineMapsFromMapModesKeepsTheSearchAndClosesOnceToHome() {
+        ActivityScenario.launch<MainActivity>(seededIntent()).use {
+            openOfflineMapsFromToolbar()
+            val search = hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH)
+            composeRule.waitUntilExactlyOneExists(search, JOURNEY_WAIT_MILLIS)
+            composeRule.onNode(search).performTextReplacement("Austria")
+
+            openOfflineMapsFromToolbar()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_BACK), JOURNEY_WAIT_MILLIS)
+            composeRule.onNode(search).assertTextEquals("Austria")
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), JOURNEY_WAIT_MILLIS)
+        }
     }
 
     @Test
