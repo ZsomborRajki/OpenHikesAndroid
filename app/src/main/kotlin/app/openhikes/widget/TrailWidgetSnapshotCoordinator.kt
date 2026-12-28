@@ -192,6 +192,23 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         }
     }
 
+    /**
+     * A new pin needs its snapshot before it appears in [installedPins]. Check the same durable
+     * membership as the observers under the store lock, even when the prune found no file.
+     */
+    internal suspend fun preparePin(hikeId: HikeId): Boolean {
+        val hike = hikeRepository.observeHike(hikeId).first()?.takeUnless { it.isRecording } ?: return false
+        val snapshot = SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = clock.nowEpochMillis())
+        // Every widget pinned to this hike shares the file, even if saving this widget’s pin fails.
+        return snapshotStore.updatePinnedTrail(hikeId) { current ->
+            when {
+                hikeId !in libraryHikeIds.value -> null
+                current == null -> snapshot
+                else -> snapshot.retainingProgressOf(current)
+            }
+        }
+    }
+
     private fun observeLibraryChanges() {
         applicationScope.launch {
             hikeRepository.hikes
@@ -293,26 +310,26 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
             }
         }
     }
-
-    /**
-     * This snapshot's route content laid over [current], keeping [current]'s live fix and walk
-     * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
-     * route was being rebuilt is never undone. Answers `null` when [current] already shows this
-     * route, so nothing is written.
-     *
-     * Kept progress keeps the moment it was written, too: a walk's arrival and how long it reads as
-     * live count from that moment, so a rewrite of the route alone, such as the one at start after
-     * an upgrade, must not make a walk that stopped writing (its process died) read as live again,
-     * nor push its arrival back by the time since.
-     */
-    private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
-        current == null -> this
-        current.hasSameTrailContent(this) -> null
-        else -> retainingProgressOf(current)
-    }
 }
 
-internal fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
+/**
+ * This snapshot's route content laid over [current], keeping [current]'s live fix and walk
+ * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
+ * route was being rebuilt is never undone. Answers `null` when [current] already shows this
+ * route, so nothing is written.
+ *
+ * Kept progress keeps the moment it was written, too: a walk's arrival and how long it reads as
+ * live count from that moment, so a rewrite of the route alone, such as the one at start after
+ * an upgrade, must not make a walk that stopped writing (its process died) read as live again,
+ * nor push its arrival back by the time since.
+ */
+private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
+    current == null -> this
+    current.hasSameTrailContent(this) -> null
+    else -> retainingProgressOf(current)
+}
+
+private fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
     val sameLine = routeRevision != null && routeRevision == current.routeRevision
     return copy(
         liveFix = current.liveFix,

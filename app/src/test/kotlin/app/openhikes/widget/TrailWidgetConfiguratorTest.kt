@@ -1,6 +1,9 @@
 package app.openhikes.widget
 
 import android.appwidget.AppWidgetManager
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
@@ -12,11 +15,16 @@ import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TrailWidgetConfiguratorTest {
     private val previousHike = hike("previous", "Previous Ridge")
     private val chosenHike = hike("chosen", "Chosen Lake Loop")
@@ -180,6 +188,69 @@ class TrailWidgetConfiguratorTest {
     }
 
     @Test
+    fun deletionDuringConfigurationWinsButARestoredHikeRefreshesTheOriginalWidget() = runTest {
+        val reachedWrite = CompletableDeferred<Unit>()
+        val resumeWrite = CompletableDeferred<Unit>()
+        var gateWrites = false
+        val gatedStore = object : WidgetSnapshotStore by snapshotStore {
+            override suspend fun updatePinnedTrail(
+                hikeId: HikeId,
+                transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
+            ): Boolean {
+                if (gateWrites && hikeId == chosenHike.id) {
+                    reachedWrite.complete(Unit)
+                    resumeWrite.await()
+                }
+                return snapshotStore.updatePinnedTrail(hikeId, transform)
+            }
+        }
+        pins.savePinnedHikeId(WIDGET_ID, chosenHike.id)
+        pins.savePinnedHikeId(SECOND_WIDGET_ID, previousHike.id)
+        val harness = createWidgetHarness(
+            repository = FakeHikeRepository(listOf(previousHike, chosenHike)),
+            installedWidgetPins = {
+                setOfNotNull(pins.pinnedHikeId(WIDGET_ID), pins.pinnedHikeId(SECOND_WIDGET_ID))
+            },
+            snapshotStore = snapshotStore,
+            coordinatorStore = gatedStore
+        )
+        val configurator = TrailWidgetConfigurator(harness.coordinator, pins, StandardTestDispatcher(testScheduler))
+        harness.coordinator.start()
+        runCurrent()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNotNull()
+        gateWrites = true
+        val result = async { configurator.apply(SECOND_WIDGET_ID, chosenHike.id) }
+        runCurrent()
+        assertThat(reachedWrite.isCompleted).isTrue()
+
+        harness.repository.deleteHike(chosenHike.id)
+        runCurrent()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+        resumeWrite.complete(Unit)
+        assertThat(result.await()).isFalse()
+        harness.coordinator.onInstalledWidgetsChanged()
+        runCurrent()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+        assertThat(pins.pinnedHikeId(SECOND_WIDGET_ID)).isEqualTo(previousHike.id)
+        assertThat(pins.redrawnWidgetIds()).isEmpty()
+
+        val restored = chosenHike.copy(title = "Restored Loop")
+        harness.repository.restoreHikeForTest(restored)
+        runCurrent()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo(restored.title)
+    }
+
+    @Test
+    fun temporaryLibraryCannotOverwriteAKeptSnapshot() = runTest {
+        val kept = SharedTrailSnapshot.fromHike(chosenHike.copy(title = "Kept"), clock.nowEpochMillis())
+        snapshotStore.savePinnedTrail(kept)
+        val configurator = configurator(LibraryStorage { LibraryStorageState.TEMPORARY })
+
+        assertThat(configurator.apply(WIDGET_ID, chosenHike.id)).isFalse()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isEqualTo(kept)
+    }
+
+    @Test
     fun withoutAWidgetIdOnlyTheSnapshotIsWritten() = runTest {
         val configurator = configurator()
 
@@ -209,13 +280,18 @@ class TrailWidgetConfiguratorTest {
         return paused
     }
 
-    private fun TestScope.configurator() = TrailWidgetConfigurator(
-        hikeRepository = FakeHikeRepository(initialHikes = listOf(previousHike, chosenHike)),
-        snapshotStore = snapshotStore,
-        pins = pins,
-        clock = clock,
-        defaultDispatcher = StandardTestDispatcher(testScheduler)
-    )
+    private fun TestScope.configurator(storage: LibraryStorage = LibraryStorage.Durable): TrailWidgetConfigurator {
+        val harness = createWidgetHarness(
+            repository = FakeHikeRepository(initialHikes = listOf(previousHike, chosenHike)),
+            installedWidgetPins = { emptySet() },
+            snapshotStore = snapshotStore,
+            clock = clock,
+            libraryStorage = storage
+        )
+        harness.coordinator.start()
+        runCurrent()
+        return TrailWidgetConfigurator(harness.coordinator, pins, StandardTestDispatcher(testScheduler))
+    }
 
     private fun hike(id: String, title: String) = Hike(
         id = HikeId(id),

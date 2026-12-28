@@ -2,15 +2,10 @@ package app.openhikes.widget
 
 import android.appwidget.AppWidgetManager
 import app.openhikes.core.common.DefaultDispatcher
-import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.TrailWidgetPins
-import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.SharedTrailSnapshot
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,10 +17,8 @@ import kotlinx.coroutines.withContext
  * and let the hiker try again instead of finishing on stale state.
  */
 class TrailWidgetConfigurator @Inject constructor(
-    private val hikeRepository: HikeRepository,
-    private val snapshotStore: WidgetSnapshotStore,
+    private val snapshotCoordinator: TrailWidgetSnapshotCoordinator,
     private val pins: TrailWidgetPins,
-    private val clock: OpenHikesClock,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
     /**
@@ -50,7 +43,7 @@ class TrailWidgetConfigurator @Inject constructor(
      */
     suspend fun apply(appWidgetId: Int, hikeId: HikeId?): Boolean = withContext(defaultDispatcher) {
         when {
-            hikeId != null && !savePinnedSnapshot(hikeId) -> false
+            hikeId != null && !snapshotCoordinator.preparePin(hikeId) -> false
             appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID -> true
             else -> {
                 val previous = pins.loadPinnedHikeId(appWidgetId)
@@ -65,15 +58,6 @@ class TrailWidgetConfigurator @Inject constructor(
                     else -> pins.savePinnedHikeId(appWidgetId, previous.getOrNull()).isFailure
                 }
             }
-        }
-    }
-
-    private suspend fun savePinnedSnapshot(hikeId: HikeId): Boolean {
-        val hike = hikeRepository.observeHike(hikeId).first() ?: return false
-        val snapshot = SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = clock.nowEpochMillis())
-        // Every widget pinned to this hike shares the file, even if saving this widget’s pin fails.
-        return snapshotStore.updatePinnedTrail(hikeId) { current ->
-            if (current == null) snapshot else snapshot.retainingProgressOf(current)
         }
     }
 }
