@@ -141,6 +141,24 @@ class HikingRoutesTileProviderTest {
     }
 
     @Test
+    fun aQueuedReconnectCannotInvalidateOnceTheLastMapIsHidden() = runTest {
+        val network = MutableStateFlow(false)
+        val provider = provider(FakeSquares { HikingRouteSquaresAnswer.Unavailable }, network)
+        val visible = backgroundScope.launch { liveMap.keepInSight() }
+        val invalidated = collect(provider, visible = false)
+        provider.loadTile(tile)
+
+        network.value = true
+        visible.cancel()
+        runCurrent()
+        assertThat(invalidated).isEmpty()
+
+        backgroundScope.launch { liveMap.keepInSight() }
+        runCurrent()
+        assertThat(invalidated).containsExactly(tile)
+    }
+
+    @Test
     fun aReconnectWhileStoppedIsRememberedUntilTheMapReturns() = runTest {
         val network = MutableStateFlow(false)
         val provider = provider(FakeSquares { HikingRouteSquaresAnswer.Unavailable }, network)

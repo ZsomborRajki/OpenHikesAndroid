@@ -192,11 +192,12 @@ internal class HikingRoutesTileRetries(private val retryAfter: Duration = RETRY_
                 if (networkAllowed.value) note { it.networkDue = true }
             }
         }
-        liveMap.whileInSight {
-            while (true) {
-                takeWhere { it.squareArrived || (it.networkDue && networkAllowed.value) }.forEach(onInvalidate)
-                changed.receive()
-            }
+        while (true) {
+            // Check visibility after each wakeup, before removing anything. A queued wakeup can
+            // run after the last map leaves but before a visibility collector hears about it.
+            liveMap.awaitInSight()
+            takeWhere { it.squareArrived || (it.networkDue && networkAllowed.value) }.forEach(onInvalidate)
+            changed.receive()
         }
     }
 
