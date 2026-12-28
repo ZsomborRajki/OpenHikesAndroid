@@ -125,27 +125,7 @@ jobs:
               exit 1
             fi
           fi
-          emulator="${ANDROID_HOME:?}/emulator/emulator"
-          mv "$emulator" "$emulator-without-ram-override"
-          cat > "$emulator" <<'SH'
-          #!/usr/bin/env bash
-          real="$0-without-ram-override"
-          for arg in "$@"; do
-            case "$arg" in
-              @*|-avd)
-                log="__LOG_DIR__/emulator-$$.log"
-                mkdir -p "${log%/*}"
-                echo "emulator -memory 6144 $*" >> "$log"
-                exec > >(tee -a "$log") 2> >(tee -a "$log" >&2)
-                exec "$real" -memory 6144 "$@"
-                ;;
-            esac
-          done
-          exec "$real" "$@"
-          SH
-          sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
-          chmod +x "$emulator"
-          .github/scripts/stop-lingering-emulator.sh --drop-snapshots
+          .github/scripts/wrap-managed-emulator.sh
           echo "status=ok" >> "$GITHUB_OUTPUT"
 
       - name: Build the minified benchmarkRelease app and release journey APK

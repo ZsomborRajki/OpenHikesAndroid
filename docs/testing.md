@@ -407,6 +407,6 @@ added to a build, and tests run as they always do.
   The limits and the durations they were chosen from are in the comments of
   `.github/workflows/ci.yml`: a limit has to stay well above a healthy run, and
   the job's own timeout above every limit with the time the dumps take. The
-  script and the connected-device guard have tests of their own, which `verify`
-  runs before the gate and which need only a JDK:
+  script, the connected-device guard and the managed emulator wrapper have
+  tests of their own, which `verify` runs before the gate and which need only a JDK:
   `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`.
