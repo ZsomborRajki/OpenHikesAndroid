@@ -2,13 +2,14 @@ package app.openhikes.feature.walks
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertContentDescriptionContains
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.core.graphics.createBitmap
@@ -53,11 +54,13 @@ class WalkShareUntitledHikeTest {
     val composeRule = createComposeRule()
 
     private val photo = createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+    private lateinit var editor: View
     private var title by mutableStateOf("")
 
     @Test
     fun theEditorNamesAnUntitledHikeInThePhonesLanguageAndKeepsATitleItHas() {
         composeRule.setContent {
+            editor = LocalView.current
             OpenHikesTheme(dynamicColor = false) {
                 WalkShareScreen(
                     uiState = cardOf(title),
@@ -92,8 +95,16 @@ class WalkShareUntitledHikeTest {
     private fun figuresBox(hikeTitle: String): Bitmap {
         title = hikeTitle
         composeRule.waitForIdle()
-        return composeRule.onNodeWithTag(FIGURES_BOX)
-            .captureToImage().asAndroidBitmap()
+        // Robolectric's window capture can return just the window background on the first frame.
+        // Draw the editor itself into a bitmap clipped to the same figures box.
+        val box = composeRule.onNodeWithTag(FIGURES_BOX).fetchSemanticsNode()
+        return composeRule.runOnIdle {
+            val bitmap = createBitmap(box.size.width, box.size.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.translate(-box.positionInRoot.x, -box.positionInRoot.y)
+            editor.draw(canvas)
+            bitmap
+        }
     }
 
     private suspend fun TestScope.export(hikeTitle: String): SharedFile {
