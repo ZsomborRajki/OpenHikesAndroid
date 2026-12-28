@@ -191,7 +191,8 @@ class LibraryBackupProviderFailureTest {
             var synced = false
             provider.calls.clear()
             provider.onCall = { mode ->
-                if (mode == "wt" || (mode == "r" && synced && unreadable)) throw UnsupportedOperationException()
+                val cannotReadPublishedFile = mode == "r" && synced && unreadable
+                if (mode == "wt" || cannotReadPublishedFile) throw UnsupportedOperationException()
             }
             val phone = launchApp(
                 fsync = {
