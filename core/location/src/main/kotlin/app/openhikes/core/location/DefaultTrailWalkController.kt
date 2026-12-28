@@ -13,6 +13,8 @@ import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.BackgroundAllowances
 import app.openhikes.core.model.BackgroundAllowancesSource
+import app.openhikes.core.model.BackgroundLocationAccess
+import app.openhikes.core.model.BackgroundLocationAccessSource
 import app.openhikes.core.model.FollowAnchor
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -66,7 +68,9 @@ internal class DefaultTrailWalkController @Inject constructor(
     appReviewPrompt: AppReviewPrompt,
     @ApplicationScope private val applicationScope: CoroutineScope,
     private val giveUpAlarm: ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None,
-    private val allowancesSource: BackgroundAllowancesSource = BackgroundAllowancesSource { BackgroundAllowances.ALL }
+    private val allowancesSource: BackgroundAllowancesSource = BackgroundAllowancesSource { BackgroundAllowances.ALL },
+    private val accessSource: BackgroundLocationAccessSource =
+        BackgroundLocationAccessSource { BackgroundLocationAccess.ALL_THE_TIME }
 ) : TrailWalkController {
     private val mutex = Mutex()
     private val junctionWarningsWriteMutex = Mutex()
@@ -509,6 +513,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     override suspend fun confirmArrival(hike: Hike, generation: Long?): TrailArrivalStart = withContext(engineContext) {
+        val expectedGeneration = generation ?: hikeRepository.hikeGeneration(hike.id)
         mutex.withLock {
             if (!restoreOnceLocked()) return@withLock TrailArrivalStart.NOT_STARTED
             // A delivery reads its armed hike before taking this lock. The hiker may already
@@ -520,23 +525,27 @@ internal class DefaultTrailWalkController @Inject constructor(
             settleEndedWalksLocked(now)
             endRestoredArrivalLocked(now)
             when {
-                !allowancesSource.current().notifications -> {
+                !hasArrivalAccess() -> {
                     endArrivalLocked(now)
                     TrailArrivalStart.NOT_STARTED
                 }
-                generation != null && generation != hikeRepository.hikeGeneration(hike.id) ->
+                expectedGeneration != hikeRepository.hikeGeneration(hike.id) ->
                     TrailArrivalStart.NOT_STARTED
                 conflictsWithSelection(current.id, revision) -> TrailArrivalStart.NOT_STARTED
-                runtime.arrivalConfirmation?.routeRevision == revision -> TrailArrivalStart.CONFIRMING
+                runtime.arrivalConfirmation?.routeRevision == revision -> {
+                    if (mayConfirmArrival(current, revision)) {
+                        TrailArrivalStart.CONFIRMING
+                    } else {
+                        endArrivalLocked(now)
+                        TrailArrivalStart.NOT_STARTED
+                    }
+                }
                 !runtime.canAutoStart(current) ||
                     !runtime.location.verifyFinePermission() -> {
                     publishFlowsLocked(now)
                     TrailArrivalStart.NOT_STARTED
                 }
-                else -> {
-                    arrivalGeneration = generation ?: hikeRepository.hikeGeneration(current.id)
-                    beginArrivalLocked(current, revision, now)
-                }
+                else -> beginArrivalLocked(current, revision, expectedGeneration, now)
             }
         }
     }
@@ -574,7 +583,12 @@ internal class DefaultTrailWalkController @Inject constructor(
      * brought the arrival to start one, and only then reads the line's profile the fixes are matched
      * against. Nothing is written: until the hiker sets off there is no walk to keep.
      */
-    private suspend fun beginArrivalLocked(hike: Hike, revision: String, now: Long): TrailArrivalStart {
+    private suspend fun beginArrivalLocked(
+        hike: Hike,
+        revision: String,
+        generation: Long?,
+        now: Long
+    ): TrailArrivalStart {
         // A new line needs fresh evidence and a fresh deadline. Keep the service Android
         // already granted while replacing its notification and bounded GPS request.
         val hasService = runtime.arrivalConfirmation != null
@@ -582,6 +596,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         // Let an expired departure go before this arrival takes its own hold.
         keepClockLocked()
         val beganAtElapsed = clock.monotonicMillis()
+        arrivalGeneration = generation
         runtime.arrivingHike = hike
         val arrivalId = UUID.randomUUID().toString()
         runtime.arrivalId = arrivalId
@@ -589,13 +604,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
         val serviceStarted = hasService || runtime.location.tryEnsureServiceStarted()
-        // Dismissal can withdraw this arrival while Android answers, even if access is back now.
-        if (!allowancesSource.current().notifications || eligibleArrival.get() != arrivalId) {
-            endArrivalLocked(now)
-            return TrailArrivalStart.NOT_STARTED
-        }
         val profile = if (serviceStarted) RouteProfile.from(hike.route) else null
         val outcome = when {
+            !mayConfirmArrival(hike, revision) -> TrailArrivalStart.NOT_STARTED
             !serviceStarted -> TrailArrivalStart.SERVICE_REFUSED
             profile == null || profile.totalDistanceMeters <= 0.0 -> TrailArrivalStart.NOT_STARTED
             else -> {
@@ -607,9 +618,11 @@ internal class DefaultTrailWalkController @Inject constructor(
                 )
                 runtime.arrivalProfile = profile
                 runtime.arrivalConfirmation = confirmation
+                val registration = runtime.syncLocationFeed()
                 when {
-                    !mayConfirmArrival(hike.id, revision, arrivalId) -> TrailArrivalStart.NOT_STARTED
-                    runtime.syncLocationFeed() is LocationRegistrationResult.Registered -> {
+                    !mayConfirmArrival(hike, revision) -> TrailArrivalStart.NOT_STARTED
+                    registration is LocationRegistrationResult.PermissionDenied -> TrailArrivalStart.NOT_STARTED
+                    registration is LocationRegistrationResult.Registered -> {
                         keepClockLocked()
                         giveUpArrivalLater(confirmation)
                         TrailArrivalStart.CONFIRMING
@@ -622,12 +635,22 @@ internal class DefaultTrailWalkController @Inject constructor(
         return outcome
     }
 
-    // Building the profile can take long enough for a dismissal, another selection or an edit.
-    private fun mayConfirmArrival(hikeId: HikeId, revision: String, arrivalId: String): Boolean =
-        eligibleArrival.get() == arrivalId &&
-            !hasPendingSelection(hikeId.value, fromArrival = true) &&
-            !hasConflictingEdit(hikeId.value, revision) &&
-            hikeRepository.mayStartOnRoute(hikeId, revision)
+    private fun hasArrivalAccess(): Boolean =
+        allowancesSource.current().notifications && accessSource.current().canWatch
+
+    // Both a grant and a refusal spend the arrival. Android can answer after a change of
+    // permission, a new selection, or even a deletion and restore of the very same line.
+    private fun mayConfirmArrival(hike: Hike, revision: String): Boolean {
+        val arrivalId = runtime.arrivalId ?: return false
+        return hasArrivalAccess() &&
+            runtime.location.verifyFinePermission() &&
+            runtime.canAutoStart(hike) &&
+            eligibleArrival.get() == arrivalId &&
+            !hasPendingSelection(hike.id.value, fromArrival = true) &&
+            !hasConflictingEdit(hike.id.value, revision) &&
+            !conflictsWithSelection(hike.id, revision) &&
+            arrivalGeneration == hikeRepository.hikeGeneration(hike.id)
+    }
 
     override suspend fun dismissArrival() {
         // Do this before even dispatching to the engine. A later grant cannot revive this arrival.
@@ -696,6 +719,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         arrivalGiveUpJob?.cancel()
         arrivalGiveUpJob = null
         giveUpAlarm.cancel()
+        arrivalGeneration = null
         runtime.clearArrival()
     }
 

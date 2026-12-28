@@ -276,7 +276,10 @@ class BackgroundTrailTracker @Inject constructor(
 
     private suspend fun confirmArrivalLocked(hike: Hike, generation: Long?) {
         val armed = armingFlow.value.armed?.takeIf { it.hikeId == hike.id } ?: return
-        when (trailWalkController.confirmArrival(hike, generation)) {
+        val result = trailWalkController.confirmArrival(hike, generation)
+        // The controller can finish on another dispatcher before this delivery resumes.
+        if (generation != hikeRepository.hikeGeneration(hike.id)) return
+        when (result) {
             // Arrived: until a fix sees the hiker away again, being here is no new arrival.
             TrailArrivalStart.CONFIRMING -> setLocked(armingFlow.value.arrived())
             TrailArrivalStart.SERVICE_REFUSED -> {

@@ -60,6 +60,7 @@ internal open class BackgroundTrailFixture {
     protected lateinit var notifier: RecordingArrivalNotifier
     protected lateinit var locationFeed: LocalFakeLocationFeed
     protected lateinit var giveUpAlarm: RecordingGiveUpAlarm
+    protected var wrapController: (TrailWalkController) -> TrailWalkController = { it }
 
     @Before
     fun setUp() {
@@ -156,12 +157,13 @@ internal open class BackgroundTrailFixture {
             appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope,
             giveUpAlarm = giveUpAlarm,
-            allowancesSource = allowances
+            allowancesSource = allowances,
+            accessSource = access
         )
         val tracker = BackgroundTrailTracker(
             userSettingsRepository = trackingSettings,
             hikeRepository = hikeRepository,
-            trailWalkController = controller,
+            trailWalkController = wrapController(controller),
             recordingController = recordingController,
             store = store,
             watch = watch,

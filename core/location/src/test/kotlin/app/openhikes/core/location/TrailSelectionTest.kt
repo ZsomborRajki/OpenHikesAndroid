@@ -125,6 +125,8 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
 
     @Test
     fun aRearmedArrivalUsesTheNewLineBeforeItsEditCallback() = runTest {
+        // Reusing the service must retain this non-null generation through the first checkpoint.
+        hikeRepository.restoreHike(hike)
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         val old = checkNotNull(controller.sessionState.value.arrivingTrail)
