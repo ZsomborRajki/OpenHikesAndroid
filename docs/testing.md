@@ -252,10 +252,26 @@ minutes.
   It builds `benchmarkRelease` with and without the checked-in profile (the
   libraries' rules are in both) and runs `FirstMinutesBenchmark`, a cold start and
   the first drag of the home sheet, on the two by turns, ten rounds unless `--rounds`
-  says otherwise. Its KDoc records the emulator results and how host load affected
-  them. Use a phone to measure what a hiker experiences. The script stops when
-  OpenHikes is installed on the device, as measuring
-  would delete its hikes.
+  says otherwise. Each run moves any existing `build/baseline-profile-comparison/rounds.json`
+  to `rounds.previous.json` in the same directory. It saves each complete pair in
+  the new `rounds.json`, warns about a partial comparison and fails if no pair
+  completes. The benchmark’s KDoc records the emulator results and how host load affected
+  them. Use a phone to measure what a hiker experiences. Use a dedicated device
+  without OpenHikes, its retained data or the benchmark runner. The script pins
+  the adb connection and refuses to replace installed packages. Each comparison
+  build gets random package IDs for the app and runner. Cleanup targets only
+  those IDs and checks the install path and version code. Use `--no-build` to
+  reuse the last comparison’s APKs and IDs. If any APK or its build record is
+  missing or stale, run again without that flag. Keep the cached APKs for
+  this script alone and run one comparison at a time. Use USB because the
+  benchmark turns Wi-Fi off. It enables location and airplane mode, leaving
+  the mobile data switch alone.
+  Each test restores the previous settings. The script checks them again
+  after runner cleanup and restores them if instrumentation was interrupted.
+  If the connection breaks or the script is killed, check those settings
+  manually. A disconnect or changed install can also leave a benchmark APK
+  behind. Check the device before removing
+  anything, as uninstalling OpenHikes deletes its hikes.
 - **Managed devices only**, like `:releasetest` and for the same reasons, unless
   `-Popenhikes.releasetest.connectedDevices=true` is passed; `compare.py` is the
   deliberate exception.

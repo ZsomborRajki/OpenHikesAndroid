@@ -4,9 +4,15 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
+val comparisonApp = providers.gradleProperty("openhikes.comparisonId")
+    .map { "app.openhikes.comparison$it" }.getOrElse("app.openhikes")
+
 android {
     namespace = "app.openhikes.baselineprofile"
     targetProjectPath = ":app"
+    defaultConfig.manifestPlaceholders["comparisonApp"] = comparisonApp
+    defaultConfig.manifestPlaceholders["comparisonMajor"] =
+        providers.gradleProperty("openhikes.comparisonMajor").getOrElse("0")
 
     // The steps that drive the app, and what they read of it, are the minified release journey's:
     // see releasetest/build.gradle.kts.
@@ -14,6 +20,13 @@ android {
         kotlin.directories += "../releasetest/src/appContract/kotlin"
         kotlin.directories += "../releasetest/src/journeyRules/kotlin"
         kotlin.directories += "../releasetest/src/device/kotlin"
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("benchmarkRelease")) { variant ->
+        // WalkWithNoSignal derives the app ID from this runner ID.
+        variant.applicationId.set("$comparisonApp.baselineprofile")
     }
 }
 

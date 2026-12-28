@@ -46,6 +46,12 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            // compare.py must never target the release package for removal.
+            providers.gradleProperty("openhikes.comparisonId").orNull?.let {
+                applicationIdSuffix = ".comparison$it"
+            }
+            manifestPlaceholders["comparisonMajor"] =
+                providers.gradleProperty("openhikes.comparisonMajor").getOrElse("0")
         }
         // The release build with R8 off, which the Baseline Profile plugin sees to:
         // :baselineprofile records the profile from it, under the names in the source. Declared

@@ -18,7 +18,6 @@ class DeviceGrants(private val instrumentation: Instrumentation) {
     fun allowTestPackageToMockLocationAndBindWidgets() {
         val device = UiDevice.getInstance(instrumentation)
         val testPackage = instrumentation.targetContext.packageName
-        device.executeShellCommand("cmd location set-location-enabled true")
         device.executeShellCommand("appops set $testPackage android:mock_location allow")
         device.executeShellCommand("appwidget grantbind --package $testPackage")
     }
