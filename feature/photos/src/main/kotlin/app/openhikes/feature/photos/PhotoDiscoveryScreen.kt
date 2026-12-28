@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -97,32 +96,25 @@ fun PhotoDiscoveryScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_SCREEN)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            PhotoDiscoveryTopBar(
-                phase = uiState.phase,
-                onDone = onDone,
-                onAddSelected = { onAction(PhotoDiscoveryAction.AddSelected) }
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                PhotoDiscoveryPhaseContent(
+        val header: @Composable () -> Unit = {
+            Column {
+                PhotoDiscoveryTopBar(
                     phase = uiState.phase,
-                    loadThumbnailBytes = loadThumbnailBytes,
-                    onAction = onAction,
-                    onChoosePhotos = onChoosePhotos
+                    onDone = onDone,
+                    onAddSelected = { onAction(PhotoDiscoveryAction.AddSelected) }
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            val results = uiState.phase as? PhotoDiscoveryPhase.Results
-            if (results != null) {
-                PhotoDiscoveryBottomBar(
-                    results = results,
-                    onToggleSelectAll = { onAction(PhotoDiscoveryAction.ToggleSelectAll) },
-                    modifier = Modifier.navigationBarsPadding()
-                )
+        }
+        val phase = uiState.phase
+        if (phase is PhotoDiscoveryPhase.Results) {
+            PhotoDiscoveryResults(phase, loadThumbnailBytes, onAction, onChoosePhotos, header)
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                header()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    PhotoDiscoveryStatus(phase, onAction, onChoosePhotos)
+                }
             }
         }
     }
