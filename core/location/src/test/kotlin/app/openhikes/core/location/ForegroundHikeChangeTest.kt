@@ -1,15 +1,18 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -82,9 +85,167 @@ class ForegroundHikeChangeTest {
         assertThat(library.savedWalks()).isEmpty()
     }
 
-    private fun inDetail(test: suspend TestScope.(HikeReminderLaunch, HoldingDispatcher) -> Unit) = runTest {
-        val dispatcher = HoldingDispatcher(StandardTestDispatcher(testScheduler))
-        val app = HikeReminderLaunch(dispatcher, tempFolder.newFolder(), clock, library)
+    @Test
+    fun aLatePhotoReadCannotRestoreTheOldLineBetweenEditAndStart() = inDetail { app, busy ->
+        val controller = app.walk
+        val photo = HikePhoto(id = "summit", hikeId = hike.id, capturedAtEpochMillis = clock.now().toEpochMilli())
+        val old = hike.copy(photos = listOf(photo))
+        val edited = old.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(edited))
+        busy.isHolding = true
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        // The metadata read was already in flight and its preparation finishes after the save.
+        controller.attachForegroundHike(old, profile)
+        busy.isHolding = false
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(library.openWalk(hike.id)?.isAlong(edited.route)).isTrue()
+        val key = checkNotNull(controller.sessionState.value.activeWalkKey)
+
+        busy.release()
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(edited)
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+    }
+
+    @Test
+    fun backAndLateAttachmentsCannotEndAWalkOnTheSecondEdit() = inDetail { app, _ ->
+        val controller = app.walk
+        val first = hike.copy(route = hike.route.dropLast(1))
+        val second = first.copy(route = first.route.dropLast(1))
+        val other = hike.copy(id = HikeId("other"))
+        controller.onHikeRouteChanged(hike.id, first.route)
+        controller.onHikeRouteChanged(hike.id, second.route)
+        library.replaceHikes(listOf(second, other))
+        runCurrent()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val key = checkNotNull(controller.sessionState.value.activeWalkKey)
+        controller.attachForegroundHike(first, RouteProfile.from(first.route))
+        runCurrent()
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+
+        controller.attachForegroundHike(second, RouteProfile.from(second.route))
+        controller.detachForegroundHike(hike.id)
+        controller.attachForegroundHike(other, profile)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(other)
+        controller.detachForegroundHike(other.id)
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+        controller.attachForegroundHike(second, RouteProfile.from(second.route))
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(second)
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+    }
+
+    @Test
+    fun aNewerLineFromTheLibraryCanReplaceAnEditWithoutAnotherEditorCallback() = inDetail { app, _ ->
+        val controller = app.walk
+        val edited = hike.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(edited))
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        val replacement = hike.copy(route = hike.route.reversed())
+        library.replaceHikes(listOf(replacement))
+        controller.attachForegroundHike(replacement, RouteProfile.from(replacement.route))
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+    }
+
+    @Test
+    fun aReplacementCanBeVerifiedWhenStorageRecoversUnlessItsDetailWasReleased() = inDetail(timed = true) { app, _ ->
+        val controller = app.walk
+        val edited = hike.copy(route = hike.route.dropLast(1))
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        val other = hike.copy(id = HikeId("other"))
+        controller.attachForegroundHike(other, profile)
+        runCurrent()
+        assertThat(app.engine.locationFeed.activeProfile.value).isNotNull()
+        val replacement = hike.copy(route = hike.route.reversed())
+        library.replaceHikes(listOf(replacement, other))
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(replacement, RouteProfile.from(replacement.route))
+        runCurrent()
+        assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+        assertThat(controller.openedTrail.value?.hike).isNotEqualTo(replacement)
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+
+        library.replaceHikes(listOf(edited))
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        controller.detachForegroundHike(hike.id)
+        runCurrent()
+        val reads = library.hikeReads
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertThat(library.hikeReads).isEqualTo(reads)
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+    }
+
+    @Test
+    fun aLongOutageWaitsForForegroundAndDeletionCancelsThePendingRead() = inDetail(timed = true) { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route.dropLast(1))
+        val replacement = hike.copy(route = hike.route.reversed())
+        library.replaceHikes(listOf(replacement))
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(replacement, RouteProfile.from(replacement.route))
+        runCurrent()
+        val initialReads = library.hikeReads
+        library.nextHikeReadFailure = IOException("Still unavailable")
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertThat(library.hikeReads).isEqualTo(initialReads + 1)
+        controller.onAppBackgrounded()
+        runCurrent()
+        controller.onAppForegrounded()
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+
+        library.nextHikeReadFailure = IOException("Storage unavailable again")
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        controller.onHikeDeleted(hike.id)
+        runCurrent()
+        val reads = library.hikeReads
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertThat(library.hikeReads).isEqualTo(reads)
+        assertThat(controller.openedTrail.value).isNull()
+    }
+
+    @Test
+    fun elevationAndPhotoUpdatesOnAnEditedLineNeedNoAdditionalRead() = inDetail { app, _ ->
+        val controller = app.walk
+        val edited = hike.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(edited))
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        val reads = library.hikeReads
+        val elevated = edited.copy(route = edited.route.map { it.copy(elevationMeters = 200.0) })
+        val photo = HikePhoto(id = "summit", hikeId = hike.id, capturedAtEpochMillis = clock.now().toEpochMilli())
+        val elevatedProfile = RouteProfile.from(elevated.route)
+        controller.attachForegroundHike(elevated, elevatedProfile)
+        controller.attachForegroundHike(elevated.copy(photos = listOf(photo)), elevatedProfile)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike?.photos).containsExactly(photo)
+        assertThat(library.hikeReads).isEqualTo(reads)
+    }
+
+    private fun inDetail(
+        timed: Boolean = false,
+        test: suspend TestScope.(HikeReminderLaunch, HoldingDispatcher) -> Unit
+    ) = runTest {
+        val standard = StandardTestDispatcher(testScheduler)
+        val dispatcher = HoldingDispatcher(standard)
+        val app = HikeReminderLaunch(if (timed) standard else dispatcher, tempFolder.newFolder(), clock, library)
         try {
             app.openShell()
             app.walk.attachForegroundHike(hike, profile)

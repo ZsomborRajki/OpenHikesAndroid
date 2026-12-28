@@ -839,6 +839,9 @@ class DefaultTrailWalkControllerTest {
         /** Refuses the next look for open walks, as at a launch that cannot read them. */
         var nextOpenWalksFailure: Throwable? = null
         var nextHistoryReadFailure: Throwable? = null
+        var nextHikeReadFailure: Throwable? = null
+        var hikeReads = 0
+            private set
 
         /** No walk can be ended, as on a full phone until there is room again. */
         var refusesEndings: Boolean = false
@@ -874,8 +877,11 @@ class DefaultTrailWalkControllerTest {
         override val libraryOutingsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
-        override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
-            hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
+        override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> = hikesFlow.map { hikes ->
+            hikeReads++
+            nextHikeReadFailure?.also { nextHikeReadFailure = null }?.let { throw it }
+            hikes.firstOrNull { it.id == hikeId }
+        }
 
         override fun observeMapRoute(
             hikeId: HikeId
