@@ -1,6 +1,7 @@
 package app.openhikes.core.testing.recomposition
 
 import java.io.File
+import java.nio.file.Files
 import kotlin.system.exitProcess
 
 private const val TRACE_OPTION = "--trace"
@@ -27,13 +28,19 @@ fun main(arguments: Array<String>) {
         .sortedBy { it.name }
         .flatMap { it.readLines() }
         .mapNotNull(RecompositionTraceRow::decode)
+    val baselines = options[BASELINE_OPTION].orEmpty().split(',').filter(String::isNotBlank).map(::File)
+    val report = File(directory, "report.md")
+    val counts = File(directory, "recompositions.tsv")
+    val areas = File(directory, "areas")
     if (rows.isEmpty()) {
+        report.removeGenerated(RecompositionTraceReport.HEADER, baselines)
+        counts.removeGenerated(RecompositionCounts.HEADER, baselines)
+        clearAreas(areas, baselines)
         println("Recomposition trace: no test composed anything under ${File(directory, "raw")}.")
         println("Run unit tests with -Popenhikes.recompositionTrace to record one.")
         return
     }
     val trace = RecompositionTrace.of(rows, SourceFileStatements())
-    val baselines = options[BASELINE_OPTION].orEmpty().split(',').filter(String::isNotBlank).map(::File)
     baselines.firstOrNull { !it.isFile }?.let { missing ->
         System.err.println("No baseline at $missing")
         exitProcess(BAD_ARGUMENTS)
@@ -44,18 +51,28 @@ fun main(arguments: Array<String>) {
             RecompositionCounts.totals(trace)
         )
     }
-    val report = File(directory, "report.md").apply { writeText(RecompositionTraceReport.render(trace, comparison)) }
-    File(directory, "recompositions.tsv").writeText(RecompositionCounts.encode(trace))
-    writeAreas(File(directory, "areas"), RecompositionAreas.of(trace))
+    report.writeText(RecompositionTraceReport.render(trace, comparison))
+    counts.writeText(RecompositionCounts.encode(trace))
+    areas.mkdirs()
+    clearAreas(areas, baselines)
+    for (area in RecompositionAreas.of(trace)) {
+        File(areas, "${area.name}.md").writeText(RecompositionAreaReport.render(area))
+    }
     val hotSpots = RecompositionHotSpots.of(trace).size
     val changed = comparison?.let { ", ${it.changes.size} composables outside the baseline" }.orEmpty()
     println("Recomposition trace: ${trace.tests.size} tests, $hotSpots hot spots$changed.")
     println("  ${report.absolutePath}")
 }
 
-/** One file an area, without those an earlier run left for areas this one did not reach. */
-private fun writeAreas(directory: File, areas: List<RecompositionArea>) {
-    directory.mkdirs()
-    directory.listFiles { file -> file.extension == "md" }.orEmpty().forEach { it.delete() }
-    for (area in areas) File(directory, "${area.name}.md").writeText(RecompositionAreaReport.render(area))
+private fun clearAreas(directory: File, baselines: List<File>) {
+    if (Files.isSymbolicLink(directory.toPath())) return
+    directory.listFiles { file -> file.extension == "md" }.orEmpty().forEach { file ->
+        file.removeGenerated(RecompositionAreaReport.header(file.nameWithoutExtension), baselines)
+    }
+}
+
+/** A custom trace folder can hold notes or a baseline alongside the generated files. */
+private fun File.removeGenerated(header: String, baselines: List<File>) {
+    if (!isFile || Files.isSymbolicLink(toPath()) || baselines.any { it.canonicalFile == canonicalFile }) return
+    if (bufferedReader().use { it.readLine() } == header) Files.delete(toPath())
 }

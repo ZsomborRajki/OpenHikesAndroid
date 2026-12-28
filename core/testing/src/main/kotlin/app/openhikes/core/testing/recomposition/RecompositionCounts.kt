@@ -6,7 +6,7 @@ package app.openhikes.core.testing.recomposition
  */
 object RecompositionCounts {
     private const val SEPARATOR = "\t"
-    private const val HEADER = "test\tstep\tcomposable\tcomposed\trecomposed\tnot observed\tmost in one place\twhy"
+    internal const val HEADER = "test\tstep\tcomposable\tcomposed\trecomposed\tnot observed\tmost in one place\twhy"
     private const val FIELDS = 8
 
     /** The columns that hold composed, recomposed and not observed. */

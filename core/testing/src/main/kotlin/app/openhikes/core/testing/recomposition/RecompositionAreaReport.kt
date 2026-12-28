@@ -6,8 +6,10 @@ object RecompositionAreaReport {
     private const val MAX_DRAGGED = 100
     private const val MAX_STATES = 4
 
+    internal fun header(name: String): String = "# Recomposition trace: $name"
+
     fun render(area: RecompositionArea): String = buildString {
-        appendLine("# Recomposition trace: ${area.name}")
+        appendLine(header(area.name))
         appendLine()
         append(LEGEND)
         appendStarts(area.starts)

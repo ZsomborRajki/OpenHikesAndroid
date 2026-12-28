@@ -11,12 +11,13 @@ package app.openhikes.core.testing.recomposition
  * what they dragged along.
  */
 object RecompositionTraceReport {
+    internal const val HEADER = "# Recomposition trace"
     private const val MAX_STEP_ROWS = 30
     private const val MAX_HOT_SPOTS = 100
 
     fun render(trace: RecompositionTrace, comparison: RecompositionComparison?): String = buildString {
         val hotSpots = RecompositionHotSpots.of(trace)
-        appendLine("# Recomposition trace")
+        appendLine(HEADER)
         appendLine()
         appendLine(
             "${trace.tests.size} tests · ${trace.tests.sumOf { it.steps.size }} steps that composed something · " +
