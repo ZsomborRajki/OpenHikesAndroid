@@ -2,10 +2,6 @@ package app.openhikes.feature.settings
 
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
-import app.openhikes.core.data.UserSettingsRepository
-import app.openhikes.core.model.AppBuildInfo
-import app.openhikes.core.model.HealthConnectAvailability
-import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryBackupFailure
@@ -16,14 +12,8 @@ import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
-import app.openhikes.core.testing.android.FakeDriveSync
-import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
-import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
-import app.openhikes.core.testing.android.FakeMapCacheRepository
-import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.SettingsCategory
@@ -31,8 +21,6 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -46,7 +34,7 @@ class SettingsViewModelTest {
     @Test
     fun emitsInitialSettingsAndPersistsEveryPreferenceUpdate() = runTest {
         val repository = FakeUserSettingsRepository()
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             val loading = awaitItem()
@@ -86,7 +74,7 @@ class SettingsViewModelTest {
     fun junctionWarningsAreStoredByTheWalkAndAFailedSaveIsOfferedAgain() = runTest {
         val walk = FakeTrailWalkController().apply { nextJunctionWarningsSaveFails = true }
         val repository = FakeUserSettingsRepository()
-        val viewModel = createViewModel(repository, trailWalkController = walk)
+        val viewModel = createTestSettingsViewModel(repository, trailWalkController = walk)
 
         viewModel.uiState.test {
             awaitState { it.isLoaded }
@@ -110,7 +98,7 @@ class SettingsViewModelTest {
     fun surfacesWriteIoExceptionAndRetriesFailedPreferenceSave() = runTest {
         val repository = FakeUserSettingsRepository()
         repository.nextWriteFailure = IOException("Disk full")
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -138,7 +126,7 @@ class SettingsViewModelTest {
     fun keepsFailedPreferenceRetryableAfterDifferentPreferenceSaves() = runTest {
         val repository = FakeUserSettingsRepository()
         repository.nextWriteFailure = IOException("Disk full")
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -173,7 +161,7 @@ class SettingsViewModelTest {
         val repository = ControllableUserSettingsRepository()
         val savePhotosGate = repository.enqueueGate(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
         val autoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -212,7 +200,7 @@ class SettingsViewModelTest {
         repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
         repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
         repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -256,7 +244,7 @@ class SettingsViewModelTest {
         val repository = ControllableUserSettingsRepository()
         repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -293,7 +281,7 @@ class SettingsViewModelTest {
         val repository = ControllableUserSettingsRepository()
         repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -326,7 +314,7 @@ class SettingsViewModelTest {
         val slowScreenGate = repository.enqueueGate(SettingsPreference.KEEP_SCREEN_AWAKE)
         repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         val slowAutoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -363,7 +351,7 @@ class SettingsViewModelTest {
     fun retainedRetryNeverOverwritesNewerSelectionOfTheSamePreference() = runTest {
         val repository = ControllableUserSettingsRepository()
         repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -396,7 +384,7 @@ class SettingsViewModelTest {
         val repository = ControllableUserSettingsRepository()
         repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
         val autoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -429,7 +417,7 @@ class SettingsViewModelTest {
     fun dismissingErrorDuringInFlightRetryPreventsLateFailureFromReappearing() = runTest {
         val repository = ControllableUserSettingsRepository()
         repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -457,7 +445,7 @@ class SettingsViewModelTest {
     fun repeatedRetryWhileInFlightDoesNotDuplicatePreferenceWrite() = runTest {
         val repository = ControllableUserSettingsRepository()
         repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
-        val viewModel = createViewModel(repository)
+        val viewModel = createTestSettingsViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -491,7 +479,7 @@ class SettingsViewModelTest {
         val failingRepository = FakeUserSettingsRepository(
             settingsFlowOverride = flow { throw IOException("Unreadable preferences file") }
         )
-        val viewModel = createViewModel(failingRepository)
+        val viewModel = createTestSettingsViewModel(failingRepository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -507,7 +495,7 @@ class SettingsViewModelTest {
     fun followsMotionSensorAccessAndRemembersItAsked() = runTest {
         val access = FakeMotionSensorAccess(granted = false)
         val settings = FakeUserSettingsRepository()
-        val viewModel = createViewModel(
+        val viewModel = createTestSettingsViewModel(
             repository = settings,
             motionSensorAccess = access
         )
@@ -535,32 +523,10 @@ class SettingsViewModelTest {
         }
     }
 
-    private fun createViewModel(
-        repository: UserSettingsRepository = FakeUserSettingsRepository(),
-        hikeRepository: FakeHikeRepository = FakeHikeRepository(),
-        libraryBackupRepository: FakeLibraryBackupRepository = FakeLibraryBackupRepository(),
-        healthConnectGateway: FakeHealthConnectGateway = FakeHealthConnectGateway(),
-        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess(),
-        trailWalkController: FakeTrailWalkController = FakeTrailWalkController()
-    ): SettingsViewModel = SettingsViewModel(
-        userSettingsRepository = repository,
-        offlineCountryRepository = FakeOfflineCountryRepository(),
-        hikeRepository = hikeRepository,
-        libraryBackupRepository = libraryBackupRepository,
-        driveSync = FakeDriveSync(),
-        mapCacheRepository = FakeMapCacheRepository(),
-        appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-        healthConnectGateway = healthConnectGateway,
-        motionSensorAccess = motionSensorAccess,
-        backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = FakeKeptTileStore(),
-        trailWalkController = trailWalkController
-    )
-
     @Test
     fun startsBackupAndRestoreFromPickedDocumentsAndKeepsEachOutcomeUntilDismissed() = runTest {
         val backup = FakeLibraryBackupRepository(fileName = "OpenHikes Library 2026-12-14.zip")
-        val viewModel = createViewModel(
+        val viewModel = createTestSettingsViewModel(
             hikeRepository = FakeHikeRepository(
                 listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
             ),
@@ -600,7 +566,7 @@ class SettingsViewModelTest {
     @Test
     fun surfacesBackupTooLargeFailureInSettingsStateUntilDismissed() = runTest {
         val backup = FakeLibraryBackupRepository()
-        val viewModel = createViewModel(
+        val viewModel = createTestSettingsViewModel(
             hikeRepository = FakeHikeRepository(
                 listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
             ),
@@ -634,160 +600,5 @@ class SettingsViewModelTest {
             val state = awaitItem()
             if (predicate(state)) return state
         }
-    }
-
-    @Test
-    fun healthConnectIsOffByDefaultAndAsksForNothingUntilTheHikerTurnsItOn() = runTest {
-        val gateway = FakeHealthConnectGateway()
-        val repository = FakeUserSettingsRepository()
-        val viewModel = observedViewModel(repository, gateway)
-
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
-        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
-        assertThat(gateway.permissionRequestCount).isEqualTo(0)
-
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-
-        val prompt = viewModel.uiState.value.healthConnectPrompt!!
-        assertThat(prompt.kind).isEqualTo(HealthConnectPrompt.Kind.REQUEST_PERMISSION)
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
-
-        viewModel.onHealthConnectPromptHandled(prompt.id)
-        viewModel.onHealthConnectPermissionResult(true)
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isTrue()
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
-    }
-
-    @Test
-    fun aRefusedHealthConnectPermissionLeavesTheSwitchOffAndSaysWhy() = runTest {
-        val repository = FakeUserSettingsRepository()
-        val viewModel = observedViewModel(repository, FakeHealthConnectGateway())
-
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-        viewModel.onHealthConnectPermissionResult(false)
-        advanceUntilIdle()
-
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
-        assertThat(viewModel.uiState.value.healthConnect.wasDenied).isTrue()
-    }
-
-    @Test
-    fun grantingHealthConnectAccessOutsideTheAppClearsTheRefusalButDoesNotEnableExport() = runTest {
-        val gateway = FakeHealthConnectGateway()
-        val repository = FakeUserSettingsRepository()
-        val viewModel = observedViewModel(repository, gateway)
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-        viewModel.onHealthConnectPromptHandled(viewModel.uiState.value.healthConnectPrompt!!.id)
-        viewModel.onHealthConnectPermissionResult(false)
-        advanceUntilIdle()
-        assertThat(viewModel.uiState.value.healthConnectSummary)
-            .isEqualTo(R.string.settings_health_connect_denied_summary)
-
-        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
-        viewModel.onResume(SettingsCategory.HEALTH_PHOTOS)
-        advanceUntilIdle()
-
-        val resumed = viewModel.uiState.value
-        assertThat(resumed.healthConnect.wasDenied).isFalse()
-        assertThat(resumed.healthConnectSummary).isEqualTo(R.string.settings_health_connect_summary)
-        assertThat(resumed.savesHikesToHealthConnect).isFalse()
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
-
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
-        assertThat(viewModel.uiState.value.healthConnectSummary).isEqualTo(R.string.settings_health_connect_summary)
-    }
-
-    @Test
-    fun enablingHealthConnectClearsARefusalEvenBeforeTheNextResumeCheck() = runTest {
-        val gateway = FakeHealthConnectGateway()
-        val viewModel = observedViewModel(FakeUserSettingsRepository(), gateway)
-        viewModel.onHealthConnectPermissionResult(false)
-        advanceUntilIdle()
-
-        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
-        assertThat(viewModel.uiState.value.healthConnectSummary).isEqualTo(R.string.settings_health_connect_summary)
-    }
-
-    @Test
-    fun aHealthConnectPermissionAlreadyGrantedTurnsTheSwitchOnWithoutAsking() = runTest {
-        val gateway = FakeHealthConnectGateway().apply { grantedTypes = setOf(HealthConnectDataType.EXERCISE) }
-        val repository = FakeUserSettingsRepository()
-        val viewModel = observedViewModel(repository, gateway)
-
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isTrue()
-
-        viewModel.onSavesHikesToHealthConnectChange(false)
-        advanceUntilIdle()
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
-    }
-
-    @Test
-    fun healthConnectMissingOrOutdatedIsSaidRatherThanAskedFor() = runTest {
-        val gateway = FakeHealthConnectGateway().apply { currentAvailability = HealthConnectAvailability.UNAVAILABLE }
-        val repository = FakeUserSettingsRepository()
-        val viewModel = observedViewModel(repository, gateway)
-
-        assertThat(viewModel.uiState.value.healthConnect.availability).isEqualTo(HealthConnectAvailability.UNAVAILABLE)
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
-
-        gateway.currentAvailability = HealthConnectAvailability.NEEDS_UPDATE
-        viewModel.onSavesHikesToHealthConnectChange(true)
-        advanceUntilIdle()
-        assertThat(viewModel.uiState.value.healthConnectPrompt?.kind)
-            .isEqualTo(HealthConnectPrompt.Kind.UPDATE_PROVIDER)
-        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
-    }
-
-    @Test
-    fun aPermissionRemovedInHealthConnectReadsAsOffWhenSettingsComesBack() = runTest {
-        val gateway = FakeHealthConnectGateway().apply { grantedTypes = HealthConnectDataType.entries.toSet() }
-        val repository = FakeUserSettingsRepository(UserSettings(savesHikesToHealthConnect = true))
-        val viewModel = observedViewModel(repository, gateway)
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
-
-        gateway.grantedTypes = emptySet()
-        viewModel.onResume(SettingsCategory.HEALTH_PHOTOS)
-        advanceUntilIdle()
-
-        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
-        assertThat(viewModel.uiState.value.healthConnect.canWriteSessions).isFalse()
-        assertThat(viewModel.uiState.value.healthConnectSummary)
-            .isEqualTo(R.string.settings_health_connect_denied_summary)
-    }
-
-    private fun TestScope.observedViewModel(
-        repository: FakeUserSettingsRepository,
-        gateway: FakeHealthConnectGateway
-    ): SettingsViewModel {
-        val viewModel = createViewModel(
-            repository = repository,
-            healthConnectGateway = gateway
-        )
-        viewModel.onResume(SettingsCategory.HEALTH_PHOTOS)
-        backgroundScope.launch { viewModel.uiState.collect {} }
-        advanceUntilIdle()
-        return viewModel
     }
 }
