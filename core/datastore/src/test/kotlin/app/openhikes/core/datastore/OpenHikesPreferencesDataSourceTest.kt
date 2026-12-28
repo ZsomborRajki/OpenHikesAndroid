@@ -3,6 +3,7 @@ package app.openhikes.core.datastore
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import app.cash.turbine.test
 import app.openhikes.core.datastore.di.DataStoreModule
 import app.openhikes.core.model.DeviceMoment
 import app.openhikes.core.model.DistanceUnit
@@ -26,12 +27,16 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -214,6 +219,69 @@ class OpenHikesPreferencesDataSourceTest {
         // Trail Tracking may have been on until now.
         assertThat(settings)
             .isEqualTo(UserSettings(commonsPhotosEnabled = false, backgroundTrailTrackingOffAt = clock.moment()))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun originalObserverSeesOptInAfterReadFailureAndKeepsObserving() = runTest {
+        val store = createDataStore(backgroundScope, tempFolder.newFile("prefs_retry.pb"))
+        store.updateData { it.copy { commonsPhotosEnabled = false } }
+        var firstRead = true
+        val source = store.sourceBeforeRead {
+            if (firstRead) {
+                firstRead = false
+                throw IOException("Temporary read failure")
+            }
+        }
+
+        source.userSettings.test {
+            assertThat(awaitItem().commonsPhotosEnabled).isFalse()
+            source.setCommonsPhotosEnabled(true)
+            advanceTimeBy(1_000)
+            runCurrent()
+            val recovered = awaitItem()
+            assertThat(recovered.commonsPhotosEnabled).isTrue()
+            assertThat(recovered).isEqualTo(source.userSettings.first())
+
+            source.setCommonsPhotosEnabled(false)
+            assertThat(awaitItem().commonsPhotosEnabled).isFalse()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun persistentReadFailureBacksOffAndKeepsOneConservativeFallbackUntilCancelled() = runTest {
+        val store = createDataStore(backgroundScope, tempFolder.newFile("prefs_unreadable.pb"))
+        var reads = 0
+        val source = store.sourceBeforeRead {
+            reads++
+            throw IOException("Persistent read failure")
+        }
+
+        source.userSettings.test {
+            assertThat(awaitItem().commonsPhotosEnabled).isFalse()
+            clock.advanceBy(Duration.ofMinutes(2))
+            advanceTimeBy(120_000)
+            // Reads at 0, 1, 3, 7, 15, 31, 61 and 91 seconds.
+            assertThat(reads).isEqualTo(8)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceTimeBy(60_000)
+        assertThat(reads).isEqualTo(8)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun unexpectedReadFailurePropagates() = runTest {
+        val store = createDataStore(backgroundScope, tempFolder.newFile("prefs_error.pb"))
+        store.sourceBeforeRead { error("Unexpected failure") }.userSettings.first()
+    }
+
+    private fun DataStore<UserPreferences>.sourceBeforeRead(beforeRead: () -> Unit): OpenHikesPreferencesDataSource {
+        val store = object : DataStore<UserPreferences> by this {
+            override val data = this@sourceBeforeRead.data.onStart { beforeRead() }
+        }
+        return OpenHikesPreferencesDataSource(store, clock)
     }
 
     @Test
