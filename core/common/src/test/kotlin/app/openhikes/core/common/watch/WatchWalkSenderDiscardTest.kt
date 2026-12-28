@@ -128,9 +128,13 @@ class WatchWalkSenderDiscardTest {
                 return outbox.rejection(walkId)
             }
 
-            override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean {
+            override fun removeIfUnchanged(
+                walkId: String,
+                version: WatchWalkVersion,
+                refusals: WatchWalkRefusals
+            ): Boolean {
                 events += "remove:$walkId"
-                return outbox.removeIfUnchanged(walkId, version)
+                return outbox.removeIfUnchanged(walkId, version, refusals)
             }
 
             override fun clearRejections(which: (WatchWalkRejection) -> Boolean) {

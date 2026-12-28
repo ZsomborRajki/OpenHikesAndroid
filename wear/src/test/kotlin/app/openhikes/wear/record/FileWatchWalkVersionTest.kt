@@ -6,6 +6,7 @@ import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkRejection
@@ -37,16 +38,23 @@ class FileWatchWalkVersionTest {
     private val empty = WatchWalkCodec.digest(byteArrayOf())
     private val stored = mutableListOf<String>()
 
-    private fun TestScope.sender(beforeReceipt: () -> Unit = {}): WatchWalkSender {
+    private val offered = mutableListOf<String>()
+
+    private fun TestScope.sender(refuse: String? = null, beforeReceipt: () -> Unit = {}): WatchWalkSender {
         lateinit var sender: WatchWalkSender
         val phone = object : WearableMessageLink by FakeWearableMessageLink() {
             override suspend fun nearbyPeers(capability: String) = listOf("phone")
 
             override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
                 val offer = checkNotNull(WatchWalkTransferCodec.decodeOffer(payload))
-                stored += offer.walkId
-                beforeReceipt()
-                val answer = WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+                offered += offer.digest
+                val answer = if (offer.digest == refuse) {
+                    WatchWalkAnswer.Rejected(offer.walkId, offer.digest, 7L)
+                } else {
+                    stored += offer.walkId
+                    beforeReceipt()
+                    WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+                }
                 sender.receive(
                     WearableMessage(nodeId, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
                 )
@@ -242,5 +250,94 @@ class FileWatchWalkVersionTest {
         assertThat(stored).containsExactly("x", "y", "z", "x", "y").inOrder()
         assertThat(sender.waiting.value.rejectedIds).containsExactly("z")
         assertThat(outbox.waiting().map { it.entryKey }).containsExactly("1_z.walk")
+    }
+
+    @Test
+    fun aStandingLegacyRefusalLetsTheBackgroundRetryStoreTheShorterSibling() = runTest {
+        val bytes = WatchWalkCodec.encode(full)
+        val digest = WatchWalkCodec.digest(bytes)
+        val refused = folder.newFile("1_x.walk")
+        refused.writeBytes(bytes)
+        folder.newFile("x.rejected").writeText("$digest\n7\n1")
+        folder.newFile("x.retries").writeText("$digest\n3")
+        val prefix = WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5))
+        folder.newFile("2_x.walk").writeBytes(prefix)
+
+        val sender = sender(refuse = digest)
+        sender.retryInBackground()
+
+        assertThat(offered).containsExactly(WatchWalkCodec.digest(prefix))
+        assertThat(outbox.read("x")).isEqualTo(bytes)
+        assertThat(outbox.retryCount("x")).isEqualTo(WatchWalkRetryCount(digest, 3))
+        val version = sender.waiting.value.rejectedVersions.getValue("x")
+        assertThat(version.entryKey).isEqualTo(refused.name)
+        sender.discardRejected("x", version).join()
+        assertThat(folder.root.list()!!.toList()).isEmpty()
+    }
+
+    @Test
+    fun tryAgainProceedsPastAFreshRefusalWithoutWaitingForAnAutomaticRetry() = runTest {
+        val paused = full.copy(
+            points = full.points.mapIndexed { index, point ->
+                if (index == 0) point else point.copy(flags = RecordingPointFlags.RESUMED)
+            }
+        )
+        val bytes = WatchWalkCodec.encode(paused)
+        assertThat(WatchWalkCodec.decode(bytes)?.isWorthKeeping).isFalse()
+        val digest = WatchWalkCodec.digest(bytes)
+        val refused = folder.newFile("1_x.walk")
+        refused.writeBytes(bytes)
+        outbox.markRejected("x", WatchWalkRejection(digest, 7L, 1L))
+        val healthy = WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5))
+        folder.newFile("2_x.walk").writeBytes(healthy)
+
+        val sender = sender(refuse = digest)
+        sender.retryRejected()
+        runCurrent()
+
+        assertThat(offered).containsExactly(digest, WatchWalkCodec.digest(healthy)).inOrder()
+        assertThat(outbox.read("x")).isEqualTo(bytes)
+        assertThat(sender.waiting.value.rejectedVersions.getValue("x").entryKey).isEqualTo(refused.name)
+    }
+
+    @Test
+    fun aFreshBackgroundRefusalLeavesTheNextAttemptToTheSiblingAfterRestart() = runTest {
+        val bytes = WatchWalkCodec.encode(full)
+        val digest = WatchWalkCodec.digest(bytes)
+        val refused = folder.newFile("1_x.walk")
+        refused.writeBytes(bytes)
+        val healthy = WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5))
+        val sibling = folder.newFile("2_x.walk")
+        sibling.writeBytes(healthy)
+
+        assertThat(sender(refuse = digest).retryInBackground().triesAgain).isTrue()
+        assertThat(outbox.retryCount("x", refused.name)).isEqualTo(WatchWalkRetryCount(digest, 1))
+        assertThat(outbox.retryCount("x", sibling.name)).isNull()
+        assertThat(outbox.read("x")).isEqualTo(bytes)
+        assertThat(outbox.readForTransfer("x")?.bytes).isEqualTo(healthy)
+
+        val restarted = sender(refuse = digest)
+        assertThat(restarted.retryInBackground().triesAgain).isFalse()
+        assertThat(offered).containsExactly(digest, WatchWalkCodec.digest(healthy)).inOrder()
+        assertThat(outbox.retryCount("x", refused.name)).isEqualTo(WatchWalkRetryCount(digest, 1))
+        assertThat(restarted.waiting.value.discardTarget).isEqualTo("x")
+    }
+
+    @Test
+    fun aRepairOfARefusedSiblingChangesSelectionAndProtectsBothFilesFromAnOldReceipt() {
+        val old = WatchWalkCodec.encode(full.copy(trailName = "Old"))
+        val refused = folder.newFile("1_x.walk")
+        refused.writeBytes(old)
+        outbox.markRejected("x", WatchWalkRejection(WatchWalkCodec.digest(old), 7L, 1L))
+        val sibling = folder.newFile("2_x.walk")
+        sibling.writeBytes(WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5)))
+        val offered = outbox.readForTransfer("x")!!.version
+        assertThat(offered.entryKey).isEqualTo(sibling.name)
+
+        val repaired = WatchWalkCodec.encode(full)
+        refused.writeBytes(repaired)
+        assertThat(outbox.removeIfUnchanged("x", offered)).isFalse()
+        assertThat(outbox.readForTransfer("x")?.bytes).isEqualTo(repaired)
+        assertThat(sibling.exists()).isTrue()
     }
 }

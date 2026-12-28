@@ -21,6 +21,15 @@ data class WaitingWalk(
 /** The local entry and its contents. Two files may have both the same walk id and identical bytes. */
 data class WatchWalkVersion(val entryKey: String, val digest: String)
 
+/** Whether this exact file is still refused, including refusals the sender could not persist. */
+fun interface WatchWalkRefusals {
+    fun holds(version: WatchWalkVersion, marker: WatchWalkRejection?): Boolean
+
+    companion object {
+        val OnDisk = WatchWalkRefusals { version, marker -> marker?.digest == version.digest }
+    }
+}
+
 /** The full file's digest, with its bytes only when small enough to transfer. */
 class WatchWalkPayload(entryKey: String, val digest: String, val bytes: ByteArray?) {
     val version = WatchWalkVersion(entryKey, digest)
@@ -39,8 +48,11 @@ class WatchWalkPayload(entryKey: String, val digest: String, val bytes: ByteArra
  * Blocking, and failing with [IOException], like the watch's recording journal.
  */
 interface WatchWalkOutbox {
-    /** Every waiting walk, oldest first. */
-    fun waiting(): List<WaitingWalk>
+    /**
+     * One entry per id, oldest first. Prefer a version free of [refusals] for transfer. Use
+     * the same check for [readForTransfer] and [removeIfUnchanged], never for Save or recovery.
+     */
+    fun waiting(refusals: WatchWalkRefusals = WatchWalkRefusals.OnDisk): List<WaitingWalk>
 
     /**
      * The bytes to decode for recovery, empty for an oversized file, null when missing.
@@ -49,7 +61,7 @@ interface WatchWalkOutbox {
     fun read(walkId: String): ByteArray?
 
     /** Reads one version, bounding memory even when a damaged file exceeds the transfer limit. */
-    fun readForTransfer(walkId: String): WatchWalkPayload?
+    fun readForTransfer(walkId: String, refusals: WatchWalkRefusals = WatchWalkRefusals.OnDisk): WatchWalkPayload?
 
     /**
      * Keeps [walk], whole or not at all, and returns the walk id it is waiting under.
@@ -72,7 +84,11 @@ interface WatchWalkOutbox {
      * against [put], so the phone’s answer never deletes a replacement.
      * Answers whether it was removed.
      */
-    fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean
+    fun removeIfUnchanged(
+        walkId: String,
+        version: WatchWalkVersion,
+        refusals: WatchWalkRefusals = WatchWalkRefusals.OnDisk
+    ): Boolean
 
     /** What the watch remembers of rejecting [walkId], or `null`. */
     fun rejection(walkId: String, entryKey: String? = null): WatchWalkRejection?

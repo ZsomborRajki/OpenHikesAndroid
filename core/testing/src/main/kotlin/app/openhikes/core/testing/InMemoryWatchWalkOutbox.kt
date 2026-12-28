@@ -4,6 +4,7 @@ import app.openhikes.core.common.watch.WaitingWalk
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkPayload
+import app.openhikes.core.common.watch.WatchWalkRefusals
 import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.common.watch.putWatchWalk
 import app.openhikes.core.model.WatchWalk
@@ -30,7 +31,7 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         synchronized(walks) { walks[walkId] = startedAtEpochMillis to bytes }
     }
 
-    override fun waiting(): List<WaitingWalk> = synchronized(walks) {
+    override fun waiting(refusals: WatchWalkRefusals): List<WaitingWalk> = synchronized(walks) {
         if (failListing) throw IOException("unreadable")
         walks.map { (id, entry) -> WaitingWalk(id, entry.first, entry.second.size.toLong()) }
             .sortedWith(compareBy<WaitingWalk> { it.startedAtEpochMillis }.thenBy { it.walkId })
@@ -42,7 +43,7 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         walks[walkId]?.second
     }
 
-    override fun readForTransfer(walkId: String): WatchWalkPayload? = synchronized(walks) {
+    override fun readForTransfer(walkId: String, refusals: WatchWalkRefusals): WatchWalkPayload? = synchronized(walks) {
         read(walkId)?.let { WatchWalkPayload(checkNotNull(key(walkId)), it) }
     }
 
@@ -73,14 +74,15 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         }
     }
 
-    override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean = synchronized(walks) {
-        val entry = walks[walkId] ?: return@synchronized false
-        if (key(walkId) != version.entryKey || WatchWalkCodec.digest(entry.second) != version.digest) {
-            return@synchronized false
+    override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion, refusals: WatchWalkRefusals): Boolean =
+        synchronized(walks) {
+            val entry = walks[walkId] ?: return@synchronized false
+            if (key(walkId) != version.entryKey || WatchWalkCodec.digest(entry.second) != version.digest) {
+                return@synchronized false
+            }
+            remove(walkId)
+            true
         }
-        remove(walkId)
-        true
-    }
 
     private fun key(walkId: String): String? = walks[walkId]?.let { WaitingWalk(walkId, it.first).entryKey }
 

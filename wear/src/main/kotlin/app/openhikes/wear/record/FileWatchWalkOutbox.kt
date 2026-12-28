@@ -5,6 +5,7 @@ import app.openhikes.core.common.watch.WaitingWalk
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkPayload
+import app.openhikes.core.common.watch.WatchWalkRefusals
 import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.common.watch.putWatchWalk
 import app.openhikes.core.model.WatchWalk
@@ -43,23 +44,28 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
     private val markers = Markers()
     private val pointCounts = DuplicatePointCounts()
 
-    override fun waiting(): List<WaitingWalk> = entries()
+    override fun waiting(refusals: WatchWalkRefusals): List<WaitingWalk> = entries()
         .groupBy { it.walk.walkId }
         .values
-        .map { versions -> checkNotNull(versions.selected()).walk }
+        .map { versions -> checkNotNull(versions.forTransfer(refusals)).walk }
         .sortedWith(compareBy<WaitingWalk> { it.startedAtEpochMillis }.thenBy { it.walkId })
 
     override fun read(walkId: String): ByteArray? = entries(walkId).selected(requireAllReadable = true)
         ?.file?.readPayload()?.let { it.bytes ?: byteArrayOf() }
 
-    override fun readForTransfer(walkId: String): WatchWalkPayload? = entries(walkId).selected()?.file?.readPayload()
+    override fun readForTransfer(walkId: String, refusals: WatchWalkRefusals): WatchWalkPayload? =
+        entries(walkId).forTransfer(refusals)?.file?.readPayload()
+
+    private fun List<WalkFile>.forTransfer(refusals: WatchWalkRefusals): WalkFile? = selected { walk, version ->
+        refusals.holds(version, rejection(walk.walkId, walk.entryKey))
+    }
 
     override fun put(walk: WatchWalk): String = synchronized(WRITE_LOCK) {
         putWatchWalk(
             walk = walk,
             readExisting = ::read,
             canReplace = { candidate ->
-                val destination = target(candidate)
+                val destination = File(directory, candidate.fileName())
                 !destination.exists() || entries(candidate.id).selected(requireAllReadable = true)?.file == destination
             },
             writeWalk = { toWrite, _ -> writeWalkFile(toWrite) }
@@ -76,15 +82,16 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         }
     }
 
-    override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean = synchronized(WRITE_LOCK) {
-        val versions = entries(walkId)
-        val file = versions.selected()?.file ?: return@synchronized false
-        if (file.name != version.entryKey || file.readPayload().version != version) return@synchronized false
-        deleteWalk(file)
-        markers.clear(file.name)
-        if (versions.size == 1) markers.clear(walkId)
-        true
-    }
+    override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion, refusals: WatchWalkRefusals): Boolean =
+        synchronized(WRITE_LOCK) {
+            val versions = entries(walkId)
+            val file = versions.forTransfer(refusals)?.file ?: return@synchronized false
+            if (file.name != version.entryKey || file.readPayload().version != version) return@synchronized false
+            deleteWalk(file)
+            markers.clear(file.name)
+            if (versions.size == 1) markers.clear(walkId)
+            true
+        }
 
     private fun deleteWalk(file: File) {
         if (!deleteFile(file) && file.exists()) throw IOException("The walk could not be removed")
@@ -125,11 +132,9 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         markers.write(walkId, entryKey, RETRIES_SUFFIX, count.digest, count.attempts.toString())
     }
 
-    private fun target(walk: WatchWalk) = File(directory, "${walk.startedAtEpochMillis}$SEPARATOR${walk.id}$SUFFIX")
-
     private fun writeWalkFile(walk: WatchWalk) {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No outbox directory")
-        val target = target(walk)
+        val target = File(directory, walk.fileName())
         val versions = entries(walk.id)
         val old = versions.selected(requireAllReadable = true)?.file
         if (target.exists() && target != old) throw IOException("Another walk occupies the destination")
@@ -166,7 +171,7 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
             if (entryKey == null) {
                 val versions = entries(walkId)
                 return if (digest == null || versions.size <= 1) {
-                    versions.selected()?.file
+                    versions.forTransfer(WatchWalkRefusals.OnDisk)?.file
                 } else {
                     // Without a captured key, only an unambiguous digest identifies the intended file.
                     versions.singleOrNull { it.file.readPayload().digest == digest }?.file
@@ -241,6 +246,8 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
             }
         }
 
+        fun WatchWalk.fileName() = "$startedAtEpochMillis$SEPARATOR$id$SUFFIX"
+
         fun parse(name: String): WaitingWalk? {
             if (!name.endsWith(SUFFIX)) return null
             val stem = name.removeSuffix(SUFFIX)
@@ -282,23 +289,33 @@ private class DuplicatePointCounts {
 
 /**
  * A replacement interrupted after the rename can leave several files under one id. List, read
- * and remove the same one. Prefer the fullest matching walk, breaking ties oldest first. Only
+ * and remove the same one. Prefer the fullest matching walk still eligible for transfer, breaking
+ * ties oldest first. Once all are refused, show the fullest for confirmed discard. Only
  * competing in-range files need decoding. A transfer can skip an unreadable sibling, but Save
  * and journal recovery need the complete picture before deciding which walk is already kept.
  */
-private fun List<WalkFile>.selected(requireAllReadable: Boolean = false): WalkFile? {
-    if (size <= 1) return firstOrNull()
+private fun List<WalkFile>.selected(
+    requireAllReadable: Boolean = false,
+    refused: (WaitingWalk, WatchWalkVersion) -> Boolean = { _, _ -> false }
+): WalkFile? {
     val ordered = sortedWith(compareBy<WalkFile> { it.walk.startedAtEpochMillis }.thenBy { it.file.name })
     val candidates = ordered.filterNot { it.walk.invalidSize }
-    return candidates.maxByOrNull { candidate ->
+    if (candidates.size <= 1) return candidates.firstOrNull() ?: ordered.firstOrNull()
+    val readable = candidates.mapNotNull { candidate ->
         try {
-            candidate.pointCounts.count(candidate.walk.walkId, candidate.file.readPayload())
+            val payload = candidate.file.readPayload()
+            val points = candidate.pointCounts.count(candidate.walk.walkId, payload)
+            RankedWalk(candidate, points, refused(candidate.walk, payload.version))
         } catch (failure: IOException) {
             if (requireAllReadable) throw failure
-            Int.MIN_VALUE
+            null
         }
-    } ?: ordered.first()
+    }
+    val ranking = compareBy<RankedWalk> { !it.refused }.thenBy { it.points }
+    return readable.maxWithOrNull(ranking)?.entry ?: candidates.first()
 }
+
+private class RankedWalk(val entry: WalkFile, val points: Int, val refused: Boolean)
 
 /**
  * A rename cannot change the open file. Check its size on that same handle before allocating,
