@@ -116,8 +116,9 @@ internal class HikingRoutesTileProvider @Inject constructor(
      * squares arrives, when the network comes back, and a minute after it was drawn, while the
      * network allows. Runs until cancelled.
      */
-    suspend fun collectInvalidations(onInvalidate: (TileAddress) -> Unit) {
+    suspend fun collectInvalidations(liveMap: LiveMapTileRetries, onInvalidate: (TileAddress) -> Unit) {
         retries.collect(
+            liveMap = liveMap,
             arrivals = squares.arrivals,
             networkAllowed = tileNetworkPolicy.allowsInteractiveRequests,
             onInvalidate = onInvalidate
@@ -131,23 +132,28 @@ internal class HikingRoutesTileProvider @Inject constructor(
 
 /**
  * The tiles a [HikingRoutesTileProvider] drew empty for want of a square, and when to ask for each
- * again. A tile that is not on screen is asked for too: MapLibre only forgets its empty answer then,
- * and asks again once the tile is shown.
+ * again. Invalidation waits until the map is visible. It includes tiles that have scrolled away:
+ * only then does MapLibre forget an empty answer and ask again once the tile is shown.
  */
 internal class HikingRoutesTileRetries(private val retryAfter: Duration = RETRY_AFTER_MILLIS.milliseconds) {
+    private class Pending(val squares: Set<RouteSquare>) {
+        var squareArrived = false
+        var networkDue = false
+    }
+
     private val lock = Any()
-    private val pending = object : LinkedHashMap<TileAddress, Set<RouteSquare>>(
+    private val pending = object : LinkedHashMap<TileAddress, Pending>(
         MAX_TRACKED_TILES + 1,
         LOAD_FACTOR,
         true
     ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileAddress, Set<RouteSquare>>?): Boolean =
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileAddress, Pending>?): Boolean =
             size > MAX_TRACKED_TILES
     }
     private val marked = Channel<Unit>(Channel.CONFLATED)
 
     fun markIncomplete(tile: TileAddress, squares: Set<RouteSquare>) {
-        synchronized(lock) { pending[tile] = squares }
+        synchronized(lock) { pending[tile] = Pending(squares) }
         marked.trySend(Unit)
     }
 
@@ -156,15 +162,25 @@ internal class HikingRoutesTileRetries(private val retryAfter: Duration = RETRY_
     }
 
     suspend fun collect(
+        liveMap: LiveMapTileRetries,
         arrivals: Flow<Set<RouteSquare>>,
         networkAllowed: StateFlow<Boolean>,
         onInvalidate: (TileAddress) -> Unit
     ) = coroutineScope {
-        launch {
-            arrivals.collect { arrived -> takeWhere { needed -> needed.any { it in arrived } }.forEach(onInvalidate) }
+        // Arrivals are not replayed and the timer can expire under a covering screen. Keep
+        // their decisions with the bounded pending entries until the map can use them.
+        val changed = Channel<Unit>(Channel.CONFLATED)
+        fun note(update: (Pending) -> Unit) {
+            synchronized(lock) { pending.values.forEach(update) }
+            changed.trySend(Unit)
         }
         launch {
-            networkAllowed.drop(1).filter { it }.collect { takeWhere { true }.forEach(onInvalidate) }
+            arrivals.collect { arrived ->
+                note { if (it.squares.any(arrived::contains)) it.squareArrived = true }
+            }
+        }
+        launch {
+            networkAllowed.drop(1).filter { it }.collect { note { entry -> entry.networkDue = true } }
         }
         launch {
             while (true) {
@@ -173,12 +189,18 @@ internal class HikingRoutesTileRetries(private val retryAfter: Duration = RETRY_
                 // wait starts is drawn again with the rest, a little early, and marks itself again
                 // when its square has not come. Offline, they wait for the network instead.
                 delay(retryAfter)
-                if (networkAllowed.value) takeWhere { true }.forEach(onInvalidate)
+                if (networkAllowed.value) note { it.networkDue = true }
+            }
+        }
+        liveMap.whileInSight {
+            while (true) {
+                takeWhere { it.squareArrived || (it.networkDue && networkAllowed.value) }.forEach(onInvalidate)
+                changed.receive()
             }
         }
     }
 
-    private fun takeWhere(predicate: (Set<RouteSquare>) -> Boolean): List<TileAddress> = synchronized(lock) {
+    private fun takeWhere(predicate: (Pending) -> Boolean): List<TileAddress> = synchronized(lock) {
         val taken = pending.filterValues(predicate).keys.toList()
         taken.forEach(pending::remove)
         taken

@@ -12,6 +12,7 @@ import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.HikingRouteSquareDataSource
 import app.openhikes.core.network.HikingRouteSquaresAnswer
 import app.openhikes.core.network.TileNetworkPolicy
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HikingRoutesTileProviderTest {
+    private val liveMap = LiveMapTileRetries(TestClock())
     private val tile = TileAddress(z = 13, x = 4388, y = 2856)
 
     @Test
@@ -97,6 +99,79 @@ class HikingRoutesTileProviderTest {
         assertThat(invalidated).isEmpty()
         advanceTimeBy(2)
 
+        assertThat(invalidated).containsExactly(tile)
+    }
+
+    @Test
+    fun aTimerAlreadyRunningWhenCoveredWaitsForTheMapAndInvalidatesEvenScrolledAwayTiles() = runTest {
+        val source = FakeSquares { HikingRouteSquaresAnswer.Unavailable }
+        val provider = provider(source)
+        val visible = backgroundScope.launch { liveMap.keepInSight() }
+        val invalidated = collect(provider, visible = false)
+        val other = tile.copy(x = tile.x + 10)
+        provider.loadTile(tile)
+        provider.loadTile(other)
+        runCurrent()
+
+        visible.cancel()
+        advanceTimeBy(HikingRoutesTileRetries.RETRY_AFTER_MILLIS + 1)
+        assertThat(invalidated).isEmpty()
+        assertThat(source.asked).hasSize(2)
+
+        backgroundScope.launch { liveMap.keepInSight() }
+        runCurrent()
+        assertThat(invalidated).containsExactly(tile, other)
+        assertThat(source.asked).hasSize(2)
+    }
+
+    @Test
+    fun anArrivalWhileStoppedStillInvalidatesJustItsTileOnReturnEvenOffline() = runTest {
+        val source = FakeSquares { HikingRouteSquaresAnswer.Unavailable }
+        val provider = provider(source, MutableStateFlow(false))
+        val invalidated = collect(provider, visible = false)
+        provider.loadTile(tile)
+        provider.loadTile(tile.copy(x = tile.x + 100))
+        source.arrivalEvents.emit(setOf(HikingRoutesTileFeatures.neededSquares(tile).first()))
+        runCurrent()
+        assertThat(invalidated).isEmpty()
+
+        backgroundScope.launch { liveMap.keepInSight() }
+        runCurrent()
+        assertThat(invalidated).containsExactly(tile)
+    }
+
+    @Test
+    fun aReconnectWhileStoppedIsRememberedUntilTheMapReturns() = runTest {
+        val network = MutableStateFlow(false)
+        val provider = provider(FakeSquares { HikingRouteSquaresAnswer.Unavailable }, network)
+        val invalidated = collect(provider, visible = false)
+        provider.loadTile(tile)
+        network.value = true
+        runCurrent()
+        assertThat(invalidated).isEmpty()
+
+        backgroundScope.launch { liveMap.keepInSight() }
+        runCurrent()
+        assertThat(invalidated).containsExactly(tile)
+    }
+
+    @Test
+    fun reconnectingUnderCoverWaitsUntilTheMapIsSeenAndTheNetworkStillAllowed() = runTest {
+        val network = MutableStateFlow(false)
+        val provider = provider(FakeSquares { HikingRouteSquaresAnswer.Unavailable }, network)
+        val invalidated = collect(provider, visible = false)
+        provider.loadTile(tile)
+        network.value = true
+        runCurrent()
+        assertThat(invalidated).isEmpty()
+
+        network.value = false
+        backgroundScope.launch { liveMap.keepInSight() }
+        runCurrent()
+        assertThat(invalidated).isEmpty()
+
+        network.value = true
+        runCurrent()
         assertThat(invalidated).containsExactly(tile)
     }
 
@@ -201,9 +276,10 @@ class HikingRoutesTileProviderTest {
         defaultDispatcher = StandardTestDispatcher(testScheduler)
     )
 
-    private fun TestScope.collect(provider: HikingRoutesTileProvider): List<TileAddress> {
+    private fun TestScope.collect(provider: HikingRoutesTileProvider, visible: Boolean = true): List<TileAddress> {
         val invalidated = ArrayList<TileAddress>()
-        backgroundScope.launch { provider.collectInvalidations(invalidated::add) }
+        if (visible) backgroundScope.launch { liveMap.keepInSight() }
+        backgroundScope.launch { provider.collectInvalidations(liveMap, invalidated::add) }
         runCurrent()
         return invalidated
     }
