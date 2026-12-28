@@ -161,20 +161,27 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private var hasSentOpeningMove = false
 
     /**
+     * A failed Add restores the chosen spot. Even after the return move finishes or is cancelled,
+     * a queued projection may describe another frame. Only a fresh gesture chooses a new spot.
+     */
+    private var gestureAtRecovery: Long? = null
+
+    /**
      * Whether the map has yet to be brought to the pin, so that what lies under it is no spot the
      * hiker chose. Another screen may still own the map ([moveMapToPin]). For a restored form it
      * also starts wherever the launch opens it, on the hiker's own position for one, until the move
      * is over. A hand on the map ends the move as well.
      */
-    private val isMapReturningToPin: Boolean
-        get() = !hasSentOpeningMove ||
+    private val isPinProtected: Boolean
+        get() = gestureAtRecovery == mapCameraTracker.gestureRevision ||
+            !hasSentOpeningMove ||
             (restoredDraft != null && mapClaimCoordinator.pendingCameraCommand.value?.id == openingMoveId)
 
     private val placementInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onPlacementCoordinateChanged(coordinate: GeoCoordinate) {
             if (!uiStateFlow.value.canEdit) return
             hasProjectedCoordinate = true
-            if (!isMapReturningToPin) coordinateFlow.value = coordinate
+            if (!isPinProtected) coordinateFlow.value = coordinate
         }
     }
 
@@ -436,7 +443,6 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         if (!current.canConfirmAdd) return
         val targetPlace = buildDraftPlace(current)
         val stagedSnapshot = current.stagedPhotos
-        val camera = mapCameraTracker.cameraState.value
         uiStateFlow.update { it.copy(isSaving = true, showSaveRefusal = false, photoAttachFailureCount = 0) }
         publishPlacementOverlay()
         viewModelScope.launch {
@@ -446,13 +452,12 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 finishAttachment(targetPlace, stagedSnapshot)
             }
             if (uiStateFlow.value.canEdit) {
-                // A pan while the placement pin was hidden must not leave it over a different spot.
-                if (mapCameraTracker.cameraState.value != camera) {
-                    mapClaimCoordinator.requestCameraCommand(
-                        routeKey,
-                        MapCameraCommand.MoveTo(id = mapClaimCoordinator.nextCommandId(), center = coordinateFlow.value)
-                    )
-                }
+                // Even with the same camera, the sheet or window may have resized under the hidden pin.
+                gestureAtRecovery = mapCameraTracker.gestureRevision
+                mapClaimCoordinator.requestCameraCommand(
+                    routeKey,
+                    MapCameraCommand.MoveTo(id = mapClaimCoordinator.nextCommandId(), center = targetPlace.coordinate)
+                )
                 publishPlacementOverlay()
             }
         }
@@ -611,7 +616,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private fun observeMapCenter() {
         viewModelScope.launch {
             mapCameraTracker.cameraState.drop(1).collect { camera ->
-                if (!hasProjectedCoordinate && !isMapReturningToPin && uiStateFlow.value.canEdit) {
+                if (!hasProjectedCoordinate && !isPinProtected && uiStateFlow.value.canEdit) {
                     coordinateFlow.value = camera.center
                 }
             }
