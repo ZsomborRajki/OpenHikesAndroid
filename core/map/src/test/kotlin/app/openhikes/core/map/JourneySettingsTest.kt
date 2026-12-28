@@ -63,12 +63,16 @@ class JourneySettingsTest {
     private class Phone(var airplane: String = "0", var wifi: String = "1", var location: String = "false") {
         val changes = mutableListOf<String>()
 
-        fun run(command: String): String {
+        fun run(command: String): String = when (command) {
+            "am get-current-user" -> "10"
+            "settings get global airplane_mode_on" -> airplane
+            "settings get global wifi_on" -> wifi
+            "cmd location is-location-enabled --user 10" -> location
+            else -> change(command)
+        }
+
+        private fun change(command: String): String {
             when (command) {
-                "am get-current-user" -> return "10"
-                "settings get global airplane_mode_on" -> return airplane
-                "settings get global wifi_on" -> return wifi
-                "cmd location is-location-enabled --user 10" -> return location
                 "cmd location set-location-enabled true --user 10" -> location = "true"
                 "cmd location set-location-enabled false --user 10" -> location = "false"
                 "cmd connectivity airplane-mode enable" -> airplane = "1"
