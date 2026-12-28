@@ -57,8 +57,15 @@ internal class PlaceSearchCards(
         heldRows: List<TrailPlaceRow>,
         foundRows: List<TrailPlaceRow>,
         photos: List<HikePhoto>
-    ): SelectedAroundCard? = SelectedAroundCard.of(state.selectedId, heldRows, foundRows, state.wikidata, photos)
-        .also(lookup::restoreIfNeeded)
+    ): SelectedAroundCard? {
+        // A combined snapshot can still describe a card that just closed or another selection.
+        if (state.selectedId != selectedId.value) return null
+        val card = SelectedAroundCard.of(state.selectedId, heldRows, foundRows, state.wikidata, photos)
+        // Restoring an ID, refreshing a result and adding it to the hike can each change
+        // the displayed item without a tap. Only the current search may start a lookup.
+        if (foundRows === found()) lookup.select(card?.row?.place?.osm?.wikidata)
+        return card
+    }
 
     override fun onTapPlacePin(placeId: String) = select(placeId, fromPin = true)
     override fun onTapCandidatePin(placeId: String) = select(placeId, fromPin = true)

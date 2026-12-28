@@ -45,7 +45,12 @@ class PlacesAroundViewModelTest {
     @Test
     fun liveAreaRefreshesTheSelectedElementAndItsProjectionUnderTheOriginalId() = runTest {
         val fresh = FakeTrailPointSource.SEEDED_THUMSEE_PLACES.last()
-        val old = fresh.copy(id = "cached", name = "Valley Summit", coordinate = THUMSEE_LOOP.first().coordinate)
+        val old = fresh.copy(
+            id = "cached",
+            name = "Valley Summit",
+            coordinate = THUMSEE_LOOP.first().coordinate,
+            osm = fresh.osm?.copy(wikidata = null)
+        )
         val source = FakeTrailPointSource(listOf(fresh), listOf(old), nextOutage = PlaceSearchOutage.OFFLINE)
         val camera = MapCameraTracker().apply { update(MapCameraState(center = old.coordinate, zoom = 14.0)) }
         val viewModel = createViewModel(source, cameraTracker = camera)
@@ -53,6 +58,8 @@ class PlacesAroundViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().listing.onTrail.single().row.place).isEqualTo(old)
             viewModel.onSelectPlace(old.id)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isNull()
             source.nextOutage = null
             viewModel.onSearchVisibleArea()
             advanceUntilIdle()
@@ -62,6 +69,7 @@ class PlacesAroundViewModelTest {
             val row = refreshed.listing.nearby.single().row
             assertThat(row.place).isEqualTo(fresh.copy(id = old.id))
             assertThat(refreshed.selectedCard?.row).isEqualTo(row)
+            assertThat(refreshed.selectedCard?.wikidataPlace?.item).isEqualTo(FakeTrailPointSource.SEEDED_WIKIDATA_ITEM)
 
             // An explicit area match stays visible outside the selected corridor reach.
             viewModel.onSelectReach(TrailPlaceReach.ON_TRAIL)
