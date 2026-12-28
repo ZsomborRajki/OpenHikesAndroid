@@ -63,7 +63,8 @@ class MapModesViewModel @Inject constructor(
     val previews: StateFlow<Map<String, ImageBitmap>> = merge(previewsState, flow { loadStylePreviews() })
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            // A pending location lookup could start new tile requests during the UI grace period.
+            started = SharingStarted.WhileSubscribed(),
             initialValue = emptyMap()
         )
 

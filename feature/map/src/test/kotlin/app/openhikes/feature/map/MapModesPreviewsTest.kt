@@ -97,6 +97,44 @@ class MapModesPreviewsTest {
         assertThat(previews.requests.map { it.second }.toSet()).containsExactly(TilePreviewFrame.around(LAST_WEEK))
     }
 
+    @Test
+    fun lastKnownPositionLoadsOnlyAfterTheViewerReturns() = runTest {
+        location.lastKnownCoordinateOverride = LAST_WEEK
+        location.lastKnownIsFresh = false
+
+        leaveDuringLookupAndReturn()
+
+        val frame = TilePreviewFrame.around(LAST_WEEK)
+        assertThat(previews.requests).containsExactlyElementsIn(MapStyleCatalog.all.map { it.id to frame })
+    }
+
+    @Test
+    fun fallbackValleyLoadsOnlyAfterTheViewerReturns() = runTest {
+        leaveDuringLookupAndReturn()
+
+        val valley = TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE)
+        assertThat(previews.requests).containsExactly(MapStyleId.OSM_RASTER to valley)
+    }
+
+    private fun TestScope.leaveDuringLookupAndReturn() {
+        val fix = CompletableDeferred<GeoCoordinate?>()
+        location.currentCoordinateProvider = { fix.await() }
+        val viewModel = mapModes()
+        val screen = show(viewModel)
+        runCurrent()
+        assertThat(location.currentCoordinateRequestCount).isEqualTo(1)
+
+        screen.cancel()
+        runCurrent()
+        fix.complete(null)
+        runCurrent()
+        assertThat(previews.requests).isEmpty()
+
+        show(viewModel)
+        runCurrent()
+        assertThat(location.currentCoordinateRequestCount).isEqualTo(2)
+    }
+
     /** The cards are drawn one after another, so most of them wait for their turn for a while. */
     @Test
     fun aCardStillWaitingForItsTurnIsNotDrawnOnceMapModesHasLeftTheScreen() = runTest {
