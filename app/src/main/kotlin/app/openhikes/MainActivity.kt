@@ -300,19 +300,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun matchesRecording(
-        command: QuickSettingsCommand,
-        target: LiveUpdateActionTarget.Recording?
-    ): Boolean = when (command) {
-        QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
-            // A cold launch can still restore the target. The screen checks again after recovery.
-            val recording = recordingController.state.value
-            target != null && (!recording.recoverySettled || recording.sessionId == target.sessionId)
+    private fun matchesRecording(command: QuickSettingsCommand, target: LiveUpdateActionTarget.Recording?): Boolean =
+        when (command) {
+            QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
+                // A cold launch can still restore the target. The screen checks again after recovery.
+                val recording = recordingController.state.value
+                target != null && (!recording.recoverySettled || recording.sessionId == target.sessionId)
+            }
+            QuickSettingsCommand.OPEN_SAVE_RETRY ->
+                target != null && recordingController.state.value.needsSaveRetry(target.sessionId)
+            else -> true
         }
-        QuickSettingsCommand.OPEN_SAVE_RETRY ->
-            target != null && recordingController.state.value.needsSaveRetry(target.sessionId)
-        else -> true
-    }
 
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
