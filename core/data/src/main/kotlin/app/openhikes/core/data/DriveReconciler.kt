@@ -224,13 +224,13 @@ internal class RoomDriveReconciler @Inject constructor(
             return when {
                 agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
                 ancestor != null -> record(ancestor, agreed.token, fork())
-                restored != null && hike != null -> record(restored, null, fork())
                 hike == null -> {
                     // A pull would erase the unsent deletion. Without its exact base we
                     // cannot tell which live writes it saw, so preserve both sides.
                     if (revision?.deleted == true && history.pendingDeletion(remote)) throw DriveHikeBusy()
                     null
                 }
+                restored != null -> record(restored, null, fork())
                 history.needsVerifiedPull(staleCheckpoint, remote) -> {
                     // A backup is not a concurrent writer. An old place, note or walk might
                     // have been removed deliberately. Pull only if no local value is lost.
