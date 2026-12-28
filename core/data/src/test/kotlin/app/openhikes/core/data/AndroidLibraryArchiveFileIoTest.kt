@@ -179,6 +179,23 @@ class AndroidLibraryArchiveFileIoTest {
     }
 
     @Test
+    fun anEmptyReadCannotIdentifyAPlainWriteThatFailedBeforeItsFirstByte() = runTest {
+        provider.document = temp.newFile()
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        var cleanupAllowed = true
+
+        val failure = failureOf {
+            write(URI, listedEmpty = true, onCleanupAllowed = { cleanupAllowed = it }) {
+                throw CancellationException("Cancelled before writing")
+            }
+        }
+
+        assertThat(failure).isInstanceOf(CancellationException::class.java)
+        assertThat(failure).hasMessageThat().isEqualTo("Cancelled before writing")
+        assertThat(cleanupAllowed).isFalse()
+    }
+
+    @Test
     fun aZeroSizeListingAloneDoesNotAllowPlainWriteWhenTheDocumentCannotBeRead() = runTest {
         val document = temp.newFile().apply { writeBytes(BYTES) }
         provider.document = document

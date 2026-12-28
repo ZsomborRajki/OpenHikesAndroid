@@ -117,15 +117,18 @@ internal class ExportDocumentWriter(
         val uri = uriString.toUri()
         if (!held.add(uri)) throw DocumentStillOpenException("An earlier write still holds the document")
         val output = try {
+            // A listing and a read may both come from a stale empty view. If the provider refuses
+            // to open the destination we have no evidence that the file at the URI is ours.
+            onCleanupAllowed(false)
             openToReplace(uri, documentListedEmpty)
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
             held -= uri
             throw failure
         }
-        if (output.verifyContents) onCleanupAllowed(false)
         var started = false
         val result = try {
             output.checkLength()
+            if (!output.verifyContents) onCleanupAllowed(true)
             started = true
             block(output).also { output.flush() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {

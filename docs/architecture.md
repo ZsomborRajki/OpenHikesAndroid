@@ -355,12 +355,15 @@ in Settings → Backup.
     kept even if the answer comes a moment later: it may be whole, and the
     deletion could wait just as long.
   - When a provider refuses truncation, only a library backup to a verified
-    empty file may use plain write mode. The app checks the same descriptor’s
+    empty file may use plain write mode. If opening for writing fails, the
+    document stays in place. A listing and a read can both show an empty
+    cached copy of an older backup. The app checks the same descriptor’s
     position and size before writing and after sync. After close it reads the
     picked URI again and compares the byte count and SHA-256 digest with what it
     wrote, within the same timeout. A failed or cancelled plain write skips
     sync but still has to pass those checks before its partial file can be
-    deleted. A sync from another device can change what
+    deleted. A write that stopped before its first byte has nothing to verify
+    and leaves the document in place. A sync from another device can change what
     the URI names without changing the open descriptor. If verification fails,
     the app reports failure and leaves that document alone.
   - A timed-out document is held until it is closed and checked, which the app no longer

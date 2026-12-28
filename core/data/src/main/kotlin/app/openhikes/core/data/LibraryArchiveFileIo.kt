@@ -32,9 +32,10 @@ interface LibraryArchiveFileIo {
      * was written is stored, as far as the provider lets the app find out; what a [block] that throws
      * has written is not stored first. A [DocumentStillOpenException] or [UnverifiedDocumentException]
      * means the document must not be deleted. Only a document [listedEmpty] by [describe] may be
-     * opened without truncation. Such a write disables cleanup through [onCleanupAllowed] until
-     * it has verified a failed write’s bytes at the URI. This survives cancellation and a second
-     * failure while closing without replacing the original exception.
+     * opened without truncation. Opening disables cleanup through [onCleanupAllowed] until
+     * the provider opens a truncating stream or a plain write verifies its own nonempty bytes at
+     * the URI. This survives cancellation and a second failure while closing without replacing the
+     * original exception.
      */
     suspend fun <T> write(
         uriString: String,

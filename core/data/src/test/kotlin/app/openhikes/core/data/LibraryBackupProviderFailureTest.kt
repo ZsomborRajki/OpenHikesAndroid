@@ -74,10 +74,9 @@ class LibraryBackupProviderFailureTest {
 
                     assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
 
-                    // Only the empty file of the save dialog goes, if the provider lets it.
-                    val isKept = older.isNotEmpty() || "delete" in failing
-                    assertThat(document.exists()).isEqualTo(isKept)
-                    if (isKept) assertThat(document.readText()).isEqualTo(older)
+                    // Even an apparently empty file could be an older backup behind a stale read.
+                    assertThat(document.exists()).isTrue()
+                    assertThat(document.readText()).isEqualTo(older)
                     assertSaysNothingAtLaunch()
                 }
             }
@@ -112,6 +111,25 @@ class LibraryBackupProviderFailureTest {
         provider.listed = "New backup.zip" to 0L
         assertThat(phone.backUp()).isEqualTo(BACKED_UP_ONE)
         assertThat(hikeEntries()).containsExactly("hikes/1/hike.json")
+    }
+
+    @Test
+    fun anEmptyReadCacheCannotAuthorizeDeletionWhenPlainWriteFailsToOpen() = runTest {
+        writeTwoHikes()
+        val older = document.readBytes()
+        val cachedView = temp.newFile()
+        provider.listed = "My Hikes.zip" to 0L
+        provider.calls.clear()
+        provider.onCall = { mode ->
+            provider.document = if (mode == "r") cachedView else document
+            if (mode == "wt" || mode == "w") throw UnsupportedOperationException()
+        }
+
+        assertThat(launchApp().backUp()).isEqualTo(WRITE_FAILED)
+
+        assertThat(provider.calls).containsExactly("query", "wt", "r", "w").inOrder()
+        assertThat(document.readBytes()).isEqualTo(older)
+        assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
     }
 
     @Test

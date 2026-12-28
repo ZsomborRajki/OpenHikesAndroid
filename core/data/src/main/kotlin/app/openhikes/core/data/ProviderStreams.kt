@@ -64,7 +64,9 @@ internal class ProviderOutputStream(val document: OutputStream, val verifyConten
     fun checkPublished(open: () -> InputStream?) {
         val expected = digest?.digest() ?: return
         verify {
-            val input = open() ?: throw IOException("Cannot reopen the backup")
+            // An empty read is indistinguishable from the stale view that allowed the fallback.
+            val input = if (written == 0L) null else open()
+            if (input == null) throw IOException("Cannot verify published backup bytes")
             input.use {
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var remaining = written
