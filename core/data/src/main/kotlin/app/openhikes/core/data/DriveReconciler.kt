@@ -122,10 +122,10 @@ internal class RoomDriveReconciler @Inject constructor(
             val recovering = if (entry.saved == null) {
                 entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
             } else {
-                // Older recoveries kept checkpoints from the damaged library. A tracked
-                // hike needs history for this account, even after read() assigned it a fresh
-                // token on a failed pass. Empty checkpoints saw only a deletion.
-                entry.saved.revision.isNotEmpty() && history.agreed == null && !history.possiblyEvicted
+                // Older recoveries could keep a checkpoint without the matching library.
+                // Even an empty token (a phone that saw only the deletion) cannot authorize
+                // an archived copy to advance that checkpoint.
+                history.agreed == null && !history.possiblyEvicted
             }
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
@@ -142,8 +142,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val keep = same ?: publish(before, here, joined, history)
             currentCoroutineContext().ensureActive()
             if (before.hike == joined.hike) {
-                revisions.rememberSync(before.id, history.update(receipt(before.token, joined)))
-                save(joined, before.token, keep.id)
+                acknowledge(before, joined, history, keep.id)
             } else {
                 val token = UUID.randomUUID().toString()
                 val pending = DriveCheckpointEntity(
@@ -169,6 +168,17 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             for (file in entry.remote) {
                 if (file != keep) files.remove(access, file)
+            }
+        }
+
+        private suspend fun acknowledge(before: LocalDriveHike, joined: DriveHike, history: Receipts, fileId: String) {
+            if (before.hike == null && before.revision?.deleted != true) {
+                library.rememberRemoteDeletion(before) { history.update(receipt(it, joined)) }
+                // No local hike or deletion appears in the index until an actual insert.
+                save(joined, "", fileId)
+            } else {
+                revisions.rememberSync(before.id, history.update(receipt(before.token, joined)))
+                save(joined, before.token, fileId)
             }
         }
 
@@ -331,8 +341,9 @@ internal class RoomDriveReconciler @Inject constructor(
 
         fun verifyPull(local: ArchivedHike, token: String, live: ArchivedHike?) {
             if (local == live) return
-            val edited = recovered != null && recovered != token
-            if (edited || live == null || !live.includes(local)) throw DriveHikeBusy()
+            // A missing value may be an offline deletion. Only a recovery marker matching
+            // this revision proves the restored copy has not been edited since the import.
+            if (recovered != token || live == null || !live.includes(local)) throw DriveHikeBusy()
         }
 
         fun update(latest: String): String {

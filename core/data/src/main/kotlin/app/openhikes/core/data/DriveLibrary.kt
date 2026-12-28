@@ -62,6 +62,20 @@ internal class DriveLibrary @Inject constructor(
         return LocalDriveHike(id, revision, record)
     }
 
+    /**
+     * We saw a deletion before ever having the hike. Keep that agreement in the portable
+     * library too, without claiming a local deletion. A later insert moves the token,
+     * whereas replacing this database loses the agreement.
+     */
+    suspend fun rememberRemoteDeletion(before: LocalDriveHike, receipt: (String) -> String) {
+        database.withTransaction {
+            checkUnchanged(before, hikes.getHikeById(before.id))
+            revisions.track(before.id)
+            val token = checkNotNull(revisions.get(before.id)).revision
+            revisions.rememberSync(before.id, receipt(token))
+        }
+    }
+
     private suspend fun snapshot(row: HikeEntity) = LibraryHikeSnapshot(
         hike = row.copy(commonsPhotosAsked = false),
         routeChunks = hikes.getRouteChunks(row.id),
