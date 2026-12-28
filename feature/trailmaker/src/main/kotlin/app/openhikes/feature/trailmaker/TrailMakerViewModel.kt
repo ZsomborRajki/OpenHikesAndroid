@@ -442,6 +442,7 @@ class TrailMakerViewModel @Inject constructor(
         engine.cancelDrag()
         placeFinder.cancel()
         photoFinder.clear()
+        if (!ownsDraftOverlay) return
         trailDraftOverlayState.clear()
         placeSources.overlayState.clearClaim(TrailMakerRoute)
         mapClaimCoordinator.releaseClaim(TrailMakerRoute)
@@ -1682,8 +1683,10 @@ class TrailMakerViewModel @Inject constructor(
         photoPins = emptyList()
         engine.clear()
         foundAlongLine.reset()
-        trailDraftOverlayState.clearOverlay()
-        placeSources.overlayState.clearClaim(TrailMakerRoute)
+        if (ownsDraftOverlay) {
+            trailDraftOverlayState.clearOverlay()
+            placeSources.overlayState.clearClaim(TrailMakerRoute)
+        }
         publishedPlaces = null
         publishUiState()
     }
@@ -1812,6 +1815,7 @@ class TrailMakerViewModel @Inject constructor(
         val next = PublishedPlaces(pins, pill)
         if (next == publishedPlaces) return
         publishedPlaces = next
+        if (!ownsDraftOverlay) return
         placeSources.overlayState.setClaim(
             TrailPlacesClaim(
                 routeKey = TrailMakerRoute,
@@ -1853,8 +1857,12 @@ class TrailMakerViewModel @Inject constructor(
         )
     }
 
+    private val ownsDraftOverlay: Boolean
+        get() = trailDraftOverlayState.interactionHandler === mapInteractionHandler
+
     private fun publishOverlay() {
         drawing.updateDrag()
+        if (!ownsDraftOverlay) return
         trailDraftOverlayState.show(
             TrailMakerOverlayBuilder.build(
                 drawing = drawingEnabled,

@@ -1,5 +1,6 @@
 package app.openhikes.feature.trailmaker
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
@@ -45,6 +46,7 @@ class TrailMakerPlacementViewModelTest {
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
     private val overlayState = TrailDraftOverlayState()
+    private val claims = MapClaimCoordinator()
 
     private fun createViewModel(): TrailMakerViewModel = TrailMakerViewModel(
         trailDraftRepository = FakeTrailDraftRepository(),
@@ -60,12 +62,36 @@ class TrailMakerPlacementViewModelTest {
         stopWords = EnglishTrailStopWords,
         locationFeed = FakeLocationFeed(),
         clock = TestClock(1_780_000_000_000L),
-        mapClaimCoordinator = MapClaimCoordinator(),
+        mapClaimCoordinator = claims,
         trailDraftOverlayState = overlayState,
         draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
         placeSources = dormantPlaceSources(),
         defaultDispatcher = testDispatcher
     )
+
+    @Test
+    fun cancellingAPinDragAfterReopeningTrailMakerLeavesTheNewDraftOnTheMap() = runTest(testDispatcher) {
+        val first = createViewModel()
+        advanceUntilIdle()
+        val oldHandler = requireNotNull(overlayState.interactionHandler)
+        oldHandler.onDropPin(GeoCoordinate(47.7200, 12.8200), legEnds = null)
+        first.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+        assertThat(oldHandler.onBeginPinDrag(0)).isTrue()
+        oldHandler.onMovePinDrag(GeoCoordinate(47.7240, 12.8260))
+
+        createViewModel()
+        advanceUntilIdle()
+        val current = requireNotNull(overlayState.interactionHandler)
+        val draft = requireNotNull(overlayState.overlay.value)
+
+        oldHandler.onCancelPinDrag()
+        assertThat(overlayState.overlay.value).isSameInstanceAs(draft)
+        ViewModelStore().apply { put("first", first) }.clear()
+        assertThat(overlayState.overlay.value).isSameInstanceAs(draft)
+        assertThat(overlayState.interactionHandler).isSameInstanceAs(current)
+        assertThat(claims.activeClaim.value).isNotNull()
+    }
 
     @Test
     fun mapEditsAnswerOnlyWhenAcceptedAndAPinDragIsSilentBetweenPickupAndAMove() = runTest(testDispatcher) {

@@ -68,7 +68,8 @@ class RouteEditOverlayState @Inject constructor() {
     private val overlayFlow = MutableStateFlow<MapRouteEditOverlay?>(null)
 
     @Volatile
-    private var handlerOwner: HikeId? = null
+    var boundHikeId: HikeId? = null
+        private set
 
     @Volatile
     var interactionHandler: RouteEditMapInteractionHandler? = null
@@ -81,17 +82,16 @@ class RouteEditOverlayState @Inject constructor() {
     }
 
     fun bindHandler(hikeId: HikeId, handler: RouteEditMapInteractionHandler) {
-        handlerOwner = hikeId
+        // A replacement may still be loading its line, even when it reopens the same hike.
+        if (interactionHandler != null && interactionHandler !== handler) overlayFlow.value = null
+        boundHikeId = hikeId
         interactionHandler = handler
     }
 
-    fun clearIfHike(hikeId: HikeId) {
-        if (overlayFlow.value?.hikeId == hikeId) {
-            overlayFlow.value = null
-        }
-        if (handlerOwner == hikeId) {
-            handlerOwner = null
-            interactionHandler = null
-        }
+    fun clearIfHandler(handler: RouteEditMapInteractionHandler) {
+        if (interactionHandler !== handler) return
+        boundHikeId = null
+        interactionHandler = null
+        overlayFlow.value = null
     }
 }

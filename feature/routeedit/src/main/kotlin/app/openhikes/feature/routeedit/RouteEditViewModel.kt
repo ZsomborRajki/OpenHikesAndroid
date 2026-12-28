@@ -152,8 +152,9 @@ class RouteEditViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
-        routeEditOverlayState.clearIfHike(hikeId)
-        mapClaimCoordinator.releaseClaim(routeKey)
+        routeEditOverlayState.clearIfHandler(mapInteractionHandler)
+        // A reopened editor has the same route key, so its claim must survive this visit.
+        if (routeEditOverlayState.boundHikeId != hikeId) mapClaimCoordinator.releaseClaim(routeKey)
     }
 
     fun onAction(action: RouteEditAction) {
@@ -308,7 +309,7 @@ class RouteEditViewModel @AssistedInject constructor(
             }
             is RouteEditOutcome.Saved -> {
                 trailWalkController.onHikeRouteChanged(hikeId, outcome.route)
-                routeEditOverlayState.clearIfHike(hikeId)
+                routeEditOverlayState.clearIfHandler(mapInteractionHandler)
                 session.saveCompleted = true
             }
         }
@@ -676,6 +677,8 @@ class RouteEditViewModel @AssistedInject constructor(
     }
 
     private fun publishOverlay() {
+        // A detached gesture still cancels its own pull, even after another editor took the map.
+        if (routeEditOverlayState.interactionHandler !== mapInteractionHandler) return
         session.buildMapOverlay()?.let { routeEditOverlayState.show(it) }
     }
 

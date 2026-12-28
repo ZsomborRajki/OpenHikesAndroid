@@ -1,5 +1,6 @@
 package app.openhikes.feature.routeedit
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -83,7 +84,8 @@ class RouteEditPullTest {
         hike: Hike,
         router: FakeRouteStretchRouter = FakeRouteStretchRouter(),
         overlayState: RouteEditOverlayState = RouteEditOverlayState(),
-        repo: FakeHikeRepository = FakeHikeRepository(listOf(hike))
+        repo: FakeHikeRepository = FakeHikeRepository(listOf(hike)),
+        claims: MapClaimCoordinator = MapClaimCoordinator()
     ): Harness {
         val viewModel = RouteEditViewModel(
             rawHikeId = hike.id.value,
@@ -91,7 +93,7 @@ class RouteEditPullTest {
             userSettingsRepository = FakeUserSettingsRepository(),
             trailWalkController = FakeTrailWalkController(),
             routeStretchRouter = router,
-            mapClaimCoordinator = MapClaimCoordinator(),
+            mapClaimCoordinator = claims,
             routeEditOverlayState = overlayState,
             defaultDispatcher = testDispatcher
         )
@@ -126,6 +128,56 @@ class RouteEditPullTest {
         val exported = GpxExporter.export(saved, ZoneOffset.UTC)
         val reparsed = (GpxParser.parseSingle(exported.xml.encodeToByteArray()) as GpxParseResult.Success).value
         return saved to reparsed.route
+    }
+
+    @Test
+    fun cancellingAPullAfterSwitchingHikesLeavesTheNewEditorOnTheMap() = runTest(testDispatcher) {
+        checkEditorReplacement(HikeId("another-hike"))
+    }
+
+    @Test
+    fun cancellingAPullAfterReopeningTheSameHikeLeavesTheNewEditorOnTheMap() = runTest(testDispatcher) {
+        checkEditorReplacement(twoRunTimedHike().id)
+    }
+
+    private fun TestScope.checkEditorReplacement(nextId: HikeId) {
+        val claims = MapClaimCoordinator()
+        val first = openEditor(twoRunTimedHike(), claims = claims)
+        val state = first.overlayState
+        val oldHandler = requireNotNull(state.interactionHandler)
+        assertThat(oldHandler.onBeginPull(GeoCoordinate(47.0018, 12.0), reachMeters = 70.0)).isTrue()
+
+        openEditor(first.hike.copy(id = nextId), overlayState = state, claims = claims)
+        val current = requireNotNull(state.interactionHandler)
+        assertThat(current.onBeginPull(GeoCoordinate(47.0022, 12.1), reachMeters = 70.0)).isTrue()
+        val preview = requireNotNull(state.overlay.value)
+
+        oldHandler.onCancelPull()
+        assertThat(state.overlay.value).isSameInstanceAs(preview)
+        // A late lift must find no local pull to commit, even though its overlay is no longer ours.
+        oldHandler.onEndPull(GeoCoordinate(47.0018, 12.0003), movedEnough = true)
+        advanceUntilIdle()
+        assertThat(first.router.requests).isEmpty()
+
+        ViewModelStore().apply { put("first", first.viewModel) }.clear()
+        assertThat(state.overlay.value).isSameInstanceAs(preview)
+        assertThat(state.interactionHandler).isSameInstanceAs(current)
+        assertThat(claims.activeClaim.value?.hiddenRouteHikeId).isEqualTo(nextId)
+        current.onCancelPull()
+        assertThat(state.overlay.value?.pullBandCoordinates).isEmpty()
+    }
+
+    @Test
+    fun cancellingAPullAfterTheEditorClearsDoesNotRestoreTheLine() = runTest(testDispatcher) {
+        val editor = openEditor(twoRunTimedHike())
+        val handler = requireNotNull(editor.overlayState.interactionHandler)
+        assertThat(handler.onBeginPull(GeoCoordinate(47.0018, 12.0), reachMeters = 70.0)).isTrue()
+
+        ViewModelStore().apply { put("editor", editor.viewModel) }.clear()
+        handler.onCancelPull()
+
+        assertThat(editor.overlayState.overlay.value).isNull()
+        assertThat(editor.overlayState.interactionHandler).isNull()
     }
 
     @Test
