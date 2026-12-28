@@ -43,6 +43,7 @@ class RecordingTileReturnTest {
     private val failed = RecordingSessionState(RecordingPhase.FAILED, sessionId = "A", canRetrySave = true)
     private val active = RecordingSessionState(RecordingPhase.RECORDING, sessionId = "A")
     private lateinit var shell: ShellNavControllers
+    private var recordingTiles = RecordingTileRequests()
     private var request by mutableStateOf<OpenRecordingRequest?>(null)
     private var discarded = false
 
@@ -71,6 +72,22 @@ class RecordingTileReturnTest {
         compose.onNodeWithText("Keep editing").performClick()
         compose.runOnIdle {
             assertThat(shell.navigator.currentRoute).isEqualTo(TrailMakerRoute)
+            assertThat(saveRequest().isEmpty).isTrue()
+        }
+    }
+
+    @Test
+    fun aRejectedSecondTapCannotEraseThePendingRequestOnRotation() {
+        showForm(failed, QuickSettingsCommand.OPEN_SAVE_RETRY)
+        compose.runOnIdle { request = tile(QuickSettingsCommand.OPEN_SAVE_RETRY, "B") }
+        compose.onNodeWithText("Discard").assertExists()
+
+        recreate()
+
+        compose.onNodeWithText("Discard").performClick()
+        compose.runOnIdle {
+            assertThat(discarded).isTrue()
+            assertThat(shell.navigator.currentRoute).isEqualTo(RecordingRoute)
             assertThat(saveRequest().isEmpty).isTrue()
         }
     }
@@ -146,10 +163,11 @@ class RecordingTileReturnTest {
         compose.onNodeWithText("Discard").assertExists()
     }
 
-    private fun saveRequest() = Bundle().also { request?.saveTo(it) }
+    private fun saveRequest() = Bundle().also { recordingTiles.saveTo(it, request) }
 
     private fun recreate(whileAway: () -> Unit = {}) {
         val saved = compose.runOnIdle { saveRequest().also { request = null } }
+        recordingTiles = RecordingTileRequests()
         whileAway()
         restore.emulateSavedInstanceStateRestore()
         compose.runOnIdle {
@@ -158,7 +176,7 @@ class RecordingTileReturnTest {
         }
     }
 
-    private fun tile(command: QuickSettingsCommand, sessionId: String) = OpenRecordingRequest(
+    private fun tile(command: QuickSettingsCommand, sessionId: String) = recordingTiles.request(
         RecordingTileTarget(command, sessionId, recorder, entry, focus, disableAutomaticRecovery = false)
     )
 }

@@ -59,6 +59,7 @@ import app.openhikes.shell.MapShellViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shell.OpenRecordingRequest
 import app.openhikes.shell.OpenWarningRequest
+import app.openhikes.shell.RecordingTileRequests
 import app.openhikes.shell.RecordingTileTarget
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.weather.WeatherWarningRelay
@@ -155,6 +156,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var driveSync: DriveSync
 
+    private val recordingTiles = RecordingTileRequests()
     private var openRecordingRequest by mutableStateOf<OpenRecordingRequest?>(null)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -233,7 +235,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         weatherWarningRelay.saveTo(outState)
-        openRecordingRequest?.saveTo(outState)
+        recordingTiles.saveTo(outState, openRecordingRequest)
     }
 
     override fun onStart() {
@@ -289,7 +291,7 @@ class MainActivity : ComponentActivity() {
             QuickSettingsCommand.STOP_DISCARD_PROMPT,
             QuickSettingsCommand.OPEN_SAVE_RETRY -> {
                 val target = pending.target as? LiveUpdateActionTarget.Recording ?: return
-                openRecordingRequest = OpenRecordingRequest(
+                openRecordingRequest = recordingTiles.request(
                     RecordingTileTarget(
                         command = pending.command,
                         sessionId = target.sessionId,

@@ -18,13 +18,29 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 
+/** A new tap has to pass validation before it can replace the return held by a form. */
+internal class RecordingTileRequests {
+    private var held: OpenRecordingRequest? = null
+
+    fun request(target: RecordingTileTarget) = OpenRecordingRequest(target, onHeld = { held = it })
+
+    fun saveTo(outState: Bundle, incoming: OpenRecordingRequest?) {
+        incoming?.saveTo(outState)
+        held?.saveTo(outState)
+    }
+}
+
 /** One incoming request, even when two consecutive taps ask for the same screen. */
-class OpenRecordingRequest internal constructor(private val target: RecordingTileTarget? = null) {
+class OpenRecordingRequest internal constructor(
+    private val target: RecordingTileTarget? = null,
+    private val onHeld: (OpenRecordingRequest) -> Unit = {}
+) {
     internal suspend fun land(controllers: ShellNavControllers, exitSearch: () -> Unit) {
         if (target == null) {
             controllers.returnToOrOpen(RecordingRoute, exitSearch)
         } else if (target.accept()) {
             controllers.returnToOrOpen(RecordingRoute, exitSearch, guard = target)
+            if (controllers.navigator.returnGuard === target) onHeld(this)
         } else {
             target.finish(reached = false)
         }
