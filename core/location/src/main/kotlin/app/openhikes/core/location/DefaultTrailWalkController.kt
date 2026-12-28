@@ -399,10 +399,17 @@ internal class DefaultTrailWalkController @Inject constructor(
         keepClockLocked()
         val beganAtElapsed = clock.monotonicMillis()
         runtime.arrivingHike = hike
-        runtime.arrivalId = UUID.randomUUID().toString().also(eligibleArrival::set)
+        val arrivalId = UUID.randomUUID().toString()
+        runtime.arrivalId = arrivalId
+        eligibleArrival.set(arrivalId)
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
         val serviceStarted = runtime.location.tryEnsureServiceStarted()
+        // Dismissal can withdraw this arrival while Android answers, even if access is back now.
+        if (!allowancesSource.current().notifications || eligibleArrival.get() != arrivalId) {
+            endArrivalLocked(now)
+            return TrailArrivalStart.NOT_STARTED
+        }
         val profile = if (serviceStarted) RouteProfile.from(hike.route) else null
         val outcome = when {
             !serviceStarted -> TrailArrivalStart.SERVICE_REFUSED
@@ -416,12 +423,15 @@ internal class DefaultTrailWalkController @Inject constructor(
                 )
                 runtime.arrivalProfile = profile
                 runtime.arrivalConfirmation = confirmation
-                if (runtime.syncLocationFeed() is LocationRegistrationResult.Registered) {
-                    keepClockLocked()
-                    giveUpArrivalLater(confirmation)
-                    TrailArrivalStart.CONFIRMING
-                } else {
-                    TrailArrivalStart.SERVICE_REFUSED
+                when {
+                    // Building the route profile can take long enough for a dismissal too.
+                    eligibleArrival.get() != arrivalId -> TrailArrivalStart.NOT_STARTED
+                    runtime.syncLocationFeed() is LocationRegistrationResult.Registered -> {
+                        keepClockLocked()
+                        giveUpArrivalLater(confirmation)
+                        TrailArrivalStart.CONFIRMING
+                    }
+                    else -> TrailArrivalStart.SERVICE_REFUSED
                 }
             }
         }

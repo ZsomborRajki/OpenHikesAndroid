@@ -16,6 +16,7 @@ import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -47,6 +48,34 @@ internal class BackgroundTrailArrivalTest : BackgroundTrailFixture() {
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
         assertThat(store.stored?.seenAway).isFalse()
         assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun aServiceReplyAfterRevocationNeverRegistersGpsEvenIfNotificationsAreBack() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        val reply = CompletableDeferred<Unit>()
+        serviceBridge.onEnsureStarted = { reply.await() }
+        val requests = mutableListOf<RecordingEnergyProfile>()
+        locationFeed.startRegistrationResult = {
+            requests.add(it)
+            LocationRegistrationResult.Registered
+        }
+        val arrival = async { controller.confirmArrival(hike) }
+        testScheduler.runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        testScheduler.runCurrent()
+        allowances.allowances = allowances.allowances.copy(notifications = true)
+        reply.complete(Unit)
+
+        assertThat(arrival.await()).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(requests).isEmpty()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(giveUpAlarm.scheduledAt).isNull()
     }
 
     @Test
