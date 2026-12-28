@@ -236,9 +236,9 @@ private data class MapChromeLayers(
         // Even when the toolbar fits, side insets can squeeze the capsule and credits.
         val start = maxOf(sidePanelEdge, safePadding.calculateStartPadding(layoutDirection))
         val end = safePadding.calculateEndPadding(layoutDirection)
+        val capsule = activityChrome.visibleCapsule(isRecordingActive)
+        val leadingWidth = with(density) { if (capsule != null) capsuleMinWidthPx else MapActionSize.roundToPx() }
         val requiredWidth = with(density) {
-            val capsule = activityChrome.visibleCapsule(isRecordingActive)
-            val leadingWidth = if (capsule != null) capsuleMinWidthPx else MapActionSize.roundToPx()
             (start + ControlsEdgePadding).roundToPx() + leadingWidth +
                 (MapTrailingControlsClearance - BottomActionInset).roundToPx() + (end + BottomActionInset).roundToPx()
         }
@@ -246,6 +246,7 @@ private data class MapChromeLayers(
             if (constraints.maxWidth < requiredWidth || constraints.maxHeight < requiredHeight) {
                 CompactChrome(
                     count = count,
+                    leadingWidthPx = leadingWidth,
                     modifier = Modifier.padding(start = start, end = end, top = safeTop, bottom = safeBottom)
                 )
             } else {
@@ -255,9 +256,10 @@ private data class MapChromeLayers(
     }
 
     @Composable
-    private fun CompactChrome(count: Int, modifier: Modifier = Modifier) {
+    private fun CompactChrome(count: Int, leadingWidthPx: Int, modifier: Modifier = Modifier) {
         ShortPanelChrome(
             actionCount = count,
+            leadingWidthPx = leadingWidthPx,
             notices = {
                 MapNotices(walkChrome, basemapChrome, placesChrome, communityChrome, 0.dp, 0.dp)
                 PanelSearchTipSlot(tipSlot)

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -261,7 +262,8 @@ internal fun MapActivityCapsule(
                     activityChrome = activityChrome,
                     distanceUnit = distanceUnit,
                     isEnabled = isEnabled,
-                    hasActionButtons = actionButtonCount > 0
+                    hasActionButtons = actionButtonCount > 0,
+                    maxWidthPx = constraints.maxWidth
                 )
             }
         }
@@ -275,11 +277,13 @@ private fun CapsuleCompactStackedContent(
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
     isEnabled: Boolean,
-    hasActionButtons: Boolean
+    hasActionButtons: Boolean,
+    maxWidthPx: Int
 ) {
+    val horizontalPadding = if (maxWidthPx >= LocalDensity.current.capsuleMinWidthPx) CapsulePadding else 0.dp
     Column(
         verticalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing),
-        modifier = Modifier.padding(CapsulePadding)
+        modifier = Modifier.padding(horizontal = horizontalPadding, vertical = CapsulePadding)
     ) {
         CapsuleStatusButton(
             activity = controls.activity,

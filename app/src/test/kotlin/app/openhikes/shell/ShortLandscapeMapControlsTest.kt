@@ -104,7 +104,7 @@ class ShortLandscapeMapControlsTest {
 
     @Test
     fun narrowSplitKeepsCreditsWalkAndSearchReachable() {
-        checkSmallWindow(width = 320, height = 320)
+        checkSmallWindow(width = 320, height = 320, trailingBar = 0)
     }
 
     @Test
@@ -122,6 +122,20 @@ class ShortLandscapeMapControlsTest {
     @Config(qualifiers = "w640dp-h480dp-land-mdpi")
     fun northUpWalkBetweenSideInsetsKeepsFullTouchTargets() {
         checkNorthUpWalk(width = 320, left = 32)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h480dp-land-mdpi")
+    fun narrowWalkSharesOneLaneBesideNavigationBar() {
+        checkSmallWindow(width = 220, height = 400, trailingBar = 48)
+        composeRule.onRoot().performTouchInput { click(Offset(78f, 130f)) }
+        assertThat(taps.last()).isEqualTo("map")
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h480dp-land-mdpi")
+    fun rightToLeftWalkCanUseTheLastButtonWidth() {
+        checkSmallWindow(width = 134, height = 400, rtl = true, trailingBar = 48)
     }
 
     private fun checkNorthUpWalk(width: Int, left: Int) {
@@ -143,9 +157,9 @@ class ShortLandscapeMapControlsTest {
         }
     }
 
-    private fun checkSmallWindow(width: Int, height: Int, rtl: Boolean = false) {
-        val narrow = width == 320
-        val panel = if (narrow) 136.32 else 272.0
+    private fun checkSmallWindow(width: Int, height: Int, rtl: Boolean = false, trailingBar: Int = 32) {
+        val available = (width - trailingBar).dp - SidePanelOuterPadding * 2
+        val panel = SidePanelOuterPadding + calculateSidePanelWidth(available)
         showControls(
             fontScale = 2f,
             walk = activeWalk,
@@ -153,10 +167,10 @@ class ShortLandscapeMapControlsTest {
             height = height,
             rtl = rtl,
             showSearch = true,
-            panel = panel.dp
+            panel = panel
         )
-        val leftBar = if (rtl) 32 else 0
-        val rightBar = if (narrow || rtl) 0 else 32
+        val leftBar = if (rtl) trailingBar else 0
+        val rightBar = if (rtl) 0 else trailingBar
         applyBars(leftBar, rightBar)
         rotated.value = true
         val tags = listOf(
@@ -177,15 +191,17 @@ class ShortLandscapeMapControlsTest {
             val node = composeRule.onNodeWithTag(tag)
             val clipped = node.fetchSemanticsNode().boundsInRoot
             if (clipped.height < node.getUnclippedBoundsInRoot().height.value) node.performScrollTo()
+            assertThat(node.fetchSemanticsNode().boundsInRoot.width).isAtLeast(48f)
             assertThat(node.fetchSemanticsNode().boundsInRoot.height).isAtLeast(48f)
             val rect = node.assertIsDisplayed().getUnclippedBoundsInRoot()
             assertThat(rect.width).isAtLeast(48.dp)
             assertThat(rect.height).isAtLeast(48.dp)
             assertThat(rect.top).isAtLeast(24.dp)
             assertThat(rect.bottom).isAtMost((height - 48).dp)
-            assertThat(rect.left).isAtLeast(if (rtl) 32.dp else panel.toInt().dp)
-            val rightEdge = if (rtl) width - panel.toInt() else width - rightBar
+            assertThat(rect.left).isAtLeast(if (rtl) leftBar.dp else panel.value.toInt().dp)
+            val rightEdge = if (rtl) width - panel.value.toInt() else width - rightBar
             assertThat(rect.right).isAtMost(rightEdge.dp)
+            node.performTouchInput { click() }
             tags.filter { it != tag }.forEach { otherTag ->
                 val other = composeRule.onNodeWithTag(otherTag).getUnclippedBoundsInRoot()
                 assertThat(
@@ -196,6 +212,10 @@ class ShortLandscapeMapControlsTest {
                 ).isTrue()
             }
         }
+        assertThat(taps).containsExactly(
+            "warnings", "location", "record", "credits", "status", "stop", "pause", "search",
+            "zoom out", "zoom in", "north", "modes"
+        ).inOrder()
     }
 
     private fun applyBars(left: Int = 0, right: Int = 32, bottom: Int = 48) {
@@ -234,21 +254,27 @@ class ShortLandscapeMapControlsTest {
                         sidePanelEdge = panel,
                         modifier = Modifier.size(width.dp, height.dp),
                         placesChrome = MapPlacesChromeState {
-                            MapSearchAreaPillState(isVisible = showSearch)
+                            MapSearchAreaPillState(isVisible = showSearch, onSearchArea = { taps.add("search") })
                         },
                         overlayState = MapOverlayState(),
                         showAttributionDialog = false,
-                        onOpenMapModes = {},
-                        onOpenAttributionDialog = {},
+                        onOpenMapModes = { taps.add("modes") },
+                        onOpenAttributionDialog = { taps.add("credits") },
                         onDismissAttributionDialog = {},
                         onOpenUrl = {},
                         isOnHome = true,
                         cameraChrome = MapCameraChromeState(
                             isRotatedFlow = rotated,
-                            bearingFlow = MutableStateFlow(120.0)
+                            bearingFlow = MutableStateFlow(120.0),
+                            onZoomOut = { taps.add("zoom out") },
+                            onZoomIn = { taps.add("zoom in") },
+                            onResetNorth = { taps.add("north") }
                         ),
                         activityChrome = MapActivityChromeState(
                             walkSession = walk,
+                            onStop = { taps.add("stop") },
+                            onTogglePause = { taps.add("pause") },
+                            onOpenActivity = { taps.add("status") },
                             onToggleJunctionWarnings = { taps.add("warnings") }
                         ),
                         myLocationChrome = MapMyLocationChromeState(onTap = { taps.add("location") }),

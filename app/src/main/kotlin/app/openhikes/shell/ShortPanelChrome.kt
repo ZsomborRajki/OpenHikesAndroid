@@ -38,6 +38,7 @@ private val MinLeadingWidth = 112.dp
 @Composable
 internal fun ShortPanelChrome(
     actionCount: Int,
+    leadingWidthPx: Int,
     notices: @Composable () -> Unit,
     activityAndCredits: @Composable () -> Unit,
     toolbar: @Composable () -> Unit,
@@ -45,11 +46,23 @@ internal fun ShortPanelChrome(
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val verticalGap = ((maxHeight - MapActionSize * 4) / 2).coerceIn(0.dp, PanelGap)
+        val height = maxHeight - verticalGap * 2
+        // Below two full targets and their gap, share one lane. Leave its leading
+        // margin to the map, giving it up only to keep the capsule buttons full size.
+        val density = LocalDensity.current
+        val remainingPx = constraints.maxWidth - leadingWidthPx
+        if (remainingPx < with(density) { MapActionSize.roundToPx() + PanelGap.roundToPx() }) {
+            val margin = with(density) { remainingPx.toDp().coerceIn(0.dp, PanelGap) }
+            PanelColumn(height, Modifier.padding(start = margin, top = verticalGap, bottom = verticalGap)) {
+                PanelGroup(notices, toolbar)
+                PanelGroup(activityAndCredits, actions, Modifier.padding(top = PanelGap))
+            }
+            return@BoxWithConstraints
+        }
         val split = maxWidth >= MinLeadingWidth + (MapActionSize + PanelGap) * 2
         val controlsWidth = (MapActionSize + PanelGap) * if (split) 2 else 1
         val sideGap = ((maxWidth - MinLeadingWidth - controlsWidth) / 2).coerceIn(0.dp, PanelGap)
-        val verticalGap = ((maxHeight - MapActionSize * 4) / 2).coerceIn(0.dp, PanelGap)
-        val height = maxHeight - verticalGap * 2
         val gap = ((height - MapActionSize * actionCount) / maxOf(1, actionCount - 1)).coerceIn(0.dp, 16.dp)
         Row(
             horizontalArrangement = Arrangement.spacedBy(PanelGap),
@@ -77,6 +90,18 @@ internal fun ShortPanelChrome(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PanelGroup(first: @Composable () -> Unit, second: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PanelGap),
+        horizontalAlignment = Alignment.End,
+        modifier = modifier
+    ) {
+        first()
+        second()
     }
 }
 
