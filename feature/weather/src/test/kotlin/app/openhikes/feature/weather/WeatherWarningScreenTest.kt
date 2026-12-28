@@ -15,9 +15,11 @@ import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.TemperatureUnit
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherSnapshot
@@ -165,15 +167,20 @@ class WeatherWarningScreenTest {
     @Test
     fun aWarningIsShownWithItsLinkWhileThereIsNoForecast() {
         val opened = mutableListOf<String>()
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val warning = OpenedWeatherWarning(
+            alert = WeatherTestFixtures.severeAlert("storm-1"),
+            origin = WeatherAlertOrigin(WeatherTestFixtures.BUDAPEST_COORDINATE, now - Duration.ofHours(2).toMillis())
+        )
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherDetailScreen(
                     uiState = WeatherDetailUiState(
                         badgeState = WeatherBadgeState.Unavailable(
-                            WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "")
+                            WeatherSubject.Place(warning.origin.coordinate, "")
                         ),
-                        nowEpochMillis = WeatherTestFixtures.DEFAULT_NOW_MILLIS,
-                        warningWithoutForecast = WeatherTestFixtures.severeAlert("storm-1")
+                        nowEpochMillis = now,
+                        warningWithoutForecast = warning
                     ),
                     onClose = {},
                     onRetry = {},
@@ -184,6 +191,9 @@ class WeatherWarningScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertIsDisplayed().performClick()
-        assertThat(opened).containsExactly(WeatherTestFixtures.severeAlert("storm-1").detailsUrl)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WARNING_CHECK_AGE)
+            .assertIsDisplayed()
+            .assertTextContains("Warnings last checked 2 hours ago")
+        assertThat(opened).containsExactly(warning.alert.detailsUrl)
     }
 }

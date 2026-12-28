@@ -229,7 +229,7 @@ private fun WeatherDetailBody(
     val snapshot = uiState.snapshot
     // Always first, so a warning stays where it is as the forecast arrives, and in sight at any text size.
     val warnings = (snapshot?.standingAlertsAt(uiState.nowEpochMillis) as? WeatherAlerts.Active)?.alerts
-        ?: listOfNotNull(uiState.warningWithoutForecast)
+        ?: listOfNotNull(uiState.warningWithoutForecast?.alert)
     if (warnings.isNotEmpty()) {
         WeatherAlertsCard(
             alerts = WeatherAlertSummary.worstFirst(warnings),

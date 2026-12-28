@@ -1,9 +1,10 @@
 package app.openhikes.feature.weather
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.RegionalUnits
-import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
 import kotlin.time.Duration.Companion.milliseconds
@@ -23,7 +24,7 @@ data class WeatherDetailUiState(
     val refreshStatus: WeatherRefreshStatus = WeatherRefreshStatus.IDLE,
     val hasRefreshFailure: Boolean = refreshStatus == WeatherRefreshStatus.FAILED,
     val retriesAutomatically: Boolean = false,
-    val warningWithoutForecast: WeatherAlertSummary? = null
+    val warningWithoutForecast: OpenedWeatherWarning? = null
 ) {
     val snapshot: WeatherSnapshot?
         get() = badgeState.snapshot
@@ -45,8 +46,14 @@ data class WeatherDetailUiState(
         get() = snapshot?.isStale(nowEpochMillis) == true
 
     val staleWarningCheckAgeSeconds: Long?
-        get() = snapshot?.takeIf { it.areAlertsStale(nowEpochMillis) }
-            ?.alertsCheckedAtEpochMillis?.let { (nowEpochMillis - it).milliseconds.inWholeSeconds }
+        get() {
+            val checkedAt = snapshot?.alertsCheckedAtEpochMillis
+                ?: warningWithoutForecast?.origin?.checkedAtEpochMillis
+                ?: return null
+            val ageMillis = nowEpochMillis - checkedAt
+            if (ageMillis < WeatherPollingPolicy.Standard.stalenessMillis) return null
+            return ageMillis.milliseconds.inWholeSeconds
+        }
 
     val showRefreshNotice: Boolean
         get() = snapshot != null &&
