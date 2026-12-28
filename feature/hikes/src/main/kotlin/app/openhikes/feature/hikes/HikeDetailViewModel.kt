@@ -1277,16 +1277,16 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     /**
-     * Tells [controlSaves] what is stored: each switch shows it from there, and a saved switch stops
-     * showing the value asked for once the store says the same.
+     * Follow takes a fresh reading after each save so an older value still on its way cannot undo
+     * the new choice. Place Pins shows the requested value until the settings store agrees.
      */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
-            hikeRepository.observeHike(hikeId)
+            val follow = hikeRepository.observeHike(hikeId)
                 .mapNotNull { it?.autoFollowEnabled }
                 .distinctUntilChanged()
                 .catch { exception -> if (exception !is IOException) throw exception }
-                .collect { controlSaves.onStored(HikeControl.FOLLOW_TRAIL, it) }
+            controlSaves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
         }
         viewModelScope.launch {
             userSettingsRepository.userSettings

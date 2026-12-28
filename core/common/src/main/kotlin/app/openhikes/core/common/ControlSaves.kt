@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -58,6 +59,7 @@ class ControlSaves<C : Any>(
         val nextToken: Long = 0L,
         val requests: Map<C, Request> = emptyMap(),
         val stored: Map<C, Boolean> = emptyMap(),
+        val lastSave: Map<C, Long> = emptyMap(),
         val failedValues: Map<C, Boolean> = emptyMap()
     )
 
@@ -82,13 +84,33 @@ class ControlSaves<C : Any>(
      * says the same, so the switch never flickers back while the stored value is on its way.
      */
     fun onStored(control: C, enabled: Boolean) {
-        state.update { current ->
-            val request = current.requests[control]
-            val settled = request != null && request.saved && request.enabled == enabled
-            current.copy(
-                stored = current.stored + (control to enabled),
-                requests = if (settled) current.requests - control else current.requests
-            )
+        state.update { it.withStored(control, enabled, freshRead = false) }
+    }
+
+    private fun State<C>.withStored(control: C, enabled: Boolean, freshRead: Boolean): State<C> {
+        val request = requests[control]
+        val settled = request != null && request.saved && (freshRead || request.enabled == enabled)
+        return copy(
+            stored = stored + (control to enabled),
+            requests = if (settled) requests - control else requests
+        )
+    }
+
+    /**
+     * Collects a cold flow that reads the current value on each subscription. Use this instead of
+     * [onStored] for a store that can deliver queued snapshots. After On → Off → On, the original
+     * On can look like confirmation of the second save while Off is still on its way. Restart the
+     * read after each save and reject old deliveries even before cancellation reaches the reader.
+     * The new read is authoritative even if another screen has already changed the value again.
+     */
+    suspend fun observeStored(control: C, values: Flow<Boolean>) {
+        state.map { it.lastSave[control] }.distinctUntilChanged().collectLatest { token ->
+            values.collect { enabled ->
+                state.update { current ->
+                    if (current.lastSave[control] != token) return@update current
+                    current.withStored(control, enabled, freshRead = true)
+                }
+            }
         }
     }
 
@@ -157,6 +179,7 @@ class ControlSaves<C : Any>(
                 ControlSaveOutcome.SAVED -> {
                     val caughtUp = current.stored[control] == enabled
                     current.copy(
+                        lastSave = current.lastSave + (control to token),
                         requests = if (caughtUp) {
                             current.requests - control
                         } else {
