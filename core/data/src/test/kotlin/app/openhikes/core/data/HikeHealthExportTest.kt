@@ -15,7 +15,10 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteHeightSamples
+import app.openhikes.core.model.RouteStep
+import app.openhikes.core.model.RouteSteps
 import app.openhikes.core.model.RouteTrim
+import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -197,6 +200,55 @@ class HikeHealthExportTest {
         assertThat(gateway.sessions.value).hasSize(1)
         assertThat(reverted.version).isGreaterThan(replaced.version)
         assertThat(reverted.session.route.map { it.epochMillis }).isEqualTo(route.map { it.timestampEpochMillis })
+    }
+
+    @Test
+    fun revertingReverseAfterRestartRestoresTheRecordedSessionUnderItsOriginalId() = runTest {
+        val (repository, _) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        val original = gateway.sessions.value.getValue(HIKE)
+
+        val reversed = reverse(repository, HIKE, route)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isFalse()
+
+        val (restarted, export) = createRepository()
+        export.onAppForegrounded().join()
+        assertThat(gateway.deleteCount).isEqualTo(1)
+        assertThat(restarted.revertRouteEdit(HIKE, reversed)).isEqualTo(RouteEditOutcome.Saved(route))
+        awaitHealthConnect()
+
+        assertThat(gateway.sessions.value.keys).containsExactly(HIKE)
+        val restored = gateway.sessions.value.getValue(HIKE)
+        assertThat(restored.version).isGreaterThan(original.version)
+        assertThat(restored.session.route).isEqualTo(original.session.route)
+        assertThat(restored.types).isEqualTo(original.types)
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isFalse()
+    }
+
+    @Test
+    fun reverseWaitsForOutstandingMetricsAndDeletingTheReversedHikeForgetsItsLink() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
+        reverse(repository, HIKE, route)
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isTrue()
+
+        gateway.grantedTypes = setOf(HealthConnectDataType.DISTANCE, HealthConnectDataType.ELEVATION_GAINED)
+        export.onAppForegrounded().join()
+        assertThat(gateway.lastDeleteTypes).isEqualTo(gateway.grantedTypes)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isFalse()
+
+        settings.setSavesHikesToHealthConnect(false)
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+        assertThat(gateway.deleteCount).isEqualTo(2)
     }
 
     @Test
@@ -520,6 +572,11 @@ class HikeHealthExportTest {
             replacing = line
         )!!
 
+        val reversed = reverse(repository, hikeId, line)
+        assertThat(repository.revertRouteEdit(hikeId, reversed)).isEqualTo(RouteEditOutcome.Saved(line))
+        awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(hikeId.value)).isNull()
+
         repository.applyRouteEdit(hikeId, line, edited)
         repository.deleteHike(hikeId).getOrThrow()
         awaitHealthConnect()
@@ -692,6 +749,30 @@ class HikeHealthExportTest {
 
         assertThat(gateway.writeCount).isEqualTo(0)
         assertThat(exportDao().getByHikeId(drawn.id.value)).isNull()
+    }
+
+    private suspend fun reverse(
+        repository: HikeRepository,
+        hikeId: HikeId,
+        route: List<RouteCoordinate>
+    ): List<RouteCoordinate> {
+        val steps = listOf(RouteStep.Reverse)
+        val applied = RouteSteps.applying(steps, route)
+        val edit = EditedLine.build(
+            whole = applied.route,
+            distances = RouteTrim.distances(applied.route),
+            cuts = EditedLine.Cuts(),
+            replacing = route,
+            steps = EditedLine.Steps(
+                made = steps,
+                moving = setOf(RouteTrimHandle.START, RouteTrimHandle.END),
+                recordedSeconds = applied.recordedSeconds,
+                clockedRoute = applied.clockedRoute
+            )
+        )!!
+        assertThat(repository.applyRouteEdit(hikeId, route, edit)).isEqualTo(RouteEditOutcome.Saved(edit.route))
+        awaitHealthConnect()
+        return edit.route
     }
 
     private suspend fun switchOn(grant: Set<HealthConnectDataType>) {

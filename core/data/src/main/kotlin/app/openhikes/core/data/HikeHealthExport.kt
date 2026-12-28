@@ -73,9 +73,10 @@ interface HikeHealthExport {
  *
  * ## Asked before it is written
  *
- * A hike is marked as asked before Health Connect hears anything, because a write can land without
- * answering. That mark is what tells a deletion, or a line that lost its clock, to take a session
- * out; a hike never asked has nothing in Health Connect to remove.
+ * The filing marks each possible record before asking Health Connect to write it, because a write
+ * can land without answering. A deletion forgets the filing once all possible records are gone.
+ * An edit that removes timestamps (such as Reverse) removes the records but settles the filing.
+ * The filing still identifies this recording if Revert restores the clock, even after a restart.
  *
  * ## Never from temporary storage
  *
@@ -217,13 +218,13 @@ internal class HealthConnectHikeExport @Inject constructor(
     private suspend fun settle(filing: HealthConnectExportEntity, lookup: Lookup) {
         when (lookup) {
             Lookup.Unknown, Lookup.Unfinished -> Unit
-            Lookup.Gone -> if (filing.wasAsked) remove(filing) else forget(filing)
+            Lookup.Gone -> if (removeRecords(filing)) forget(filing)
             is Lookup.Finished -> if (isSwitchedOn()) {
                 val session = lookup.session
-                when {
-                    session != null -> write(filing, session)
-                    filing.wasAsked -> remove(filing)
-                    else -> forget(filing)
+                if (session != null) {
+                    write(filing, session)
+                } else if (removeRecords(filing)) {
+                    storage { exportDao.settle(filing.hikeId, filing.version) }
                 }
             }
         }
@@ -240,14 +241,14 @@ internal class HealthConnectHikeExport @Inject constructor(
         }
     }
 
-    /** Deleting a hike supersedes even a partially completed edit. Remove everything possibly held. */
-    private suspend fun remove(filing: HealthConnectExportEntity) {
+    /** Remove even a partially completed edit. Return true only once every possible record is gone. */
+    private suspend fun removeRecords(filing: HealthConnectExportEntity): Boolean {
         val progress = HealthRecordProgress(filing, exportDao, gateway)
         if (progress.possible.isNotEmpty()) {
-            val grants = writableTypes() ?: return
+            val grants = writableTypes() ?: return false
             storage { progress.remove(progress.possible.intersect(grants)) }
         }
-        if (progress.possible.isEmpty()) forget(filing)
+        return progress.possible.isEmpty()
     }
 
     private suspend fun forget(filing: HealthConnectExportEntity) {
