@@ -5,9 +5,7 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WidgetSnapshotStore
-import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.testing.TestClock
@@ -28,8 +26,8 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrailWidgetConfiguratorTest {
-    private val previousHike = hike("previous", "Previous Ridge")
-    private val chosenHike = hike("chosen", "Chosen Lake Loop")
+    private val previousHike = widgetHike("previous", "Previous Ridge")
+    private val chosenHike = widgetHike("chosen", "Chosen Lake Loop")
     private val clock = TestClock()
     private val snapshotStore = FakeWidgetSnapshotStore()
     private val pins = FakeTrailWidgetPins()
@@ -364,18 +362,6 @@ class TrailWidgetConfiguratorTest {
         runCurrent()
         return TrailWidgetConfigurator(harness.coordinator, pins, StandardTestDispatcher(testScheduler))
     }
-
-    private fun hike(id: String, title: String) = Hike(
-        id = HikeId(id),
-        title = title,
-        dateEpochMillis = 1_750_000_000_000L,
-        distanceMeters = 4_200.0,
-        tintHex = "#34C759FF",
-        route = listOf(
-            RouteCoordinate(47.630, 12.860, elevationMeters = 530.0),
-            RouteCoordinate(47.640, 12.870, elevationMeters = 700.0)
-        )
-    )
 
     private companion object {
         const val WIDGET_ID = 42

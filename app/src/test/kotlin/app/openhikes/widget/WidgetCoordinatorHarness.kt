@@ -5,6 +5,9 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.location.TrailWalkWidgetSync
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeMinuteTicks
@@ -64,4 +67,16 @@ internal data class WidgetCoordinatorHarness(
     val updateDispatcher: FakeWidgetUpdateDispatcher,
     val clock: TestClock,
     val coordinator: TrailWidgetSnapshotCoordinator
+)
+
+internal fun widgetHike(id: String, title: String) = Hike(
+    id = HikeId(id),
+    title = title,
+    dateEpochMillis = 1_750_000_000_000L,
+    distanceMeters = 4_200.0,
+    tintHex = "#34C759FF",
+    route = listOf(
+        RouteCoordinate(47.630, 12.860, elevationMeters = 530.0),
+        RouteCoordinate(47.640, 12.870, elevationMeters = 700.0)
+    )
 )
