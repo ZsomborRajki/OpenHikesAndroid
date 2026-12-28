@@ -258,7 +258,16 @@ private class RouteTrimPlacement(
 
     fun positionMeters(isStart: Boolean): Double = if (isStart) range.value.startMeters else range.value.endMeters
 
-    fun handleLeft(isStart: Boolean, hitWidthPx: Float): Int =
+    /** Keep the whole touch target inside the card, even when the grip is flush with an edge. */
+    fun handleLeft(isStart: Boolean, hitWidthPx: Float): Int {
+        val lastLeft = (plotWidthPx + 2f * handleWidthPx).roundToInt() - hitWidthPx.roundToInt()
+        return centeredLeft(isStart, hitWidthPx).coerceIn(0, lastLeft.coerceAtLeast(0))
+    }
+
+    fun gripOffset(isStart: Boolean, hitWidthPx: Float): Int =
+        centeredLeft(isStart, hitWidthPx) - handleLeft(isStart, hitWidthPx)
+
+    private fun centeredLeft(isStart: Boolean, hitWidthPx: Float): Int =
         (handleCenterX(isStart) - hitWidthPx / HALF_DIVISOR).roundToInt()
 
     private fun handleCenterX(isStart: Boolean): Float =
@@ -352,7 +361,12 @@ private fun TrimmerHandle(
             }
             .testTag(tag)
     ) {
-        TrimmerHandleGrip(isStart = isStart, accentColor = accentColor, focused = focused)
+        TrimmerHandleGrip(
+            isStart = isStart,
+            accentColor = accentColor,
+            focused = focused,
+            modifier = Modifier.offset { IntOffset(placement.gripOffset(isStart, hitWidthPx), 0) }
+        )
     }
 }
 
@@ -408,7 +422,7 @@ private fun trimmerHandleLabel(isStart: Boolean, isSelectingStretch: Boolean): S
 }
 
 @Composable
-private fun TrimmerHandleGrip(isStart: Boolean, accentColor: Color, focused: Boolean) {
+private fun TrimmerHandleGrip(isStart: Boolean, accentColor: Color, focused: Boolean, modifier: Modifier = Modifier) {
     val shape = if (isStart) {
         RoundedCornerShape(topStart = HandleOuterCorner, bottomStart = HandleOuterCorner)
     } else {
@@ -416,7 +430,7 @@ private fun TrimmerHandleGrip(isStart: Boolean, accentColor: Color, focused: Boo
     }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .width(HandleVisualWidth)
             .height(TrimmerHeight)
             .clip(shape)

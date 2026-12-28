@@ -90,6 +90,30 @@ class RouteTrimDirectionTest {
         assertAligned()
         assertThat(range.value.startMeters).isLessThan(draggedStart)
         assertThat(range.value.endMeters).isGreaterThan(draggedEnd)
+
+        // The card clips its children. The entire target must remain inside even at the ends.
+        range.value = range.value.copy(startMeters = 0.0, endMeters = total)
+        composeRule.waitForIdle()
+        val target = with(composeRule.density) { 48.dp.toPx() }
+        assertThat(start.fetchSemanticsNode().boundsInRoot.width).isWithin(1f).of(target)
+        assertThat(end.fetchSemanticsNode().boundsInRoot.width).isWithin(1f).of(target)
+        dragInsideEdges()
+    }
+
+    private fun dragInsideEdges() {
+        // Start on the inner part of each target, beyond the clipped 33 dp of the old hit area.
+        composeRule.onRoot().performTouchInput {
+            down(Offset(43.dp.toPx(), center.y))
+            moveBy(Offset(60.dp.toPx(), 0f))
+            up()
+            down(Offset(width - 43.dp.toPx(), center.y))
+            moveBy(Offset(-60.dp.toPx(), 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertThat(range.value.startMeters).isGreaterThan(0.0)
+        assertThat(range.value.endMeters).isLessThan(total)
+        assertAligned()
     }
 
     private fun move(first: Boolean, meters: Double) {
