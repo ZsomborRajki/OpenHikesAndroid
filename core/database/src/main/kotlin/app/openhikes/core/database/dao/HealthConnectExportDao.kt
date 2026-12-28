@@ -18,8 +18,12 @@ interface HealthConnectExportDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: HealthConnectExportEntity)
 
-    @Query("UPDATE health_connect_export SET was_asked = 1 WHERE hike_id = :hikeId")
-    suspend fun markAsked(hikeId: String): Int
+    /** Record possible writes before sending them. A newer filing inherits those targets, never progress. */
+    @Query(
+        "UPDATE health_connect_export SET was_asked = 1, possible_records = :possible, " +
+            "confirmed_records = :confirmed, pending_records = :pending WHERE hike_id = :hikeId AND version = :version"
+    )
+    suspend fun track(hikeId: String, version: Long, possible: Int, confirmed: Int, pending: Int): Int
 
     /** Settles the filing [version] only, so a newer filing made meanwhile stays owed. */
     @Query("UPDATE health_connect_export SET is_owed = 0 WHERE hike_id = :hikeId AND version = :version")
@@ -47,7 +51,9 @@ interface HealthConnectExportDao {
                 hikeId = hikeId,
                 version = version,
                 isOwed = true,
-                wasAsked = existing?.wasAsked ?: false
+                wasAsked = existing?.wasAsked ?: false,
+                possibleRecords = existing?.possibleRecords ?: 0,
+                confirmedRecords = existing?.confirmedRecords ?: 0
             )
         )
         return version

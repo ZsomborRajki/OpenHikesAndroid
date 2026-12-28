@@ -40,6 +40,7 @@ object OpenHikesMigrations {
     internal const val LOCAL_DRIVE_CHECKPOINTS_VERSION = 6
     internal const val PORTABLE_PULL_RECEIPTS_VERSION = 12
     internal const val LOCAL_PENDING_CHECKPOINTS_VERSION = 7
+    internal const val LOCAL_HEALTH_RECORDS_VERSION = 8
 
     internal const val PORTABLE_WATCH_RECEIPTS_VERSION = 13
 
@@ -52,7 +53,20 @@ object OpenHikesMigrations {
     )
 
     /** Device-local migrations, oldest first. */
-    val local: List<Migration> = listOf(LocalMigration4To5, LocalMigration5To6, LocalMigration6To7)
+    val local: List<Migration> = listOf(LocalMigration4To5, LocalMigration5To6, LocalMigration6To7, LocalMigration7To8)
+}
+
+/** Old filings only knew whether a write was attempted. Preserve every possible deletion target. */
+internal object LocalMigration7To8 : Migration(
+    OpenHikesMigrations.LOCAL_PENDING_CHECKPOINTS_VERSION,
+    OpenHikesMigrations.LOCAL_HEALTH_RECORDS_VERSION
+) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE health_connect_export ADD COLUMN possible_records INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE health_connect_export ADD COLUMN confirmed_records INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE health_connect_export ADD COLUMN pending_records INTEGER")
+        db.execSQL("UPDATE health_connect_export SET possible_records = 7 WHERE was_asked = 1")
+    }
 }
 
 internal object PortableMigration12To13 : Migration(

@@ -32,6 +32,15 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
     private val writeCounter = AtomicInteger(0)
     private val deleteCounter = AtomicInteger(0)
     private val permissionRequestCounter = AtomicInteger(0)
+
+    @Volatile
+    var lastWriteTypes: Set<HealthConnectDataType> = emptySet()
+        private set
+
+    @Volatile
+    var lastDeleteTypes: Set<HealthConnectDataType> = emptySet()
+        private set
+
     private val pendingWriteOutcomes = ArrayDeque<HealthConnectOutcome>()
     private val pendingDeleteOutcomes = ArrayDeque<HealthConnectOutcome>()
 
@@ -98,9 +107,11 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
         version: Long,
         types: Set<HealthConnectDataType>
     ): HealthConnectOutcome {
+        lastWriteTypes = types
         writeCounter.incrementAndGet()
+        val hasSession = HealthConnectDataType.EXERCISE in types || session.hikeId in sessions.value
         val outcome = synchronized(pendingWriteOutcomes) { pendingWriteOutcomes.removeFirstOrNull() }
-            ?: if (types.all { it in grantedTypes } && HealthConnectDataType.EXERCISE in types) {
+            ?: if (types.all { it in grantedTypes } && hasSession) {
                 HealthConnectOutcome.DONE
             } else {
                 HealthConnectOutcome.REFUSED
@@ -111,26 +122,63 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
                 if (existing != null && existing.version > version) {
                     held
                 } else {
-                    held + (session.hikeId to StoredSession(session, version, types))
+                    val retained = existing?.types.orEmpty() - if (HealthConnectDataType.EXERCISE in types) {
+                        setOf(HealthConnectDataType.EXERCISE_ROUTE)
+                    } else {
+                        emptySet()
+                    }
+                    val updated = session.copy(
+                        distanceMeters = if (HealthConnectDataType.DISTANCE in types) {
+                            session.distanceMeters
+                        } else {
+                            existing?.session?.distanceMeters ?: 0.0
+                        },
+                        elevationGainMeters = if (HealthConnectDataType.ELEVATION_GAINED in types) {
+                            session.elevationGainMeters
+                        } else {
+                            existing?.session?.elevationGainMeters
+                        }
+                    )
+                    held + (session.hikeId to StoredSession(updated, version, retained + types))
                 }
             }
         }
         return outcome
     }
 
-    override suspend fun deleteHikeSession(hikeId: HikeId, types: Set<HealthConnectDataType>): HealthConnectOutcome {
+    override suspend fun deleteHikeSession(
+        hikeId: HikeId,
+        types: Set<HealthConnectDataType>,
+        onRemoved: suspend (HealthConnectDataType) -> Unit
+    ): HealthConnectOutcome {
+        lastDeleteTypes = types
         deleteCounter.incrementAndGet()
         val outcome = synchronized(pendingDeleteOutcomes) { pendingDeleteOutcomes.removeFirstOrNull() }
             ?: HealthConnectOutcome.DONE
         if (outcome == HealthConnectOutcome.DONE) {
             sessionsState.update { held ->
                 val stored = held[hikeId]
-                when {
-                    stored == null -> held
-                    HealthConnectDataType.EXERCISE in types -> held - hikeId
-                    else -> held + (hikeId to stored.copy(types = stored.types - types))
+                val removed = if (HealthConnectDataType.EXERCISE in types) {
+                    types + HealthConnectDataType.EXERCISE_ROUTE
+                } else {
+                    types
+                }
+                val remaining = stored?.types.orEmpty() - removed
+                if (stored == null || remaining.isEmpty()) {
+                    held - hikeId
+                } else {
+                    val updated = stored.session.copy(
+                        distanceMeters = stored.session.distanceMeters.takeIf {
+                            HealthConnectDataType.DISTANCE in remaining
+                        } ?: 0.0,
+                        elevationGainMeters = stored.session.elevationGainMeters.takeIf {
+                            HealthConnectDataType.ELEVATION_GAINED in remaining
+                        }
+                    )
+                    held + (hikeId to stored.copy(session = updated, types = remaining))
                 }
             }
+            for (type in types) onRemoved(type)
         }
         return outcome
     }

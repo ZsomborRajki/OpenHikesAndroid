@@ -65,8 +65,8 @@ interface HikeHealthExport {
  * ## What is owed and what is not
  *
  * A write or a removal that failed for a reason that can pass stays owed and is made again at the
- * next return to the foreground. A refusal is the hiker's answer and owes nothing more: they do not
- * let OpenHikes write exercise, or Health Connect will not take the session. With the switch off
+ * next return to the foreground. Refusing a first export leaves nothing owed. For a hike already
+ * sent, missing grants leave the affected records owed until access returns. With the switch off
  * nothing is written, and an owed write waits for it. A deletion is the exception: a hike the hiker
  * deleted takes its session with it whatever the switch says, because leaving it would keep a walk
  * in Health Connect that the library no longer has.
@@ -230,40 +230,24 @@ internal class HealthConnectHikeExport @Inject constructor(
     }
 
     private suspend fun write(filing: HealthConnectExportEntity, session: HikeHealthSession) {
-        val types = writableTypes() ?: return
-        when {
-            HealthConnectDataType.EXERCISE !in types -> refuse(filing)
-            storage { exportDao.markAsked(filing.hikeId) } == null -> Unit
-            else -> when (gateway.writeHikeSession(session, filing.version, types)) {
-                HealthConnectOutcome.DONE -> storage { exportDao.settle(filing.hikeId, filing.version) }
-                HealthConnectOutcome.REFUSED -> refuse(filing.copy(wasAsked = true))
-                HealthConnectOutcome.FAILED -> Unit
-            }
-        }
-    }
-
-    /**
-     * Remove standalone records even when the session itself cannot be removed yet. The route
-     * belongs to the session and has no separate client ID or deletion.
-     */
-    private suspend fun remove(filing: HealthConnectExportEntity) {
         val grants = writableTypes() ?: return
-        val removable = grants.intersect(STANDALONE_RECORDS)
-        if (removable.isEmpty()) return
-        val outcome = gateway.deleteHikeSession(HikeId(filing.hikeId), removable)
-        if (outcome == HealthConnectOutcome.DONE && removable == STANDALONE_RECORDS) forget(filing)
+        if (HealthConnectDataType.EXERCISE !in grants && !filing.wasAsked) return forget(filing)
+        val progress = HealthRecordProgress(filing, exportDao, gateway)
+        when (storage { progress.write(session, grants) }) {
+            HealthConnectOutcome.DONE -> storage { exportDao.settle(filing.hikeId, filing.version) }
+            HealthConnectOutcome.REFUSED -> if (!filing.wasAsked) forget(filing)
+            HealthConnectOutcome.FAILED, null -> Unit
+        }
     }
 
-    /**
-     * A hike Health Connect was asked for keeps its filing, settled, so a later edit or deletion
-     * still reaches whatever it holds; one never asked has nothing there and is forgotten.
-     */
-    private suspend fun refuse(filing: HealthConnectExportEntity) {
-        if (filing.wasAsked) {
-            storage { exportDao.settle(filing.hikeId, filing.version) }
-        } else {
-            forget(filing)
+    /** Deleting a hike supersedes even a partially completed edit. Remove everything possibly held. */
+    private suspend fun remove(filing: HealthConnectExportEntity) {
+        val progress = HealthRecordProgress(filing, exportDao, gateway)
+        if (progress.possible.isNotEmpty()) {
+            val grants = writableTypes() ?: return
+            storage { progress.remove(progress.possible.intersect(grants)) }
         }
+        if (progress.possible.isEmpty()) forget(filing)
     }
 
     private suspend fun forget(filing: HealthConnectExportEntity) {
@@ -328,5 +312,3 @@ internal class HealthConnectHikeExport @Inject constructor(
         data class Finished(val session: HikeHealthSession?) : Lookup
     }
 }
-
-private val STANDALONE_RECORDS = HealthConnectDataType.entries.toSet() - HealthConnectDataType.EXERCISE_ROUTE

@@ -6,7 +6,6 @@ import android.os.RemoteException
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
-import androidx.health.connect.client.records.Record
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
@@ -17,7 +16,6 @@ import java.io.IOException
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.reflect.KClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -81,7 +79,12 @@ internal class PlatformHealthConnectGateway internal constructor(
     ): HealthConnectOutcome = withContext(ioDispatcher) {
         val healthConnect = client ?: return@withContext HealthConnectOutcome.FAILED
         val records = try {
-            HealthConnectRecords.recordsFor(session, version, types, ZoneId.systemDefault())
+            val zone = ZoneId.systemDefault()
+            if (HealthConnectDataType.EXERCISE in types) {
+                HealthConnectRecords.recordsFor(session, version, types, zone)
+            } else {
+                HealthConnectRecords.metricsFor(session, version, types, zone)
+            }
         } catch (_: IllegalArgumentException) {
             return@withContext HealthConnectOutcome.REFUSED
         }
@@ -90,29 +93,39 @@ internal class PlatformHealthConnectGateway internal constructor(
         if (written != HealthConnectOutcome.DONE) return@withContext written
 
         // REFUSED would settle the write. Once inserted, any unfinished cleanup needs a retry.
-        val stale = HealthConnectRecords.staleRecordsFor(session, types)
-        if (healthConnect.removeRecords(stale) == HealthConnectOutcome.DONE) {
+        val stale = types - HealthConnectRecords.availableRecords(session)
+        if (healthConnect.removeRecords(session.hikeId, stale) == HealthConnectOutcome.DONE) {
             HealthConnectOutcome.DONE
         } else {
             HealthConnectOutcome.FAILED
         }
     }
 
-    override suspend fun deleteHikeSession(hikeId: HikeId, types: Set<HealthConnectDataType>): HealthConnectOutcome =
-        withContext(ioDispatcher) {
-            val healthConnect = client ?: return@withContext HealthConnectOutcome.FAILED
-            val records = HealthConnectRecords.allRecordsOf(hikeId, types)
-            if (records.isEmpty()) return@withContext HealthConnectOutcome.REFUSED
-            healthConnect.removeRecords(records)
-        }
+    override suspend fun deleteHikeSession(
+        hikeId: HikeId,
+        types: Set<HealthConnectDataType>,
+        onRemoved: suspend (HealthConnectDataType) -> Unit
+    ): HealthConnectOutcome = withContext(ioDispatcher) {
+        val healthConnect = client ?: return@withContext HealthConnectOutcome.FAILED
+        val targets = types - HealthConnectDataType.EXERCISE_ROUTE
+        if (targets.isEmpty()) return@withContext HealthConnectOutcome.REFUSED
+        healthConnect.removeRecords(hikeId, targets, onRemoved)
+    }
 
     private suspend fun HealthConnectClient.removeRecords(
-        records: List<Pair<KClass<out Record>, String>>
+        hikeId: HikeId,
+        types: Set<HealthConnectDataType>,
+        onRemoved: suspend (HealthConnectDataType) -> Unit = {}
     ): HealthConnectOutcome {
         var outcome = HealthConnectOutcome.DONE
-        for ((recordType, clientId) in records) {
+        for (type in types) {
+            val (recordType, clientId) = HealthConnectRecords.deletionTarget(hikeId, type) ?: continue
             val removed = call { deleteRecords(recordType, emptyList(), listOf(clientId)) }
-            if (removed != HealthConnectOutcome.DONE && outcome != HealthConnectOutcome.FAILED) outcome = removed
+            if (removed == HealthConnectOutcome.DONE) {
+                onRemoved(type)
+            } else if (outcome != HealthConnectOutcome.FAILED) {
+                outcome = removed
+            }
         }
         return outcome
     }

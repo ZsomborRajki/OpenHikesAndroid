@@ -27,7 +27,9 @@ class PlatformHealthConnectGatewayTest {
 
     @Test
     fun aRefusedDistanceDoesNotStopOtherRemovalsOrAcknowledgeTheDeletion() = runTest {
-        val outcome = gateway().deleteHikeSession(hikeId, grants)
+        val removed = mutableListOf<HealthConnectDataType>()
+        val outcome = gateway().deleteHikeSession(hikeId, grants) { removed += it }
+        assertThat(removed).containsExactly(HealthConnectDataType.EXERCISE, HealthConnectDataType.ELEVATION_GAINED)
 
         assertThat(attempted).containsExactly(
             ExerciseSessionRecord::class,
