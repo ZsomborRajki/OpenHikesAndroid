@@ -128,6 +128,12 @@ internal open class RoomDriveFixture {
         override suspend fun applyChange(id: HikeId, change: suspend () -> Boolean) =
             change().also { if (it) afterPortableChange() }
 
+        val stoppedLinks = mutableListOf<HikeId>()
+
+        override fun stopLinks(id: HikeId) {
+            stoppedLinks.add(id)
+        }
+
         override suspend fun deleted(id: HikeId) {
             deleted.add(id)
         }

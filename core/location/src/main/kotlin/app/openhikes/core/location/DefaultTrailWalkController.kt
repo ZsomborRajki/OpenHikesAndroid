@@ -83,7 +83,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val autoFollowWriteMutex = Mutex()
 
     /** What the hiker last chose for Follow This Trail and junction warnings; see [HikerChoices]. */
-    private val choices = HikerChoices()
+    private val choices = HikerChoices(hikeRepository::hikeGeneration)
 
     /**
      * Hike screens opened and closed, not yet applied. Each is applied by a coroutine on the
@@ -110,6 +110,9 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     /** Dismissal can withdraw this arrival while its first write holds [mutex]. Only a new arrival renews it. */
     private val eligibleArrival = AtomicReference<String?>()
+    private var arrivalGeneration: Long? = null
+    private var foregroundGeneration: Long? = null
+    private var walkGeneration: Long? = null
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
         clock = clock,
@@ -277,7 +280,10 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     private suspend fun restoreOnceLocked(): Boolean {
         if (!hasRestoredAtLaunch) {
-            withContext(NonCancellable) { hasRestoredAtLaunch = recoverySupport.restoreAtLaunchLocked() }
+            withContext(NonCancellable) {
+                hasRestoredAtLaunch = recoverySupport.restoreAtLaunchLocked()
+                walkGeneration = runtime.walkedHike?.let { hikeRepository.hikeGeneration(it.id) }
+            }
         }
         return hasRestoredAtLaunch
     }
@@ -429,6 +435,12 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun attachLocked(hike: Hike, profile: RouteProfile, revision: String = revisionOf(hike)) {
         locationFeed.refreshPermissionStatus()
         val now = clock.now().toEpochMilli()
+        val generation = hikeRepository.hikeGeneration(hike.id)
+        if (generation != foregroundGeneration && runtime.pendingStart?.hikeId == hike.id.value) {
+            runtime.pendingStart = null
+        }
+        foregroundGeneration = generation
+        endRestoredArrivalLocked(now)
         openedTrailFlow.value = OpenedTrail(hike, openedVisit)
         // Cache the marker's line at attachment. Metadata changes keep its distance, and
         // neither fixes nor progress ticks need to hash a long trail.
@@ -496,7 +508,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
-    override suspend fun confirmArrival(hike: Hike): TrailArrivalStart = withContext(engineContext) {
+    override suspend fun confirmArrival(hike: Hike, generation: Long?): TrailArrivalStart = withContext(engineContext) {
         mutex.withLock {
             if (!restoreOnceLocked()) return@withLock TrailArrivalStart.NOT_STARTED
             // A delivery reads its armed hike before taking this lock. The hiker may already
@@ -506,11 +518,14 @@ internal class DefaultTrailWalkController @Inject constructor(
             val revision = revisionOf(current)
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
+            endRestoredArrivalLocked(now)
             when {
                 !allowancesSource.current().notifications -> {
                     endArrivalLocked(now)
                     TrailArrivalStart.NOT_STARTED
                 }
+                generation != null && generation != hikeRepository.hikeGeneration(hike.id) ->
+                    TrailArrivalStart.NOT_STARTED
                 conflictsWithSelection(current.id, revision) -> TrailArrivalStart.NOT_STARTED
                 runtime.arrivalConfirmation?.routeRevision == revision -> TrailArrivalStart.CONFIRMING
                 !runtime.canAutoStart(current) ||
@@ -518,7 +533,10 @@ internal class DefaultTrailWalkController @Inject constructor(
                     publishFlowsLocked(now)
                     TrailArrivalStart.NOT_STARTED
                 }
-                else -> beginArrivalLocked(current, revision, now)
+                else -> {
+                    arrivalGeneration = generation ?: hikeRepository.hikeGeneration(current.id)
+                    beginArrivalLocked(current, revision, now)
+                }
             }
         }
     }
@@ -540,7 +558,13 @@ internal class DefaultTrailWalkController @Inject constructor(
         return runtime.isAppInForeground && (visit != hikeId || runtime.foregroundRevision != revision)
     }
 
+    private fun endRestoredArrivalLocked(now: Long) {
+        val arriving = runtime.arrivingHike ?: return
+        if (arrivalGeneration != hikeRepository.hikeGeneration(arriving.id)) endArrivalLocked(now)
+    }
+
     private fun endConflictingArrivalLocked(now: Long) {
+        endRestoredArrivalLocked(now)
         val arrival = runtime.arrivalConfirmation ?: return
         if (conflictsWithVisit(arrival.hikeId, arrival.routeRevision)) endArrivalLocked(now)
     }
@@ -851,16 +875,17 @@ internal class DefaultTrailWalkController @Inject constructor(
     override fun onHikeDeleted(hikeId: HikeId) {
         applicationScope.launch {
             // After any Follow change stored before the delete has been remembered, never before.
-            autoFollowWriteMutex.withLock { choices.forgetFollow(hikeId) }
+            autoFollowWriteMutex.withLock {
+                if (hikeRepository.hikeGeneration(hikeId) == null) choices.forgetFollow(hikeId)
+            }
             mutex.withLock {
-                detachLocked(hikeId)
-                if (visitHikeId == hikeId) visitHikeId = null
-                editedRevisions.remove(hikeId)
-                runtime.endedHikeIds.remove(hikeId)
-                if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
-                if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(clock.now().toEpochMilli())
-                if (openedTrailFlow.value?.hike?.id == hikeId) openedTrailFlow.value = null
-                if (runtime.activeRecord?.hikeId == hikeId.value) {
+                // Both locks can queue behind a restore, even one bringing back the identical line.
+                endRestoredArrivalLocked(clock.now().toEpochMilli())
+                val restored = hikeRepository.hikeGeneration(hikeId)
+                val active = runtime.activeRecord?.hikeId == hikeId.value
+                if (restored != null && (!active || walkGeneration == restored)) return@withLock
+                if (restored == null) forgetDeletedTrailLocked(hikeId)
+                if (active) {
                     runtime.clearActiveWalkState()
                     hikeReminderController.walkDidResumeOrEnd()
                     hikeReminderController.walkDidStopFollowing()
@@ -875,6 +900,16 @@ internal class DefaultTrailWalkController @Inject constructor(
                 hikeRepository.saveWalkInProgress(hikeId, null)
             }
         }
+    }
+
+    private fun forgetDeletedTrailLocked(hikeId: HikeId) {
+        detachLocked(hikeId)
+        if (visitHikeId == hikeId) visitHikeId = null
+        editedRevisions.remove(hikeId)
+        runtime.endedHikeIds.remove(hikeId)
+        if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
+        if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(clock.now().toEpochMilli())
+        if (openedTrailFlow.value?.hike?.id == hikeId) openedTrailFlow.value = null
     }
 
     override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) {
@@ -1068,7 +1103,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         } else if (runtime.arrivalConfirmation != null) {
             processFixForArrivalLocked(fix, matchedAt, now)
         } else {
-            val fgHike = runtime.foregroundHike
+            val fgHike = runtime.foregroundHike?.takeIf { foregroundGeneration == hikeRepository.hikeGeneration(it.id) }
             val fgProfile = runtime.foregroundProfile
             if (fgHike != null && fgProfile != null) {
                 processFixForForegroundPreviewLocked(fix, fgHike, fgProfile, matchedAt, now)
@@ -1241,7 +1276,14 @@ internal class DefaultTrailWalkController @Inject constructor(
         now: Long,
         fromArrival: Boolean = false
     ): WalkActivation {
-        if (!storeFirstCheckpointLocked(record, byHand, now, fromArrival)) return WalkActivation.NOT_STARTED
+        // The row may already have been deleted and restored by the time the write replies.
+        val generation = when {
+            byHand -> hikeRepository.hikeGeneration(hike.id)
+            fromArrival -> arrivalGeneration
+            else -> foregroundGeneration
+        }
+        if (!storeFirstCheckpointLocked(record, byHand, now, fromArrival, generation)) return WalkActivation.NOT_STARTED
+        walkGeneration = generation
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
@@ -1279,12 +1321,14 @@ internal class DefaultTrailWalkController @Inject constructor(
         record: TrailWalkRecord,
         byHand: Boolean,
         now: Long,
-        fromArrival: Boolean
+        fromArrival: Boolean,
+        generation: Long?
     ): Boolean {
         clock.hold(HikeClockUse.FOLLOWING)
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
         val arrivalId = if (fromArrival) checkNotNull(runtime.arrivalId) else null
-        val mayCommit = firstCheckpointCheck(record, arrivalId, byHand)
+        val checkStart = firstCheckpointCheck(record, arrivalId, byHand)
+        val mayCommit = { generation == hikeRepository.hikeGeneration(HikeId(record.hikeId)) && checkStart() }
         val wasArriving = runtime.arrivingHike != null
         if (wasArriving) clearArrivalLocked()
         // Stays null when the start is canceled during the write. Cut off early, the write leaves nothing on

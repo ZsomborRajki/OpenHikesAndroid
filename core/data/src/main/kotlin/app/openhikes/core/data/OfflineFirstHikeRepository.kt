@@ -580,6 +580,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         reason: TrailWalkEndReason
     ): Result<HikeWalk?> = walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
 
+    override fun hikeGeneration(hikeId: HikeId): Long? = routeCommits.generation(hikeId)
+
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = writeResult {
         if (launchConfigHolder.current.value.refusesHikeDeletion) {
             return@writeResult Result.failure(IOException("Hike deletion refused by launch configuration"))
@@ -590,12 +592,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
             // The screen that asked closes with the hike, and what is left of the hike still has to go.
             withContext(NonCancellable) {
-                val deleted = routeCommits.write(hikeId, removed = { count: Int -> count > 0 }) {
+                val deleted = routeCommits.write(
+                    hikeId,
+                    removed = { count: Int -> count > 0 },
+                    afterRemoval = { localStateRepairer.deleteBestEffort(hikeId.value) }
+                ) {
                     hikeDao.deleteHikeById(hikeId.value)
                 }
                 if (deleted > 0) {
-                    localStateRepairer.deleteBestEffort(hikeId.value)
-                    libraryLineStore.forget(hikeId)
+                    if (routeCommits.generation(hikeId) == null) libraryLineStore.forget(hikeId)
                     photoStore.deleteFiles(photos)
                     Result.success(Unit)
                 } else {

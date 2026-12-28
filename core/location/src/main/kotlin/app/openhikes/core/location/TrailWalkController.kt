@@ -259,9 +259,10 @@ interface TrailWalkController {
      * location delivery to start one, showing that the hiker is near the trail. No walk starts
      * here: GPS fixes then confirm the hiker setting off along it, the way they do on the open
      * screen, or the confirmation gives up after a short while and leaves nothing behind
-     * ([app.openhikes.core.model.ArrivalConfirmation]).
+     * ([app.openhikes.core.model.ArrivalConfirmation]). The tracker passes the library
+     * [generation] from before its read so a restore can't inherit this delivery.
      */
-    suspend fun confirmArrival(hike: Hike): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
+    suspend fun confirmArrival(hike: Hike, generation: Long? = null): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
 
     /**
      * The hiker said *Not Now* to the arrival waiting for them to set off: it ends at once, as if

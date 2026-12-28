@@ -234,6 +234,7 @@ class BackgroundTrailTracker @Inject constructor(
                 isRecording = recordingController.state.value.isActive,
                 walkedHikeId = trailWalkController.sessionState.value.walkedHikeId
             )
+            val generation = arming.armed?.let { hikeRepository.hikeGeneration(it.hikeId) }
             var hike: Hike? = null
             if (decision.outcome == TrailArrivalOutcome.ReadHike) {
                 val armed = arming.armed ?: return@withLock
@@ -244,6 +245,7 @@ class BackgroundTrailTracker @Inject constructor(
                     hikeRepository.readTrailForWalk(armed.hikeId).also { restored.await() }
                 }
                 // A library that can't be read decides nothing; the next fix at the line asks again.
+                if (generation != hikeRepository.hikeGeneration(armed.hikeId)) return@withLock
                 hike = read.getOrElse { return@withLock }
                 // A temporary stand-in lacks every hike: its "gone" is no answer, so nothing changes or starts.
                 if (!libraryStorage.isDurable()) return@withLock
@@ -258,13 +260,13 @@ class BackgroundTrailTracker @Inject constructor(
                 setLocked(armingFlow.value.armedHikeChanged(hike.id, hike, decision.nowEpochMillis))
                 outcome = decision.copy(armed = armingFlow.value.armed).outcome
             }
-            actOnLocked(outcome, hike)
+            actOnLocked(outcome, hike, generation)
         }
     }
 
-    private suspend fun actOnLocked(outcome: TrailArrivalOutcome, hike: Hike?) {
+    private suspend fun actOnLocked(outcome: TrailArrivalOutcome, hike: Hike?, generation: Long?) {
         when (outcome) {
-            is TrailArrivalOutcome.ConfirmArrival -> hike?.let { confirmArrivalLocked(it) }
+            is TrailArrivalOutcome.ConfirmArrival -> hike?.let { confirmArrivalLocked(it, generation) }
             TrailArrivalOutcome.SeenAway -> setLocked(armingFlow.value.seenAway())
             is TrailArrivalOutcome.StandDown -> setLocked(armingFlow.value.stoodDown())
             TrailArrivalOutcome.Suspend -> applyWatchLocked()
@@ -272,9 +274,9 @@ class BackgroundTrailTracker @Inject constructor(
         }
     }
 
-    private suspend fun confirmArrivalLocked(hike: Hike) {
+    private suspend fun confirmArrivalLocked(hike: Hike, generation: Long?) {
         val armed = armingFlow.value.armed?.takeIf { it.hikeId == hike.id } ?: return
-        when (trailWalkController.confirmArrival(hike)) {
+        when (trailWalkController.confirmArrival(hike, generation)) {
             // Arrived: until a fix sees the hiker away again, being here is no new arrival.
             TrailArrivalStart.CONFIRMING -> setLocked(armingFlow.value.arrived())
             TrailArrivalStart.SERVICE_REFUSED -> {

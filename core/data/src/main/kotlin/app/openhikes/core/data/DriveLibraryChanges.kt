@@ -46,6 +46,7 @@ class DriveLibraryChanges @Inject constructor() {
 /** Keep the same device-side effects as a local edit or deletion without filing a new recording. */
 internal interface DriveLibraryEffects {
     suspend fun applyChange(id: HikeId, change: suspend () -> Boolean): Boolean
+    fun stopLinks(id: HikeId)
     suspend fun deleted(id: HikeId)
     suspend fun rerouted(id: HikeId, route: List<RouteCoordinate>)
 }
@@ -60,11 +61,14 @@ internal class PhoneDriveLibraryEffects @Inject constructor(
     override suspend fun applyChange(id: HikeId, change: suspend () -> Boolean): Boolean =
         health.fileChange(id, change, committed = { it }, unchanged = { !it })
 
+    override fun stopLinks(id: HikeId) {
+        links.onHikeDeleted(id)
+    }
+
     override suspend fun deleted(id: HikeId) {
         changes.removed(id)
         lines.forget(id)
         tiles.releaseHike(id)
-        links.onHikeDeleted(id)
     }
 
     override suspend fun rerouted(id: HikeId, route: List<RouteCoordinate>) {

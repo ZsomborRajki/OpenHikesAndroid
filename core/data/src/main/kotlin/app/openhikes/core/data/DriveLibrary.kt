@@ -107,6 +107,10 @@ internal class DriveLibrary @Inject constructor(
                     id,
                     route = { changedRoute },
                     removed = { it && rows == null },
+                    afterRemoval = {
+                        repair.deleteBestEffort(before.id)
+                        effects.stopLinks(id)
+                    },
                     transaction = transaction
                 )
             }
@@ -122,14 +126,18 @@ internal class DriveLibrary @Inject constructor(
         if (applied) {
             withContext(NonCancellable) {
                 if (rows == null) {
-                    controller.onDeleted(id)
-                    repair.deleteBestEffort(before.id)
-                    effects.deleted(id)
+                    notifyIfStillDeleted(id)
                 } else if (changedRoute != null) {
                     refreshLocalState(before, rows, changedRoute)
                 }
             }
         }
+    }
+
+    private suspend fun notifyIfStillDeleted(id: HikeId) {
+        if (routeCommits.generation(id) != null) return
+        controller.onDeleted(id)
+        effects.deleted(id)
     }
 
     private suspend fun checkAvailable(id: String) {

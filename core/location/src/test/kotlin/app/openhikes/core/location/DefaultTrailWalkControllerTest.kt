@@ -1017,6 +1017,16 @@ class DefaultTrailWalkControllerTest {
             return Result.success(walk)
         }
 
+        private val generations = mutableMapOf<HikeId, Long>()
+
+        fun restoreHike(hike: Hike) {
+            generations[hike.id] = (generations[hike.id] ?: 0L) + 1
+            commitRoute(hike)
+        }
+
+        override fun hikeGeneration(hikeId: HikeId): Long? =
+            generations[hikeId]?.takeIf { hikesFlow.value.any { it.id == hikeId } }
+
         override suspend fun deleteHike(hikeId: HikeId) = error("Unused")
         override suspend fun saveSharedHike(
             hike: app.openhikes.core.model.SharedHike,

@@ -221,6 +221,13 @@ interface HikeRepository {
         reason: TrailWalkEndReason
     ): Result<HikeWalk?>
 
+    /**
+     * Process-local identity of a hike across edits. A deletion leaves null until a restore,
+     * which gets a new generation even for an identical line. Repositories without a commit
+     * history trust deletion callbacks and return null.
+     */
+    fun hikeGeneration(hikeId: HikeId): Long? = null
+
     suspend fun deleteHike(hikeId: HikeId): Result<Unit>
 
     suspend fun createOrClaimRecordingDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String): Result<Hike>

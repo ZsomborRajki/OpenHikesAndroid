@@ -20,6 +20,36 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveRouteHandoffTest : RoomDriveFixture() {
     @Test
+    fun aRestoreWhileDriveEffectsWaitKeepsItsNewCheckpoint() = runTest {
+        val (first, second) = paired()
+        val repo = createTestLibrary(
+            second.db.portable,
+            second.db.local,
+            TestClock(),
+            StandardTestDispatcher(testScheduler),
+            second.routeCommits
+        )
+        val id = HikeId(trail.id)
+        val rows = trail.toRestoredRows(emptyMap())
+        val revision = TrailWalkRecord.routeRevision(rows.route)
+        val started = TrailWalkRecord(id.value, 11L, routeDistanceMeters = 400.0, routeRevision = revision)
+        first.hikes.deleteHikeById(id.value)
+        first.sync()
+        second.afterPortableChange = {
+            second.routeCommits.insertRoute(second.db.portable, id, rows.route) {
+                second.hikes.insertHikeWithRoute(rows.hike, rows.routeChunks)
+                true
+            }
+            repo.saveWalkInProgress(id, started) { true }.getOrThrow()
+        }
+        second.sync()
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).containsExactly(started)
+        assertThat(second.forgotten).isEmpty()
+        assertThat(second.deleted).isEmpty()
+        assertThat(second.stoppedLinks).containsExactly(id)
+    }
+
+    @Test
     fun cancellationBetweenThePortableCommitAndItsReplyCannotAdmitTheOldLine() = runTest {
         val device = phone()
         device.seed()

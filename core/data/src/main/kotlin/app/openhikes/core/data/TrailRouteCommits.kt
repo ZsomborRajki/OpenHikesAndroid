@@ -21,11 +21,12 @@ import kotlinx.coroutines.withContext
  *
  * An absent entry means no write seen this process. A committed deletion (null revision)
  * vetoes every line until the same ID is inserted again. The common writer lock spans the
- * portable transaction and publication, never the later repairs or a walk's location fixes.
+ * portable transaction and publication. Delete the local row before letting an import reuse
+ * its ID. No writer waits for the walk controller or for a location fix.
  */
 @Singleton
 internal class TrailRouteCommits @Inject constructor() {
-    private class CommittedRoute(val revision: String?) {
+    private class CommittedRoute(val revision: String?, val generation: Long) {
         fun rejects(candidate: String?): Boolean = revision == null || (candidate != null && candidate != revision)
     }
 
@@ -39,6 +40,7 @@ internal class TrailRouteCommits @Inject constructor() {
         id: HikeId,
         route: (T) -> List<RouteCoordinate>? = { null },
         removed: (T) -> Boolean = { false },
+        afterRemoval: suspend () -> Unit = {},
         transaction: suspend () -> T
     ): T = writers.withLock {
         currentCoroutineContext().ensureActive()
@@ -49,10 +51,14 @@ internal class TrailRouteCommits @Inject constructor() {
             try {
                 // Pass the original transaction failure back across the coroutine boundary.
                 runCatching { transaction() }.onSuccess { result ->
+                    val generation = latest[id]?.generation ?: 0L
                     if (removed(result)) {
-                        latest[id] = CommittedRoute(null)
+                        latest[id] = CommittedRoute(null, generation + 1)
+                        afterRemoval()
                     } else {
-                        route(result)?.let { latest[id] = CommittedRoute(TrailWalkRecord.routeRevision(it)) }
+                        route(result)?.let {
+                            latest[id] = CommittedRoute(TrailWalkRecord.routeRevision(it), generation)
+                        }
                     }
                 }
             } finally {
@@ -67,6 +73,11 @@ internal class TrailRouteCommits @Inject constructor() {
 
     /** The local checkpoint's last veto, including the gap between a commit and its callback. */
     fun mayStart(id: HikeId, revision: String?): Boolean = writing != id && latest[id]?.rejects(revision) != true
+
+    fun generation(id: HikeId): Long? {
+        val current = latest[id] ?: return 0L
+        return current.generation.takeIf { current.revision != null }
+    }
 }
 
 /** Imports with a caller-supplied ID may refill a deleted slot. A skipped duplicate leaves it alone. */

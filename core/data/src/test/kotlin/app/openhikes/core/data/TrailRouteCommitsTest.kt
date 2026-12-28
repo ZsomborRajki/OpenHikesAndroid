@@ -31,6 +31,32 @@ class TrailRouteCommitsTest {
     }
 
     @Test
+    fun aRestoreWaitsForLocalDeletionAndOnlyReinsertionChangesGeneration() = runTest {
+        val original = commits.generation(id)
+        val cleaned = CompletableDeferred<Unit>()
+        val deleting = launch(start = CoroutineStart.UNDISPATCHED) {
+            commits.write<Boolean>(id, removed = { it }, afterRemoval = { cleaned.await() }) { true }
+        }
+        var inserting = false
+        val restoring = launch(start = CoroutineStart.UNDISPATCHED) {
+            commits.write(id, route = { line }) { inserting = true }
+        }
+        assertThat(commits.generation(id)).isNull()
+        assertThat(inserting).isFalse()
+        cleaned.complete(Unit)
+        deleting.join()
+        restoring.join()
+        val restored = checkNotNull(commits.generation(id))
+        assertThat(restored).isNotEqualTo(original)
+        commits.write(id, route = { line.reversed() }) { true }
+        assertThat(commits.generation(id)).isEqualTo(restored)
+        commits.write(id, removed = { it }) { true }
+        assertThat(commits.generation(id)).isNull()
+        commits.write(id, route = { line }) { true }
+        assertThat(commits.generation(id)).isNotEqualTo(restored)
+    }
+
+    @Test
     fun cancellingAQueuedEditDoesNotStartItWhenTheWriterBecomesAvailable() = runTest {
         val finish = CompletableDeferred<Unit>()
         val first = launch(start = CoroutineStart.UNDISPATCHED) {
