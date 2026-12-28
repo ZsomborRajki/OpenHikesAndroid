@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -209,6 +210,8 @@ fun HikeLibraryScreen(
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
             onStopImport = onStopImport,
+            linkRemoval = uiState.linkRemoval,
+            onRetryLinkRemoval = onRetryLinkRemoval,
             trailingAction = headerAction
         )
         Spacer(modifier = Modifier.height(ContentSpacing))
@@ -470,6 +473,8 @@ private fun LibraryActionsHeader(
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
     onStopImport: () -> Unit,
+    linkRemoval: HikeLibraryUiState.LinkRemoval,
+    onRetryLinkRemoval: () -> Unit,
     trailingAction: @Composable () -> Unit
 ) {
     Row(
@@ -500,6 +505,9 @@ private fun LibraryActionsHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        if (linkRemoval != HikeLibraryUiState.LinkRemoval.NONE) {
+            PendingLinkWarning(linkRemoval, onRetryLinkRemoval)
+        }
         if (isImporting) {
             Spacer(modifier = Modifier.width(InnerSpacing))
             // A slow cloud file, or a long batch, can be stopped; what is already imported stays.
@@ -512,6 +520,43 @@ private fun LibraryActionsHeader(
         } else {
             trailingAction()
         }
+    }
+}
+
+/** Only the header fits at peek. Keep the warning and retry reachable without raising the sheet. */
+@Composable
+private fun PendingLinkWarning(removal: HikeLibraryUiState.LinkRemoval, onRetry: () -> Unit) {
+    var showWarning by rememberSaveable { mutableStateOf(false) }
+    val message = stringResource(R.string.hike_link_pending)
+    IconButton(
+        onClick = { showWarning = true },
+        modifier = Modifier.size(TouchTargetMinSize).testTag(OpenHikesTestTags.HIKE_LINK_WARNING_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Warning),
+            contentDescription = message,
+            tint = MaterialTheme.colorScheme.error
+        )
+    }
+    if (showWarning) {
+        AlertDialog(
+            onDismissRequest = { showWarning = false },
+            text = { Text(text = message, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(
+                    onClick = onRetry,
+                    enabled = removal == HikeLibraryUiState.LinkRemoval.PENDING,
+                    modifier = Modifier.testTag(OpenHikesTestTags.HIKE_LINK_DIALOG_RETRY_BUTTON)
+                ) {
+                    Text(text = stringResource(R.string.shared_hike_try_again))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWarning = false }) {
+                    Text(text = stringResource(R.string.hikes_error_dismiss))
+                }
+            }
+        )
     }
 }
 
