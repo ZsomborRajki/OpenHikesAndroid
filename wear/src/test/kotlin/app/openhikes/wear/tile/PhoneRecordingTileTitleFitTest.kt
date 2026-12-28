@@ -75,6 +75,17 @@ class PhoneRecordingTileTitleFitTest {
         assertThat(misfits).isEmpty()
     }
 
+    @Test
+    fun watchTitlesDistinguishRecordingManualPauseAndAutoPauseInEveryLanguage() {
+        for (tag in declaredAppLocaleTags()) {
+            val resources = configured(Locale.forLanguageTag(tag), DEFAULT_FONT_SCALE).resources
+            val titles = WATCH_WALKS.map {
+                PhoneRecordingTileContent.fromWatch(resources, it, DistanceUnit.METRIC, nowEpochMillis = 0L).title
+            }
+            assertWithMessage("Watch recording titles in $tag").that(titles).containsNoDuplicates()
+        }
+    }
+
     private fun fitsTheSlot(title: String, fontScale: Float): Boolean = width(title, fontScale) <= slotWidth()
 
     private fun width(title: String, fontScale: Float): Float {
