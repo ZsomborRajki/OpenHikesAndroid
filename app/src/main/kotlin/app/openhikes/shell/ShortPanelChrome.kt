@@ -1,0 +1,184 @@
+package app.openhikes.shell
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.map.mapMarkerObstruction
+import app.openhikes.core.model.MapActivityCapsulePolicy
+
+private val PanelGap = 8.dp
+private val MinLeadingWidth = 112.dp
+
+/**
+ * In short panels the leading chrome shares one bounded lane. Notices can grow with text size
+ * without pushing the activity or credits off the map. Start at the bottom, where the actions
+ * are. Only the overflowing lane scrolls, leaving the other controls in place.
+ */
+@Composable
+internal fun ShortPanelChrome(
+    actionCount: Int,
+    notices: @Composable () -> Unit,
+    activityAndCredits: @Composable () -> Unit,
+    toolbar: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val split = maxWidth >= MinLeadingWidth + (MapActionSize + PanelGap) * 2
+        val controlsWidth = (MapActionSize + PanelGap) * if (split) 2 else 1
+        val sideGap = ((maxWidth - MinLeadingWidth - controlsWidth) / 2).coerceIn(0.dp, PanelGap)
+        val verticalGap = ((maxHeight - MapActionSize * 4) / 2).coerceIn(0.dp, PanelGap)
+        val height = maxHeight - verticalGap * 2
+        val gap = ((height - MapActionSize * actionCount) / maxOf(1, actionCount - 1)).coerceIn(0.dp, 16.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PanelGap),
+            modifier = Modifier.fillMaxSize().padding(horizontal = sideGap, vertical = verticalGap)
+        ) {
+            PanelColumn(height, Modifier.weight(1f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(PanelGap)) { notices() }
+                activityAndCredits()
+            }
+            if (split) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    modifier = Modifier
+                        .align(Alignment.Bottom)
+                        .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                ) { actions() }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) { toolbar() }
+            } else {
+                PanelColumn(height) {
+                    toolbar()
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PanelGap),
+                        modifier = Modifier.padding(top = PanelGap)
+                    ) { actions() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelColumn(height: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    // Even a disabled scroll modifier can take a hit from the map under empty space.
+    val heightPx = with(LocalDensity.current) { height.roundToPx() }
+    var contentHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val scroll = rememberScrollState()
+    val overflow = if (contentHeight > heightPx) {
+        Modifier.verticalScroll(scroll, reverseScrolling = true)
+    } else {
+        Modifier.clipToBounds().wrapContentHeight(Alignment.Bottom, unbounded = true)
+    }
+    Column(
+        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .then(overflow)
+            .onSizeChanged { contentHeight = it.height }
+            .heightIn(min = height)
+    ) { content() }
+}
+
+@Composable
+internal fun MapNotices(
+    walkChrome: MapWalkChromeState,
+    basemapChrome: MapBasemapChromeState,
+    placesChrome: MapPlacesChromeState,
+    communityChrome: MapCommunityChromeState,
+    topStartPadding: Dp,
+    endPadding: Dp
+) {
+    val placesPill = placesChrome.searchAreaPill()?.takeIf { it.isVisible }
+    Column(verticalArrangement = Arrangement.spacedBy(WalkStackSpacing)) {
+        if (placesPill != null) {
+            SearchAreaPillOverlay(
+                pill = placesPill,
+                topStartPadding = topStartPadding,
+                topPadding = 0.dp,
+                endPadding = endPadding
+            )
+        } else {
+            CommunitySearchPillOverlay(
+                chrome = communityChrome,
+                topStartPadding = topStartPadding,
+                topPadding = 0.dp,
+                endPadding = endPadding
+            )
+        }
+        val noticePadding = Modifier.padding(start = topStartPadding, end = endPadding)
+        walkChrome.session.startNotice?.let { notice ->
+            Box(modifier = noticePadding) {
+                WalkStartedPill(
+                    notice = notice,
+                    onOpenHike = walkChrome.onOpenWalkedHike,
+                    onDismiss = walkChrome.onDismissStartNotice
+                )
+            }
+        }
+        MapBasemapNoticeSlot(chrome = basemapChrome, modifier = noticePadding)
+    }
+}
+
+internal fun MapActivityChromeState.visibleCapsule(isRecordingActive: Boolean): MapActivityChromeState? = takeIf {
+    MapActivityCapsulePolicy.resolveActivity(
+        recordingActive = isRecordingActive,
+        recordingOnTop = recordingOnTop,
+        walkedHikeId = walkSession.walkedHikeId.takeIf { walkSession.isWalkActive },
+        hikeOnTop = hikeOnTop
+    ) != null
+}
+
+@Composable
+private fun MapJunctionWarnings(activityChrome: MapActivityChromeState, isRecordingActive: Boolean) {
+    val session = activityChrome.walkSession
+    val walk = session.junctionWarningsWalk
+    if (walk != null && !isRecordingActive) {
+        val shown = activityChrome.shownJunctionWarnings.collectAsStateWithLifecycle()
+        JunctionWarningsButton(
+            isOn = shown.value ?: session.isJunctionWarningsEnabled,
+            speechStatus = session.junctionSpeechStatus,
+            onToggle = { activityChrome.onToggleJunctionWarnings(walk) },
+            modifier = Modifier.mapMarkerObstruction()
+        )
+    }
+}
+
+@Composable
+internal fun MapActionButtons(
+    activityChrome: MapActivityChromeState,
+    isRecordingActive: Boolean,
+    isOnHome: Boolean,
+    myLocationChrome: MapMyLocationChromeState,
+    onOpenRecording: () -> Unit
+) {
+    MapJunctionWarnings(activityChrome, isRecordingActive)
+    MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
+    if (isOnHome && !isRecordingActive) {
+        RecordFloatingButton(
+            isWaitingFlow = activityChrome.isRecordWaitingFlow,
+            onOpenRecording = onOpenRecording,
+            modifier = Modifier.mapMarkerObstruction()
+        )
+    }
+}

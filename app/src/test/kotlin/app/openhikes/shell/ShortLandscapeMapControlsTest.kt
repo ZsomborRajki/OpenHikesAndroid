@@ -3,23 +3,34 @@ package app.openhikes.shell
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.MapOverlayState
+import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -39,7 +50,21 @@ class ShortLandscapeMapControlsTest {
 
     private val rotated = MutableStateFlow(false)
     private lateinit var insetsView: View
+    private val activeWalk = TrailWalkSessionState(
+        walkedHikeId = HikeId("trail"),
+        walkStartedAtEpochMillis = 42L,
+        phase = TrailWalkPhase.FOLLOWING,
+        isLocationConfirmed = true,
+        isJunctionWarningsOffered = true
+    )
     private val taps = mutableListOf<String>()
+
+    @Test
+    fun blankSpaceBesideTheButtonsStillBelongsToTheMap() {
+        showControls()
+        composeRule.onRoot().performTouchInput { click(Offset(390f, 130f)) }
+        assertThat(taps).containsExactly("map")
+    }
 
     @Test
     fun turningTheMapKeepsLocationAndRecordReachable() {
@@ -56,22 +81,9 @@ class ShortLandscapeMapControlsTest {
     fun aWalkWithLargeTextAndSystemBarsKeepsAllActionsClearOfCreditsAndToolbar() {
         showControls(
             fontScale = 2f,
-            walk = TrailWalkSessionState(
-                walkedHikeId = HikeId("trail"),
-                walkStartedAtEpochMillis = 42L,
-                phase = TrailWalkPhase.FOLLOWING,
-                isLocationConfirmed = true,
-                isJunctionWarningsOffered = true
-            )
+            walk = activeWalk
         )
-        composeRule.runOnIdle {
-            insetsView.dispatchApplyWindowInsets(
-                WindowInsets.Builder()
-                    .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, 24, 0, 0))
-                    .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 32, 48))
-                    .build()
-            )
-        }
+        applyBars()
         rotated.value = true
         assertControlsFit(walking = true)
         warnings().performTouchInput { click() }
@@ -80,17 +92,112 @@ class ShortLandscapeMapControlsTest {
         assertThat(taps).containsExactly("warnings", "location", "record")
     }
 
-    private fun showControls(fontScale: Float = 1f, walk: TrailWalkSessionState = TrailWalkSessionState()) {
+    @Test
+    fun shortWindowKeepsWalkButtonsAboveNavigationAndBelowStatus() {
+        checkSmallWindow(width = 640, height = 240)
+    }
+
+    @Test
+    fun narrowSplitKeepsCreditsWalkAndSearchReachable() {
+        checkSmallWindow(width = 320, height = 320)
+    }
+
+    @Test
+    fun evenShorterRightToLeftWindowCanScrollEveryControlIntoView() {
+        checkSmallWindow(width = 640, height = 200, rtl = true)
+    }
+
+    private fun checkSmallWindow(width: Int, height: Int, rtl: Boolean = false) {
+        val narrow = width == 320
+        val panel = if (narrow) 136.32 else 272.0
+        showControls(
+            fontScale = 2f,
+            walk = activeWalk,
+            width = width,
+            height = height,
+            rtl = rtl,
+            showSearch = true
+        )
+        val leftBar = if (rtl) 32 else 0
+        val rightBar = if (narrow || rtl) 0 else 32
+        applyBars(leftBar, rightBar)
+        rotated.value = true
+        val tags = listOf(
+            OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON,
+            OpenHikesTestTags.MAP_MY_LOCATION_BUTTON,
+            OpenHikesTestTags.RECORD_BUTTON,
+            OpenHikesTestTags.MAP_ATTRIBUTION,
+            OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS,
+            OpenHikesTestTags.ACTIVITY_CAPSULE_STOP,
+            OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE,
+            OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON,
+            OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON,
+            OpenHikesTestTags.MAP_ZOOM_IN_BUTTON,
+            OpenHikesTestTags.MAP_RESET_NORTH_BUTTON,
+            OpenHikesTestTags.MAP_MODES_BUTTON
+        )
+        tags.forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val clipped = node.fetchSemanticsNode().boundsInRoot
+            if (clipped.height < node.getUnclippedBoundsInRoot().height.value) node.performScrollTo()
+            assertThat(node.fetchSemanticsNode().boundsInRoot.height).isAtLeast(48f)
+            val rect = node.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertThat(rect.width).isAtLeast(48.dp)
+            assertThat(rect.height).isAtLeast(48.dp)
+            assertThat(rect.top).isAtLeast(24.dp)
+            assertThat(rect.bottom).isAtMost((height - 48).dp)
+            assertThat(rect.left).isAtLeast(if (rtl) 32.dp else panel.toInt().dp)
+            val rightEdge = if (rtl) width - panel.toInt() else width - rightBar
+            assertThat(rect.right).isAtMost(rightEdge.dp)
+            tags.filter { it != tag }.forEach { otherTag ->
+                val other = composeRule.onNodeWithTag(otherTag).getUnclippedBoundsInRoot()
+                assertThat(
+                    rect.left >= other.right ||
+                        rect.right <= other.left ||
+                        rect.top >= other.bottom ||
+                        rect.bottom <= other.top
+                ).isTrue()
+            }
+        }
+    }
+
+    private fun applyBars(left: Int = 0, right: Int = 32) {
+        composeRule.runOnIdle {
+            insetsView.dispatchApplyWindowInsets(
+                WindowInsets.Builder()
+                    .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, 24, 0, 0))
+                    .setInsets(WindowInsets.Type.navigationBars(), Insets.of(left, 0, right, 48))
+                    .build()
+            )
+        }
+    }
+
+    private fun showControls(
+        fontScale: Float = 1f,
+        walk: TrailWalkSessionState = TrailWalkSessionState(),
+        width: Int = 640,
+        height: Int = 320,
+        rtl: Boolean = false,
+        showSearch: Boolean = false
+    ) {
         composeRule.setContent {
             val view = LocalView.current
             SideEffect { insetsView = view }
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
                 OpenHikesTheme(dynamicColor = false) {
+                    Box(modifier = Modifier.fillMaxSize().clickable { taps.add("map") })
                     MapFloatingControls(
                         shellLayout = ShellLayout.SIDE_PANEL,
                         sheetDetent = SheetDetent.PEEK,
                         sheetTopOffsetProvider = { 0f },
-                        sidePanelEdge = 272.dp,
+                        sidePanelEdge = if (width == 320) 136.32.dp else 272.dp,
+                        modifier = Modifier.size(width.dp, height.dp),
+                        placesChrome = MapPlacesChromeState {
+                            MapSearchAreaPillState(isVisible = showSearch)
+                        },
                         overlayState = MapOverlayState(),
                         showAttributionDialog = false,
                         onOpenMapModes = {},

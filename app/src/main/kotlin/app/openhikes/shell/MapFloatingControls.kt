@@ -7,6 +7,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,12 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,19 +35,16 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.mapMarkerObstruction
-import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
@@ -65,7 +61,7 @@ private val BottomDockSheetGap = 16.dp
 private val BottomStartStackSpacing = 8.dp
 private val BottomEndStackSpacing = 16.dp
 private val BottomDockMinTopClearance = 88.dp
-private val WalkStackSpacing = 8.dp
+internal val WalkStackSpacing = 8.dp
 
 /** Keep leading chrome at least 8dp away from the trailing buttons. */
 internal val MapTrailingControlsClearance = BottomActionInset + MapActionSize + 8.dp
@@ -174,9 +170,8 @@ fun MapFloatingControls(
             isDimmed = isDimmed,
             onOpenRecording = onOpenRecording,
             onOpenMapModes = onOpenMapModes,
-            onOpenAttributionDialog = onOpenAttributionDialog,
-            modifier = modifier
-        )
+            onOpenAttributionDialog = onOpenAttributionDialog
+        ).Content(modifier)
     }
 
     if (showAttributionDialog) {
@@ -188,42 +183,113 @@ fun MapFloatingControls(
     }
 }
 
-@Composable
-private fun MapChromeLayers(
-    shellLayout: ShellLayout,
-    sheetDetent: SheetDetent,
-    sheetTopOffsetProvider: () -> Float,
-    sidePanelEdge: Dp,
-    overlayState: MapOverlayState,
-    isMapModesOpen: Boolean,
-    isRecordingActive: Boolean,
-    isOnHome: Boolean,
-    topChromeInset: Dp,
-    cameraChrome: MapCameraChromeState,
-    walkChrome: MapWalkChromeState,
-    placesChrome: MapPlacesChromeState,
-    communityChrome: MapCommunityChromeState,
-    basemapChrome: MapBasemapChromeState,
-    activityChrome: MapActivityChromeState,
-    tipSlot: MapTipSlotState,
-    myLocationChrome: MapMyLocationChromeState,
-    isChromeHidden: Boolean,
-    isDimmed: Boolean,
-    onOpenRecording: () -> Unit,
-    onOpenMapModes: () -> Unit,
-    onOpenAttributionDialog: () -> Unit,
-    modifier: Modifier = Modifier
+@Immutable
+private data class MapChromeLayers(
+    val shellLayout: ShellLayout,
+    val sheetDetent: SheetDetent,
+    val sheetTopOffsetProvider: () -> Float,
+    val sidePanelEdge: Dp,
+    val overlayState: MapOverlayState,
+    val isMapModesOpen: Boolean,
+    val isRecordingActive: Boolean,
+    val isOnHome: Boolean,
+    val topChromeInset: Dp,
+    val cameraChrome: MapCameraChromeState,
+    val walkChrome: MapWalkChromeState,
+    val placesChrome: MapPlacesChromeState,
+    val communityChrome: MapCommunityChromeState,
+    val basemapChrome: MapBasemapChromeState,
+    val activityChrome: MapActivityChromeState,
+    val tipSlot: MapTipSlotState,
+    val myLocationChrome: MapMyLocationChromeState,
+    val isChromeHidden: Boolean,
+    val isDimmed: Boolean,
+    val onOpenRecording: () -> Unit,
+    val onOpenMapModes: () -> Unit,
+    val onOpenAttributionDialog: () -> Unit
 ) {
-    val safePadding = WindowInsets.safeDrawing.asPaddingValues()
-    val layoutDirection = LocalLayoutDirection.current
-    val topStartPadding = leadingChromePadding(shellLayout, sidePanelEdge, safePadding, layoutDirection)
-    val topGap = if (topChromeInset > 0.dp) TopControlsGap else ControlsEdgePadding
-    val topPadding = safePadding.calculateTopPadding() + topChromeInset + topGap
-    val trailingEdgePadding = safePadding.calculateEndPadding(layoutDirection) + ToolbarEdgePadding
-    val tipAnchors = rememberMapTipAnchorCollector()
-    val toolbarBottomPx = remember { mutableFloatStateOf(Float.NaN) }
+    @Composable
+    fun Content(modifier: Modifier = Modifier) {
+        if (shellLayout != ShellLayout.SIDE_PANEL || isChromeHidden) {
+            Box(modifier = modifier.fillMaxSize()) { RegularChrome() }
+            return
+        }
+        val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
+        val safeTop = safePadding.calculateTopPadding() + topChromeInset
+        val safeBottom = safePadding.calculateBottomPadding()
+        val hasWarnings = !isRecordingActive && activityChrome.walkSession.junctionWarningsWalk != null
+        val showsRecord = isOnHome && !isRecordingActive
+        val count = 1 + (if (hasWarnings) 1 else 0) + (if (showsRecord) 1 else 0)
+        val stack = MapActionSize * count + BottomEndStackSpacing * (count - 1)
+        // Reserve the compass slot even when north is up, so a turn never moves a button under a finger.
+        val toolbar = MapActionSize * 4
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val safeHeight = maxHeight - safeTop - safeBottom
+            if (safeHeight <= ControlsEdgePadding + toolbar + TopControlsGap + stack + BottomActionInset) {
+                CompactChrome(
+                    count = count,
+                    modifier = Modifier.padding(
+                        start = maxOf(sidePanelEdge, safePadding.calculateStartPadding(layoutDirection)),
+                        end = safePadding.calculateEndPadding(layoutDirection),
+                        top = safeTop,
+                        bottom = safeBottom
+                    )
+                )
+            } else {
+                RegularChrome()
+            }
+        }
+    }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    @Composable
+    private fun CompactChrome(count: Int, modifier: Modifier = Modifier) {
+        ShortPanelChrome(
+            actionCount = count,
+            notices = {
+                MapNotices(walkChrome, basemapChrome, placesChrome, communityChrome, 0.dp, 0.dp)
+                PanelSearchTipSlot(tipSlot)
+            },
+            activityAndCredits = {
+                Column {
+                    MapScaleBarSlot(cameraChrome.scaleFlow, overlayState.distanceUnit)
+                    MapBottomLeadingStack(
+                        overlayState = overlayState,
+                        activityChrome = activityChrome.visibleCapsule(isRecordingActive),
+                        tipSlot = tipSlot,
+                        isChromeHidden = false,
+                        isDimmed = false,
+                        onOpenAttributionDialog = onOpenAttributionDialog
+                    )
+                }
+            },
+            toolbar = {
+                MapSecondaryToolbar(
+                    isMapModesOpen = isMapModesOpen,
+                    showZoomButtons = true,
+                    cameraChrome = cameraChrome,
+                    onOpenMapModes = onOpenMapModes,
+                    modifier = Modifier.mapMarkerObstruction()
+                )
+            },
+            actions = {
+                MapActionButtons(activityChrome, isRecordingActive, isOnHome, myLocationChrome, onOpenRecording)
+            },
+            modifier = modifier
+        )
+    }
+
+    @Composable
+    private fun BoxScope.RegularChrome() {
+        val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
+        val topStartPadding = leadingChromePadding(shellLayout, sidePanelEdge, safePadding, layoutDirection)
+        val topGap = if (topChromeInset > 0.dp) TopControlsGap else ControlsEdgePadding
+        val topPadding = safePadding.calculateTopPadding() + topChromeInset + topGap
+        val trailingEdgePadding = safePadding.calculateEndPadding(layoutDirection) + ToolbarEdgePadding
+        val tipAnchors = rememberMapTipAnchorCollector()
+        val toolbarBottomPx = remember { mutableFloatStateOf(Float.NaN) }
+
         MapTopChromeLayer(
             isVisible = !isChromeHidden,
             walkChrome = walkChrome,
@@ -371,7 +437,6 @@ private fun BoxScope.MapTopLeadingOverlays(
     topPadding: Dp,
     onLeadingChromePositioned: (LayoutCoordinates) -> Unit
 ) {
-    val placesPill = placesChrome.searchAreaPill()?.takeIf { it.isVisible }
     // Measure the whole search notice, including wrapped lines, before placing the walk and map.
     Column(
         verticalArrangement = Arrangement.spacedBy(WalkStackSpacing),
@@ -381,22 +446,14 @@ private fun BoxScope.MapTopLeadingOverlays(
             .onGloballyPositioned(onLeadingChromePositioned)
             .verticalScroll(rememberScrollState())
     ) {
-        if (placesPill != null) {
-            SearchAreaPillOverlay(pill = placesPill, topStartPadding = topStartPadding, topPadding = 0.dp)
-        } else {
-            CommunitySearchPillOverlay(chrome = communityChrome, topStartPadding = topStartPadding, topPadding = 0.dp)
-        }
-        val noticePadding = Modifier.padding(start = topStartPadding, end = MapTrailingControlsClearance)
-        walkChrome.session.startNotice?.let { notice ->
-            Box(modifier = noticePadding) {
-                WalkStartedPill(
-                    notice = notice,
-                    onOpenHike = walkChrome.onOpenWalkedHike,
-                    onDismiss = walkChrome.onDismissStartNotice
-                )
-            }
-        }
-        MapBasemapNoticeSlot(chrome = basemapChrome, modifier = noticePadding)
+        MapNotices(
+            walkChrome,
+            basemapChrome,
+            placesChrome,
+            communityChrome,
+            topStartPadding,
+            MapTrailingControlsClearance
+        )
     }
 }
 
@@ -404,9 +461,10 @@ private fun BoxScope.MapTopLeadingOverlays(
  * Where the bottom chrome rests: just above the bottom sheet's moving top edge on compact windows,
  * or along the window's bottom edge beside the side panel.
  *
- * [toolbarBottomProvider] reports the secondary toolbar's measured bottom edge, or `NaN` before
- * it is first placed. Like the sheet offset it is read during placement and by [wrappedActionCount]
- * so only a change in wrapping recomposes the bottom chrome.
+ * [toolbarBottomProvider] reports the secondary toolbar's measured bottom edge, which the trailing
+ * buttons must stay below, or `NaN` before it is first placed. Like the sheet offset it is read
+ * only while placing, so the toolbar growing (the compass appearing, a larger font in the search
+ * bar above it) moves the buttons without recomposing map chrome.
  */
 @Immutable
 private data class MapBottomDock(
@@ -422,47 +480,25 @@ private data class MapBottomDock(
 
     val isAboveSheet: Boolean
         get() = shellLayout == ShellLayout.BOTTOM_SHEET
-
-    val bottomPadding: Dp
-        get() = if (isAboveSheet) 0.dp else safePadding.calculateBottomPadding() + BottomActionInset
 }
 
-/**
- * Beside a panel, spill every button that cannot fit below the toolbar into a second column
- * alongside it. Even Record can need that column with both system bars and the compass showing.
- * Above a moving sheet only Warnings wraps, and only while a full row is still visible.
- */
+/** Reserve a second column beside the credits only when the walk controls need to wrap. */
 @Composable
-private fun wrappedActionCount(
-    dock: MapBottomDock,
-    hasWarnings: Boolean,
-    showsRecord: Boolean,
-    panelFloor: IntState
-): Int {
+private fun shouldWrapWarnings(dock: MapBottomDock, hasWarnings: Boolean, isOnHome: Boolean): Boolean {
     val density = LocalDensity.current
-    if (dock.isAboveSheet && !hasWarnings) return 0
-    val count by remember(dock, density, hasWarnings, showsRecord, panelFloor) {
+    val wrapWarnings by remember(dock, density, hasWarnings, isOnHome) {
         derivedStateOf {
+            if (!hasWarnings || !dock.isAboveSheet) return@derivedStateOf false
             with(density) {
-                val floor = if (dock.isAboveSheet) {
-                    (dock.sheetTopOffsetProvider() - BottomDockSheetGap.toPx()).roundToInt()
-                } else {
-                    panelFloor.intValue
-                }
+                val floor = (dock.sheetTopOffsetProvider() - BottomDockSheetGap.toPx()).roundToInt()
                 val available = floor - dock.toolbarBottomProvider() - TopControlsGap.toPx()
-                val spacing = BottomEndStackSpacing.roundToPx()
-                val capacity = ((available + spacing) / (MapActionSize.roundToPx() + spacing)).toInt()
-                val actions = 1 + (if (hasWarnings) 1 else 0) + (if (showsRecord) 1 else 0)
-                when {
-                    available.isNaN() -> 0
-                    !dock.isAboveSheet -> actions - capacity.coerceIn(0, actions)
-                    capacity in 1 until actions -> 1
-                    else -> 0
-                }
+                val step = MapActionSize.roundToPx() + BottomEndStackSpacing.roundToPx()
+                val stack = MapActionSize.roundToPx() + if (isOnHome) 2 * step else step
+                available >= MapActionSize.roundToPx() && available < stack
             }
         }
     }
-    return count
+    return wrapWarnings
 }
 
 /**
@@ -489,19 +525,12 @@ private fun BoxScope.MapBottomChrome(
     onOpenAttributionDialog: () -> Unit
 ) {
     if (dock.isHiddenBySheet) return
-    val mayShowCapsule = MapActivityCapsulePolicy.resolveActivity(
-        recordingActive = isRecordingActive,
-        recordingOnTop = activityChrome.recordingOnTop,
-        walkedHikeId = activityChrome.walkSession.walkedHikeId.takeIf { activityChrome.walkSession.isWalkActive },
-        hikeOnTop = activityChrome.hikeOnTop
-    ) != null
     val layoutDirection = LocalLayoutDirection.current
     val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + BottomActionInset
 
     val hasWarnings = !isRecordingActive && activityChrome.walkSession.junctionWarningsWalk != null
-    val panelFloor = remember { mutableIntStateOf(0) }
-    val wrappedCount = wrappedActionCount(dock, hasWarnings, isOnHome && !isRecordingActive, panelFloor)
-    val extraClearance = if (wrappedCount > 0) MapActionSize + BottomEndStackSpacing else 0.dp
+    val wrapWarnings = shouldWrapWarnings(dock, hasWarnings, isOnHome)
+    val extraClearance = if (wrapWarnings) MapActionSize + BottomEndStackSpacing else 0.dp
     MapBottomDockBox(
         dock = dock,
         startPadding = dock.startPadding,
@@ -511,7 +540,7 @@ private fun BoxScope.MapBottomChrome(
         Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset + extraClearance)) {
             MapBottomLeadingStack(
                 overlayState = overlayState,
-                activityChrome = activityChrome.takeIf { mayShowCapsule },
+                activityChrome = activityChrome.visibleCapsule(isRecordingActive),
                 tipSlot = tipSlot.takeIf { !isChromeHidden },
                 isChromeHidden = isChromeHidden,
                 isDimmed = isDimmed,
@@ -524,6 +553,11 @@ private fun BoxScope.MapBottomChrome(
             )
         }
     }
+    val trailingBottomPadding = if (dock.isAboveSheet) {
+        0.dp
+    } else {
+        dock.safePadding.calculateBottomPadding() + BottomActionInset
+    }
     AnimatedVisibility(
         visible = !isChromeHidden,
         enter = fadeIn(),
@@ -531,7 +565,7 @@ private fun BoxScope.MapBottomChrome(
         modifier = Modifier.matchParentSize()
     ) {
         MapTrailingActions(
-            wrappedCount = wrappedCount,
+            wrapWarnings = wrapWarnings,
             dock = dock,
             isOnHome = isOnHome,
             isRecordingActive = isRecordingActive,
@@ -540,8 +574,7 @@ private fun BoxScope.MapBottomChrome(
             onOpenRecording = onOpenRecording,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(end = endPadding, bottom = dock.bottomPadding)
-                .onSizeChanged { panelFloor.intValue = it.height }
+                .padding(end = endPadding, bottom = trailingBottomPadding)
         )
     }
 }
@@ -596,28 +629,14 @@ private fun Modifier.floatAbove(gap: Dp): Modifier = layout { measurable, constr
 /** One object, so the scale bar's slot is left alone when the chrome around it changes. */
 private val ScaleBarAboveStack = Modifier.floatAbove(gap = BottomStartStackSpacing)
 
-@Composable
-private fun MapJunctionWarnings(activityChrome: MapActivityChromeState, isRecordingActive: Boolean) {
-    val session = activityChrome.walkSession
-    val walk = session.junctionWarningsWalk
-    if (walk != null && !isRecordingActive) {
-        val shown = activityChrome.shownJunctionWarnings.collectAsStateWithLifecycle()
-        JunctionWarningsButton(
-            isOn = shown.value ?: session.isJunctionWarningsEnabled,
-            speechStatus = session.junctionSpeechStatus,
-            onToggle = { activityChrome.onToggleJunctionWarnings(walk) },
-            modifier = Modifier.mapMarkerObstruction()
-        )
-    }
-}
-
 /**
- * Stack [wrappedCount] actions beside the toolbar and the rest below it, both from the bottom
- * up. As the sheet rises, leave out any buttons below the toolbar that it covers.
+ * Fill the trailing edge from the bottom up, leaving the top buttons out as the gap between
+ * the sheet and toolbar shrinks. Reading the moving edges during placement keeps a sheet drag
+ * from recomposing the map controls.
  */
 @Composable
 private fun MapTrailingActions(
-    wrappedCount: Int,
+    wrapWarnings: Boolean,
     dock: MapBottomDock,
     isOnHome: Boolean,
     isRecordingActive: Boolean,
@@ -632,15 +651,7 @@ private fun MapTrailingActions(
     val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
     Layout(
         content = {
-            MapJunctionWarnings(activityChrome, isRecordingActive)
-            MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
-            if (isOnHome && !isRecordingActive) {
-                RecordFloatingButton(
-                    isWaitingFlow = activityChrome.isRecordWaitingFlow,
-                    onOpenRecording = onOpenRecording,
-                    modifier = Modifier.mapMarkerObstruction()
-                )
-            }
+            MapActionButtons(activityChrome, isRecordingActive, isOnHome, myLocationChrome, onOpenRecording)
         },
         modifier = modifier
     ) { measurables, constraints ->
@@ -655,17 +666,14 @@ private fun MapTrailingActions(
             val toolbarBottomPx = dock.toolbarBottomProvider()
             val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + toolbarGapPx
             var bottomPx = floorPx.roundToInt()
-            val stackSize = buttons.size - wrappedCount
-            var wrappedBottomPx = bottomPx
-            for (index in stackSize until buttons.size) {
-                val button = buttons[index]
-                wrappedBottomPx -= button.height
-                button.placeRelative(
-                    x = constraints.maxWidth - buttons.first().width - spacingPx - button.width,
-                    y = wrappedBottomPx
+            if (wrapWarnings) {
+                val warnings = buttons.last()
+                warnings.placeRelative(
+                    x = constraints.maxWidth - buttons.first().width - spacingPx - warnings.width,
+                    y = bottomPx - warnings.height
                 )
-                wrappedBottomPx -= spacingPx
             }
+            val stackSize = if (wrapWarnings) buttons.lastIndex else buttons.size
             for (index in 0 until stackSize) {
                 val button = buttons[index]
                 bottomPx -= button.height
@@ -702,7 +710,7 @@ private fun MapBottomDockBox(
             modifier = modifier.padding(
                 start = startPadding,
                 end = endPadding,
-                bottom = dock.bottomPadding
+                bottom = dock.safePadding.calculateBottomPadding() + BottomActionInset
             )
         ) { content() }
     }
@@ -728,13 +736,19 @@ private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float): Modifi
 
 /** The *Search This Area* pill a places search (Places Around Trail, Places Nearby) puts over the map. */
 @Composable
-internal fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding: Dp, topPadding: Dp) {
+internal fun SearchAreaPillOverlay(
+    pill: MapSearchAreaPillState,
+    topStartPadding: Dp,
+    topPadding: Dp,
+    endPadding: Dp = MapTrailingControlsClearance
+) {
     SearchThisAreaPill(
         isSearching = pill.isSearching,
         isEnabled = pill.isEnabled,
         testTag = OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON,
         topStartPadding = topStartPadding,
         topPadding = topPadding,
+        endPadding = endPadding,
         onSearch = pill.onSearchArea
     )
 }
