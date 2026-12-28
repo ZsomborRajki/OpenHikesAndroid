@@ -79,6 +79,54 @@ class ForegroundHikeChangeTest {
     }
 
     @Test
+    fun anEditDuringTheStartReadCannotActivateTheSupersededLine() = inDetail { app, _ ->
+        val controller = app.walk
+        val firstEdit = hike.copy(route = hike.route.reversed())
+        library.replaceHikes(listOf(firstEdit))
+        controller.onHikeRouteChanged(hike.id, firstEdit.route)
+        runCurrent()
+
+        val gate = CompletableDeferred<Unit>()
+        library.nextHikeReadGate = gate
+        val start = async { controller.startByHand(hike.id) }
+        runCurrent()
+        assertThat(library.nextHikeReadGate).isNull()
+        assertThat(start.isCompleted).isFalse()
+        val latest = hike.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(latest))
+        controller.onHikeRouteChanged(hike.id, latest.route)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertThat(start.await()).isTrue()
+        assertThat(library.openWalk(hike.id)?.isAlong(latest.route)).isTrue()
+        assertThat(library.savedWalks()).isEmpty()
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+    }
+
+    @Test
+    fun anEditCommittedBeforeTheFirstCheckpointWithdrawsTheOldStart() = inDetail { app, _ ->
+        val controller = app.walk
+        val gate = CompletableDeferred<Unit>()
+        library.nextPersistGate = gate
+        val start = async { controller.startByHand(hike.id) }
+        runCurrent()
+        assertThat(library.nextPersistGate).isNull()
+        val latest = hike.copy(route = hike.route.reversed())
+        library.replaceHikes(listOf(latest))
+        controller.onHikeRouteChanged(hike.id, latest.route)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertThat(start.await()).isFalse()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(library.openWalk(hike.id)).isNull()
+        assertThat(library.savedWalks()).isEmpty()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(library.openWalk(hike.id)?.isAlong(latest.route)).isTrue()
+    }
+
+    @Test
     fun aLatePhotoReadCannotRestoreTheOldLineBetweenEditAndStart() = inDetail { app, busy ->
         val controller = app.walk
         val photo = HikePhoto(id = "summit", hikeId = hike.id, capturedAtEpochMillis = clock.now().toEpochMilli())
@@ -207,6 +255,51 @@ class ForegroundHikeChangeTest {
         }
         runCurrent()
         assertThat(controller.openedTrail.value?.hike).isEqualTo(edited)
+    }
+
+    @Test
+    fun lateAdmissionOfAnEarlierArrivalCannotOvertakeTheVisitBeingVerified() = inDetail { app, _ ->
+        val controller = app.walk
+        val other = hike.copy(id = HikeId("other"))
+        val edited = other.copy(route = other.route.reversed())
+        library.replaceHikes(listOf(hike, edited))
+        controller.onHikeRouteChanged(other.id, edited.route)
+        controller.detachForegroundHike(hike.id)
+        controller.onAppBackgrounded()
+        runCurrent()
+        // The arrival reader has taken a copy of the armed trail. Before it calls the
+        // controller, the hiker opens another one whose stored line is still being checked.
+        controller.onAppForegrounded()
+        val gate = CompletableDeferred<Unit>()
+        library.nextHikeReadGate = gate
+        controller.attachForegroundHike(other, profile)
+        runCurrent()
+        try {
+            assertThat(library.nextHikeReadGate).isNull()
+            assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+            for (index in 0..3) emitPoint(app, index)
+            assertThat(controller.sessionState.value.isWalkActive).isFalse()
+            assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        } finally {
+            gate.complete(Unit)
+        }
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(edited)
+    }
+
+    @Test
+    fun aDelayedArrivalCannotStartAnEarlierLineOfTheSameVisibleTrail() = inDetail { app, _ ->
+        val controller = app.walk
+        val edited = hike.copy(route = hike.route.reversed())
+        library.replaceHikes(listOf(edited))
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        runCurrent()
+
+        assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(controller.confirmArrival(edited)).isEqualTo(TrailArrivalStart.CONFIRMING)
     }
 
     @Test

@@ -143,6 +143,22 @@ class HikeDetailPinViewModelTest {
     }
 
     @Test
+    fun clearingAFollowMarkerLeavesTheHikersOwnScrubPositionAlone() = runTest {
+        val hike = sampleDetailHike()
+        val highlight = RouteHighlightState()
+        val controller = FakeTrailWalkController()
+        val detail = createViewModel(hike, controller, MapClaimCoordinator(), highlight)
+        advanceUntilIdle()
+        controller.setProgress(followMarkerAt(hike, 55.0))
+        advanceUntilIdle()
+        detail.onScrubDistance(25.0)
+        controller.setProgress(TrailWalkProgressState())
+        advanceUntilIdle()
+        assertThat(detail.scrubDistanceMeters.value).isEqualTo(25.0)
+        assertThat(highlight.highlight.value?.coordinate).isEqualTo(RouteProfile.from(hike.route).coordinateAt(25.0))
+    }
+
+    @Test
     fun aVerifiedMarkerWaitsForTheMatchingLineAndThenMovesWithoutAnotherFix() = runTest {
         val hike = sampleDetailHike()
         val edited = hike.copy(route = hike.route.reversed())

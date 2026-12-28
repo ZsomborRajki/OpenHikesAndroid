@@ -476,9 +476,11 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     override suspend fun confirmArrival(hike: Hike): TrailArrivalStart = withContext(engineContext) {
         mutex.withLock {
-            // Read outside the lock: the hiker's Follow choice remembered since wins over that copy.
-            val current = choices.applyTo(hike)
             if (!restoreOnceLocked()) return@withLock TrailArrivalStart.NOT_STARTED
+            // A delivery reads its armed hike before taking this lock. The hiker may already
+            // have opened another trail whose line is still being verified.
+            withContext(NonCancellable) { applyForegroundChangesLocked() }
+            val current = choices.applyTo(hike)
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
             when {
@@ -486,6 +488,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     endArrivalLocked(now)
                     TrailArrivalStart.NOT_STARTED
                 }
+                conflictsWithVisibleTrail(current) -> TrailArrivalStart.NOT_STARTED
                 runtime.arrivingHike?.id == current.id -> TrailArrivalStart.CONFIRMING
                 runtime.arrivingHike != null ||
                     !runtime.canAutoStart(current) ||
@@ -496,6 +499,13 @@ internal class DefaultTrailWalkController @Inject constructor(
                 else -> beginArrivalLocked(current, now)
             }
         }
+    }
+
+    private fun conflictsWithVisibleTrail(hike: Hike): Boolean {
+        if (!runtime.isAppInForeground || visitHikeId == null) return false
+        // No confirmed line during an edit or a failed read. A delayed arrival for the
+        // same hike can still be about the line the hiker just replaced.
+        return visitHikeId != hike.id || runtime.foregroundRevision != TrailWalkRecord.routeRevision(hike.route)
     }
 
     /**
@@ -1206,7 +1216,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     ): Boolean {
         clock.hold(HikeClockUse.FOLLOWING)
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
-        val mayCommit = if (fromArrival) arrivalCommitCheck(checkNotNull(runtime.arrivalId)) else null
+        val arrivalId = if (fromArrival) checkNotNull(runtime.arrivalId) else null
+        val mayCommit = firstCheckpointCheck(record.hikeId, arrivalId)
         val wasArriving = runtime.arrivingHike != null
         if (wasArriving) giveUpAlarm.cancel()
         arrivalGiveUpJob?.cancel()
@@ -1237,8 +1248,14 @@ internal class DefaultTrailWalkController @Inject constructor(
      * The last decision inside the checkpoint transaction. Before this point even a crash must
      * leave no recoverable walk. After it, notification changes belong to an already approved walk.
      */
-    private fun arrivalCommitCheck(arrivalId: String): () -> Boolean = {
-        outings.mayWalk() && allowancesSource.current().notifications && eligibleArrival.compareAndSet(arrivalId, null)
+    private fun firstCheckpointCheck(hikeId: String, arrivalId: String?): () -> Boolean = {
+        when {
+            hasPendingEdit(hikeId) -> false
+            arrivalId == null -> true
+            else -> outings.mayWalk() &&
+                allowancesSource.current().notifications &&
+                eligibleArrival.compareAndSet(arrivalId, null)
+        }
     }
 
     /** Nothing is left of the walk [record] began, on disk or running; see [TrailWalkRuntimeState.takeBack]. */
@@ -1318,9 +1335,23 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.giveWayToRecording(nowEpochMillis)
     }
 
-    private suspend fun resolveHikeLocked(hikeId: HikeId): Hike? {
+    private fun hasPendingEdit(hikeId: String): Boolean =
+        pendingForegroundChanges.any { it is ForegroundChange.Edited && it.hikeId.value == hikeId }
+
+    private suspend fun resolveHikeLocked(hikeId: HikeId, retry: Boolean = true): Hike? {
         runtime.foregroundHike?.takeIf { it.id == hikeId }?.let { return it }
         val read = hikeRepository.readTrailForWalk(hikeId)
+        // Start can hold this lock while a save commits. Drain that edit before trusting
+        // the read. Try once more on the new line, refusing a continually changing one.
+        return if (hasPendingEdit(hikeId.value)) {
+            withContext(NonCancellable) { applyForegroundChangesLocked() }
+            if (retry) resolveHikeLocked(hikeId, retry = false) else null
+        } else {
+            acceptStartReadLocked(hikeId, read)
+        }
+    }
+
+    private suspend fun acceptStartReadLocked(hikeId: HikeId, read: Result<Hike?>): Hike? {
         val stored = read.getOrNull()
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hikeId }
         if (read.isSuccess && hikeId in editedRevisions) confirmLineLocked(hikeId, stored)

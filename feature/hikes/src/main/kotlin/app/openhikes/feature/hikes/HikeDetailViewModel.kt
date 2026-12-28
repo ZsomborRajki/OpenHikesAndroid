@@ -661,7 +661,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             ) { revision, autoFollow, marker ->
                 // Back may restore the saved line before this detail has measured it. Keep the
                 // distance pending until its own profile arrives, even without another fix.
-                if (autoFollow == true && revision != null) marker else null
+                // Turning Follow off keeps the tracker where the hiker left it. While it
+                // is on, a withdrawn projection clears only a pin placed by Follow.
+                if (autoFollow == true && revision != null) marker ?: (null to null) else null
             }.collect { marker ->
                 marker?.let { (revision, distance) -> followMarker(revision, distance) }
             }

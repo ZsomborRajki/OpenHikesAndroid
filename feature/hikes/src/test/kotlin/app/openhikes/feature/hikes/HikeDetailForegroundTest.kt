@@ -166,6 +166,9 @@ class HikeDetailForegroundTest {
         coordinator.syncBackStack(listOf(firstKey))
         upper.clear()
         advanceUntilIdle()
+        // The controller has cleared its projection. Back cannot restore that pin, even
+        // before any new line or fix arrives.
+        assertThat(highlight.highlight.value).isNull()
 
         val reversed = first.route.reversed()
         preparation.hold = true
