@@ -148,7 +148,8 @@ class TrailDraftMapGesturesTest {
                 true
             },
             onMoveDrag = { dragMoves.add(it) },
-            onEndDrag = { dragEnds += 1 }
+            onEndDrag = { dragEnds += 1 },
+            onCancelDrag = { error("A voluntary lift must commit the stop") }
         )
         setStopPinContent(handler = handler, onPanLockChanged = { panLocks.add(it) })
 
@@ -175,6 +176,28 @@ class TrailDraftMapGesturesTest {
         assertThat(dragEnds).isEqualTo(1)
         assertThat(panLocks).containsExactly(true, false).inOrder()
         assertThat(tappedIds).hasSize(1)
+    }
+
+    @Test
+    fun cancelledStopDragReleasesPanWithoutCommittingTheMove() {
+        val events = mutableListOf<String>()
+        val handler = RecordingDraftHandler(
+            onBeginDrag = { events.add("begin") },
+            onMoveDrag = { events.add("move") },
+            onEndDrag = { events.add("commit") },
+            onCancelDrag = { events.add("cancel") }
+        )
+        setStopPinContent(handler) { events.add(if (it) "lock" else "unlock") }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1)).performTouchInput {
+            down(center)
+            advanceEventTime(TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS + 50L)
+            moveBy(Offset(40f, 20f))
+            cancel()
+        }
+        composeRule.runOnIdle {
+            assertThat(events).containsExactly("begin", "lock", "move", "cancel", "unlock").inOrder()
+        }
     }
 
     @Test
@@ -224,7 +247,8 @@ class TrailDraftMapGesturesTest {
         private val onTap: (String) -> Unit = {},
         private val onBeginDrag: (Int) -> Boolean = { false },
         private val onMoveDrag: (GeoCoordinate) -> Unit = {},
-        private val onEndDrag: () -> Unit = {}
+        private val onEndDrag: () -> Unit = {},
+        private val onCancelDrag: () -> Unit = {}
     ) : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) = onDrop(coordinate, legEnds)
 
@@ -240,6 +264,6 @@ class TrailDraftMapGesturesTest {
 
         override fun onEndPinDrag() = onEndDrag()
 
-        override fun onCancelPinDrag() = Unit
+        override fun onCancelPinDrag() = onCancelDrag()
     }
 }

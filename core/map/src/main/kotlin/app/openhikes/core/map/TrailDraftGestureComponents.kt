@@ -239,7 +239,8 @@ private suspend fun AwaitPointerEventScope.trackPinDrag(
 ) {
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
-        if (change == null) {
+        // Compose sends a consumed up change when Android cancels the gesture.
+        if (change == null || change.isConsumed) {
             handler.onCancelPinDrag()
             return
         }

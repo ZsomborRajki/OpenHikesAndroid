@@ -41,7 +41,6 @@ import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.hypot
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.StateFlow
 import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.map.MapState
@@ -56,7 +55,7 @@ private val HandleTouchTargetSize = 48.dp
 private val HandleKnobDiameter = 30.dp
 private val HandleRingWidth = 4.dp
 private val HandleShadowElevation = 3.dp
-private const val PULL_PRESS_TIMEOUT_MS = 350L
+internal const val PULL_PRESS_TIMEOUT_MS = 350L
 private const val PULL_REACH_DP = 70.0
 private const val LINE_TAP_TOLERANCE_DP = 24f
 
@@ -146,8 +145,8 @@ internal fun MapOverlayScope.RouteEditInteractiveOverlay(
 
     if (!current.isSelectingStretch) {
         RoutePullGestureLayer(
-            mapState = mapState,
-            density = density,
+            screenToCoordinate = { screenOffsetToCoordinate(mapState, density, it) },
+            metersPerDpAtLatitude = { mapState.metersPerDpAtLatitude(it) ?: 1.0 },
             hikeId = current.hikeId.value,
             handlerProvider = { currentHandlerProvider() },
             onPanLockChanged = { currentOnPanLockChanged(it) }
@@ -184,27 +183,28 @@ internal fun MapOverlayScope.RouteEditInteractiveOverlay(
 }
 
 @Composable
-private fun RoutePullGestureLayer(
-    mapState: MapState,
-    density: Density,
+internal fun RoutePullGestureLayer(
+    screenToCoordinate: (Offset) -> GeoCoordinate?,
+    metersPerDpAtLatitude: (Double) -> Double,
     hikeId: String,
     handlerProvider: () -> RouteEditMapInteractionHandler?,
-    onPanLockChanged: (Boolean) -> Unit
+    onPanLockChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .pointerInput(hikeId) {
                 val touchSlop = viewConfiguration.touchSlop
-                val moveTolerancePx = with(density) { LINE_TAP_TOLERANCE_DP.dp.toPx() }
+                val moveTolerancePx = LINE_TAP_TOLERANCE_DP.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
-                    val stillDown = awaitLongHoldUnmoved(down.id, down.position, touchSlop)
-                    if (!stillDown) return@awaitEachGesture
+                    val outcome = awaitDraftHoldOutcome(down.id, down.position, touchSlop, PULL_PRESS_TIMEOUT_MS)
+                    if (outcome != DraftHoldOutcome.HELD) return@awaitEachGesture
                     val handler = handlerProvider() ?: return@awaitEachGesture
-                    val startCoord = screenOffsetToCoordinate(mapState, density, down.position)
+                    val startCoord = screenToCoordinate(down.position)
                         ?: return@awaitEachGesture
-                    val metersPerDp = mapState.metersPerDpAtLatitude(startCoord.latitude) ?: 1.0
+                    val metersPerDp = metersPerDpAtLatitude(startCoord.latitude)
                     val accepted = handler.onBeginPull(startCoord, reachMeters = PULL_REACH_DP * metersPerDp)
                     if (!accepted) return@awaitEachGesture
                     onPanLockChanged(true)
@@ -213,8 +213,7 @@ private fun RoutePullGestureLayer(
                             pointerId = down.id,
                             origin = down.position,
                             moveTolerancePx = moveTolerancePx,
-                            mapState = mapState,
-                            density = density,
+                            screenToCoordinate = screenToCoordinate,
                             handler = handler
                         )
                     } finally {
@@ -225,42 +224,23 @@ private fun RoutePullGestureLayer(
     )
 }
 
-private suspend fun AwaitPointerEventScope.awaitLongHoldUnmoved(
-    pointerId: PointerId,
-    origin: Offset,
-    touchSlop: Float
-): Boolean = try {
-    withTimeout(PULL_PRESS_TIMEOUT_MS) {
-        while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId } ?: return@withTimeout false
-            if (!change.pressed || change.isConsumed) return@withTimeout false
-            val moved = hypot(change.position.x - origin.x, change.position.y - origin.y)
-            if (moved > touchSlop) return@withTimeout false
-        }
-    }
-    false
-} catch (_: TimeoutCancellationException) {
-    true
-}
-
 private suspend fun AwaitPointerEventScope.trackRoutePull(
     pointerId: PointerId,
     origin: Offset,
     moveTolerancePx: Float,
-    mapState: MapState,
-    density: Density,
+    screenToCoordinate: (Offset) -> GeoCoordinate?,
     handler: RouteEditMapInteractionHandler
 ) {
-    var latestPosition = origin
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
-        if (change == null) {
+        // Compose sends a consumed up change when Android cancels the gesture.
+        if (change == null || change.isConsumed) {
             handler.onCancelPull()
             return
         }
         change.consume()
-        latestPosition = change.position
-        val coord = screenOffsetToCoordinate(mapState, density, latestPosition)
+        val latestPosition = change.position
+        val coord = screenToCoordinate(latestPosition)
         if (!change.pressed) {
             val moved = hypot(latestPosition.x - origin.x, latestPosition.y - origin.y)
             if (coord != null) {
