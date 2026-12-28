@@ -35,7 +35,6 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocusGate
-import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapTrailPlacesOverlay
@@ -70,7 +69,6 @@ import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.model.OfflineRouteCoverage
 import app.openhikes.core.model.OfflineRouteCoverageCalculator
 import app.openhikes.core.model.OrderedHikePhotos
-import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.PhotoTrailAnchor
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
@@ -88,7 +86,6 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.samplesOf
-import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.hapticsOnChange
@@ -1082,34 +1079,18 @@ class HikeDetailViewModel @AssistedInject constructor(
                 hikeRepository.observeHike(hikeId)
                     .map { hike -> hike?.let { it.photos to it.tintHex } }
                     .distinctUntilChanged(),
-                clockPreferenceState
-            ) { pair, is24Hour -> pair?.let { Triple(it.first, it.second, is24Hour) } }
-                .collect { pair ->
-                    if (pair == null || pair.first.isEmpty()) {
-                        trailPhotosOverlayState.clearClaim(routeKey)
-                    } else {
-                        val tint = pair.second.ifBlank { RouteTint.DEFAULT_HEX }
-                        val is24Hour = pair.third
-                        val pins = PhotoMapPin.pinsFor(pair.first).map { pin ->
-                            MapPhotoPinItem(
-                                pin = pin,
-                                tintHex = tint,
-                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(
-                                    pin,
-                                    photoPinWords,
-                                    is24Hour = is24Hour
-                                ),
-                                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
-                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
-                                    pin,
-                                    photoPinWords,
-                                    is24Hour = is24Hour
-                                )
-                            )
-                        }
-                        trailPhotosOverlayState.setPins(routeKey, pins, photosInteractionHandler)
-                    }
-                }
+                clockPreferenceState,
+                ::Pair
+            ).collect { (source, is24Hour) ->
+                trailPhotosOverlayState.setHikePhotos(
+                    routeKey = routeKey,
+                    photos = source?.first.orEmpty(),
+                    tintHex = source?.second.orEmpty(),
+                    words = photoPinWords,
+                    is24Hour = is24Hour,
+                    handler = photosInteractionHandler
+                )
+            }
         }
     }
 
