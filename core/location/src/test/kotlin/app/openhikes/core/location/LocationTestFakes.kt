@@ -563,7 +563,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override suspend fun finishWalk(
         record: app.openhikes.core.model.TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: app.openhikes.core.model.TrailWalkEndReason
+        reason: app.openhikes.core.model.TrailWalkEndReason,
+        expectedGeneration: Long?
     ): Result<app.openhikes.core.model.HikeWalk?> = Result.success(null)
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = error("Unused")
     override suspend fun saveSharedHike(

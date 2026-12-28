@@ -67,6 +67,16 @@ internal class TrailRouteCommits @Inject constructor() {
         }.getOrThrow()
     }
 
+    /** A committed ending and its checkpoint cleanup must both precede a delete or both see it. */
+    suspend fun <T> withWalkGeneration(
+        id: HikeId,
+        expected: Long?,
+        stale: () -> Result<T>,
+        store: suspend () -> Result<T>
+    ): Result<T> = writers.withLock {
+        if (expected == null || generation(id) != expected) stale() else store()
+    }
+
     fun matches(id: HikeId, revision: String): Boolean = latest[id]?.revision == revision
 
     fun superseded(id: HikeId, revision: String): Boolean = latest[id]?.rejects(revision) == true

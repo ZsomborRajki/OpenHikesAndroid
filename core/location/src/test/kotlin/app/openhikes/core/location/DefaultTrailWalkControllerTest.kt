@@ -989,6 +989,16 @@ class DefaultTrailWalkControllerTest {
         override suspend fun finishWalk(
             record: TrailWalkRecord,
             endedAtEpochMillis: Long,
+            reason: TrailWalkEndReason,
+            expectedGeneration: Long?
+        ): Result<app.openhikes.core.model.HikeWalk?> {
+            if (expectedGeneration != hikeGeneration(HikeId(record.hikeId))) return Result.success(null)
+            return finishCurrentWalk(record, endedAtEpochMillis, reason)
+        }
+
+        private suspend fun finishCurrentWalk(
+            record: TrailWalkRecord,
+            endedAtEpochMillis: Long,
             reason: TrailWalkEndReason
         ): Result<app.openhikes.core.model.HikeWalk?> {
             val failure = nextFinishFailure?.also { nextFinishFailure = null }
@@ -1022,6 +1032,7 @@ class DefaultTrailWalkControllerTest {
         private val generations = mutableMapOf<HikeId, Long>()
 
         fun restoreHike(hike: Hike) {
+            openWalks.remove(hike.id)
             generations[hike.id] = (generations[hike.id] ?: 0L) + 1
             commitRoute(hike)
         }

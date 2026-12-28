@@ -40,8 +40,19 @@ internal class TrailWalkRecoverySupport(
     }
 
     private suspend fun restoreNewestLocked(newest: TrailWalkRecord): Boolean {
-        val hike = hikeRepository.readTrailForWalk(HikeId(newest.hikeId), newest.durableWalkId)
-            .getOrElse { return false }
+        val id = HikeId(newest.hikeId)
+        // No new walk can start before recovery. A checkpoint read across a deletion belongs
+        // to the launch generation, never a later occupant of this ID, even on the same line.
+        val generation = hikeRepository.hikeGeneration(id)
+        val hike = hikeRepository.readTrailForWalk(id, newest.durableWalkId).getOrElse { return false }
+        if ((generation == null || generation == 0L) && generation == hikeRepository.hikeGeneration(id)) {
+            runtime.walkGeneration = generation
+            restoreCheckpointLocked(newest, hike)
+        }
+        return true
+    }
+
+    private suspend fun restoreCheckpointLocked(newest: TrailWalkRecord, hike: Hike?) {
         if (hike == null) {
             hikeRepository.saveWalkInProgress(HikeId(newest.hikeId), null)
         } else {
@@ -77,7 +88,6 @@ internal class TrailWalkRecoverySupport(
             }
             publishFlows(now)
         }
-        return true
     }
 
     private suspend fun finishRestoredWalkLocked(
@@ -102,6 +112,7 @@ internal class TrailWalkRecoverySupport(
                 runtime.adoptWalk(record, hike, profile)
                 runtime.syncWalkPauseReminder(record, hike)
                 publishFlows(now)
+                if (runtime.activeRecord == null) return
                 runtime.publishLiveUpdate(now)
                 val serviceStarted = runtime.location.tryEnsureServiceStarted()
                 val registration = if (serviceStarted) runtime.syncLocationFeed() else null
@@ -122,6 +133,7 @@ internal class TrailWalkRecoverySupport(
         runtime.adoptWalk(record, hike, profile)
         runtime.syncWalkPauseReminder(record, hike)
         publishFlows(now)
+        if (runtime.activeRecord == null) return
         runtime.publishLiveUpdate(now)
         runtime.location.refreshLocationPermission()
         val startedForWatch = runtime.needsPausedWatchLocation() && runtime.location.tryEnsureServiceStarted()

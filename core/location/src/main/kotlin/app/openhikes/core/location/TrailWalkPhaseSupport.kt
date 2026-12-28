@@ -123,6 +123,10 @@ internal class TrailWalkPhaseSupport(
         runtime.isLocationOff = false
         runtime.isLocationConfirmed = false
         publishFlows(now)
+        return runtime.activeRecord != null && resumeFeedLocked(current, resumed, now)
+    }
+
+    private suspend fun resumeFeedLocked(current: TrailWalkRecord, resumed: TrailWalkRecord, now: Long): Boolean {
         runtime.publishLiveUpdate(now)
         // Felt only once the location feed is running: the phase above is published first, and taken
         // back below if that fails.

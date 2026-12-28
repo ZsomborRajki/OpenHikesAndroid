@@ -940,7 +940,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: TrailWalkEndReason
+        reason: TrailWalkEndReason,
+        expectedGeneration: Long?
     ): Result<HikeWalk?> {
         val failure = nextWalkFinishFailure?.also { nextWalkFinishFailure = null }
         return if (failure != null) {

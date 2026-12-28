@@ -583,14 +583,29 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         walkPersistenceStore.saveWalkInProgress(hikeId, record, mayCommit)
     }
 
+    override suspend fun updateWalkInProgress(record: TrailWalkRecord, expectedGeneration: Long?): Result<Unit> {
+        val id = HikeId(record.hikeId)
+        val stale = { Result.failure<Unit>(IllegalStateException("Walk’s hike deleted")) }
+        return routeCommits.withWalkGeneration(id, expectedGeneration, stale) {
+            walkPersistenceStore.saveWalkInProgress(id, record, mayCommit = null)
+        }
+    }
+
     override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> =
         walkPersistenceStore.getOpenWalksInProgress()
 
     override suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: TrailWalkEndReason
-    ): Result<HikeWalk?> = walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
+        reason: TrailWalkEndReason,
+        expectedGeneration: Long?
+    ): Result<HikeWalk?> = routeCommits.withWalkGeneration(
+        HikeId(record.hikeId),
+        expectedGeneration,
+        stale = { Result.success(null) }
+    ) {
+        walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
+    }
 
     override fun hikeGeneration(hikeId: HikeId): Long? = routeCommits.generation(hikeId)
 

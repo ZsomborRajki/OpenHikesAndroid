@@ -215,20 +215,28 @@ interface HikeRepository {
         mayCommit: (() -> Boolean)? = null
     ): Result<Unit>
 
+    /** A later milestone belongs to the hike that began the walk, even across a route edit. */
+    suspend fun updateWalkInProgress(record: TrailWalkRecord, expectedGeneration: Long?): Result<Unit> {
+        val id = HikeId(record.hikeId)
+        return saveWalkInProgress(id, record) { hikeGeneration(id) == expectedGeneration }
+    }
+
     suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>>
 
     /**
      * Writes [record] into the trail's History if it covered enough to keep, and clears its own
-     * checkpoint, never that of another walk on the same trail. Safe to repeat.
+     * checkpoint, never that of another walk on the same trail. Safe to repeat. A walk whose
+     * [expectedGeneration] was deleted is over with no history entry or checkpoint to clear.
      */
     suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: TrailWalkEndReason
+        reason: TrailWalkEndReason,
+        expectedGeneration: Long? = hikeGeneration(HikeId(record.hikeId))
     ): Result<HikeWalk?>
 
     /**
-     * Process-local identity of a hike across edits. A deletion leaves null until a restore,
+     * Process-local identity of a hike across edits, initially zero. A deletion leaves null until a restore,
      * which gets a new generation even for an identical line. Repositories without a commit
      * history trust deletion callbacks and return null.
      */

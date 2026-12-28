@@ -116,7 +116,6 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val eligibleArrival = AtomicReference<String?>()
     private var arrivalGeneration: Long? = null
     private var foregroundGeneration: Long? = null
-    private var walkGeneration: Long? = null
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
         clock = clock,
@@ -214,7 +213,10 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
         applicationScope.launch {
             hikeReminderController.deliveredWalkWarnings.collect {
-                mutex.withLock { runtime.persistWarningChange() }
+                mutex.withLock {
+                    runtime.persistWarningChange()
+                    if (runtime.isDeletedWalk()) publishFlowsLocked(clock.now().toEpochMilli())
+                }
             }
         }
         applicationScope.launch { locationOffWatch.run() }
@@ -286,7 +288,6 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (!hasRestoredAtLaunch) {
             withContext(NonCancellable) {
                 hasRestoredAtLaunch = recoverySupport.restoreAtLaunchLocked()
-                walkGeneration = runtime.walkedHike?.let { hikeRepository.hikeGeneration(it.id) }
             }
         }
         return hasRestoredAtLaunch
@@ -754,7 +755,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun pause(): Boolean = withContext(engineContext) {
         mutex.withLock {
             val now = clock.now().toEpochMilli()
-            val current = runtime.activeRecord
+            val current = currentWalkLocked()
             if (current == null || !canPauseLocked(current)) {
                 false
             } else {
@@ -766,7 +767,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = withContext(engineContext) {
         mutex.withLock {
             val now = clock.now().toEpochMilli()
-            val current = runtime.activeRecord
+            val current = currentWalkLocked()
             when {
                 current == null || !current.matches(expectedWalk) || !canPauseLocked(current) ->
                     TrailWalkPhaseChange.STALE
@@ -779,7 +780,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun resume(): Boolean = withContext(engineContext) {
         mutex.withLock {
             val now = clock.now().toEpochMilli()
-            val current = runtime.activeRecord
+            val current = currentWalkLocked()
             val canResume = current != null && current.phase == TrailWalkPhase.PAUSED
             when {
                 !canResume -> false
@@ -795,7 +796,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = withContext(engineContext) {
         mutex.withLock {
             val now = clock.now().toEpochMilli()
-            val current = runtime.activeRecord
+            val current = currentWalkLocked()
             when {
                 current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.PAUSED ->
                     TrailWalkPhaseChange.STALE
@@ -813,7 +814,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun pause(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
         withContext(engineContext) {
             mutex.withLock {
-                val current = runtime.activeRecord
+                val current = currentWalkLocked()
                 when {
                     current == null ||
                         !current.matches(expectedWalk, expectedWalkId) ||
@@ -828,7 +829,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         withContext(engineContext) {
             mutex.withLock {
                 val now = clock.now().toEpochMilli()
-                val current = runtime.activeRecord
+                val current = currentWalkLocked()
                 when {
                     current == null ||
                         !current.matches(expectedWalk, expectedWalkId) ||
@@ -867,6 +868,12 @@ internal class DefaultTrailWalkController @Inject constructor(
             publishFlowsLocked(now)
             handOff
         }
+    }
+
+    /** A delayed deletion must not let a command on the old walk restart the location service. */
+    private fun currentWalkLocked(): TrailWalkRecord? {
+        if (runtime.isDeletedWalk()) publishFlowsLocked(clock.now().toEpochMilli())
+        return runtime.activeRecord
     }
 
     /** The hiker can pause a walk that follows, and one that would go on by itself once Location is on. */
@@ -940,16 +947,11 @@ internal class DefaultTrailWalkController @Inject constructor(
                 endRestoredArrivalLocked(clock.now().toEpochMilli())
                 val restored = hikeRepository.hikeGeneration(hikeId)
                 val active = runtime.activeRecord?.hikeId == hikeId.value
-                if (restored != null && (!active || walkGeneration == restored)) return@withLock
+                if (restored != null && (!active || runtime.walkGeneration == restored)) return@withLock
                 if (restored == null) forgetDeletedTrailLocked(hikeId)
                 if (active) {
-                    runtime.clearActiveWalkState()
-                    hikeReminderController.walkDidResumeOrEnd()
-                    hikeReminderController.walkDidStopFollowing()
+                    runtime.letGoOfWalk()
                     junctionSupport.cancelLocked()
-                    notificationController.endFollowing()
-                    runtime.location.letGoOfService()
-                    runtime.syncLocationFeed()
                 }
                 // Said first: with the database busy, the map would go on offering a walk whose hike is gone.
                 publishFlowsLocked(clock.now().toEpochMilli())
@@ -1337,13 +1339,28 @@ internal class DefaultTrailWalkController @Inject constructor(
         fromArrival: Boolean = false
     ): WalkActivation {
         // Keep the generation that supplied the hike, including while its first write is queued.
+        runtime.walkGeneration = generation
         if (!storeFirstCheckpointLocked(record, byHand, now, fromArrival, generation)) return WalkActivation.NOT_STARTED
-        walkGeneration = generation
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
+        return if (runtime.activeRecord == null) {
+            WalkActivation.NOT_STARTED
+        } else {
+            startFollowingLocked(record, hike, profile, byHand, now, fromArrival)
+        }
+    }
+
+    private suspend fun startFollowingLocked(
+        record: TrailWalkRecord,
+        hike: Hike,
+        profile: RouteProfile,
+        byHand: Boolean,
+        now: Long,
+        fromArrival: Boolean
+    ): WalkActivation {
         runtime.publishLiveUpdate(now)
         val serviceStarted = fromArrival || runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
@@ -1396,7 +1413,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         } finally {
             if (isStored == null) withContext(NonCancellable) { takeBackLocked(record, now) }
         }
-        val mayBegin = isStored == true && outings.mayWalk()
+        val mayBegin = isStored == true &&
+            outings.mayWalk() &&
+            generation == hikeRepository.hikeGeneration(HikeId(record.hikeId))
         if (isStored == false) {
             letGoOfUnstoredWalkLocked(wasArriving, now)
             if (byHand) runtime.signal(ActivityHaptic.FAILED)
@@ -1482,7 +1501,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     /** Ends a walk left abandoned, and asks the store once more to write down one that gave way. */
     private suspend fun settleEndedWalksLocked(nowEpochMillis: Long) {
         runtime.writeOwedEnding()
-        val current = runtime.activeRecord ?: return
+        val current = currentWalkLocked() ?: return
         if (current.isAbandoned(nowEpochMillis)) {
             runtime.finishWalk(TrailWalkEndReason.ABANDONED, nowEpochMillis)
             junctionSupport.cancelLocked()
@@ -1496,7 +1515,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      * was started without the question whether to end the walk.
      */
     private suspend fun giveWayLocked(nowEpochMillis: Long) {
-        if (runtime.activeRecord == null) return
+        if (currentWalkLocked() == null) return
         junctionSupport.cancelLocked()
         runtime.giveWayToRecording(nowEpochMillis)
     }
@@ -1589,6 +1608,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     private fun publishFlowsLocked(nowEpochMillis: Long) {
+        // Deletion can overtake a suspended checkpoint or fix while its callback waits for this lock.
+        if (runtime.isDeletedWalk()) {
+            runtime.letGoOfWalk()
+            junctionSupport.cancelLocked()
+        }
         keepClockLocked()
         val session = runtime.currentSessionState()
         if (session.isWalkActive && session.usesPhoneDataOnly && !runtime.isOnScreen) widgetMapsOnPhone = true
