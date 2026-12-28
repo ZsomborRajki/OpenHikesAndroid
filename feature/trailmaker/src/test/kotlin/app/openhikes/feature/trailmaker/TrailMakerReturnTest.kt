@@ -52,6 +52,7 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.commitBack
 import app.openhikes.core.ui.navigation.withRouteBackHandlers
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -137,6 +138,27 @@ class TrailMakerReturnTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
         waitUntilShown { backStack.lastOrNull() == RecordingRoute }
         assertThat(drafts.currentStoredDraft.waypoints.single().id).isEqualTo("a")
+    }
+
+    @Test
+    fun aStoredDrawingPreviewsTheRecordingAndOnlyLeavesOnCommit() {
+        openTrailMaker()
+        val recording = composeRule.onNodeWithText("Recording")
+        recording.assertDoesNotExist()
+        previewBack()
+        recording.assertExists()
+        assertTrailMakerIsOpen()
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        assertTrailMakerIsOpen()
+        recording.assertDoesNotExist()
+
+        previewBack()
+        recording.assertExists()
+        pressBack()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+        pressBack()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute)
     }
 
     @Test
@@ -669,7 +691,7 @@ class TrailMakerReturnTest {
         composeRule.setContent {
             NavDisplay(
                 backStack = backStack,
-                onBack = { navigator.pop() },
+                onBack = { navigator.commitBack() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()

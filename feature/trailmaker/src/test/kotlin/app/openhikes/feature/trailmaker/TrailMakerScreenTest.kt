@@ -510,7 +510,7 @@ class TrailMakerScreenTest {
     }
 
     @Test
-    fun systemBackChecksTheCurrentDrawingEvenWhenTheLastFrameShowedAStoredOne() {
+    fun systemBackOnlyOverridesPreviewWhileTheDrawingNeedsStorage() {
         var uiState by mutableStateOf(sampleFilledUiState())
         var backCount = 0
         lateinit var dispatcher: OnBackPressedDispatcher
@@ -530,12 +530,11 @@ class TrailMakerScreenTest {
                 )
             }
         }
-        composeRule.runOnIdle { dispatcher.onBackPressed() }
-        composeRule.runOnIdle { assertThat(backCount).isEqualTo(1) }
+        composeRule.runOnIdle { assertThat(dispatcher.hasEnabledCallbacks()).isFalse() }
 
         uiState = uiState.copy(isDrawingUnstored = true)
         composeRule.runOnIdle { dispatcher.onBackPressed() }
-        composeRule.runOnIdle { assertThat(backCount).isEqualTo(2) }
+        composeRule.runOnIdle { assertThat(backCount).isEqualTo(1) }
 
         uiState = uiState.copy(isClosing = true)
         composeRule.runOnIdle { assertThat(dispatcher.hasEnabledCallbacks()).isFalse() }
