@@ -192,6 +192,32 @@ class HikeLinkRepositoryTest {
     }
 
     @Test
+    fun deletingOfflineLeavesBothVersionsPendingUntilARetryReachesTheSite() = runTest {
+        val original = repository()
+        original.shared()
+        library.renameHike(HIKE_ID, "Edited").getOrThrow()
+        original.shared()
+        site.refusal = HikeLinkAnswer.OFFLINE
+        val deleting = LinkAwareHikeRepository(library, original)
+        assertThat(original.pendingStops.first()).isFalse()
+
+        deleting.deleteHike(HIKE_ID).getOrThrow()
+        applicationJob.children.toList().forEach { it.join() }
+        assertThat(library.observeHike(HIKE_ID).first()).isNull()
+        assertThat(site.open).hasSize(2)
+        assertThat(original.pendingStops.first()).isTrue()
+
+        val reopened = repository()
+        reopened.onAppForegrounded().join()
+        assertThat(reopened.pendingStops.first()).isTrue()
+        site.refusal = null
+        reopened.retryPendingStops().join()
+        assertThat(site.open).isEmpty()
+        assertThat(links.getAll()).isEmpty()
+        assertThat(reopened.pendingStops.first()).isFalse()
+    }
+
+    @Test
     fun aStopThatCouldNotReachTheSiteIsMadeAtTheNextReturn() = runTest {
         val repository = repository()
         repository.shared()

@@ -11,6 +11,9 @@ interface HikeLinkDao {
     @Query("SELECT EXISTS(SELECT 1 FROM hike_links WHERE hike_id = :hikeId AND is_confirmed = 1)")
     fun observeHasLinks(hikeId: String): Flow<Boolean>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM hike_links WHERE is_stopping = 1)")
+    fun observePendingStops(): Flow<Boolean>
+
     @Query("SELECT * FROM hike_links ORDER BY created_at DESC")
     suspend fun getAll(): List<HikeLinkEntity>
 

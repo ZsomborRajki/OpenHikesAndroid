@@ -333,12 +333,13 @@
     <string name="hike_link_creating">Tworzenie linku…</string>
     <string name="hike_link_stop">Przestań udostępniać link</string>
     <string name="hike_link_stop_title">Przestać udostępniać link?</string>
-    <string name="hike_link_stop_body">Link przestanie działać dla wszystkich, którzy go mają.</string>
+    <string name="hike_link_stop_body">Dotyczy to wszystkich wersji tej wędrówki udostępnionych z tego urządzenia.</string>
     <string name="hike_link_stop_confirm">Przestań udostępniać</string>
     <string name="hike_link_stopping">Zatrzymywanie linku…</string>
     <string name="hike_link_stop_failed_title">Nie wszystkie linki zostały jeszcze zatrzymane.</string>
     <string name="hike_link_stop_failed_body">OpenHikes spróbuje ponownie, gdy następnym razem otworzysz aplikację.</string>
-    <string name="hike_link_delete_note">Każdy udostępniony link do niej przestanie działać.</string>
+    <string name="hike_link_delete_note">Udostępnione linki mogą działać do czasu połączenia się OpenHikes z witryną i jeszcze do pięciu minut po usunięciu.</string>
+    <string name="hike_link_pending">Niektóre udostępnione linki mogą nadal działać. Po ponownym otwarciu OpenHikes znów spróbuje je usunąć.</string>
     <string name="hike_link_no_route_title">Ta wędrówka nie ma trasy, którą można udostępnić.</string>
     <string name="hike_link_no_route_body">Najpierw nagraj lub zaimportuj trasę.</string>
     <string name="hike_link_offline_body">Sprawdź połączenie i spróbuj ponownie.</string>

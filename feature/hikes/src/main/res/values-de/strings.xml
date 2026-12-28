@@ -291,12 +291,13 @@
     <string name="hike_link_creating">Link wird erstellt …</string>
     <string name="hike_link_stop">Link nicht mehr teilen</string>
     <string name="hike_link_stop_title">Link nicht mehr teilen?</string>
-    <string name="hike_link_stop_body">Der Link funktioniert dann für niemanden mehr, der ihn hat.</string>
+    <string name="hike_link_stop_body">Das gilt für alle Versionen dieser Wanderung, die du von diesem Gerät aus geteilt hast.</string>
     <string name="hike_link_stop_confirm">Nicht mehr teilen</string>
     <string name="hike_link_stopping">Link wird beendet …</string>
     <string name="hike_link_stop_failed_title">Noch nicht alle Links sind beendet.</string>
     <string name="hike_link_stop_failed_body">OpenHikes versucht es erneut, wenn du die App das nächste Mal öffnest.</string>
-    <string name="hike_link_delete_note">Jeder geteilte Link zu ihr funktioniert dann nicht mehr.</string>
+    <string name="hike_link_delete_note">Geteilte Links können funktionieren, bis OpenHikes die Website erreicht, und noch bis zu fünf Minuten nach dem Entfernen.</string>
+    <string name="hike_link_pending">Einige geteilte Links funktionieren möglicherweise noch. Beim nächsten Öffnen versucht OpenHikes erneut, sie zu entfernen.</string>
     <string name="hike_link_no_route_title">Diese Wanderung hat keine Route zum Teilen.</string>
     <string name="hike_link_no_route_body">Zeichne zuerst eine Route auf oder importiere eine.</string>
     <string name="hike_link_offline_body">Prüfe deine Verbindung und versuche es erneut.</string>

@@ -312,12 +312,13 @@
     <string name="hike_link_creating">Se creează linkul…</string>
     <string name="hike_link_stop">Opriți partajarea linkului</string>
     <string name="hike_link_stop_title">Opriți partajarea linkului?</string>
-    <string name="hike_link_stop_body">Linkul nu va mai funcționa pentru nimeni dintre cei care îl au.</string>
+    <string name="hike_link_stop_body">Se aplică tuturor versiunilor acestei drumeții partajate de pe acest dispozitiv.</string>
     <string name="hike_link_stop_confirm">Opriți partajarea</string>
     <string name="hike_link_stopping">Se oprește linkul…</string>
     <string name="hike_link_stop_failed_title">Nu toate linkurile au fost oprite încă.</string>
     <string name="hike_link_stop_failed_body">OpenHikes va încerca din nou data viitoare când deschideți aplicația.</string>
-    <string name="hike_link_delete_note">Niciun link partajat către ea nu va mai funcționa.</string>
+    <string name="hike_link_delete_note">Linkurile partajate pot funcționa până când OpenHikes se conectează la site și încă cel mult cinci minute după eliminare.</string>
+    <string name="hike_link_pending">Unele linkuri partajate pot funcționa în continuare. OpenHikes va încerca din nou să le elimine când redeschideți aplicația.</string>
     <string name="hike_link_no_route_title">Această drumeție nu are o rută de partajat.</string>
     <string name="hike_link_no_route_body">Mai întâi înregistrați sau importați o rută.</string>
     <string name="hike_link_offline_body">Verificați conexiunea și reîncercați.</string>

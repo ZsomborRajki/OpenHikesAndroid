@@ -312,12 +312,13 @@
     <string name="hike_link_creating">Création du lien…</string>
     <string name="hike_link_stop">Ne plus partager le lien</string>
     <string name="hike_link_stop_title">Ne plus partager le lien ?</string>
-    <string name="hike_link_stop_body">Le lien cessera de fonctionner pour toutes les personnes qui l’ont.</string>
+    <string name="hike_link_stop_body">Cela concerne toutes les versions de cette randonnée partagées depuis cet appareil.</string>
     <string name="hike_link_stop_confirm">Ne plus partager</string>
     <string name="hike_link_stopping">Arrêt du lien…</string>
     <string name="hike_link_stop_failed_title">Tous les liens ne sont pas encore arrêtés.</string>
     <string name="hike_link_stop_failed_body">OpenHikes réessaiera la prochaine fois que vous ouvrirez l’app.</string>
-    <string name="hike_link_delete_note">Tout lien partagé vers celle-ci cessera de fonctionner.</string>
+    <string name="hike_link_delete_note">Les liens partagés peuvent fonctionner jusqu’à ce qu’OpenHikes se connecte au site et jusqu’à cinq minutes après leur suppression.</string>
+    <string name="hike_link_pending">Certains liens partagés peuvent encore fonctionner. OpenHikes réessaiera de les supprimer à la prochaine ouverture.</string>
     <string name="hike_link_no_route_title">Cette randonnée n’a pas d’itinéraire à partager.</string>
     <string name="hike_link_no_route_body">Enregistrez ou importez d’abord un itinéraire.</string>
     <string name="hike_link_offline_body">Vérifiez votre connexion et réessayez.</string>

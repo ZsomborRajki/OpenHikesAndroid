@@ -61,6 +61,9 @@ sealed interface HikeLinkShare {
 
 /** The `openhikes.app` links this device shared its hikes by. */
 interface HikeLinkRepository {
+    /** Pending removals outlive the local hike, including across launches. */
+    val pendingStops: Flow<Boolean>
+
     /** Whether [hikeId] has a link that was handed out and is not stopped yet. */
     fun observeHasLinks(hikeId: HikeId): Flow<Boolean>
 
@@ -86,7 +89,10 @@ interface HikeLinkRepository {
      *
      * @return The job doing it, for a test to wait on.
      */
-    fun onAppForegrounded(): Job
+    fun onAppForegrounded(): Job = retryPendingStops()
+
+    /** Retries the same pending removals when the hiker asks from My Hikes. */
+    fun retryPendingStops(): Job
 }
 
 /**
@@ -156,6 +162,10 @@ internal class DefaultHikeLinkRepository(
     /** One save or stop at a time, so a stop asked for during a save finds its link. */
     private val turn = Mutex()
     private var hasLookedForOrphans = false
+
+    override val pendingStops: Flow<Boolean> = linkDao.observePendingStops().catch { failure ->
+        if (failure is SQLException || failure is IllegalStateException) emit(false) else throw failure
+    }
 
     override fun observeHasLinks(hikeId: HikeId): Flow<Boolean> =
         linkDao.observeHasLinks(hikeId.value).catch { failure ->
@@ -267,7 +277,7 @@ internal class DefaultHikeLinkRepository(
 
     override fun onHikeDeleted(hikeId: HikeId): Job = applicationScope.launch { stop(hikeId) }
 
-    override fun onAppForegrounded(): Job = applicationScope.launch {
+    override fun retryPendingStops(): Job = applicationScope.launch {
         if (!libraryStorage.isDurable()) return@launch
         turn.withLock {
             storage {

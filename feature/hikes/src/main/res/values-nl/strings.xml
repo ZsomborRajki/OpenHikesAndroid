@@ -291,12 +291,13 @@
     <string name="hike_link_creating">Link aanmaken…</string>
     <string name="hike_link_stop">Stop met delen van link</string>
     <string name="hike_link_stop_title">Stoppen met delen van link?</string>
-    <string name="hike_link_stop_body">De link werkt dan voor niemand meer die hem heeft.</string>
+    <string name="hike_link_stop_body">Dit geldt voor alle versies van deze wandeling die je vanaf dit apparaat hebt gedeeld.</string>
     <string name="hike_link_stop_confirm">Stop met delen</string>
     <string name="hike_link_stopping">Link stoppen…</string>
     <string name="hike_link_stop_failed_title">Nog niet alle links zijn gestopt.</string>
     <string name="hike_link_stop_failed_body">OpenHikes probeert het opnieuw wanneer je de app de volgende keer opent.</string>
-    <string name="hike_link_delete_note">Elke gedeelde link ernaar werkt dan niet meer.</string>
+    <string name="hike_link_delete_note">Gedeelde links kunnen blijven werken totdat OpenHikes de website bereikt en nog tot vijf minuten na verwijdering.</string>
+    <string name="hike_link_pending">Sommige gedeelde links werken mogelijk nog. OpenHikes probeert ze opnieuw te verwijderen wanneer je de app weer opent.</string>
     <string name="hike_link_no_route_title">Deze wandeling heeft geen route om te delen.</string>
     <string name="hike_link_no_route_body">Neem eerst een route op of importeer er een.</string>
     <string name="hike_link_offline_body">Controleer je verbinding en probeer het opnieuw.</string>

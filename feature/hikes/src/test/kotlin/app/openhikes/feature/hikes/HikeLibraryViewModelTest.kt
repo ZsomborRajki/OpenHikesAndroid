@@ -2,6 +2,7 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import app.openhikes.core.data.HikeLinkFailure
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -311,6 +312,27 @@ class HikeLibraryViewModelTest {
             assertThat(highlightState.highlight.value).isNull()
 
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun pendingLinkRemovalOutlivesTheHikeAndAnOfflineRetry() = runTest {
+        val links = FakeHikeLinkRepository()
+        val viewModel = batchViewModel(FakeHikeRepository(), MapFocusGate(), GpxImportLandings(), links = links)
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().linkRemoval).isEqualTo(HikeLibraryUiState.LinkRemoval.NONE)
+            links.pendingStops.value = true
+            assertThat(awaitItem().linkRemoval).isEqualTo(HikeLibraryUiState.LinkRemoval.PENDING)
+
+            links.nextStop = HikeLinkFailure.OFFLINE
+            viewModel.onRetryLinkRemoval()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.linkRemoval).isEqualTo(HikeLibraryUiState.LinkRemoval.PENDING)
+            links.nextStop = null
+            viewModel.onRetryLinkRemoval()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().linkRemoval).isEqualTo(HikeLibraryUiState.LinkRemoval.NONE)
         }
     }
 
@@ -657,7 +679,8 @@ class HikeLibraryViewModelTest {
         repo: FakeHikeRepository,
         gate: MapFocusGate,
         landings: GpxImportLandings,
-        savedState: SavedStateHandle = SavedStateHandle()
+        savedState: SavedStateHandle = SavedStateHandle(),
+        links: FakeHikeLinkRepository = FakeHikeLinkRepository()
     ) = HikeLibraryViewModel(
         hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
@@ -666,7 +689,7 @@ class HikeLibraryViewModelTest {
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
         mapFocusGate = gate,
-        hikeLinks = FakeHikeLinkRepository(),
+        hikeLinks = links,
         importLandings = landings,
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         savedState = savedState

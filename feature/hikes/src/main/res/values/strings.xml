@@ -191,12 +191,13 @@
     <string name="hike_link_creating">Creating Link…</string>
     <string name="hike_link_stop">Stop Sharing Link</string>
     <string name="hike_link_stop_title">Stop Sharing Link?</string>
-    <string name="hike_link_stop_body">The link stops working for everyone who has it.</string>
+    <string name="hike_link_stop_body">This applies to every version of this hike shared from this device.</string>
     <string name="hike_link_stop_confirm">Stop Sharing</string>
     <string name="hike_link_stopping">Stopping Link…</string>
     <string name="hike_link_stop_failed_title">Not every link is stopped yet.</string>
     <string name="hike_link_stop_failed_body">OpenHikes tries again the next time you open it.</string>
-    <string name="hike_link_delete_note">Any shared link to it stops working.</string>
+    <string name="hike_link_delete_note">Shared links may work until OpenHikes reaches the site and for up to five minutes after removal.</string>
+    <string name="hike_link_pending">Some shared links may still work. OpenHikes will retry removal when you reopen the app.</string>
     <string name="hike_link_no_route_title">This hike has no route to share.</string>
     <string name="hike_link_no_route_body">Record or import a route first.</string>
     <string name="hike_link_offline_body">Check your connection and try again.</string>

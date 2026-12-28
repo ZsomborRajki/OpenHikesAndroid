@@ -333,12 +333,13 @@
     <string name="hike_link_creating">Создание ссылки…</string>
     <string name="hike_link_stop">Закрыть доступ по ссылке</string>
     <string name="hike_link_stop_title">Закрыть доступ по ссылке?</string>
-    <string name="hike_link_stop_body">Ссылка перестанет работать у всех, у кого она есть.</string>
+    <string name="hike_link_stop_body">Это касается всех версий этого похода, которыми вы поделились с этого устройства.</string>
     <string name="hike_link_stop_confirm">Закрыть доступ</string>
     <string name="hike_link_stopping">Закрытие доступа…</string>
     <string name="hike_link_stop_failed_title">Доступ закрыт ещё не по всем ссылкам.</string>
     <string name="hike_link_stop_failed_body">OpenHikes повторит попытку, когда вы в следующий раз откроете приложение.</string>
-    <string name="hike_link_delete_note">Любая ссылка на него, которой вы поделились, перестанет работать.</string>
+    <string name="hike_link_delete_note">Ссылки могут работать, пока OpenHikes не свяжется с сайтом, и ещё до пяти минут после удаления.</string>
+    <string name="hike_link_pending">Некоторые ссылки могут по-прежнему работать. При следующем открытии OpenHikes снова попытается их удалить.</string>
     <string name="hike_link_no_route_title">У этого похода нет маршрута, которым можно поделиться.</string>
     <string name="hike_link_no_route_body">Сначала запишите или импортируйте маршрут.</string>
     <string name="hike_link_offline_body">Проверьте подключение и повторите попытку.</string>
