@@ -76,6 +76,9 @@ class ControlSaves<C : Any>(
      */
     val shownValues: Flow<Map<C, Boolean>> = state.map { it.shown() }.distinctUntilChanged()
 
+    /** The last confirmed value from the store or a completed save, never a pending tap. */
+    fun storedValue(control: C): Flow<Boolean?> = state.map { it.stored[control] }.distinctUntilChanged()
+
     /** What [control]'s switch shows now (see [shownValues]), or [unreported] when there is nothing to tell. */
     fun shownValue(control: C, unreported: Boolean): Boolean = state.value.shown()[control] ?: unreported
 
@@ -179,6 +182,7 @@ class ControlSaves<C : Any>(
                 ControlSaveOutcome.SAVED -> {
                     val caughtUp = current.stored[control] == enabled
                     current.copy(
+                        stored = current.stored + (control to enabled),
                         lastSave = current.lastSave + (control to token),
                         requests = if (caughtUp) {
                             current.requests - control

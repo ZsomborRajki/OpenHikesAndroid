@@ -1,5 +1,8 @@
 package app.openhikes.feature.hikes
 
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteTableLockedException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -107,6 +110,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -119,6 +123,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -268,17 +273,21 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     // ControlSaves owns the single cold read and restarts it after a successful Follow save.
     // Only the other consumers get replay, so an old snapshot can never confirm a new save.
-    private val hikeFlow = MutableSharedFlow<Hike?>(replay = 1)
+    private val hikeFlow = MutableSharedFlow<Hike?>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    // Check snapshot identity in constant time on Main, including when Back replays a prepared line.
+    private fun isCurrent(prepared: PreparedHike?): Boolean = prepared?.hike === hikeFlow.replayCache.lastOrNull()
 
     // Keep the hike and its profile together. An edit must never attach the new line with the
     // old profile, even if Back reveals this screen while the line is being measured.
     private val preparedHikeFlow = flow {
         var previous: PreparedHike? = null
-        hikeFlow.distinctUntilChanged().collect { hike ->
+        hikeFlow.collect { hike ->
             previous = hike?.let { prepareHike(it, previous) }
             emit(previous)
         }
     }.flowOn(defaultDispatcher)
+        .filter(::isCurrent)
         .onEach { prepared ->
             latestTintHex = prepared?.hike?.tintHex.orEmpty()
             latestProfile = prepared?.data?.profile
@@ -625,7 +634,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             combine(preparedHikeFlow, foreground) { prepared, key ->
                 prepared.takeIf { key == routeKey }
             }.distinctUntilChanged().collect { prepared ->
-                if (prepared != null && foreground.value == routeKey) {
+                // Back can reveal this entry after an edit was read but before its profile is ready.
+                if (prepared != null && foreground.value == routeKey && isCurrent(prepared)) {
                     trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile)
                 } else {
                     trailWalkController.detachForegroundHike(hikeId)
@@ -634,14 +644,15 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             combine(
-                preparedHikeFlow.map { it?.hike?.autoFollowEnabled ?: true }.distinctUntilChanged(),
+                preparedHikeFlow.map { it != null }.distinctUntilChanged(),
+                controlSaves.storedValue(HikeControl.FOLLOW_TRAIL),
                 trailWalkController.progressState
                     .map { progress ->
                         if (progress.followMarkerHikeId == hikeId) progress.followMarkerDistanceMeters else null
                     }
                     .distinctUntilChanged()
-            ) { autoFollow, followDistance ->
-                if (autoFollow) followDistance else null
+            ) { ready, autoFollow, followDistance ->
+                if (ready && autoFollow == true) followDistance else null
             }.collect { followDistance ->
                 if (followDistance != null) {
                     onScrubDistance(followDistance)
@@ -1304,8 +1315,13 @@ class HikeDetailViewModel @AssistedInject constructor(
             val follow = hikeRepository.observeHike(hikeId)
                 .retryWhen { cause, _ ->
                     // Keep the last snapshot while storage recovers. Only a successful null read means deletion.
-                    if (cause !is IOException) return@retryWhen false
-                    delay(HIKE_READ_RETRY_MILLIS)
+                    when (cause) {
+                        is IOException,
+                        is SQLiteDatabaseLockedException,
+                        is SQLiteTableLockedException,
+                        is SQLiteDiskIOException -> delay(HIKE_READ_RETRY_MILLIS)
+                        else -> return@retryWhen false
+                    }
                     true
                 }
                 .onEach(hikeFlow::emit)

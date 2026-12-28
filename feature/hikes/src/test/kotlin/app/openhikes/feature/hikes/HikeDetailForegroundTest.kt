@@ -36,6 +36,8 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWatchTrailSender
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import com.google.common.truth.Truth.assertThat
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -110,6 +112,35 @@ class HikeDetailForegroundTest {
         lower.clear()
         assertThat(walk.sessionState.value).isEqualTo(session)
         assertThat(walk.endCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun backWhileAChangedLineIsBeingMeasuredNeverAttachesTheEarlierLine() = runTest {
+        coordinator.syncBackStack(listOf(firstKey))
+        val lower = open(first)
+        advanceUntilIdle()
+        coordinator.syncBackStack(listOf(firstKey, secondKey))
+        val upper = open(second)
+        advanceUntilIdle()
+        assertThat(foreground).isEqualTo(second)
+        attachments.clear()
+
+        preparation.hold = true
+        repo.replaceRouteForTest(first.id, first.route.reversed())
+        advanceUntilIdle()
+        val latest = first.copy(route = first.route + RouteCoordinate(47.73, 12.85))
+        repo.restoreHikeForTest(latest)
+        advanceUntilIdle()
+        coordinator.syncBackStack(listOf(firstKey))
+        advanceUntilIdle()
+        assertThat(attachments).isEmpty()
+        assertThat(foreground).isNull()
+        upper.clear()
+        preparation.release()
+        advanceUntilIdle()
+        assertThat(attachments).containsExactly(first.id)
+        assertThat(foreground).isEqualTo(latest)
+        lower.clear()
     }
 
     @Test
@@ -217,6 +248,21 @@ class HikeDetailForegroundTest {
         assertThat(completions).isEqualTo(1)
     }
 
+    private val preparation = object : CoroutineDispatcher() {
+        var hold = false
+        private val waiting = mutableListOf<Pair<CoroutineContext, Runnable>>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (hold) waiting += context to block else mainDispatcherRule.testDispatcher.dispatch(context, block)
+        }
+
+        fun release() {
+            hold = false
+            waiting.forEach { (context, block) -> dispatch(context, block) }
+            waiting.clear()
+        }
+    }
+
     private fun open(hike: Hike) = ViewModelStore().apply { put("detail", createViewModel(hike)) }
 
     private fun createViewModel(hike: Hike, repository: HikeRepository = repo) = HikeDetailViewModel(
@@ -241,7 +287,7 @@ class HikeDetailForegroundTest {
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        defaultDispatcher = preparation,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),
         hikeLinks = FakeHikeLinkRepository(),
         watchTrailSender = FakeWatchTrailSender()

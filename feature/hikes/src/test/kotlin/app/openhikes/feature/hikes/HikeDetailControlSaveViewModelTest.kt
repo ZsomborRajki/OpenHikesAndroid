@@ -1,5 +1,8 @@
 package app.openhikes.feature.hikes
 
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteTableLockedException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
@@ -7,6 +10,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -37,6 +41,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,17 +49,21 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * The hike sheet's Follow This Trail and place Pins switches must agree with the stored choice
  * after a slow or superseded write and offer a retry when saving fails.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class HikeDetailControlSaveViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -182,10 +191,12 @@ class HikeDetailControlSaveViewModelTest {
                 override fun observeHike(hikeId: HikeId) = flow {
                     when (++attempts) {
                         1 -> throw IOException("Unavailable at open")
-                        2 -> {
+                        2 -> throw SQLiteDatabaseLockedException()
+                        3 -> throw SQLiteTableLockedException()
+                        4 -> {
                             emit(hike)
                             failRead.await()
-                            throw IOException("Interrupted after loading")
+                            throw SQLiteDiskIOException("Interrupted after loading")
                         }
                         else -> emitAll(repo.observeHike(hikeId))
                     }
@@ -206,7 +217,49 @@ class HikeDetailControlSaveViewModelTest {
             val recovered = expectMostRecentItem()
             assertThat(recovered.hike?.autoFollowEnabled).isFalse()
             assertThat(recovered.followSwitchShows()).isFalse()
-            assertThat(attempts).isEqualTo(3)
+            assertThat(attempts).isEqualTo(5)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun markerUsesTheSavedChoiceWhileTheLatestReadIsStillWaiting() = runTest {
+        val readBack = CompletableDeferred<Unit>()
+        var reads = 0
+        lateinit var detail: HikeDetailViewModel
+        detail = createViewModel(
+            applicationScope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+            hikeRepository = object : HikeRepository by repo {
+                override fun observeHike(hikeId: HikeId) = flow {
+                    when (++reads) {
+                        2 -> {
+                            val off = repo.observeHike(hikeId).first()
+                            // Save On inline, then deliver the queued Off before the reader is cancelled.
+                            detail.onWalkAction(HikeWalkAction.SetAutoFollow(true)) { _, _ -> }
+                            emit(off)
+                        }
+                        else -> {
+                            if (reads > 2) readBack.await()
+                            emit(repo.observeHike(hikeId).first())
+                        }
+                    }
+                }
+            }
+        )
+        detail.uiState.test {
+            advanceUntilIdle()
+            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(reads).isEqualTo(3)
+            assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
+            assertThat(expectMostRecentItem().followSwitchShows()).isTrue()
+            walkController.setProgress(
+                TrailWalkProgressState(followMarkerHikeId = hike.id, followMarkerDistanceMeters = 55.0)
+            )
+            advanceUntilIdle()
+            assertThat(detail.scrubDistanceMeters.value).isEqualTo(55.0)
+            readBack.complete(Unit)
+            advanceUntilIdle()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -470,7 +523,8 @@ class HikeDetailControlSaveViewModelTest {
     private fun createViewModel(
         hikeRepository: HikeRepository = repo,
         userSettingsRepository: UserSettingsRepository = settings,
-        trailWalkController: FakeTrailWalkController = walkController
+        trailWalkController: FakeTrailWalkController = walkController,
+        applicationScope: CoroutineScope = TestScope(mainDispatcherRule.testDispatcher)
     ): HikeDetailViewModel = HikeDetailViewModel(
         savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
@@ -494,7 +548,7 @@ class HikeDetailControlSaveViewModelTest {
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
-        applicationScope = TestScope(mainDispatcherRule.testDispatcher),
+        applicationScope = applicationScope,
         hikeLinks = FakeHikeLinkRepository(),
         watchTrailSender = FakeWatchTrailSender()
     )

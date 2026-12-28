@@ -50,8 +50,10 @@ class ControlSavesTest {
         saves.onStored(Control.FOLLOW, false)
 
         saves.save(Control.FOLLOW, true)
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isFalse()
         write.complete(ControlSaveOutcome.SAVED)
         advanceUntilIdle()
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isTrue()
         saves.onStored(Control.FOLLOW, true)
 
         assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true).inOrder()
