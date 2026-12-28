@@ -63,7 +63,8 @@ OpenHikes’s `OpenHikesUITests`:
    - **In CI:** the `instrumented` job in `.github/workflows/ci.yml` runs
      `pixelPhoneApi36DebugAndroidTest` and `pixelTabletApi36DebugAndroidTest`
      on separate KVM-enabled `ubuntu-latest` runners for every pull request and
-     push to `main`, in parallel with `verify`. A failing journey or
+     push to `main`, in parallel with `verify`. Each module with `src/androidTest`
+     must execute at least one test on each device. A failing journey or
      accessibility check fails that device’s check and is listed in the job
      summary; reports, JUnit XML, and per-test logcat upload as the
      `instrumented-<device>` artifact, with each device's whole log under
@@ -206,7 +207,8 @@ time, and only in that build. Two journeys therefore launch it.
   emulator boots, and runs both release journeys after the debug journeys,
   even when one of those failed, once the debug journeys' emulator is gone
   (`.github/scripts/stop-lingering-emulator.sh` ends it if it lingers, and
-  fails the step if it cannot). Its result joins the job summary, and on
+  fails the step if it cannot). Both cases named by the release boundary
+  check must run and pass. Their results join the job summary, and on
   failure the R8 mapping uploads as the `release-journey-r8-mapping` artifact.
   The watch's release build is built but never launched, since it has no
   managed device.
