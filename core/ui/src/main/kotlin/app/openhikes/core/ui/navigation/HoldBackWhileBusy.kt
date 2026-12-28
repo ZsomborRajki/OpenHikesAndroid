@@ -30,6 +30,7 @@ fun HoldBackWhileBusy(
     onBackRequestTaken: () -> Unit,
     hasChanges: Boolean = false
 ) {
+    val requestActive = LocalBackRequestActive.current
     val currentHasQuestion by rememberUpdatedState(hasQuestion)
     val currentOnBack by rememberUpdatedState(onBack)
     val currentOnBackRequestTaken by rememberUpdatedState(onBackRequestTaken)
@@ -40,7 +41,9 @@ fun HoldBackWhileBusy(
             onDismissRequest = onBackRequestTaken,
             title = { Text(stringResource(R.string.form_discard_changes)) },
             confirmButton = {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.activity_stop_discard)) }
+                TextButton(onClick = { if (requestActive()) onBack() }) {
+                    Text(stringResource(R.string.activity_stop_discard))
+                }
             },
             dismissButton = {
                 TextButton(onClick = onBackRequestTaken) { Text(stringResource(R.string.form_keep_editing)) }
@@ -50,7 +53,7 @@ fun HoldBackWhileBusy(
     }
     // Keyed on the question too: work that starts and stops between two frames changes nothing else.
     LaunchedEffect(isBackRequested, isBusy, hasQuestion) {
-        if (canLeave) {
+        if (canLeave && requestActive()) {
             if (currentHasQuestion) currentOnBackRequestTaken() else currentOnBack()
         }
     }

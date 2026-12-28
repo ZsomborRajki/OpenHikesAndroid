@@ -183,7 +183,7 @@ class QuickSettingsRecordingCoordinatorTest {
 
         val outcome = coordinator.toggleRecording()
 
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation)
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("rec-1"))
         assertThat(recording.state.value.isActive).isTrue()
     }
 
@@ -196,7 +196,7 @@ class QuickSettingsRecordingCoordinatorTest {
 
         val outcome = coordinator.toggleRecording()
 
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation)
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("rec-1"))
         assertThat(recording.state.value.isActive).isTrue()
     }
 
@@ -210,20 +210,54 @@ class QuickSettingsRecordingCoordinatorTest {
 
         val firstTap = coordinator.toggleRecording()
 
-        assertThat(firstTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
+        assertThat(firstTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry("rec-1"))
         assertThat(recording.state.value.sessionId).isEqualTo("rec-1")
-        assertThat(coordinator.currentPresentation(storedSnapshot = null).controlState)
-            .isEqualTo(HikeRecordingControlState.SAVE_FAILED)
+        val retry = coordinator.currentPresentation(storedSnapshot = null)
+        assertThat(retry.controlState).isEqualTo(HikeRecordingControlState.SAVE_FAILED)
 
-        val secondTap = coordinator.toggleRecording()
+        val secondTap = coordinator.toggleRecording(retry.controlState, retry.sessionId)
 
-        assertThat(secondTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
+        assertThat(secondTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry("rec-1"))
         assertThat(recording.stopCount).isEqualTo(1)
         assertThat(recording.state.value.canRetrySave).isTrue()
 
         assertThat(recording.retrySave().isSuccess).isTrue()
         assertThat(coordinator.currentPresentation(storedSnapshot = null).controlState)
             .isEqualTo(HikeRecordingControlState.IDLE)
+        assertThat(coordinator.toggleRecording(retry.controlState, retry.sessionId))
+            .isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+    }
+
+    @Test
+    fun staleRetrySaveNeverStopsAnActiveRecording() = runTest {
+        val recording = TileRecordingFake().apply { nextStopStep = RecordingStopStep.ASK_NAME }
+        val coordinator = createCoordinator(recording = recording)
+        recording.start()
+        val active = recording.state.value
+
+        assertThat(coordinator.toggleRecording(HikeRecordingControlState.SAVE_FAILED, "rec-old"))
+            .isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(coordinator.toggleRecording(HikeRecordingControlState.SAVE_FAILED, active.sessionId))
+            .isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(recording.stopCount).isEqualTo(0)
+        assertThat(recording.state.value).isEqualTo(active)
+    }
+
+    @Test
+    fun retrySaveRequiresTheIdOfTheFailedRecording() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.ASK_NAME
+        recording.failNextFinalSave = true
+        assertThat(coordinator.toggleRecording()).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry("rec-1"))
+        val failed = recording.state.value
+
+        assertThat(coordinator.toggleRecording(HikeRecordingControlState.SAVE_FAILED, "rec-old"))
+            .isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(coordinator.toggleRecording(HikeRecordingControlState.SAVE_FAILED, null))
+            .isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(recording.state.value).isEqualTo(failed)
     }
 
     @Test

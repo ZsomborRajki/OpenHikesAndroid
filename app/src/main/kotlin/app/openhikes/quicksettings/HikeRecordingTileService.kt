@@ -13,6 +13,7 @@ import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.HikeRecordingTilePresentation
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -37,6 +38,7 @@ class HikeRecordingTileService : TileService() {
     private var serviceScope: CoroutineScope? = null
     private var listeningJob: Job? = null
     private var lastAppliedPresentation: HikeRecordingTilePresentation? = null
+    private var refreshGeneration = 0L
     internal var lastClickJob: Job? = null
         private set
 
@@ -77,26 +79,33 @@ class HikeRecordingTileService : TileService() {
         // What the hiker tapped is what was drawn now: the tile may redraw while the device waits
         // to be unlocked, and a Stop must never act as the Start drawn after it.
         val presented = lastAppliedPresentation
-        if (isLocked) {
+        if (presented == null) {
+            // SystemUI can still show the previous service's tile. A refresh cannot tell us
+            // which action was tapped, so redraw without queuing a command behind unlock.
+            lastClickJob = serviceScope?.launch { refreshTileFromStore() }
+        } else if (isLocked) {
             unlockAndRun { performToggleClick(presented) }
         } else {
             performToggleClick(presented)
         }
     }
 
-    private fun performToggleClick(presented: HikeRecordingTilePresentation?) {
+    private fun performToggleClick(presented: HikeRecordingTilePresentation) {
         lastClickJob = serviceScope?.launch {
             handleToggleOutcome(
                 entryPoint.quickSettingsCoordinator().toggleRecording(
-                    presentedControlState = presented?.controlState,
-                    presentedSessionId = presented?.sessionId
+                    presentedControlState = presented.controlState,
+                    presentedSessionId = presented.sessionId
                 )
             )
         }
     }
 
-    internal suspend fun refreshTileFromStore() {
-        val stored = entryPoint.widgetSnapshotStore().loadRecording()
+    internal suspend fun refreshTileFromStore(store: WidgetSnapshotStore = entryPoint.widgetSnapshotStore()) {
+        // A click and the listener can read concurrently. Never redraw from an older read.
+        val generation = ++refreshGeneration
+        val stored = store.loadRecording()
+        if (generation != refreshGeneration) return
         applyPresentation(entryPoint.quickSettingsCoordinator().currentPresentation(stored))
     }
 
@@ -105,7 +114,6 @@ class HikeRecordingTileService : TileService() {
     }
 
     internal fun applyPresentation(presentation: HikeRecordingTilePresentation) {
-        lastAppliedPresentation = presentation
         val controlState = presentation.controlState
         val tile = qsTile ?: return
         when (controlState) {
@@ -146,6 +154,7 @@ class HikeRecordingTileService : TileService() {
             }
         }
         tile.updateTile()
+        lastAppliedPresentation = presentation
     }
 
     internal suspend fun handleToggleOutcome(outcome: QuickSettingsToggleOutcome) {
@@ -166,9 +175,10 @@ class HikeRecordingTileService : TileService() {
                 requestCode = REQUEST_CODE_WALK_CONFLICT
             )
 
-            QuickSettingsToggleOutcome.NeedsDiscardConfirmation -> launchCommandFromTile(
+            is QuickSettingsToggleOutcome.NeedsDiscardConfirmation -> launchCommandFromTile(
                 command = QuickSettingsCommand.STOP_DISCARD_PROMPT,
-                requestCode = REQUEST_CODE_STOP_DISCARD
+                requestCode = REQUEST_CODE_STOP_DISCARD,
+                target = LiveUpdateActionTarget.Recording(outcome.sessionId)
             )
 
             // Not saved, though Stop from the shade saves: the recording screen says why, and that
@@ -181,22 +191,33 @@ class HikeRecordingTileService : TileService() {
                 )
             }
 
-            // OPEN_SAVE_RETRY only opens the recording screen. It shows the recorder's failure
-            // even when Stop failed before a save could be prepared.
-            is QuickSettingsToggleOutcome.Failed,
-            QuickSettingsToggleOutcome.NeedsSaveRetry,
-            QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
+            is QuickSettingsToggleOutcome.NeedsSaveRetry -> {
                 refreshTileFromStore()
                 launchCommandFromTile(
                     command = QuickSettingsCommand.OPEN_SAVE_RETRY,
-                    requestCode = REQUEST_CODE_SAVE_RETRY
+                    requestCode = REQUEST_CODE_SAVE_RETRY,
+                    target = LiveUpdateActionTarget.Recording(outcome.sessionId)
+                )
+            }
+
+            // Even when Stop failed before a save could be prepared, show the recorder's failure.
+            is QuickSettingsToggleOutcome.Failed,
+            QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
+                refreshTileFromStore()
+                launchCommandFromTile(
+                    command = QuickSettingsCommand.OPEN_RECORDING_FAILURE,
+                    requestCode = REQUEST_CODE_RECORDING_FAILURE
                 )
             }
         }
     }
 
-    internal fun buildCommandPendingIntent(command: QuickSettingsCommand, requestCode: Int): PendingIntent {
-        val intent = QuickSettingsCommandActivity.createIntent(this, command).apply {
+    internal fun buildCommandPendingIntent(
+        command: QuickSettingsCommand,
+        requestCode: Int,
+        target: LiveUpdateActionTarget.Recording? = null
+    ): PendingIntent {
+        val intent = QuickSettingsCommandActivity.createIntent(this, command, target).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return PendingIntent.getActivity(
@@ -207,8 +228,12 @@ class HikeRecordingTileService : TileService() {
         )
     }
 
-    private fun launchCommandFromTile(command: QuickSettingsCommand, requestCode: Int) {
-        startActivityAndCollapse(buildCommandPendingIntent(command, requestCode))
+    private fun launchCommandFromTile(
+        command: QuickSettingsCommand,
+        requestCode: Int,
+        target: LiveUpdateActionTarget.Recording? = null
+    ) {
+        startActivityAndCollapse(buildCommandPendingIntent(command, requestCode, target))
     }
 
     @EntryPoint
@@ -228,5 +253,6 @@ class HikeRecordingTileService : TileService() {
         const val REQUEST_CODE_STOP_DISCARD = 4103
         const val REQUEST_CODE_SAVE_RETRY = 4104
         const val REQUEST_CODE_SHOW_KEPT_RECORDING = 4105
+        const val REQUEST_CODE_RECORDING_FAILURE = 4106
     }
 }

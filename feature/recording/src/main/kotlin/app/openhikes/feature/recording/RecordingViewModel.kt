@@ -13,6 +13,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingScreenSeen
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.location.settleLaunchRecovery
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
@@ -189,14 +190,15 @@ class RecordingViewModel @Inject constructor(
             )
         }
     ) { session, settings, launchConfig, (dialog, keptCard, locationRequest), extras ->
+        val askedHere = dialog.askedStopSessionId == session.sessionId
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
             keepScreenAwake = settings.keepScreenAwake,
             isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
-            stopDialogStep = dialog.stopDialogStep,
+            stopDialogStep = dialog.stopDialogStep.takeIf { askedHere && session.isStoppable },
             offeredTitle = dialog.offeredTitle,
-            showDiscardDialog = dialog.showDiscardDialog,
+            showDiscardDialog = askedHere && dialog.showDiscardDialog,
             savedHikeId = dialog.savedHikeId,
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
@@ -256,10 +258,11 @@ class RecordingViewModel @Inject constructor(
 
     private fun observeStopRequests() {
         viewModelScope.launch {
-            recordingEntryCoordinator.pendingStopPrompt.collect { requested ->
-                if (requested) settleLaunchRecovery()
-                if (requested && recordingEntryCoordinator.consumeStopPrompt()) {
-                    handleStopRequested()
+            recordingEntryCoordinator.pendingStopPrompt.collect { sessionId ->
+                if (sessionId == null) return@collect
+                settleLaunchRecovery()
+                if (recordingEntryCoordinator.consumeStopPrompt(sessionId)) {
+                    handleStopRequested(endsEmptyRecording = false, expectedSessionId = sessionId)
                 }
             }
         }
@@ -273,18 +276,8 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    /**
-     * A Stop asked for from outside the app (a shortcut, the tile) can land on a cold launch,
-     * before the shell restores the interrupted recording from its journal. The request stays
-     * queued until that restore has run, here if it has not yet, so the question is asked about
-     * the recording that comes back rather than dropped against an idle recorder.
-     */
     private suspend fun settleLaunchRecovery() {
-        val current = recordingController.state.value
-        val awaitsRecovery = !launchConfigHolder.current.value.disableAutomaticRecovery &&
-            current.phase == RecordingPhase.IDLE &&
-            current.sessionId == null
-        if (awaitsRecovery) recordingController.recoverOpenSession()
+        recordingController.settleLaunchRecovery(launchConfigHolder.current.value.disableAutomaticRecovery)
     }
 
     override fun onCleared() {
@@ -351,7 +344,9 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.RequestDiscard -> {
                 val sessionId = recordingController.state.value.sessionId
                 if (sessionId != null) {
-                    dialogState.update { it.copy(showDiscardDialog = true, askedStopSessionId = sessionId) }
+                    dialogState.update {
+                        it.copy(stopDialogStep = null, showDiscardDialog = true, askedStopSessionId = sessionId)
+                    }
                 }
             }
             RecordingAction.ConfirmDiscard -> confirmDiscard()
@@ -521,11 +516,14 @@ class RecordingViewModel @Inject constructor(
     }
 
     /**
-     * Asks the recorder what Stop comes to and puts that question up. [endsEmptyRecording] is off
-     * for a Stop that arrived over an exported link, which may ask but never end a recording itself.
+     * Only the screen's own Stop can end an empty recording. A link or delayed tile prompt
+     * can ask the current question, even if the recording has grown a line since the tap.
      */
-    private fun handleStopRequested(endsEmptyRecording: Boolean = true) {
-        val expectedSessionId = recordingController.state.value.sessionId ?: return
+    private fun handleStopRequested(
+        endsEmptyRecording: Boolean = true,
+        expectedSessionId: String? = recordingController.state.value.sessionId
+    ) {
+        if (expectedSessionId == null) return
         viewModelScope.launch {
             val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
             when (decision.step) {
@@ -560,6 +558,7 @@ class RecordingViewModel @Inject constructor(
         if (recordingController.state.value.sessionId == sessionId) {
             dialogState.update {
                 it.copy(
+                    showDiscardDialog = false,
                     stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
                     askedStopSessionId = sessionId
                 )
@@ -573,6 +572,7 @@ class RecordingViewModel @Inject constructor(
             stopName.value = title
             dialogState.update {
                 it.copy(
+                    showDiscardDialog = false,
                     stopDialogStep = RecordingStopStep.ASK_NAME,
                     offeredTitle = title,
                     askedStopSessionId = sessionId

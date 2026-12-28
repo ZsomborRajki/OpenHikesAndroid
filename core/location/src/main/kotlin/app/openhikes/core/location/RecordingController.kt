@@ -110,6 +110,10 @@ data class RecordingSessionState(
     val isRunning: Boolean
         get() = isCapturingFixes && isLocationConfirmed
 
+    /** A delayed Retry Save may only open the failed recording the hiker saw. */
+    fun needsSaveRetry(expectedSessionId: String): Boolean =
+        phase == RecordingPhase.FAILED && canRetrySave && sessionId == expectedSessionId
+
     val isStoppable: Boolean
         get() = isActive && phase.isStoppable
 
