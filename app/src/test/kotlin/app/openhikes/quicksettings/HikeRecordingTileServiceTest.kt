@@ -11,6 +11,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.location.HikeReminderResumeScreen
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrackJournal
@@ -18,7 +19,9 @@ import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRecordingControlState
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -232,6 +235,22 @@ class HikeRecordingTileServiceTest {
         service.idleUntil { service.qsTile.state == Tile.STATE_INACTIVE }
         assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
 
+        service.onStopListening()
+    }
+
+    @Test
+    fun aLaterDiscardQuestionCannotRetargetAnEarlierPendingIntent(): Unit = runBlocking {
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val launches = Shadow.extract<LaunchCapturingShadowTileService>(service).launchedPendingIntents
+
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("first"))
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("second"))
+
+        assertThat(launches.map { it.launchedCommand() })
+            .containsExactly(QuickSettingsCommand.STOP_DISCARD_PROMPT, QuickSettingsCommand.STOP_DISCARD_PROMPT)
+        assertThat(launches.map { HikeReminderResumeScreen.targetOf(Shadows.shadowOf(it).savedIntent) })
+            .containsExactly(LiveUpdateActionTarget.Recording("first"), LiveUpdateActionTarget.Recording("second"))
+            .inOrder()
         service.onStopListening()
     }
 

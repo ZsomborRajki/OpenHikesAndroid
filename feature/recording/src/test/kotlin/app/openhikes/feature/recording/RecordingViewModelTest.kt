@@ -372,6 +372,64 @@ class RecordingViewModelTest {
         }
     }
 
+    @Test
+    fun aDelayedTileQuestionLeavesTheNextRecordingAlone() = runTest {
+        val controller = FakeRecordingController()
+        val entry = RecordingEntryCoordinator()
+        controller.start()
+        controller.holdsKeepsakesForStop = true
+        val decision = checkNotNull(controller.settledStopDecision())
+        assertThat(decision.step).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+        entry.requestStopPrompt(decision.sessionId)
+        controller.discard()
+        controller.holdsKeepsakesForStop = false
+        controller.start()
+        val nextId = checkNotNull(controller.state.value.sessionId)
+        assertThat(nextId).isNotEqualTo(decision.sessionId)
+
+        coldLaunchViewModel(controller, entry).uiState.test {
+            advanceUntilIdle()
+            assertThat(entry.pendingStopPrompt.value).isNull()
+            assertThat(controller.state.value.sessionId).isEqualTo(nextId)
+            assertThat(expectMostRecentItem().stopDialogStep).isNull()
+
+            // The replacement recording must not get the earlier recording's question either.
+            controller.holdsKeepsakesForStop = true
+            entry.requestStopPrompt(decision.sessionId)
+            advanceUntilIdle()
+            assertThat(entry.pendingStopPrompt.value).isNull()
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aTileQuestionForTheRestoredRecordingOnlyAsksEvenIfItBecomesEmpty() = runTest {
+        val controller = FakeRecordingController().apply {
+            holdsKeepsakesForStop = true
+            sessionRecoveredAtLaunch = RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "rec-cold")
+        }
+        val entry = RecordingEntryCoordinator()
+        entry.requestStopPrompt("rec-cold")
+        val screen = coldLaunchViewModel(controller, entry)
+
+        screen.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            assertThat(entry.pendingStopPrompt.value).isNull()
+            screen.onAction(RecordingAction.DismissStopDialog)
+
+            entry.requestStopPrompt("rec-cold")
+            controller.holdsKeepsakesForStop = false
+            advanceUntilIdle()
+            assertThat(entry.pendingStopPrompt.value).isNull()
+            assertThat(expectMostRecentItem().stopDialogStep).isNull()
+            assertThat(controller.state.value.sessionId).isEqualTo("rec-cold")
+            assertThat(controller.discardCount).isEqualTo(0)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun coldLaunchViewModel(controller: FakeRecordingController, entryCoordinator: RecordingEntryCoordinator) =
         RecordingViewModel(
             recordingController = controller,

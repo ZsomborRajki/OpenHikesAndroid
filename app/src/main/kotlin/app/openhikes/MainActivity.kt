@@ -38,6 +38,7 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.TrailWidgetDeepLink
@@ -282,7 +283,11 @@ class MainActivity : ComponentActivity() {
         when (pending.command) {
             QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
-                recordingEntryCoordinator.requestStopPrompt()
+                val target = pending.target as? LiveUpdateActionTarget.Recording ?: return
+                // A cold launch can still restore the target. The screen checks again after recovery.
+                val recording = recordingController.state.value
+                if (recording.recoverySettled && recording.sessionId != target.sessionId) return
+                recordingEntryCoordinator.requestStopPrompt(target.sessionId)
                 openRecordingRequestCount += 1
             }
             // The recording screen shows the failed save with Retry Save and Discard, or the

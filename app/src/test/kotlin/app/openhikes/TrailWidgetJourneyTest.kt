@@ -21,6 +21,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.EditedLine
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingPhase
@@ -175,8 +176,18 @@ class TrailWidgetJourneyTest {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             recordTwoWalkedFixes()
 
+            // A delayed question for a previous recording should not even open this one's screen.
+            launchQuickSettingsTrampoline(
+                QuickSettingsCommand.STOP_DISCARD_PROMPT,
+                LiveUpdateActionTarget.Recording("previous")
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+
             // Launch non-exported trampoline Activity just like the Quick Settings PendingIntent does.
-            launchQuickSettingsTrampoline(QuickSettingsCommand.STOP_DISCARD_PROMPT)
+            launchQuickSettingsTrampoline(
+                QuickSettingsCommand.STOP_DISCARD_PROMPT,
+                LiveUpdateActionTarget.Recording(checkNotNull(recordingController.state.value.sessionId))
+            )
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG),
@@ -402,10 +413,11 @@ class TrailWidgetJourneyTest {
         )
     }
 
-    private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand) {
+    private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand, target: LiveUpdateActionTarget? = null) {
         val trampolineIntent = QuickSettingsCommandActivity.createIntent(
             ApplicationProvider.getApplicationContext(),
-            command
+            command,
+            target
         )
         val controller = Robolectric.buildActivity(QuickSettingsCommandActivity::class.java, trampolineIntent).create()
         val activity = controller.get()

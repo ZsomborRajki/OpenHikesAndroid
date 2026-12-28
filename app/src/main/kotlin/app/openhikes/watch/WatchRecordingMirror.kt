@@ -237,7 +237,7 @@ class WatchRecordingMirror @Inject constructor(
         QuickSettingsToggleOutcome.StoppedKept -> WatchCommandRefusal.KEPT_UNSAVED
         QuickSettingsToggleOutcome.BusyFinishing -> WatchCommandRefusal.BUSY_FINISHING
         QuickSettingsToggleOutcome.RecordingChanged -> WatchCommandRefusal.RECORDING_CHANGED
-        QuickSettingsToggleOutcome.NeedsDiscardConfirmation,
+        is QuickSettingsToggleOutcome.NeedsDiscardConfirmation,
         QuickSettingsToggleOutcome.NeedsSaveRetry,
         QuickSettingsToggleOutcome.NeedsDiscardRetry,
         QuickSettingsToggleOutcome.NeedsForegroundStart,

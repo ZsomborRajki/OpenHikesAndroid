@@ -258,11 +258,12 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.NeedsDiscardRetry
             is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
                 RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
-                RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+                RecordingStopStep.CONFIRM_DISCARD ->
+                    QuickSettingsToggleOutcome.NeedsDiscardConfirmation(decision.sessionId)
                 RecordingStopStep.END_EMPTY -> QuickSettingsToggleOutcome.BusyFinishing
             }
         }
-        RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+        RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation(decision.sessionId)
     }
 
     /**

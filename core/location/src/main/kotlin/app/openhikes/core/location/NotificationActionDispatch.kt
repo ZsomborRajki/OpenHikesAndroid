@@ -5,6 +5,10 @@ import android.net.Uri
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LiveUpdateActionTarget
 
+/** Names the outing in both the extras and the identity of a notification or tile pending intent. */
+fun Intent.withOutingTarget(target: LiveUpdateActionTarget): Intent =
+    NotificationActionDispatch.writeTarget(this, target)
+
 /**
  * How a notification action (Pause, Resume, Not Now) names the outing it was shown for, and what
  * delivering it does.

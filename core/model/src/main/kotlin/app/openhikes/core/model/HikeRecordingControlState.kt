@@ -77,7 +77,7 @@ sealed interface QuickSettingsToggleOutcome {
 
     data object NeedsWalkEndConfirmation : QuickSettingsToggleOutcome
 
-    data object NeedsDiscardConfirmation : QuickSettingsToggleOutcome
+    data class NeedsDiscardConfirmation(val sessionId: String) : QuickSettingsToggleOutcome
 
     /**
      * The recording's final save failed and its draft is kept for a retry; the tile opens the

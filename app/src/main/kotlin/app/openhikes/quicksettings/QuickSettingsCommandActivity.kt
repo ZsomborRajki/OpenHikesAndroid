@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import app.openhikes.MainActivity
 import app.openhikes.core.location.HikeReminderResumeScreen
+import app.openhikes.core.location.withOutingTarget
 import app.openhikes.core.model.LiveUpdateActionTarget
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -116,9 +117,13 @@ class QuickSettingsCommandActivity : ComponentActivity() {
     companion object {
         const val EXTRA_COMMAND = "app.openhikes.quicksettings.extra.COMMAND"
 
-        fun createIntent(context: Context, command: QuickSettingsCommand): Intent =
-            Intent(context, QuickSettingsCommandActivity::class.java).apply {
-                putExtra(EXTRA_COMMAND, command.wireValue)
-            }
+        fun createIntent(
+            context: Context,
+            command: QuickSettingsCommand,
+            target: LiveUpdateActionTarget? = null
+        ): Intent = Intent(context, QuickSettingsCommandActivity::class.java).apply {
+            putExtra(EXTRA_COMMAND, command.wireValue)
+            if (target != null) withOutingTarget(target)
+        }
     }
 }

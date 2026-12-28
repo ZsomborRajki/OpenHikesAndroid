@@ -256,10 +256,11 @@ class RecordingViewModel @Inject constructor(
 
     private fun observeStopRequests() {
         viewModelScope.launch {
-            recordingEntryCoordinator.pendingStopPrompt.collect { requested ->
-                if (requested) settleLaunchRecovery()
-                if (requested && recordingEntryCoordinator.consumeStopPrompt()) {
-                    handleStopRequested()
+            recordingEntryCoordinator.pendingStopPrompt.collect { sessionId ->
+                if (sessionId == null) return@collect
+                settleLaunchRecovery()
+                if (recordingEntryCoordinator.consumeStopPrompt(sessionId)) {
+                    handleStopRequested(endsEmptyRecording = false, expectedSessionId = sessionId)
                 }
             }
         }
@@ -523,11 +524,14 @@ class RecordingViewModel @Inject constructor(
     }
 
     /**
-     * Asks the recorder what Stop comes to and puts that question up. [endsEmptyRecording] is off
-     * for a Stop that arrived over an exported link, which may ask but never end a recording itself.
+     * Only the screen's own Stop can end an empty recording. A link or delayed tile prompt
+     * can ask the current question, even if the recording has grown a line since the tap.
      */
-    private fun handleStopRequested(endsEmptyRecording: Boolean = true) {
-        val expectedSessionId = recordingController.state.value.sessionId ?: return
+    private fun handleStopRequested(
+        endsEmptyRecording: Boolean = true,
+        expectedSessionId: String? = recordingController.state.value.sessionId
+    ) {
+        if (expectedSessionId == null) return
         viewModelScope.launch {
             val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
             when (decision.step) {

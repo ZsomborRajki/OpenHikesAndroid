@@ -183,7 +183,7 @@ class QuickSettingsRecordingCoordinatorTest {
 
         val outcome = coordinator.toggleRecording()
 
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation)
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("rec-1"))
         assertThat(recording.state.value.isActive).isTrue()
     }
 
@@ -196,7 +196,7 @@ class QuickSettingsRecordingCoordinatorTest {
 
         val outcome = coordinator.toggleRecording()
 
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation)
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("rec-1"))
         assertThat(recording.state.value.isActive).isTrue()
     }
 

@@ -13,6 +13,7 @@ import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.HikeRecordingTilePresentation
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -166,9 +167,10 @@ class HikeRecordingTileService : TileService() {
                 requestCode = REQUEST_CODE_WALK_CONFLICT
             )
 
-            QuickSettingsToggleOutcome.NeedsDiscardConfirmation -> launchCommandFromTile(
+            is QuickSettingsToggleOutcome.NeedsDiscardConfirmation -> launchCommandFromTile(
                 command = QuickSettingsCommand.STOP_DISCARD_PROMPT,
-                requestCode = REQUEST_CODE_STOP_DISCARD
+                requestCode = REQUEST_CODE_STOP_DISCARD,
+                target = LiveUpdateActionTarget.Recording(outcome.sessionId)
             )
 
             // Not saved, though Stop from the shade saves: the recording screen says why, and that
@@ -195,8 +197,12 @@ class HikeRecordingTileService : TileService() {
         }
     }
 
-    internal fun buildCommandPendingIntent(command: QuickSettingsCommand, requestCode: Int): PendingIntent {
-        val intent = QuickSettingsCommandActivity.createIntent(this, command).apply {
+    internal fun buildCommandPendingIntent(
+        command: QuickSettingsCommand,
+        requestCode: Int,
+        target: LiveUpdateActionTarget.Recording? = null
+    ): PendingIntent {
+        val intent = QuickSettingsCommandActivity.createIntent(this, command, target).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return PendingIntent.getActivity(
@@ -207,8 +213,12 @@ class HikeRecordingTileService : TileService() {
         )
     }
 
-    private fun launchCommandFromTile(command: QuickSettingsCommand, requestCode: Int) {
-        startActivityAndCollapse(buildCommandPendingIntent(command, requestCode))
+    private fun launchCommandFromTile(
+        command: QuickSettingsCommand,
+        requestCode: Int,
+        target: LiveUpdateActionTarget.Recording? = null
+    ) {
+        startActivityAndCollapse(buildCommandPendingIntent(command, requestCode, target))
     }
 
     @EntryPoint
