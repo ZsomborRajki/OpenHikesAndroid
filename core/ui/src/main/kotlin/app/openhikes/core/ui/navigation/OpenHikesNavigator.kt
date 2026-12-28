@@ -41,22 +41,36 @@ class OpenHikesNavigator(
 ) {
     private var savedReturnDepth by returnDepthState
 
-    // A one-session request must never be restored as an unconditional Back after a restart.
-    // If its owner changes while a form asks, do not hand Back to the next form underneath.
-    private data class GuardedReturn(val depth: Int, val isCurrent: () -> Boolean)
+    /** Valid only for one outside request. A form can hold the request until its target changes. */
+    interface ReturnGuard {
+        fun isCurrent(): Boolean
 
-    private var guardedReturn by mutableStateOf<GuardedReturn?>(null)
+        fun finish(reached: Boolean)
+    }
+
+    // Only ordinary returns save a bare depth. A guarded request is saved by its owner, which
+    // must revalidate it against the restored stack before it can ask any form to close.
+    var returnGuard by mutableStateOf<ReturnGuard?>(null)
+        private set
+    private var guardedDepth by mutableIntStateOf(0)
     private var returnDepth: Int
-        get() = guardedReturn?.let { if (it.isCurrent()) it.depth else 0 } ?: savedReturnDepth
+        get() = returnGuard?.let { if (it.isCurrent()) guardedDepth else 0 } ?: savedReturnDepth
         set(value) {
-            val guarded = guardedReturn
-            if (value == 0 || guarded == null) {
-                guardedReturn = null
-                savedReturnDepth = value
-            } else {
-                guardedReturn = guarded.copy(depth = value)
-            }
+            if (value == 0) finishGuard(reached = false)
+            if (returnGuard == null) savedReturnDepth = value else guardedDepth = value
         }
+
+    /** Withdraw only this request, even when a newer one has arrived in the meantime. */
+    fun cancelReturn(guard: ReturnGuard) {
+        if (returnGuard === guard) returnDepth = 0
+    }
+
+    private fun finishGuard(reached: Boolean) {
+        val guard = returnGuard ?: return
+        returnGuard = null
+        guardedDepth = 0
+        guard.finish(reached && guard.isCurrent())
+    }
 
     val currentRoute: NavKey?
         get() = backStack.lastOrNull()
@@ -92,15 +106,19 @@ class OpenHikesNavigator(
      * A screen that may hold Back ([HoldsBackRoute]) is handed it instead, in [backRequestedOn],
      * with [route] left underneath. Closing it leads to [route] then, and a hiker who answers its
      * question by staying is one Back away from it, so the request is neither forced on them nor
-     * lost. A request tied to a particular session can supply [whileCurrent]. If it becomes
+     * lost. A request tied to a particular session can supply a [guard]. If it becomes
      * invalid while a form asks, closing the form is an ordinary Back from then on.
      */
-    fun returnTo(route: OpenHikesRoute, whileCurrent: (() -> Boolean)? = null) {
-        if (whileCurrent?.invoke() == false) return
+    fun returnTo(route: OpenHikesRoute, guard: ReturnGuard? = null) {
+        if (guard?.isCurrent() == false) {
+            guard.finish(reached = false)
+            return
+        }
         returnDepth = 0
         val newest = backStack.indexOfLast { it == route }
         if (newest < 1) {
             navigate(route)
+            guard?.finish(reached = true)
             return
         }
         val isCovered = newest < backStack.lastIndex
@@ -109,9 +127,13 @@ class OpenHikesNavigator(
             val closes = if (index > newest) key !is HoldsBackRoute else index < newest && key == route
             if (closes) backStack.removeAt(index)
         }
-        if (isCovered) {
-            val depth = backStack.indexOf(route) + 1
-            if (whileCurrent == null) returnDepth = depth else guardedReturn = GuardedReturn(depth, whileCurrent)
+        if (isCovered && guard == null) {
+            returnDepth = backStack.indexOf(route) + 1
+        } else if (currentRoute == route) {
+            guard?.finish(reached = true)
+        } else {
+            returnGuard = guard
+            guardedDepth = backStack.indexOf(route) + 1
         }
     }
 
@@ -229,12 +251,13 @@ class OpenHikesNavigator(
      * goes, and is over when the screen itself does.
      */
     private fun removeEntry(index: Int) {
-        if (guardedReturn?.isCurrent?.invoke() == false) guardedReturn = null
+        if (returnGuard?.isCurrent() == false) finishGuard(reached = false)
         backStack.removeAt(index)
         if (index == returnDepth - 1) {
             returnDepth = 0
         } else if (index < returnDepth) {
             returnDepth -= 1
         }
+        if (returnGuard != null && guardedDepth == backStack.size) finishGuard(reached = true)
     }
 }

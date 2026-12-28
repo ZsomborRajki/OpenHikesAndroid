@@ -43,6 +43,7 @@ internal fun HandleExternalNavigationRequests(
     onConsumeActivityEndingEvent: (Long) -> Unit,
     onExitSearch: () -> Unit
 ) {
+    ObserveRecordingReturn(controllers.navigator)
     LaunchedEffect(openRecordingRequest) {
         openRecordingRequest?.land(controllers, onExitSearch)
     }
@@ -172,11 +173,14 @@ internal fun ShellNavControllers.returnToOrOpen(
     route: OpenHikesRoute,
     exitSearch: () -> Unit,
     next: OpenHikesRoute? = null,
-    whileCurrent: (() -> Boolean)? = null
+    guard: OpenHikesNavigator.ReturnGuard? = null
 ) {
-    if (whileCurrent?.invoke() == false) return
+    if (guard?.isCurrent() == false) {
+        guard.finish(reached = false)
+        return
+    }
     if (isSearchActive) exitSearch()
-    if (next == null) navigator.returnTo(route, whileCurrent) else navigator.returnTo(route, next)
+    if (next == null) navigator.returnTo(route, guard) else navigator.returnTo(route, next)
     val currentStack = backStack.toList()
     reconcileMapModesDetent(this, currentStack, currentStack.lastOrNull())
     reconcileWeatherDetent(this, currentStack)

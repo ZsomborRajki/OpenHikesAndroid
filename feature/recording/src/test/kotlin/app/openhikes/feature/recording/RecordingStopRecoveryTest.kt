@@ -143,6 +143,26 @@ class RecordingStopRecoveryTest {
     }
 
     @Test
+    fun replacingTheRecordingAfterTheTileQuestionWasShownWithdrawsIt() = runTest {
+        val controller = FakeRecordingController()
+        val entry = RecordingEntryCoordinator()
+        controller.start()
+        controller.holdsKeepsakesForStop = true
+        entry.requestStopPrompt(checkNotNull(controller.state.value.sessionId))
+        coldLaunchViewModel(controller, entry).uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            controller.discard()
+            controller.start()
+            advanceUntilIdle()
+            val replacement = expectMostRecentItem()
+            assertThat(replacement.stopDialogStep).isNull()
+            assertThat(replacement.showDiscardDialog).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aTileQuestionForTheRestoredRecordingOnlyAsksEvenIfItBecomesEmpty() = runTest {
         val controller = FakeRecordingController().apply {
             holdsKeepsakesForStop = true

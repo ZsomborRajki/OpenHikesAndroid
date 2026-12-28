@@ -190,14 +190,15 @@ class RecordingViewModel @Inject constructor(
             )
         }
     ) { session, settings, launchConfig, (dialog, keptCard, locationRequest), extras ->
+        val askedHere = dialog.askedStopSessionId == session.sessionId
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
             keepScreenAwake = settings.keepScreenAwake,
             isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
-            stopDialogStep = dialog.stopDialogStep,
+            stopDialogStep = dialog.stopDialogStep.takeIf { askedHere && session.isStoppable },
             offeredTitle = dialog.offeredTitle,
-            showDiscardDialog = dialog.showDiscardDialog,
+            showDiscardDialog = askedHere && dialog.showDiscardDialog,
             savedHikeId = dialog.savedHikeId,
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
@@ -343,7 +344,9 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.RequestDiscard -> {
                 val sessionId = recordingController.state.value.sessionId
                 if (sessionId != null) {
-                    dialogState.update { it.copy(showDiscardDialog = true, askedStopSessionId = sessionId) }
+                    dialogState.update {
+                        it.copy(stopDialogStep = null, showDiscardDialog = true, askedStopSessionId = sessionId)
+                    }
                 }
             }
             RecordingAction.ConfirmDiscard -> confirmDiscard()
@@ -555,6 +558,7 @@ class RecordingViewModel @Inject constructor(
         if (recordingController.state.value.sessionId == sessionId) {
             dialogState.update {
                 it.copy(
+                    showDiscardDialog = false,
                     stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
                     askedStopSessionId = sessionId
                 )
@@ -568,6 +572,7 @@ class RecordingViewModel @Inject constructor(
             stopName.value = title
             dialogState.update {
                 it.copy(
+                    showDiscardDialog = false,
                     stopDialogStep = RecordingStopStep.ASK_NAME,
                     offeredTitle = title,
                     askedStopSessionId = sessionId

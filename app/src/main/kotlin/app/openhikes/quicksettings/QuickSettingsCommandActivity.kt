@@ -42,6 +42,10 @@ enum class QuickSettingsCommand(val wireValue: String) {
     /** Resumes the recording or walk a hike reminder was about, and shows it: see [HikeReminderResumeScreen]. */
     RESUME_REMINDED("resume_reminded");
 
+    /** Only these tile requests wait for a particular session before taking map focus. */
+    val needsMatchingRecording: Boolean
+        get() = this == STOP_DISCARD_PROMPT || this == OPEN_SAVE_RETRY
+
     companion object {
         fun fromWireValue(value: String?): QuickSettingsCommand? = entries.firstOrNull { it.wireValue == value }
     }

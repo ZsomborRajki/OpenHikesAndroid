@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
             handleLaunchNavigationIntent(intent)
         } else {
             darkModeAtLaunch.onScreenRestored()
+            OpenRecordingRequest.restoreTile(savedInstanceState)?.let(::handleTrustedQuickSettingsCommand)
         }
         observeTrustedQuickSettingsCommands()
         weatherWarningRelay.restoreFrom(savedInstanceState)
@@ -232,6 +233,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         weatherWarningRelay.saveTo(outState)
+        openRecordingRequest?.saveTo(outState)
     }
 
     override fun onStart() {
@@ -281,9 +283,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleTrustedQuickSettingsCommand(pending: PendingQuickSettingsCommand) {
-        val targeted = pending.command == QuickSettingsCommand.STOP_DISCARD_PROMPT ||
-            pending.command == QuickSettingsCommand.OPEN_SAVE_RETRY
-        if (!targeted) mapFocusGate.noteChoice()
+        if (!pending.command.needsMatchingRecording) mapFocusGate.noteChoice()
         when (pending.command) {
             QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT,
