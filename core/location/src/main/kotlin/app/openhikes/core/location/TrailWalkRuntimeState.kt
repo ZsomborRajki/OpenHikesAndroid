@@ -542,15 +542,12 @@ internal class TrailWalkRuntimeState(
         persistMilestone(updated, clock.now().toEpochMilli())
     }
 
-    suspend fun persistMilestone(record: TrailWalkRecord, nowEpochMillis: Long): Boolean {
-        val result = hikeRepository.saveWalkInProgress(HikeId(record.hikeId), record.copy(clockMark = clock.mark()))
-        return if (result.isSuccess) {
-            lastPersistedAtMillis = nowEpochMillis
-            lastPersistedRecord = record
-            true
-        } else {
-            false
-        }
+    suspend fun persistMilestone(record: TrailWalkRecord, now: Long, mayCommit: (() -> Boolean)? = null): Boolean {
+        val marked = record.copy(clockMark = clock.mark())
+        if (hikeRepository.saveWalkInProgress(HikeId(record.hikeId), marked, mayCommit).isFailure) return false
+        lastPersistedAtMillis = now
+        lastPersistedRecord = record
+        return true
     }
 
     suspend fun persistIfDue(record: TrailWalkRecord, nowEpochMillis: Long) {

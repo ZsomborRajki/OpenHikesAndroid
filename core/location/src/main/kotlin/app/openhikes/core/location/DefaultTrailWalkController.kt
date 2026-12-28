@@ -28,6 +28,7 @@ import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -99,6 +100,9 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     /** Gives an arrival up when its time is out, even with no fix to notice it. Guarded by [mutex]. */
     private var arrivalGiveUpJob: Job? = null
+
+    /** Dismissal can withdraw this arrival while its first write holds [mutex]. Only a new arrival renews it. */
+    private val eligibleArrival = AtomicReference<String?>()
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
         clock = clock,
@@ -395,7 +399,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         keepClockLocked()
         val beganAtElapsed = clock.monotonicMillis()
         runtime.arrivingHike = hike
-        runtime.arrivalId = UUID.randomUUID().toString()
+        runtime.arrivalId = UUID.randomUUID().toString().also(eligibleArrival::set)
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
         val serviceStarted = runtime.location.tryEnsureServiceStarted()
@@ -425,8 +429,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         return outcome
     }
 
-    override suspend fun dismissArrival() = withContext(engineContext) {
-        mutex.withLock { endArrivalLocked(clock.now().toEpochMilli()) }
+    override suspend fun dismissArrival() {
+        // Do this before even dispatching to the engine. A later grant cannot revive this arrival.
+        val arrival = sessionState.value.arrivingTrail ?: return
+        eligibleArrival.compareAndSet(arrival.arrivalId, null)
+        dismissArrival(arrival.hikeId, arrival.arrivalId)
     }
 
     override suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean =
@@ -1066,6 +1073,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     ): Boolean {
         clock.hold(HikeClockUse.FOLLOWING)
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
+        val mayCommit = if (fromArrival) arrivalCommitCheck(checkNotNull(runtime.arrivalId)) else null
         val wasArriving = runtime.arrivingHike != null
         if (wasArriving) giveUpAlarm.cancel()
         arrivalGiveUpJob?.cancel()
@@ -1077,13 +1085,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         // for the next launch to follow should the process end before it is off again.
         var isStored: Boolean? = null
         try {
-            isStored = runtime.persistMilestone(record, now)
+            isStored = runtime.persistMilestone(record, now, mayCommit)
         } finally {
             if (isStored == null) withContext(NonCancellable) { takeBackLocked(record, now) }
         }
-        // An access refresh can also arrive while the first write holds the lock.
-        val stillAllowed = !fromArrival || allowancesSource.current().notifications
-        val mayBegin = isStored == true && outings.mayWalk() && stillAllowed
+        val mayBegin = isStored == true && outings.mayWalk()
         if (isStored == false) {
             letGoOfUnstoredWalkLocked(wasArriving, now)
             if (byHand) runtime.signal(ActivityHaptic.FAILED)
@@ -1092,6 +1098,14 @@ internal class DefaultTrailWalkController @Inject constructor(
             withContext(NonCancellable) { takeBackLocked(record, now) }
         }
         return mayBegin
+    }
+
+    /**
+     * The last decision inside the checkpoint transaction. Before this point even a crash must
+     * leave no recoverable walk. After it, notification changes belong to an already approved walk.
+     */
+    private fun arrivalCommitCheck(arrivalId: String): () -> Boolean = {
+        outings.mayWalk() && allowancesSource.current().notifications && eligibleArrival.compareAndSet(arrivalId, null)
     }
 
     /** Nothing is left of the walk [record] began, on disk or running; see [TrailWalkRuntimeState.takeBack]. */

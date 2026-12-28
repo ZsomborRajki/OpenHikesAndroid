@@ -85,7 +85,7 @@ interface HikeLocalStateDao {
      * `owns_recording_draft`, or offline tile claim.
      */
     @Transaction
-    suspend fun upsertWalkInProgress(hikeId: String, walkInProgressJson: String) {
+    suspend fun upsertWalkInProgress(hikeId: String, walkInProgressJson: String, mayCommit: (() -> Boolean)? = null) {
         val updated = updateWalkInProgress(hikeId, walkInProgressJson)
         if (updated == 0) {
             val inserted = insertIgnore(
@@ -104,6 +104,8 @@ interface HikeLocalStateDao {
                 updateWalkInProgress(hikeId, walkInProgressJson)
             }
         }
+        // Refusal must abort this transaction. A later cleanup could fail or never run.
+        check(mayCommit?.invoke() != false) { "Walk checkpoint withdrawn" }
     }
 
     /**

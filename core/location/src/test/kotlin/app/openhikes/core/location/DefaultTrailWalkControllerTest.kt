@@ -931,11 +931,18 @@ class DefaultTrailWalkControllerTest {
             return Result.success(Unit)
         }
 
-        override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> {
+        override suspend fun saveWalkInProgress(
+            hikeId: HikeId,
+            record: TrailWalkRecord?,
+            mayCommit: (() -> Boolean)?
+        ): Result<Unit> {
             nextPersistGate?.also { nextPersistGate = null }?.await()
             val failure = nextPersistFailure?.also { nextPersistFailure = null }
                 ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
             if (failure != null) return Result.failure(failure)
+            if (record != null && mayCommit?.invoke() == false) {
+                return Result.failure(IllegalStateException("Walk checkpoint withdrawn"))
+            }
             if (record == null) openWalks.remove(hikeId) else openWalks[hikeId] = record
             walkReplies.removeFirstOrNull()?.await()
             return Result.success(Unit)

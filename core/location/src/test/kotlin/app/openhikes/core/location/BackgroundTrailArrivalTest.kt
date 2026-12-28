@@ -111,6 +111,7 @@ internal class BackgroundTrailArrivalTest : BackgroundTrailFixture() {
         walkAlong(300.0, 400.0, 500.0, 600.0)
         assertThat(hikeRepository.nextPersistGate).isNull()
 
+        hikeRepository.refusesEndings = true
         allowances.allowances = allowances.allowances.copy(notifications = false)
         tracker.refreshAccess()
         writing.complete(Unit)
@@ -122,6 +123,44 @@ internal class BackgroundTrailArrivalTest : BackgroundTrailFixture() {
         assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
         assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
         assertThat(hikeRepository.savedWalks()).isEmpty()
+
+        val (restarted, _) = createTracker()
+        restarted.restoreAtLaunch()
+        assertThat(restarted.sessionState.value.isWalkActive).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun restoringNotificationsDuringTheWriteCannotReviveTheOldArrivalButANewArrivalCanStart() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val writing = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = writing
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        testScheduler.runCurrent()
+        allowances.allowances = allowances.allowances.copy(notifications = true)
+        writing.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+
+        val (restarted, _) = createTracker()
+        restarted.restoreAtLaunch()
+        assertThat(restarted.sessionState.value.isFollowing).isTrue()
+        assertThat(restarted.sessionState.value.activeWalkKey).isEqualTo(controller.sessionState.value.activeWalkKey)
     }
 
     @Test

@@ -907,11 +907,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return if (found) Result.success(Unit) else Result.failure(NoSuchElementException("Hike not found"))
     }
 
-    override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> {
+    override suspend fun saveWalkInProgress(
+        hikeId: HikeId,
+        record: TrailWalkRecord?,
+        mayCommit: (() -> Boolean)?
+    ): Result<Unit> {
         val failure = nextWalkPersistFailure?.also { nextWalkPersistFailure = null }
         return if (failure != null) {
             Result.failure(failure)
         } else {
+            if (record != null && mayCommit?.invoke() == false) {
+                return Result.failure(IllegalStateException("Walk checkpoint withdrawn"))
+            }
             openWalksByHike.update { map ->
                 if (record == null) map - hikeId else map + (hikeId to record)
             }
