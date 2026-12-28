@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -46,6 +47,7 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.hypot
+import kotlinx.coroutines.CancellationException
 
 internal const val TRAIL_DRAFT_DROP_PRESS_TIMEOUT_MS = 350L
 internal const val TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS = 220L
@@ -231,6 +233,26 @@ internal suspend fun AwaitPointerEventScope.awaitDraftHoldOutcome(
     return if (endedBeforeTimeout == null) DraftHoldOutcome.HELD else earlyOutcome ?: DraftHoldOutcome.CANCELLED
 }
 
+/** Android sends a consumed up on cancel. Compose can instead reset the pointer coroutine without an up. */
+internal suspend inline fun AwaitPointerEventScope.awaitMapDragChange(
+    pointerId: PointerId,
+    onCancel: () -> Unit
+): PointerInputChange? {
+    val event = try {
+        awaitPointerEvent()
+    } catch (cancelled: CancellationException) {
+        onCancel()
+        throw cancelled
+    }
+    val change = event.changes.firstOrNull { it.id == pointerId }
+    if (change == null || change.isConsumed) {
+        onCancel()
+        return null
+    }
+    change.consume()
+    return change
+}
+
 private suspend fun AwaitPointerEventScope.trackPinDrag(
     pointerId: PointerId,
     topLeftProvider: () -> Offset,
@@ -238,13 +260,7 @@ private suspend fun AwaitPointerEventScope.trackPinDrag(
     handler: TrailDraftMapInteractionHandler
 ) {
     while (true) {
-        val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
-        // Compose sends a consumed up change when Android cancels the gesture.
-        if (change == null || change.isConsumed) {
-            handler.onCancelPinDrag()
-            return
-        }
-        change.consume()
+        val change = awaitMapDragChange(pointerId) { handler.onCancelPinDrag() } ?: return
         if (!change.pressed) {
             handler.onEndPinDrag()
             return

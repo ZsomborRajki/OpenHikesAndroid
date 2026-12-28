@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -23,9 +24,10 @@ class RoutePullGestureTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun cancellingReleasesPanWithoutCommittingAndTheNextLiftCommits() {
-        val events = mutableListOf<String>()
+    private val events = mutableListOf<String>()
+
+    private fun setRouteContent(hikeId: () -> String = { "hike" }) {
+        val owner = hikeId()
         val handler = object : RouteEditMapInteractionHandler {
             override fun onDragHandle(handle: RouteTrimHandle, towards: GeoCoordinate) = Unit
 
@@ -49,13 +51,36 @@ class RoutePullGestureTest {
             RoutePullGestureLayer(
                 screenToCoordinate = { GeoCoordinate(47.0 + it.y * 0.0001, 12.0 + it.x * 0.0001) },
                 metersPerDpAtLatitude = { 2.0 },
-                hikeId = "hike",
-                handlerProvider = { handler },
+                hikeId = hikeId(),
+                handlerProvider = { handler.takeIf { hikeId() == owner } },
                 onPanLockChanged = { events.add(if (it) "lock" else "unlock") },
                 modifier = Modifier.size(300.dp).testTag("route")
             )
         }
+    }
 
+    @Test
+    fun replacingTheHikeMidPullCancelsBeforeUnlockingPan() {
+        val hikeId = mutableStateOf("first")
+        setRouteContent { hikeId.value }
+        val route = composeRule.onNodeWithTag("route")
+        route.performTouchInput {
+            down(center)
+            advanceEventTime(PULL_PRESS_TIMEOUT_MS + 50L)
+            moveBy(Offset(width / 4f, 0f))
+        }
+
+        composeRule.runOnIdle { hikeId.value = "second" }
+        composeRule.runOnIdle {
+            assertThat(events).containsExactly("begin", "lock", "move", "cancel", "unlock").inOrder()
+        }
+        route.performTouchInput { up() }
+        composeRule.runOnIdle { assertThat(events).hasSize(5) }
+    }
+
+    @Test
+    fun cancellingReleasesPanWithoutCommittingAndTheNextLiftCommits() {
+        setRouteContent()
         val route = composeRule.onNodeWithTag("route")
         route.performTouchInput {
             down(center)

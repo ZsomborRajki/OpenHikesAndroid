@@ -232,13 +232,7 @@ private suspend fun AwaitPointerEventScope.trackRoutePull(
     handler: RouteEditMapInteractionHandler
 ) {
     while (true) {
-        val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
-        // Compose sends a consumed up change when Android cancels the gesture.
-        if (change == null || change.isConsumed) {
-            handler.onCancelPull()
-            return
-        }
-        change.consume()
+        val change = awaitMapDragChange(pointerId) { handler.onCancelPull() } ?: return
         val latestPosition = change.position
         val coord = screenToCoordinate(latestPosition)
         if (!change.pressed) {
