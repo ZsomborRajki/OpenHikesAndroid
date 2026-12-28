@@ -169,7 +169,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      * A failed Add restores the chosen spot. Even after the return move finishes or is cancelled,
      * a queued projection may describe another frame. Only a fresh gesture chooses a new spot.
      */
-    private var gestureAtRecovery: Long? = null
+    private var gestureAtRecovery = mapCameraTracker.gestureRevision.takeIf { restoredDraft?.isPinAnchored == true }
 
     /**
      * Whether the map has yet to be brought to the pin, so that what lies under it is no spot the
@@ -216,7 +216,9 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 name = nameFlow.value,
                 note = noteFlow.value,
                 coordinate = coordinateFlow.value,
-                photosBeingCopied = photosBeingCopied
+                photosBeingCopied = photosBeingCopied,
+                // Android may take the snapshot while Add is still writing the place or its photos.
+                isPinAnchored = gestureAtRecovery != null || !uiStateFlow.value.canEdit
             ).also(::rememberSavedPicks)
         }
         restoredDraft?.let(::resume)

@@ -22,6 +22,11 @@ class AddHikePlaceDraftTest {
     }
 
     @Test
+    fun aDraftFromBeforePinAnchoringStillOpensWithTheCenterPin() {
+        assertThat(restoredFrom(savedDraft { remove("isPinAnchored") })).isEqualTo(DRAFT)
+    }
+
+    @Test
     fun aDraftThatMakesNoSenseIsNone() {
         val broken = mapOf(
             "a latitude past the pole" to savedDraft { getBundle("coordinate")!!.putDouble("latitude", 90.5) },

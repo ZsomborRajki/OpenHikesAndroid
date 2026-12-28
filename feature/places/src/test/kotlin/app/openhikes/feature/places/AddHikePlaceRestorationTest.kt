@@ -133,11 +133,16 @@ class AddHikePlaceRestorationTest {
         endProcess()
         advanceUntilIdle()
         assertThat(app.form.uiState.value.addedPlaceId).isNull()
+        app.finishCameraMove()
+        app.camera.update(MapCameraState(center = HIKER, zoom = 15.0))
+        advanceUntilIdle()
+        app.panTo(HIKER)
         app.form.onConfirmAdd()
         advanceUntilIdle()
 
         val place = hike().places.single()
         assertThat(place.id).isEqualTo(saved.id)
+        assertThat(place.coordinate).isEqualTo(saved.coordinate)
         assertThat(place.note).isEqualTo("Added on the second try")
         assertThat(hike().photos.single().placeId).isEqualTo(saved.id)
         assertThat(app.form.uiState.value.addedPlaceId).isEqualTo(saved.id)
@@ -161,9 +166,11 @@ class AddHikePlaceRestorationTest {
         advanceUntilIdle()
 
         assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        app.finishCameraMove()
+        app.panTo(HIKER)
         app.form.onConfirmAdd()
         advanceUntilIdle()
-        assertThat(hike().places).hasSize(1)
+        assertThat(hike().places.single().coordinate).isEqualTo(INITIAL)
         assertThat(hike().photos).hasSize(1)
         assertThat(app.form.uiState.value.addedPlaceId).isEqualTo(hike().places.single().id)
     }
@@ -214,6 +221,38 @@ class AddHikePlaceRestorationTest {
         app.finishCameraMove()
         app.panTo(INITIAL)
         assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+    }
+
+    @Test
+    fun aRefusedPinSurvivesRepeatedRestorationUntilTheHikerPans() = runTest {
+        app.finishCameraMove()
+        app.camera.onUserCameraGesture()
+        app.panTo(PANNED)
+        hikes.nextPlaceSaveFailure = IOException("Disk full")
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+
+        repeat(2) {
+            endProcess()
+            advanceUntilIdle()
+            app.panTo(INITIAL)
+            app.finishCameraMove()
+            app.camera.update(MapCameraState(center = HIKER, zoom = 15.0))
+            advanceUntilIdle()
+            app.panTo(HIKER)
+            assertThat(app.form.coordinate.value).isEqualTo(PANNED)
+            assertThat(app.placement.placementCoordinate).isEqualTo(PANNED)
+        }
+
+        app.camera.onUserCameraGesture()
+        app.panTo(INITIAL)
+        assertThat(app.placement.showCenterPlacementPin).isTrue()
+        assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+        endProcess()
+        advanceUntilIdle()
+        app.finishCameraMove()
+        app.panTo(HIKER)
+        assertThat(app.form.coordinate.value).isEqualTo(HIKER)
     }
 
     @Test
