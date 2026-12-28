@@ -84,6 +84,22 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
 
         settleColdRecoveryIfNeeded()
+        // Retry Save only opens the failed session the tile showed, even after an unlock.
+        if (presentedControlState == HikeRecordingControlState.SAVE_FAILED) {
+            return if (presentedSessionId != null && needsSaveRetry(presentedSessionId)) {
+                QuickSettingsToggleOutcome.NeedsSaveRetry
+            } else {
+                QuickSettingsToggleOutcome.RecordingChanged
+            }
+        }
+        return toggleStartOrStop(presentedControlState, tapPresentedAsStop, stopTarget)
+    }
+
+    private suspend fun toggleStartOrStop(
+        presentedControlState: HikeRecordingControlState?,
+        tapPresentedAsStop: Boolean,
+        stopTarget: String?
+    ): QuickSettingsToggleOutcome {
         val state = recordingController.state.value
         // A Start drawn before unlock or recovery cannot authorize stopping a newly live session.
         if (presentedControlState == HikeRecordingControlState.IDLE && state.sessionId != null) {

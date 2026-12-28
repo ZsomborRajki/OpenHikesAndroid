@@ -101,9 +101,8 @@ sealed interface QuickSettingsToggleOutcome {
     data object BusyFinishing : QuickSettingsToggleOutcome
 
     /**
-     * A stop asked for one recording found another: the one it was meant for has ended. Only a
-     * caller that names the recording it means (a paired watch, or a tile tap on the Stop it drew
-     * for one recording) is ever answered this.
+     * The tile action or watch command no longer matches the recording. Refresh the surface
+     * without acting, including when a Retry Save tap cannot identify its failed session.
      */
     data object RecordingChanged : QuickSettingsToggleOutcome
 
