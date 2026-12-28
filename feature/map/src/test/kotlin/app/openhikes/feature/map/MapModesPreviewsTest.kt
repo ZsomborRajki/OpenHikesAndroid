@@ -59,6 +59,70 @@ class MapModesPreviewsTest {
     }
 
     @Test
+    fun returningInAnotherTownDropsEveryPictureThatCannotBeRedrawn() = runTest {
+        val viewModel = leaveWithAllPictures(GRINDELWALD)
+        location.lastKnownCoordinateOverride = LAST_WEEK
+        previews.previewsByStyleId = mapOf(MapStyleId.OPENHIKES to picture())
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(previews.requests.last().second).isEqualTo(TilePreviewFrame.around(LAST_WEEK))
+        assertThat(viewModel.previews.value).isEqualTo(previews.previewsByStyleId)
+    }
+
+    @Test
+    fun returningWithoutAPositionDropsEvenTheRasterPictureFromAnotherTown() = runTest {
+        val viewModel = leaveWithAllPictures(GRINDELWALD)
+        location.lastKnownCoordinateOverride = null
+        previews.previewsByStyleId = emptyMap()
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(previews.requests.last()).isEqualTo(MapStyleId.OSM_RASTER to TilePreviewFrame.around(null))
+        assertThat(viewModel.previews.value).isEmpty()
+    }
+
+    @Test
+    fun returningWithoutLocationDropsVectorPicturesEvenInTheFallbackValley() = runTest {
+        val viewModel = leaveWithAllPictures(TilePreviewFrame.FALLBACK_COORDINATE)
+        val raster = viewModel.previews.value.getValue(MapStyleId.OSM_RASTER)
+        location.setPermission(LocationPermissionStatus.DENIED)
+        previews.previewsByStyleId = emptyMap()
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(viewModel.previews.value).containsExactly(MapStyleId.OSM_RASTER, raster)
+    }
+
+    @Test
+    fun returningWithinTheSameFrameKeepsPicturesWhenDrawingFails() = runTest {
+        val viewModel = leaveWithAllPictures(GRINDELWALD)
+        val pictures = viewModel.previews.value
+        location.lastKnownCoordinateOverride = TilePreviewFrame.around(GRINDELWALD).center
+        previews.previewsByStyleId = emptyMap()
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(viewModel.previews.value).isEqualTo(pictures)
+    }
+
+    private fun TestScope.leaveWithAllPictures(position: GeoCoordinate): MapModesViewModel {
+        location.lastKnownCoordinateOverride = position
+        previews.previewsByStyleId = MapStyleCatalog.all.associate { it.id to picture() }
+        val viewModel = mapModes()
+        val screen = show(viewModel)
+        runCurrent()
+        assertThat(viewModel.previews.value).isEqualTo(previews.previewsByStyleId)
+        screen.cancel()
+        runCurrent()
+        return viewModel
+    }
+
+    @Test
     fun whileTheAppMayNotReadLocationTheCardsStayAsTheyWere() = runTest {
         location.lastKnownCoordinateOverride = GRINDELWALD
         location.setPermission(LocationPermissionStatus.DENIED)

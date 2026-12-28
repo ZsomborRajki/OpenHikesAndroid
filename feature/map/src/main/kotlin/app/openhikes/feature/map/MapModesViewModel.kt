@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -53,7 +54,7 @@ class MapModesViewModel @Inject constructor(
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val saveErrorState = MutableStateFlow(SaveErrorState())
-    private val previewsState = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    private val previewsState = MutableStateFlow(StylePreviews())
 
     /**
      * The maps drawn on the style cards, by style ID. They are drawn only while something shows them,
@@ -61,6 +62,7 @@ class MapModesViewModel @Inject constructor(
      * could not be drawn is tried again on return.
      */
     val previews: StateFlow<Map<String, ImageBitmap>> = merge(previewsState, flow { loadStylePreviews() })
+        .map { it.pictures }
         .stateIn(
             scope = viewModelScope,
             // A pending location lookup could start new tile requests during the UI grace period.
@@ -148,14 +150,24 @@ class MapModesViewModel @Inject constructor(
         val hiker = withTimeoutOrNull(FRESH_POSITION_LIMIT_MILLIS) { locationFeed.requestFreshCoordinate() }
             ?: locationFeed.lastKnownCoordinate()
         val frame = TilePreviewFrame.around(hiker)
-        MapStyleCatalog.all
-            .filter { style -> hiker != null || TilePreviewSource.from(style) is TilePreviewSource.RasterTiles }
-            .forEach { style -> launch { loadStylePreview(style, frame) } }
+        val styles = MapStyleCatalog.all.filter { style ->
+            hiker != null || TilePreviewSource.from(style) is TilePreviewSource.RasterTiles
+        }
+        // Even in the fallback valley, losing location makes the vector cards ineligible.
+        val styleIds = styles.map { it.id }
+        previewsState.update { current ->
+            if (current.frame == frame) {
+                current.copy(pictures = current.pictures.filterKeys(styleIds::contains))
+            } else {
+                StylePreviews(frame)
+            }
+        }
+        styles.forEach { style -> launch { loadStylePreview(style, frame) } }
     }
 
     private suspend fun loadStylePreview(style: MapStyle, frame: TilePreviewFrame) {
         val bitmap = previewProvider.loadPreview(style, frame) ?: return
-        previewsState.update { current -> current + (style.id to bitmap) }
+        previewsState.update { current -> current.copy(pictures = current.pictures + (style.id to bitmap)) }
     }
 
     private companion object {
@@ -165,6 +177,11 @@ class MapModesViewModel @Inject constructor(
         const val FRESH_POSITION_LIMIT_MILLIS = 5_000L
     }
 }
+
+private data class StylePreviews(
+    val frame: TilePreviewFrame? = null,
+    val pictures: Map<String, ImageBitmap> = emptyMap()
+)
 
 private data class SaveErrorState(val isShown: Boolean = false, val failureCount: Int = 0)
 
