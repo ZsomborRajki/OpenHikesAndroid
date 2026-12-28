@@ -415,13 +415,14 @@ class OfflineMapsViewModelTest {
     }
 
     @Test
-    fun tryAgainDisablesDuringLocalReadEvenWhenTheCountryListCannotRebuild() = runTest {
+    fun tryAgainStaysDisabledThroughCatalogRefreshEvenWhenTheCountryListCannotRebuild() = runTest {
         val repo = FakeOfflineCountryRepository(
             OfflineCountriesState(isAvailable = false, isPrepared = false, holdings = OfflineHoldingsState.UNREADABLE)
         )
         val listWork = ArrayDeque<Runnable>()
         val dispatcher = Executor { listWork.addLast(it) }.asCoroutineDispatcher()
-        val viewModel = createViewModel(overMap = false, repo = repo, defaultDispatcher = dispatcher)
+        val gatedRepo = GatedRefreshRepository(repo)
+        val viewModel = createViewModel(overMap = false, repo = gatedRepo, defaultDispatcher = dispatcher)
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -442,10 +443,30 @@ class OfflineMapsViewModelTest {
             assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isFalse()
             assertThat(viewModel.uiState.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
 
+            val recovery = CompletableDeferred<Unit>()
+            val refresh = CompletableDeferred<Unit>()
+            repo.startGate = recovery
+            gatedRepo.nextRefreshGate = refresh
             repo.failHoldingsRead = false
             viewModel.onRefresh()
             advanceUntilIdle()
             assertThat(repo.startCount).isEqualTo(3)
+            assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isTrue()
+
+            recovery.complete(Unit)
+            advanceUntilIdle()
+            assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+            assertThat(viewModel.uiState.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isFalse()
+            assertThat(viewModel.uiState.value.isRetryingCatalogRefresh).isTrue()
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            assertThat(repo.refreshCount).isEqualTo(0)
+
+            refresh.complete(Unit)
+            advanceUntilIdle()
+            assertThat(repo.refreshCount).isEqualTo(1)
+            assertThat(viewModel.uiState.value.isRetryingCatalogRefresh).isFalse()
             while (listWork.isNotEmpty()) listWork.removeFirst().run()
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.holdings).isEqualTo(OfflineHoldingsState.READY)
