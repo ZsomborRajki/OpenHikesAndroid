@@ -250,7 +250,10 @@ minutes.
   It builds `benchmarkRelease` with and without the checked-in profile (the
   libraries' rules are in both) and runs `FirstMinutesBenchmark`, a cold start and
   the first drag of the home sheet, on the two by turns, ten rounds unless `--rounds`
-  says otherwise. Its KDoc records the emulator results and how host load affected
+  says otherwise. Each run moves any existing `build/baseline-profile-comparison/rounds.json`
+  to `rounds.previous.json` in the same directory. It saves each complete pair in
+  the new `rounds.json`, warns about a partial comparison and fails if no pair
+  completes. The benchmark’s KDoc records the emulator results and how host load affected
   them. Use a phone to measure what a hiker experiences. Use a dedicated device
   without OpenHikes, its retained data or the benchmark runner. The script pins
   the adb connection, refuses to replace either package and checks its install

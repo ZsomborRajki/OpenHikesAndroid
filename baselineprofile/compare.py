@@ -218,32 +218,52 @@ def main():
     parser.add_argument("--no-build", action="store_true", help=f"use the APKs an earlier run left in {BUILDS}")
     options = parser.parse_args()
 
+    if options.rounds < 1:
+        parser.error("--rounds must be positive")
+
+    report = BUILDS / "rounds.json"
+    if report.exists():
+        report.replace(BUILDS / "rounds.previous.json")
     device = Device(options.serial)
     with device.session():
         if not options.no_build:
             build()
         device.require_absent(APP, TESTS)
         with device.preserve_settings(), device.installed(TESTS, ROOT / TESTS_APK):
-            compare(device, options.rounds)
+            compare(device, options.rounds, report)
 
 
-def compare(device, count):
+def compare(device, count, report):
     rounds = []
     for number in range(1, count + 1):
         order = [WITHOUT, WITH] if number % 2 else [WITH, WITHOUT]
         measured = {}
         for name in order:
             load = os.getloadavg()[0]
-            measured[name] = device.measure(APKS[name])
+            result = device.measure(APKS[name])
+            measured[name] = result if result and all(result.values()) else None
             shown = "failed" if measured[name] is None else ", ".join(
                 f"{metric} {statistics.median(values):.1f}" for metric, values in measured[name].items())
             print(f"round {number}, {name}, load {load:.0f} to {os.getloadavg()[0]:.0f}: {shown}", flush=True)
-        if None not in measured.values():
-            rounds.append(measured)
-            (BUILDS / "rounds.json").write_text(json.dumps(rounds))
+        if None in measured.values():
+            continue
+        metrics = measured[WITH].keys()
+        if metrics != measured[WITHOUT].keys() or (rounds and metrics != rounds[0][WITH].keys()):
+            print(f"Skipping round {number}: the metrics differ.", file=sys.stderr)
+            continue
+        rounds.append(measured)
+        # Keep the last complete pair readable even if the next write is interrupted.
+        pending = report.with_suffix(".tmp")
+        pending.write_text(json.dumps(rounds))
+        pending.replace(report)
 
-    print(f"\n{len(rounds)} of {count} rounds measured both builds, in milliseconds:")
-    for metric in rounds[0][WITH] if rounds else []:
+    summary = f"{len(rounds)} of {count} rounds measured both builds"
+    if not rounds:
+        sys.exit(f"{summary}. No usable comparison.")
+    if len(rounds) < count:
+        print("Partial comparison. Only complete pairs are included.", file=sys.stderr)
+    print(f"\n{summary}, in milliseconds:")
+    for metric in rounds[0][WITH]:
         print(metric)
         for name in APKS:
             print(f"  {name}: {spread([value for measured in rounds for value in measured[name][metric]])}")

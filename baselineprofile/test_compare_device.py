@@ -1,5 +1,7 @@
 """Run with python3 -m unittest discover -s baselineprofile. No adb, Gradle or device."""
 import hashlib
+import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -135,6 +137,66 @@ class ComparisonDeviceTest(unittest.TestCase):
     def switches(self, airplane, wifi, location):
         for key, value in zip(("airplane_mode_on", "wifi_on", "location"), (airplane, wifi, location)):
             (self.root / key).write_text(value + "\n")
+
+    def compare_rounds(self, count, *results):
+        self.switches("0", "1", "false")
+        self.output, self.errors = io.StringIO(), io.StringIO()
+        self.report = self.root / "rounds.json"
+        self.report.write_text('["previous"]')
+        apks = {name: self.apk for name in compare.APKS}
+        with patch.multiple(compare, BUILDS=self.root, APKS=apks, TESTS_APK=self.runner), \
+                patch.multiple(compare.sys, argv=["compare.py", "--no-build", "--rounds", str(count)],
+                               stdout=self.output, stderr=self.errors), \
+                patch.object(compare.os, "getloadavg", return_value=(1, 1, 1)), \
+                patch.object(compare.Device, "instrument", side_effect=results):
+            compare.main()
+
+    def test_nonpositive_rounds_rejected_before_device_or_report_changes(self):
+        for count in (0, -1):
+            with self.assertRaises(SystemExit) as error:
+                self.compare_rounds(count)
+            self.assertEqual(2, error.exception.code)
+            self.assertEqual([], self.transport.commands)
+            self.assertEqual(["previous"], json.loads(self.report.read_text()))
+
+    def test_no_complete_pair_fails_and_separates_previous_results(self):
+        with self.assertRaisesRegex(SystemExit, "0 of 1"):
+            self.compare_rounds(1, None, None)
+        self.assertFalse(self.report.exists())
+        self.assertEqual(["previous"], json.loads((self.root / "rounds.previous.json").read_text()))
+        for path in (compare.APP, compare.TESTS, "marker"):
+            self.assertFalse((self.root / path).exists())
+
+    def test_empty_or_mismatched_metrics_cannot_form_a_pair(self):
+        with self.assertRaisesRegex(SystemExit, "0 of 3"):
+            self.compare_rounds(3, {}, {}, {"start": []}, {"start": [2]}, {"drag": [1]}, {"start": [2]})
+        self.assertFalse(self.report.exists())
+
+    def test_partial_run_warns_and_counts_only_complete_pairs(self):
+        slow, fast = {"start": [8]}, {"start": [5]}
+        self.compare_rounds(2, slow, None, fast, slow)
+        self.assertIn("Partial comparison", self.errors.getvalue())
+        self.assertIn("1 of 2 rounds", self.output.getvalue())
+        self.assertIn("by 3.0 in the median round", self.output.getvalue())
+        self.assertEqual([{compare.WITHOUT: slow, compare.WITH: fast}], json.loads(self.report.read_text()))
+
+    def test_complete_run_keeps_both_orders_paired(self):
+        slow, fast = {"start": [8]}, {"start": [5]}
+        self.compare_rounds(2, slow, fast, fast, slow)
+        self.assertEqual("", self.errors.getvalue())
+        self.assertIn("faster with the profile in 2 of 2", self.output.getvalue())
+        self.assertEqual([{compare.WITHOUT: slow, compare.WITH: fast}] * 2, json.loads(self.report.read_text()))
+
+    def test_interrupt_keeps_only_current_complete_pairs(self):
+        slow, fast = {"start": [8]}, {"start": [5]}
+        with self.assertRaises(KeyboardInterrupt):
+            self.compare_rounds(1, slow, KeyboardInterrupt)
+        self.assertFalse(self.report.exists())
+        with self.assertRaises(KeyboardInterrupt):
+            self.compare_rounds(2, slow, fast, fast, KeyboardInterrupt)
+        self.assertEqual([{compare.WITHOUT: slow, compare.WITH: fast}], json.loads(self.report.read_text()))
+        for path in (compare.APP, compare.TESTS, "marker"):
+            self.assertFalse((self.root / path).exists())
 
     def test_interrupted_instrumentation_removes_our_two_installs_and_restores_settings(self):
         self.switches("0", "1", "false")
