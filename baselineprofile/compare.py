@@ -16,6 +16,7 @@ import argparse
 from contextlib import contextmanager
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -244,15 +245,49 @@ class Device:
         if "OK (2 tests)" not in said:
             print(said[-3000:], file=sys.stderr)
             return None
-        report = json.loads(self.shell(f"cat {report_path}"))
-        values = {}
-        for test in report["benchmarks"]:
-            for metric, result in test["metrics"].items():
-                if metric.endswith("Ms"):  # times only, not the frame count
-                    values[f"{test['name']} {metric}"] = result["runs"]
-            for metric, result in test["sampledMetrics"].items():
-                values[f"{test['name']} {metric}"] = [frame for run in result["runs"] for frame in run]
-        return values
+        # A missing file or failed read invalidates this measurement. The transport and
+        # ownership checks in shell() must still abort the entire comparison.
+        try:
+            raw = self.shell(f"cat {report_path} || echo unreadable")
+            return measurements(json.loads(raw))
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as error:
+            print(f"Skipping invalid benchmark report: {error}", file=sys.stderr)
+            return None
+
+
+def measurements(report):
+    """Read both instrumented tests before accepting any of their timings."""
+    benchmarks = report["benchmarks"]
+    if not isinstance(benchmarks, list) or len(benchmarks) != 2:
+        raise ValueError("expected both benchmark results")
+    values = {}
+    seen = set()
+    for test in benchmarks:
+        name = test["name"]
+        if not isinstance(name, str) or not name or name in seen:
+            raise ValueError("missing or duplicate benchmark name")
+        seen.add(name)
+        previous = len(values)
+        for group in ("metrics", "sampledMetrics"):
+            entries = test[group]
+            if not isinstance(entries, dict):
+                raise ValueError(f"invalid {group}")
+            for metric, result in entries.items():
+                if group == "metrics" and not metric.endswith("Ms"):
+                    continue  # times only, not the frame count
+                runs = result["runs"]
+                if not isinstance(runs, list):
+                    raise ValueError("expected a list of runs")
+                if group == "sampledMetrics":
+                    if not all(isinstance(run, list) for run in runs):
+                        raise ValueError("expected frame timings for each run")
+                    runs = [frame for run in runs for frame in run]
+                if not runs or not all(type(value) in (float, int) and math.isfinite(value) for value in runs):
+                    raise ValueError("empty or invalid timings")
+                values[f"{name} {metric}"] = runs
+        if len(values) == previous:
+            raise ValueError(f"no timings for {name}")
+    return values
 
 
 def spread(values):
