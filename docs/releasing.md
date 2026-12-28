@@ -492,9 +492,15 @@ internal tracks, including for beta tags. Never give it production access.
    watch. Follow the [companion checks](../README.md#wear-os-companion-optional)
    starting at “To check the link” and skip the debug installs.
 
-   - Pause and resume a phone recording from the watch. End the recording,
-     then send a synthetic trail and follow it on the watch. Check the tile
-     and ongoing activity before and after turning the display off and back on.
+   - Add the OpenHikes tile and allow watch notifications. Pause and resume
+     a phone recording from the watch. Return to the watch face. Check that
+     the tile and ongoing activity both show the phone recording. With the
+     watch display off, pause on the phone. Wake the watch without reopening
+     the app and confirm that both show the paused phone hike. Resume on the
+     phone and check that both update again.
+   - End the phone recording. Send a synthetic trail and follow it on the
+     watch. Turn the watch display off and back on and check that the ongoing
+     activity still shows the trail.
    - End following. With the phone idle and out of reach, record and save a
      short hike on the watch. Restart the watch app while disconnected and
      confirm the hike is still waiting. Reconnect and open both apps to
