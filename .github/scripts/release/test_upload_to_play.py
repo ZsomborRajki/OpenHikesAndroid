@@ -37,9 +37,11 @@ class Fault:
     `status` answers with an error status and JSON error, `html` answers 200 with an HTML page,
     `drop` closes the connection without answering and without acting on the call, and
     `drop-after` acts on the call and then closes the connection without answering.
+    `reply` and `reply-after` substitute a 200 response before or after acting.
     """
 
-    def __init__(self, method, pattern, kind, on=None, status=500, message="Internal error.", retry_after="0"):
+    def __init__(self, method, pattern, kind, on=None, status=500, message="Internal error.", retry_after="0",
+                 payload=b"", content_type="application/json"):
         self.method = method
         self.pattern = re.compile(pattern)
         self.kind = kind
@@ -47,6 +49,7 @@ class Fault:
         self.status = status
         self.message = message
         self.retry_after = retry_after
+        self.reply = (200, content_type, payload, {})
         self.seen = 0
 
     def matches(self, method, path):
@@ -144,7 +147,11 @@ class FakePlay:
             return self._error(fault.status, fault.message, {"Retry-After": fault.retry_after})
         if fault is not None and fault.kind == "html":
             return 200, "text/html; charset=utf-8", b"<html><body>Sign in to the network</body></html>", {}
+        if fault is not None and fault.kind == "reply":
+            return fault.reply
         answer = self.act(method, path, query, headers, body)
+        if fault is not None and fault.kind == "reply-after":
+            return fault.reply
         if fault is not None and fault.kind == "drop-after":
             return None
         return answer
@@ -361,6 +368,35 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertEqual(play.summary()[-1], DELETE)
         self.assertEqual(play.live["internal"]["releases"], [{"versionCodes": ["60"], "status": "completed"}])
 
+    def test_invalid_track_reads_never_authorize_an_update(self):
+        for content_type, payload in (
+            ("text/html", b" \n"),
+            ("application/json", b""),
+            ("application/json", b" \t"),
+            ("application/json", b"{"),
+            ("application/json", b"{}"),
+            ("application/json", b'{"track":"wear:internal"}'),
+            ("application/json", b'{"track":"internal","releases":{}}'),
+            ("application/json", b'{"track":"internal","releases":[{"versionCodes":"60"}]}'),
+        ):
+            fault = Fault("GET", "/tracks/internal$", "reply", payload=payload, content_type=content_type)
+            with self.subTest(payload=payload), FakePlay(faults=[fault]) as play:
+                result = self.upload(play)
+                self.assert_not_committed(play, result, "The edit was deleted.")
+                self.assertFalse(any(method == "PUT" for method, _ in play.summary()))
+
+    def test_a_named_track_without_releases_can_receive_its_first_release(self):
+        with FakePlay(tracks={name: {"track": name} for name in ("internal", "wear:internal")}) as play:
+            result = self.upload(play)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_released(play)
+
+    def test_an_unconfirmed_update_aborts_the_edit(self):
+        for payload in (b"", b'{"track":"internal"}', b'{"track":"wear:internal","releases":[{"versionCodes":["57"]}]}'):
+            fault = Fault("PUT", "/tracks/internal$", "reply-after", payload=payload)
+            with self.subTest(payload=payload), FakePlay(faults=[fault]) as play:
+                self.assert_not_committed(play, self.upload(play))
+
     def test_missing_phone_track_does_not_fall_back_to_another_track(self):
         tracks = {name: {"track": name, "releases": []} for name in ("alpha", "production", "wear:internal")}
         with FakePlay(tracks=tracks) as play:
@@ -416,9 +452,18 @@ class UploadToPlayTest(unittest.TestCase):
         self.assert_not_committed(play, result, "Play refused the commit", "The edit is not valid.", commits_sent=1)
 
     def test_a_commit_that_lands_but_loses_its_answer_is_confirmed_from_the_tracks(self):
-        with FakePlay(faults=[Fault("POST", ":commit$", "drop-after")]) as play:
-            result = self.upload(play)
+        for fault in (
+            Fault("POST", ":commit$", "drop-after"),
+            Fault("POST", ":commit$", "reply-after", payload=b""),
+            Fault("POST", ":commit$", "reply-after", payload=b" \n", content_type="text/html"),
+            Fault("POST", ":commit$", "reply-after", payload=b"{"),
+            Fault("POST", ":commit$", "reply-after", payload=b"{}"),
+            Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-99"}'),
+        ):
+            with self.subTest(kind=fault.kind, reply=fault.reply), FakePlay(faults=[fault]) as play:
+                self.assert_confirmed_from_tracks(play, self.upload(play))
 
+    def assert_confirmed_from_tracks(self, play, result):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("::warning::Committed: 1.2.3 is on internal testing", result.stdout)
         self.assertIn("its tracks confirm it", result.stdout)
@@ -435,6 +480,29 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertEqual(play.edit_states(), {"edit-1": "committed", "edit-2": "deleted"})
         self.assert_released(play)
         self.assertIn("Google Play: committed", self.step_summary.read_text())
+
+    def test_a_blank_commit_reply_with_neither_code_on_the_tracks_is_not_committed(self):
+        with FakePlay(faults=[Fault("POST", ":commit$", "reply", payload=b" \n")]) as play:
+            result = self.upload(play)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("[not committed]", result.stderr)
+        self.assertIn("its tracks hold none", result.stderr)
+        self.assertEqual(play.summary().count(COMMIT), 1)
+        self.assertEqual(play.edit_states(), {"edit-1": "invalidated", "edit-2": "deleted"})
+
+    def test_invalid_confirmation_reads_leave_the_commit_unknown(self):
+        for payload in (b"", b'{"track":"internal","releases":[{"versionCodes":["1000000057"]}]}'):
+            faults = [
+                Fault("POST", ":commit$", "reply-after"),
+                Fault("GET", "/edit-2/tracks/wear%3Ainternal$", "reply", payload=payload),
+            ]
+            with self.subTest(payload=payload), FakePlay(faults=faults) as play:
+                result = self.upload(play)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("[unknown]", result.stderr)
+                self.assertIn("reading its tracks failed", result.stderr)
+                self.assertEqual(play.summary().count(COMMIT), 1)
+                self.assertEqual(play.edit_states(), {"edit-1": "committed", "edit-2": "deleted"})
 
     def test_a_commit_that_does_not_land_and_loses_its_answer_says_re_running_is_safe(self):
         with FakePlay(faults=[Fault("POST", ":commit$", "drop")]) as play:
