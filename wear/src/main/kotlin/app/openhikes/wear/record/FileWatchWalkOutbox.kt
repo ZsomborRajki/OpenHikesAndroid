@@ -39,20 +39,15 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
     @Inject
     constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, DIRECTORY))
 
-    override fun waiting(): List<WaitingWalk> = listOutboxFiles()
-        .mapNotNull { file -> parse(file.name)?.copy(byteCount = file.length()) }
+    override fun waiting(): List<WaitingWalk> = entries()
+        .groupBy { it.walk.walkId }
+        .values
+        .mapNotNull { it.selected()?.walk }
         .sortedWith(compareBy<WaitingWalk> { it.startedAtEpochMillis }.thenBy { it.walkId })
-        .distinctBy { it.walkId }
 
     override fun read(walkId: String): ByteArray? = readForTransfer(walkId)?.let { it.bytes ?: byteArrayOf() }
 
-    override fun readForTransfer(walkId: String): WatchWalkPayload? = filesOf(walkId)
-        .asSequence()
-        .map { it.readPayload() }
-        .maxByOrNull { payload ->
-            val walk = payload.bytes?.let(WatchWalkCodec::decode)?.takeIf { it.id == walkId }
-            walk?.points?.size ?: -1
-        }
+    override fun readForTransfer(walkId: String): WatchWalkPayload? = entries(walkId).selected()?.file?.readPayload()
 
     override fun put(walk: WatchWalk): String = synchronized(WRITE_LOCK) {
         putWatchWalk(
@@ -64,18 +59,26 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
 
     override fun remove(walkId: String) {
         synchronized(WRITE_LOCK) {
-            for (file in filesOf(walkId)) {
-                if (!deleteFile(file) && file.exists()) throw IOException("The walk could not be removed")
-            }
+            entries(walkId).forEach { deleteWalk(it.file) }
             deleteFile(sidecar(walkId, REJECTED_SUFFIX))
             deleteFile(sidecar(walkId, RETRIES_SUFFIX))
         }
     }
 
     override fun removeIfUnchanged(walkId: String, digest: String): Boolean = synchronized(WRITE_LOCK) {
-        (readForTransfer(walkId)?.digest == digest).also { unchanged ->
-            if (unchanged) remove(walkId)
-        }
+        val versions = entries(walkId)
+        val file = versions.selected()?.file ?: return@synchronized false
+        if (file.readPayload().digest != digest) return@synchronized false
+
+        deleteWalk(file)
+        // The sidecars are named by id, but may belong to a surviving version.
+        if (versions.size == 1 || rejection(walkId)?.digest == digest) deleteFile(sidecar(walkId, REJECTED_SUFFIX))
+        if (versions.size == 1 || retryCount(walkId)?.digest == digest) deleteFile(sidecar(walkId, RETRIES_SUFFIX))
+        true
+    }
+
+    private fun deleteWalk(file: File) {
+        if (!deleteFile(file) && file.exists()) throw IOException("The walk could not be removed")
     }
 
     override fun rejection(walkId: String): WatchWalkRejection? {
@@ -93,7 +96,7 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
     }
 
     override fun markRejected(walkId: String, rejection: WatchWalkRejection) {
-        if (filesOf(walkId).isEmpty()) return
+        if (entries(walkId).isEmpty()) return
         val source = rejection.phoneVersion?.toString() ?: LOCAL
         val text = listOf(rejection.digest, source, rejection.watchVersion).joinToString("\n")
         writeAtomicBytes(sidecar(walkId, REJECTED_SUFFIX), text.encodeToByteArray())
@@ -111,19 +114,19 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
     }
 
     override fun markRetryCount(walkId: String, count: WatchWalkRetryCount) {
-        if (filesOf(walkId).isEmpty()) return
+        if (entries(walkId).isEmpty()) return
         writeAtomicBytes(sidecar(walkId, RETRIES_SUFFIX), "${count.digest}\n${count.attempts}".encodeToByteArray())
     }
 
     private fun writeWalkFile(walk: WatchWalk, clearSidecars: Boolean) {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No outbox directory")
-        val existingFiles = filesOf(walk.id)
         val target = File(directory, "${walk.startedAtEpochMillis}$SEPARATOR${walk.id}$SUFFIX")
+        // A rename onto the same name already replaces one version. A repair under a new
+        // name supersedes only the one we read, never every other file sharing its id.
+        val old = if (target.exists()) null else entries(walk.id).selected()?.file
         writeAtomicBytes(target, WatchWalkCodec.encode(walk), tempName = "${walk.id}.tmp")
-        for (old in existingFiles) {
-            if (old != target && old.exists() && !old.delete()) {
-                throw IOException("The replaced walk could not be removed")
-            }
+        if (old != null && old.exists() && !old.delete()) {
+            throw IOException("The replaced walk could not be removed")
         }
         if (clearSidecars) {
             sidecar(walk.id, REJECTED_SUFFIX).delete()
@@ -136,16 +139,19 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         }
     }
 
-    private fun listOutboxFiles(): List<File> {
+    private fun entries(walkId: String? = null): List<WalkFile> {
         if (!directory.exists()) return emptyList()
         if (!directory.isDirectory) throw IOException("Outbox path is not a directory")
-        return directory.listFiles()?.toList() ?: throw IOException("Outbox directory could not be listed")
+        val files = directory.listFiles() ?: throw IOException("Outbox directory could not be listed")
+        return files.mapNotNull { file ->
+            val walk = parse(file.name) ?: return@mapNotNull null
+            if (walkId != null && walk.walkId != walkId) return@mapNotNull null
+            WalkFile(file, walk.copy(byteCount = file.length()))
+        }
     }
 
     /** The small file beside [walkId]'s walk ending in [suffix]. */
     private fun sidecar(walkId: String, suffix: String) = File(directory, "$walkId$suffix")
-
-    private fun filesOf(walkId: String): List<File> = listOutboxFiles().filter { parse(it.name)?.walkId == walkId }
 
     private companion object {
         const val DIRECTORY = "walks"
@@ -173,6 +179,23 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
             return if (startedAt != null && WatchWalk.isValidId(walkId)) WaitingWalk(walkId, startedAt) else null
         }
     }
+}
+
+private class WalkFile(val file: File, val walk: WaitingWalk)
+
+/**
+ * A replacement interrupted after the rename can leave several files under one id. List, read
+ * and remove the same one. Prefer the fullest matching walk, breaking ties oldest first. Only
+ * competing in-range files need decoding, so a listing never hashes an oversized file.
+ */
+private fun List<WalkFile>.selected(): WalkFile? {
+    if (size <= 1) return firstOrNull()
+    val ordered = sortedWith(compareBy<WalkFile> { it.walk.startedAtEpochMillis }.thenBy { it.file.name })
+    val candidates = ordered.filterNot { it.walk.invalidSize }
+    return candidates.maxByOrNull { candidate ->
+        val walk = candidate.file.readPayload().bytes?.let(WatchWalkCodec::decode)
+        walk?.takeIf { it.id == candidate.walk.walkId }?.points?.size ?: -1
+    } ?: ordered.first()
 }
 
 /**
