@@ -331,6 +331,21 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aDamagedHikeShowsWhyItCannotBeSentBeforeDiscard() {
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b"),
+            rejectedIds = setOf("b", "a"),
+            unsendableIds = setOf("a")
+        )
+        show(WatchRecordingState.Idle())
+
+        val note = "This hike may be damaged. It stays on this watch because it can’t be sent."
+        scrollTo(hasText(note))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_REJECTED).assert(hasTextEqualTo(note))
+    }
+
+    @Test
     fun walksWaitingForThePhoneAreCounted() {
         waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b"), rejectedIds = setOf("b"))
         show(WatchRecordingState.Idle())

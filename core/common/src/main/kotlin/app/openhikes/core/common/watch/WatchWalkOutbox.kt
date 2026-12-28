@@ -3,22 +3,37 @@ package app.openhikes.core.common.watch
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryCount
+import app.openhikes.core.model.WatchWalkTransfer
 import java.io.IOException
 
 /** A stopped walk the watch keeps until the phone has stored it. */
 data class WaitingWalk(val walkId: String, val startedAtEpochMillis: Long)
 
+/** The full file's digest, with its bytes only when small enough to transfer. */
+class WatchWalkPayload(val digest: String, val bytes: ByteArray?) {
+    constructor(bytes: ByteArray) : this(
+        WatchWalkCodec.digest(bytes),
+        bytes.takeIf { it.size <= WatchWalkTransfer.MAX_WALK_BYTES }
+    )
+}
+
 /**
  * The stopped walks this watch keeps for its phone, each written whole before anything tries to
- * send it, and deleted only once the phone says it stored it. Blocking, and failing with
- * [IOException], like the watch's recording journal.
+ * send it, and deleted only once the phone says it stored it or the hiker confirms a discard.
+ * Blocking, and failing with [IOException], like the watch's recording journal.
  */
 interface WatchWalkOutbox {
     /** Every waiting walk, oldest first. */
     fun waiting(): List<WaitingWalk>
 
-    /** The walk's encoded bytes, fixed since it was saved; `null` when it is not here. */
+    /**
+     * The bytes to decode for recovery, empty for an oversized file, null when missing.
+     * For transfer or version checks use [readForTransfer] so even an oversized file has its own digest.
+     */
     fun read(walkId: String): ByteArray?
+
+    /** Reads one version, bounding memory even when a damaged file exceeds the transfer limit. */
+    fun readForTransfer(walkId: String): WatchWalkPayload? = read(walkId)?.let(::WatchWalkPayload)
 
     /**
      * Keeps [walk], whole or not at all, and returns the walk id it is waiting under.
@@ -44,13 +59,13 @@ interface WatchWalkOutbox {
      */
     fun removeIfUnchanged(walkId: String, digest: String): Boolean
 
-    /** What the watch remembers of the phone rejecting [walkId], or `null`. */
+    /** What the watch remembers of rejecting [walkId], or `null`. */
     fun rejection(walkId: String): WatchWalkRejection?
 
-    /** Remembers, across restarts, that the phone rejected [walkId]. */
+    /** Remembers, across restarts, the rejection of [walkId]. */
     fun markRejected(walkId: String, rejection: WatchWalkRejection)
 
-    /** Forgets that the phone rejected [walkId], so it is offered again. */
+    /** Forgets the rejection of [walkId], so it is offered again. */
     fun clearRejection(walkId: String)
 
     /**

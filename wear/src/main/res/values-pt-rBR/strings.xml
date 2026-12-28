@@ -140,6 +140,7 @@
         <item quantity="many">%1$d trilhas aguardando o celular</item>
         <item quantity="other">%1$d trilhas aguardando o celular</item>
     </plurals>
+    <string name="record_unsendable">Esta trilha pode estar corrompida. Ela fica neste relógio porque não pode ser enviada.</string>
     <string name="record_rejected">O celular não conseguiu receber uma trilha deste relógio, então ela fica aqui. Atualize o OpenHikes no celular e tente novamente.</string>
     <string name="record_kept_title">Trilha mantida</string>
     <string name="record_kept_waiting">Aguardando o celular. Ela será enviada sozinha.</string>

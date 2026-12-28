@@ -3,9 +3,11 @@ package app.openhikes.wear.record
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryCount
+import app.openhikes.core.model.WatchWalkTransfer
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -181,6 +183,42 @@ class FileWatchWalkOutboxTest {
         File(directory, "nope_../x.walk".replace("/", "")).writeText("x")
 
         assertThat(outbox.waiting()).isEmpty()
+    }
+
+    @Test
+    fun anOversizedWalkIsStreamedAndDiscardChecksEvenItsLastByte() {
+        directory.mkdirs()
+        val file = File(directory, "1_damaged.walk")
+        val size = WatchWalkTransfer.MAX_WALK_BYTES + 1L
+        RandomAccessFile(file, "rw").use { it.setLength(size) }
+        val payload = checkNotNull(outbox.readForTransfer("damaged"))
+        assertThat(payload.bytes).isNull()
+        assertThat(payload.digest).isEqualTo(WatchWalkCodec.digest(ByteArray(size.toInt())))
+        assertThat(file.length()).isEqualTo(size)
+
+        RandomAccessFile(file, "rw").use {
+            it.seek(size - 1L)
+            it.write(1)
+        }
+        assertThat(outbox.removeIfUnchanged("damaged", payload.digest)).isFalse()
+        assertThat(file.length()).isEqualTo(size)
+
+        val repaired = WatchRecordingFixtures.walk(id = "damaged")
+        outbox.put(repaired)
+        assertThat(outbox.removeIfUnchanged("damaged", payload.digest)).isFalse()
+        assertThat(WatchWalkCodec.decode(outbox.read("damaged")!!)).isEqualTo(repaired)
+    }
+
+    @Test
+    fun aLocalRejectionSurvivesRestartWithoutImplicatingThePhone() {
+        directory.mkdirs()
+        File(directory, "1_damaged.walk").writeBytes(byteArrayOf())
+        val rejection = WatchWalkRejection(WatchWalkCodec.digest(byteArrayOf()), phoneVersion = null, watchVersion = 3L)
+        outbox.markRejected("damaged", rejection)
+
+        val reopened = FileWatchWalkOutbox(directory)
+        assertThat(reopened.rejection("damaged")).isEqualTo(rejection)
+        assertThat(reopened.read("damaged")).isEqualTo(byteArrayOf())
     }
 
     @Test

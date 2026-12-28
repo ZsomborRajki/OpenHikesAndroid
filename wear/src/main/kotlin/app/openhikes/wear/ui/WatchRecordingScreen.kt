@@ -55,9 +55,9 @@ import java.time.ZoneId
  * with the wrist down the other figures keep its cadence ([atAmbientCadence]).
  *
  * A kept hike waits for the phone until the phone has answered that it stored it, and only then is
- * it sent ([WaitingWalks.storedIds]). One that the phone could not take ([WaitingWalks.rejectedIds])
- * says so, here as on the start screen, for as long as the refusal stands: it would not go across on
- * its own. TalkBack reads the note out each time its words change.
+ * it sent ([WaitingWalks.storedIds]). A hike in [WaitingWalks.rejectedIds] says whether the
+ * watch could not send it or the phone refused it, here as on the start screen. TalkBack reads
+ * the note out each time its words change.
  *
  * A hike that stops counting by itself, or cannot go on, is read out by TalkBack with its reason,
  * wherever the list is scrolled to ([ReadOutWhileScrolledAway]).
@@ -173,9 +173,7 @@ private class RecordConfirmState(
      * so the hiker can try that one again, or else the oldest rejected walk.
      */
     fun askDiscardRejected(waiting: WaitingWalks) {
-        val walkId = waiting.discardFailedWalkId?.takeIf { it in waiting.waitingIds && it in waiting.rejectedIds }
-            ?: waiting.waitingIds.firstOrNull { it in waiting.rejectedIds }
-            ?: return
+        val walkId = waiting.discardTarget ?: return
         onKindChange(CONFIRM_DISCARD_REJECTED)
         onRejectedWalkIdChange(walkId)
         onRejectedStartedAtChange(waiting.startedAtById[walkId])
@@ -336,7 +334,14 @@ private fun ScalingLazyListScope.rejectedWalkItems(
     actions: WatchRecordingActions,
     onDiscardRejected: () -> Unit
 ) {
-    item { RecordNote(stringResource(R.string.record_rejected), tag = WatchTestTags.RECORD_REJECTED) }
+    item {
+        val note = if (waiting.discardTarget in waiting.unsendableIds) {
+            R.string.record_unsendable
+        } else {
+            R.string.record_rejected
+        }
+        RecordNote(stringResource(note), tag = WatchTestTags.RECORD_REJECTED)
+    }
     if (waiting.discardFailed) {
         item { RecordDismissibleNote(R.string.record_discard_failed, onDismiss = actions.onAcknowledge) }
     }

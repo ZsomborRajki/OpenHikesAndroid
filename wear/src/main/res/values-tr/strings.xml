@@ -139,6 +139,7 @@
         <item quantity="one">%1$d yürüyüş telefonunuzu bekliyor</item>
         <item quantity="other">%1$d yürüyüş telefonunuzu bekliyor</item>
     </plurals>
+    <string name="record_unsendable">Bu yürüyüş hasar görmüş olabilir. Gönderilemediği için bu saatte kalır.</string>
     <string name="record_rejected">Telefonunuz bu saatten bir yürüyüşü alamadı, bu yüzden yürüyüş burada kalıyor. Telefonunuzda OpenHikes’ı güncelleyin, sonra yeniden deneyin.</string>
     <string name="record_kept_title">Yürüyüş saklandı</string>
     <string name="record_kept_waiting">Telefonunuz bekleniyor. Kendiliğinden aktarılacak.</string>

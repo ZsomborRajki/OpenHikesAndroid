@@ -140,6 +140,7 @@
         <item quantity="many">%1$d caminhadas à espera do telemóvel</item>
         <item quantity="other">%1$d caminhadas à espera do telemóvel</item>
     </plurals>
+    <string name="record_unsendable">Esta caminhada pode estar danificada. Fica neste relógio porque não pode ser enviada.</string>
     <string name="record_rejected">O telemóvel não conseguiu receber uma caminhada deste relógio, por isso fica aqui. Atualize o OpenHikes no telemóvel e volte a tentar.</string>
     <string name="record_kept_title">Caminhada mantida</string>
     <string name="record_kept_waiting">A aguardar o telemóvel. Será enviada automaticamente.</string>

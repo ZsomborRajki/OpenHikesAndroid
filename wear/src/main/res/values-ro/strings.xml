@@ -140,6 +140,7 @@
         <item quantity="few">%1$d drumeții așteaptă telefonul</item>
         <item quantity="other">%1$d de drumeții așteaptă telefonul</item>
     </plurals>
+    <string name="record_unsendable">Este posibil ca această drumeție să fie deteriorată. Rămâne pe acest ceas deoarece nu poate fi trimisă.</string>
     <string name="record_rejected">Telefonul nu a putut prelua o drumeție de pe acest ceas, așa că rămâne aici. Actualizează OpenHikes pe telefon, apoi încearcă din nou.</string>
     <string name="record_kept_title">Drumeție păstrată</string>
     <string name="record_kept_waiting">Se așteaptă telefonul. Transferul se va face automat.</string>
