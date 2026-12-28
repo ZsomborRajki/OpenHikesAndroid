@@ -264,18 +264,17 @@ private data class MapChromeLayers(
                 MapNotices(walkChrome, basemapChrome, placesChrome, communityChrome, 0.dp, 0.dp)
                 PanelSearchTipSlot(tipSlot)
             },
-            activityAndCredits = {
+            activity = {
                 Column {
                     MapScaleBarSlot(cameraChrome.scaleFlow, overlayState.distanceUnit)
-                    MapBottomLeadingStack(
-                        overlayState = overlayState,
-                        activityChrome = activityChrome.visibleCapsule(isRecordingActive),
-                        tipSlot = tipSlot,
-                        isChromeHidden = false,
-                        isDimmed = false,
-                        onOpenAttributionDialog = onOpenAttributionDialog
-                    )
+                    activityChrome.visibleCapsule(isRecordingActive)?.let {
+                        MapActivityCapsuleSlot(activityChrome = it, distanceUnit = overlayState.distanceUnit)
+                    }
+                    RecordTipSlot(slot = tipSlot)
                 }
+            },
+            credits = {
+                MapCredits(overlayState, isChromeHidden = false, isDimmed = false, onOpenAttributionDialog)
             },
             toolbar = {
                 MapSecondaryToolbar(
@@ -611,19 +610,29 @@ private fun MapBottomLeadingStack(
                 isEnabled = !isDimmed
             )
         }
-        if (overlayState.attribution.credits.isNotEmpty()) {
-            val credits = remember { FocusRequester() }
-            LaunchedEffect(isChromeHidden) {
-                if (isChromeHidden) credits.requestFocus()
-            }
-            AttributionPill(
-                compactText = overlayState.attribution.compactText,
-                onClick = onOpenAttributionDialog,
-                isEnabled = !isDimmed,
-                modifier = Modifier.focusRequester(credits).mapMarkerObstruction()
-            )
-        }
+        MapCredits(overlayState, isChromeHidden, isDimmed, onOpenAttributionDialog)
         if (tipSlot != null) RecordTipSlot(slot = tipSlot)
+    }
+}
+
+@Composable
+private fun MapCredits(
+    overlayState: MapOverlayState,
+    isChromeHidden: Boolean,
+    isDimmed: Boolean,
+    onOpenAttributionDialog: () -> Unit
+) {
+    if (overlayState.attribution.credits.isNotEmpty()) {
+        val credits = remember { FocusRequester() }
+        LaunchedEffect(isChromeHidden) {
+            if (isChromeHidden) credits.requestFocus()
+        }
+        AttributionPill(
+            compactText = overlayState.attribution.compactText,
+            onClick = onOpenAttributionDialog,
+            isEnabled = !isDimmed,
+            modifier = Modifier.focusRequester(credits).mapMarkerObstruction()
+        )
     }
 }
 

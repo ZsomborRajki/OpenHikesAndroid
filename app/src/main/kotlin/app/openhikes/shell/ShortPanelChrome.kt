@@ -40,7 +40,8 @@ internal fun ShortPanelChrome(
     actionCount: Int,
     leadingWidthPx: Int,
     notices: @Composable () -> Unit,
-    activityAndCredits: @Composable () -> Unit,
+    activity: @Composable () -> Unit,
+    credits: @Composable () -> Unit,
     toolbar: @Composable () -> Unit,
     actions: @Composable () -> Unit,
     modifier: Modifier = Modifier
@@ -54,9 +55,13 @@ internal fun ShortPanelChrome(
         val remainingPx = constraints.maxWidth - leadingWidthPx
         if (remainingPx < with(density) { MapActionSize.roundToPx() + PanelGap.roundToPx() }) {
             val margin = with(density) { remainingPx.toDp().coerceIn(0.dp, PanelGap) }
-            PanelColumn(height, Modifier.padding(start = margin, top = verticalGap, bottom = verticalGap)) {
+            LeadingPanelColumn(
+                height = height,
+                credits = credits,
+                modifier = Modifier.padding(start = margin, top = verticalGap, bottom = verticalGap)
+            ) {
                 PanelGroup(notices, toolbar)
-                PanelGroup(activityAndCredits, actions, Modifier.padding(top = PanelGap))
+                PanelGroup(activity, actions, Modifier.padding(top = PanelGap))
             }
             return@BoxWithConstraints
         }
@@ -68,9 +73,9 @@ internal fun ShortPanelChrome(
             horizontalArrangement = Arrangement.spacedBy(PanelGap),
             modifier = Modifier.fillMaxSize().padding(horizontal = sideGap, vertical = verticalGap)
         ) {
-            PanelColumn(height, Modifier.weight(1f)) {
+            LeadingPanelColumn(height, credits, Modifier.weight(1f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(PanelGap)) { notices() }
-                activityAndCredits()
+                activity()
             }
             if (split) {
                 Column(
@@ -90,6 +95,31 @@ internal fun ShortPanelChrome(
                 }
             }
         }
+    }
+}
+
+/**
+ * Keep the credits pinned and a strip of map above them outside the scroll hit area. At
+ * one button wide this can be the only place to tap or start a pan. Shrink the strip first,
+ * scrolling the credits too only if even two full targets cannot fit.
+ */
+@Composable
+private fun LeadingPanelColumn(
+    height: Dp,
+    credits: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val pinCredits = height >= MapActionSize * 2
+    Column(modifier = modifier) {
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            val strip = (maxHeight - MapActionSize).coerceIn(0.dp, MapActionSize)
+            PanelColumn(maxHeight - strip, Modifier.padding(bottom = strip)) {
+                content()
+                if (!pinCredits) credits()
+            }
+        }
+        if (pinCredits) credits()
     }
 }
 

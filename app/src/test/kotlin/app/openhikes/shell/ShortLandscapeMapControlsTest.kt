@@ -3,7 +3,8 @@ package app.openhikes.shell
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -11,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -18,10 +20,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -138,6 +142,23 @@ class ShortLandscapeMapControlsTest {
         checkSmallWindow(width = 134, height = 400, rtl = true, trailingBar = 48)
     }
 
+    @Test
+    fun lastButtonWidthLeavesRoomToTapAndPanTheMap() {
+        showControls(width = 134, height = 240, rtl = true, panel = 38.dp)
+        applyBars(left = 48, right = 0)
+        composeRule.onRoot().performTouchInput {
+            click(Offset(72f, 120f))
+            longClick(Offset(72f, 120f))
+            swipe(Offset(72f, 120f), Offset(72f, 45f))
+        }
+        assertThat(taps).containsExactly("map", "hold", "pan").inOrder()
+    }
+
+    @Test
+    fun lastButtonWidthKeepsCreditsVisibleThroughoutAWalk() {
+        checkSmallWindow(width = 134, height = 240, rtl = true, trailingBar = 48)
+    }
+
     private fun checkNorthUpWalk(width: Int, left: Int) {
         val available = (width - left - 48).dp - SidePanelOuterPadding * 2
         val panel = left.dp + SidePanelOuterPadding + calculateSidePanelWidth(available)
@@ -173,6 +194,9 @@ class ShortLandscapeMapControlsTest {
         val rightBar = if (rtl) 0 else trailingBar
         applyBars(leftBar, rightBar)
         rotated.value = true
+        val credits = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
+        val pinned = credits.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertThat(pinned.height).isAtLeast(48f)
         val tags = listOf(
             OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON,
             OpenHikesTestTags.MAP_MY_LOCATION_BUTTON,
@@ -191,25 +215,22 @@ class ShortLandscapeMapControlsTest {
             val node = composeRule.onNodeWithTag(tag)
             val clipped = node.fetchSemanticsNode().boundsInRoot
             if (clipped.height < node.getUnclippedBoundsInRoot().height.value) node.performScrollTo()
-            assertThat(node.fetchSemanticsNode().boundsInRoot.width).isAtLeast(48f)
-            assertThat(node.fetchSemanticsNode().boundsInRoot.height).isAtLeast(48f)
-            val rect = node.assertIsDisplayed().getUnclippedBoundsInRoot()
-            assertThat(rect.width).isAtLeast(48.dp)
-            assertThat(rect.height).isAtLeast(48.dp)
-            assertThat(rect.top).isAtLeast(24.dp)
-            assertThat(rect.bottom).isAtMost((height - 48).dp)
-            assertThat(rect.left).isAtLeast(if (rtl) leftBar.dp else panel.value.toInt().dp)
+            // A two-line, 200% label can exceed the viewport. The visible touch target
+            // must still fit in full above the navigation bar and below the status bar.
+            val target = node.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertThat(target.width).isAtLeast(48f)
+            assertThat(target.height).isAtLeast(48f)
+            assertThat(target.top).isAtLeast(24f)
+            assertThat(target.bottom).isAtMost(height - 48f)
+            assertThat(target.left).isAtLeast(if (rtl) leftBar.toFloat() else panel.value.toInt().toFloat())
             val rightEdge = if (rtl) width - panel.value.toInt() else width - rightBar
-            assertThat(rect.right).isAtMost(rightEdge.dp)
+            assertThat(target.right).isAtMost(rightEdge.toFloat())
             node.performTouchInput { click() }
+            assertThat(credits.fetchSemanticsNode().boundsInRoot).isEqualTo(pinned)
             tags.filter { it != tag }.forEach { otherTag ->
-                val other = composeRule.onNodeWithTag(otherTag).getUnclippedBoundsInRoot()
-                assertThat(
-                    rect.left >= other.right ||
-                        rect.right <= other.left ||
-                        rect.top >= other.bottom ||
-                        rect.bottom <= other.top
-                ).isTrue()
+                // Off-screen controls can lie behind pinned credits, but their visible targets never overlap.
+                val other = composeRule.onNodeWithTag(otherTag).fetchSemanticsNode().boundsInRoot
+                assertThat(target.overlaps(other)).isFalse()
             }
         }
         assertThat(taps).containsExactly(
@@ -246,7 +267,16 @@ class ShortLandscapeMapControlsTest {
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
                 OpenHikesTheme(dynamicColor = false) {
-                    Box(modifier = Modifier.fillMaxSize().clickable { taps.add("map") })
+                    Box(
+                        modifier = Modifier.fillMaxSize()
+                            .combinedClickable(
+                                onLongClick = { taps.add("hold") },
+                                onClick = { taps.add("map") }
+                            )
+                            .pointerInput(Unit) {
+                                detectDragGestures(onDragStart = { taps.add("pan") }) { _, _ -> }
+                            }
+                    )
                     MapFloatingControls(
                         shellLayout = ShellLayout.SIDE_PANEL,
                         sheetDetent = SheetDetent.PEEK,
