@@ -220,7 +220,12 @@ internal class DefaultTrailWalkController @Inject constructor(
                 mutex.withLock {
                     val now = clock.now().toEpochMilli()
                     // A recording outranks following, and a walk waiting to be confirmed too.
-                    if (claim != RecordingClaim.NONE) endArrivalLocked(now)
+                    if (claim != RecordingClaim.NONE) {
+                        // Recording can take a fresh clock. Do not mix departure fixes from before it
+                        // with later ones that may now be stamped an hour earlier.
+                        runtime.pendingStart = null
+                        endArrivalLocked(now)
+                    }
                     // The claim as it came, not as it is now: held up by a slow write, this may be the
                     // turn of a recording that is over again, and the walk is over for it all the same.
                     if (claim == RecordingClaim.THERE) giveWayLocked(now) else runtime.writeOwedEnding()
