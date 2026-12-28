@@ -93,11 +93,8 @@ internal class WarningNotifications(
             withdraw()
         } else if (!last.isRead) {
             follow(current)
-        } else if (current.severity == last.warning.severity &&
-            last.warning.id in current.issueIds &&
-            watches.ifEmpty { listOf(newWatch()) }.all { it.canInheritOpenedGrade(current.alert) }
-        ) {
-            followRead(last, current, reading, watches)
+        } else if (current.severity == last.warning.severity && last.warning.id in current.issueIds) {
+            followRead(last, current, reading, watches.ifEmpty { listOf(newWatch()) })
         }
     }
 
@@ -110,14 +107,15 @@ internal class WarningNotifications(
     ) {
         val now = clock.nowEpochMillis()
         if (last.warning.isListedBy(reading, now) != true) return
+        if (watches.any { !it.canInheritOpenedGrade(current.alert) }) return
         val history = last.history.ifEmpty { listOf(last.warning.grade) }.associateBy { it.id }.toMutableMap()
-        // A milder branch can name only its own previous issue, long after the split.
-        // Keep the authority's order, leaving other severe issues to their own notification pass.
-        val related = last.warning.issueIds + history.keys
+        // Each branch can name only its immediate predecessor. Follow settled branches in the
+        // authority’s order, leaving genuine upgrades to their notification pass and any retry.
+        val earlier = last.warning.issueIds
         for (part in reading.snapshot.standingAlertsAt(now)?.summaries.orEmpty()) {
-            val milder = part.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
-            val revision = part.id in history || part.replacesIds.any(related::contains)
-            if (part.id != current.id && !(milder && revision)) continue
+            val related = part.id in history || part.replacesIds.any { it in history || it in earlier }
+            val interrupts = part.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
+            if (!related || (interrupts && watches.any { !it.canInheritOpenedGrade(part) })) continue
             val grade = WeatherIssueGrade(part.id, part.severity)
             if (history.put(part.id, grade) != grade) remember(grade, watches)
         }

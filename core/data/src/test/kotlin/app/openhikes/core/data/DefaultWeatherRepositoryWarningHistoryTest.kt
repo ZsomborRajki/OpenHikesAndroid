@@ -128,6 +128,66 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
     }
 
     @Test
+    fun aRevisedSevereSiblingStaysQuietAfterRestart() = runTest {
+        val (north, revised) = reviseSplit(downgrade = false)
+        warnOf(north, revised)
+        walkUnder(repository(backgroundScope))
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+    }
+
+    @Test
+    fun aMergeUpgradesADowngradedSevereSiblingAfterRestart() = runTest {
+        val (north, revised) = reviseSplit(downgrade = true)
+        val merged = tapped.alert.copy(id = "merged", replacesIds = listOf(north.id, revised.id))
+        warnOf(merged)
+        walkUnder(repository(backgroundScope))
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, merged).inOrder()
+    }
+
+    @Test
+    fun browsingNeverMarksAnUpgradedSiblingOrAnUnrelatedStormAsOpened() = runTest {
+        val (north, revised) = reviseSplit(downgrade = true)
+        val upgrade = tapped.alert.copy(id = "south-3", replacesIds = listOf(revised.id))
+        val unrelated = tapped.alert.copy(id = "unrelated")
+        val repo = repository(backgroundScope)
+        warnOf(north, upgrade, unrelated)
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(trailhead))
+        runCurrent()
+        assertThat(checkNotNull(store.storedWarning).history.map { it.id })
+            .containsExactly(tapped.id, north.id, "south", revised.id).inOrder()
+
+        walkUnder(repo)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, upgrade).inOrder()
+    }
+
+    private suspend fun TestScope.reviseSplit(downgrade: Boolean): Pair<WeatherAlertSummary, WeatherAlertSummary> {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        val north = tapped.alert.copy(
+            id = "north",
+            replacesIds = listOf(tapped.id),
+            endsAtEpochMillis = millisIn(Duration.ofHours(3))
+        )
+        val south = north.copy(id = "south", endsAtEpochMillis = millisIn(Duration.ofHours(1)))
+        checkAgain(repo, north, south)
+        val revised = if (downgrade) {
+            advisory("south-2", replacing = south.id)
+        } else {
+            south.copy(id = "south-2", replacesIds = listOf(south.id))
+        }
+        checkAgain(repo, north, revised)
+        assertThat(notifier.postedAlerts).hasSize(1)
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(north)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        repo.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+        assertThat(store.stored?.subject?.coordinate).isEqualTo(budapest)
+        return north to revised
+    }
+
+    @Test
     fun manyMilderRevisionsKeepTheSevereIssueInItsOriginalPositionWithinTheLimit() = runTest {
         val repo = repository(backgroundScope)
         warnOf(tapped.alert)
