@@ -38,6 +38,7 @@ import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ElevationPlaceholderCard
@@ -200,7 +201,7 @@ private fun buildDetailEffectCallbacks(
 private data class HikeDetailEffectCallbacks(
     val onShareSheetOpened: (Boolean) -> Unit,
     val onPermissionResult: (Boolean, Boolean) -> Unit,
-    val onConsumeEndedWalk: () -> Unit,
+    val onConsumeEndedWalk: (String) -> Unit,
     val onConsumePendingOpenPlace: () -> Unit,
     val onConsumePendingAddPlaceCoordinate: () -> Unit,
     val onConsumePendingOpenPhoto: () -> Unit,
@@ -226,8 +227,10 @@ private fun HikeDetailRouteEffects(
     }
     LaunchedEffect(uiState.walkSession.lastEndedWalk) {
         val ended = uiState.walkSession.lastEndedWalk ?: return@LaunchedEffect
-        if (ended.hikeId == hikeId) {
-            callbacks.onConsumeEndedWalk()
+        // An explicit End publishes the session before its caller gets the result. That caller
+        // owns navigation (summary or recording), so opening here too can undo Back.
+        if (ended.hikeId == hikeId && ended.endReason != TrailWalkEndReason.ENDED) {
+            callbacks.onConsumeEndedWalk(ended.id)
             callbacks.onOpenWalkSummary(hikeId, ended.id)
         }
     }

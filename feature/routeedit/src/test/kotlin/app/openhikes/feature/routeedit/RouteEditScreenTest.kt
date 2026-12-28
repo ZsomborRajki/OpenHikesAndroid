@@ -3,6 +3,7 @@ package app.openhikes.feature.routeedit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,11 +19,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.testing.TestFixtures
@@ -43,6 +48,68 @@ class RouteEditScreenTest {
     private fun sampleProfile(): RouteProfile {
         val parsed = GpxParser.parseAll(TestFixtures.thumseeWalkThenDriveGpxBytes()) as GpxParseResult.Success
         return RouteProfile.from(parsed.value.first().route)
+    }
+
+    @Test
+    fun minimumStretchKeepsTheGripTouchedAtEachCenter() {
+        assertOverlappingDrags(sampleProfile(), gapMeters = 10.0, isStretch = true)
+    }
+
+    @Test
+    fun narrowTrimOnALongRouteKeepsTheGripTouchedAtEachCenter() {
+        val profile = RouteProfile.from(listOf(RouteCoordinate(47.0, 12.0), RouteCoordinate(47.5, 12.0)))
+        assertOverlappingDrags(profile, gapMeters = 50.0, isStretch = false)
+    }
+
+    private fun assertOverlappingDrags(profile: RouteProfile, gapMeters: Double, isStretch: Boolean) {
+        val midpoint = profile.totalDistanceMeters / 2
+        val selection = RouteTrimRangeState(
+            startMeters = midpoint - gapMeters / 2,
+            endMeters = midpoint + gapMeters / 2,
+            totalMeters = profile.totalDistanceMeters,
+            displayedDistanceMeters = gapMeters
+        )
+        val range = MutableStateFlow(selection)
+        val moves = mutableListOf<RouteEditAction.MoveHandle>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RouteEditScreen(
+                    uiState = RouteEditUiState(
+                        hikeId = HikeId("h1"),
+                        profile = profile,
+                        isSelectingStretch = isStretch
+                    ),
+                    rangeStateFlow = range,
+                    onBack = {},
+                    onSave = {},
+                    onConfirmRevert = {},
+                    onAction = { if (it is RouteEditAction.MoveHandle) moves.add(it) }
+                )
+            }
+        }
+
+        for (isStart in listOf(true, false)) {
+            moves.clear()
+            val tag = if (isStart) OpenHikesTestTags.ROUTE_TRIM_START else OpenHikesTestTags.ROUTE_TRIM_END
+            composeRule.onNodeWithTag(tag).assertWidthIsAtLeast(48.dp).performTouchInput {
+                val outward = Offset(if (isStart) -60.dp.toPx() else 60.dp.toPx(), 0f)
+                down(center)
+                if (isStretch) moveBy(outward)
+                // Cross the other grip, including on the very first move for the long route.
+                moveTo(center - outward)
+                moveTo(center)
+                moveTo(center + outward)
+                up()
+            }
+            composeRule.waitForIdle()
+            assertThat(moves.size).isAtLeast(3)
+            assertThat(moves.map { it.isStart }.toSet()).containsExactly(isStart)
+            if (isStart) {
+                assertThat(moves.last().meters).isLessThan(selection.startMeters)
+            } else {
+                assertThat(moves.last().meters).isGreaterThan(selection.endMeters)
+            }
+        }
     }
 
     @Test

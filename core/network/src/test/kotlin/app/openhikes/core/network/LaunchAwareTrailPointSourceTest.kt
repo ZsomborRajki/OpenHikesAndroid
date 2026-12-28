@@ -78,8 +78,10 @@ class LaunchAwareTrailPointSourceTest {
         val source = LaunchAwareTrailPointSource(squares, overpass, LaunchConfigHolder(LaunchConfig()))
         val kinds = setOf(TrailPlaceSymbol.SUMMIT)
 
-        squares.answer = PlaceSquaresAnswer.Places(listOf(summit))
-        assertThat(source.placesWithoutOverpass(AREA, kinds)).isEqualTo(TrailPointSearchResult.Places(listOf(summit)))
+        squares.answer = PlaceSquaresAnswer.Places(listOf(summit), cachedIds = setOf(summit.id))
+        val stored = TrailPointSearchResult.Places(listOf(summit), cachedIds = setOf(summit.id))
+        assertThat(source.placesWithoutOverpass(AREA, kinds)).isEqualTo(stored)
+        assertThat(source.places(AREA, kinds)).isEqualTo(stored)
         squares.answer = PlaceSquaresAnswer.Uncovered
         assertThat(source.placesWithoutOverpass(AREA, kinds))
             .isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE))

@@ -177,6 +177,39 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    fun interruptedAfterEitherUnanchoredPhotoBeforeCreditsLeavesNothingBehind() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        for (seed in 1..2) {
+            source.insertCommonsPhoto(
+                hikeId = hikeId,
+                id = "commons-$seed",
+                seed = seed,
+                coordinate = null,
+                author = "Bavarian Hiker",
+                license = THUMSEE_LICENSE
+            )
+        }
+        val archive = source.exportArchive(hikeId)
+        // The builder writes GPX, both photos, then credits. Cut just before each next local header.
+        val raw = String(archive.bytes, Charsets.ISO_8859_1)
+        for (name in listOf("Photos/photo-2.jpeg", "Credits.txt")) {
+            val cut = raw.lastIndexOf("PK\u0003\u0004", raw.indexOf("/$name"))
+            check(cut > 0)
+            val interrupted = archive.copy(bytes = archive.bytes.copyOf(cut))
+            val device = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to interrupted))
+
+            val result = device.repo.importGpxUri(ARCHIVE_URI)
+
+            assertThat(result).isEqualTo(GpxImportResult.Failure(GpxImportFailure.UNREADABLE))
+            assertThat(device.repo.hikes.first()).isEmpty()
+            assertThat(device.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+            assertThat(device.stagingLeftovers()).isEmpty()
+        }
+    }
+
+    @Test
     fun commonsCreditsSurviveARestoreAndTheNextShareWhetherOrNotAPhotoIsAnchored() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newDevice(dispatcher)
@@ -345,6 +378,32 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    fun isolatedPointsAcrossPausesInOneOrMoreTracksLeaveNoHikeOrPhotos() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
+        val isolated = """
+            <trk>
+                <trkseg><trkpt lat="47.718598" lon="12.831420"/></trkseg>
+                <trkseg><trkpt lat="47.72" lon="12.84"/></trkseg>
+            </trk>
+        """.trimIndent()
+        for (tracks in listOf(isolated, isolated + isolated)) {
+            val bytes = rewriteGpx(archive.bytes) { gpx ->
+                gpx.substringBefore("<trk>") + tracks + gpx.substringAfter("</trk>")
+            }
+            val device = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = bytes)))
+
+            val result = device.repo.importGpxUri(ARCHIVE_URI)
+
+            assertThat(result).isEqualTo(GpxImportResult.Failure(GpxImportFailure.TOO_SHORT))
+            assertThat(device.portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
+            assertThat(device.portableDb.hikePhotoDao().getAll()).isEmpty()
+            assertThat(device.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+            assertThat(device.stagingLeftovers()).isEmpty()
+        }
+    }
+
+    @Test
     fun zipWithoutAGpxIsRefusedAndLeavesNothingBehind() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val notAnArchive = ByteArrayOutputStream().also { out ->
@@ -460,6 +519,25 @@ class HikeArchiveImportStoreTest {
             .isInstanceOf(HikeArchiveTooLargeException::class.java)
         assertThat(source.repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).exceptionOrNull())
             .isInstanceOf(HikeArchiveTooLargeException::class.java)
+    }
+
+    @Test
+    fun aRestrictedLegacyWaypointKeepsItsMarkerWithoutRestoringThePhotoAsPersonal() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
+        for (label in listOf("CC BY-NC-SA 3.0 IGO", "GFDL", "GFDL 1.2", "All rights reserved")) {
+            val restricted = rewriteGpx(archive.bytes) { gpx ->
+                val description = "<desc>Photo by Ridge Club · $label</desc>"
+                gpx.replace("<name>Photo</name>", "<name>Photo</name>$description")
+            }
+            val target = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = restricted)))
+            val result = target.repo.importGpxUri(ARCHIVE_URI)
+            val marker = target.singleRestoredHike(result).photos.single()
+            assertThat((result as GpxImportResult.Success).photosLeftOut).isEqualTo(1)
+            assertThat(marker.isPlaceOnly).isTrue()
+            assertThat(marker.importedAuthorName).isEqualTo("Ridge Club")
+            assertThat(target.repo.readPhotoBytes(marker)).isNull()
+        }
     }
 
     @Test
@@ -620,58 +698,6 @@ class HikeArchiveImportStoreTest {
             .isEqualTo(CommonsCopy.Revision.Unlike)
     }
 
-    private fun creditsTextOf(zipBytes: ByteArray): String = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-        generateSequence { zis.nextEntry }.first { it.name.endsWith("/Credits.txt") }
-        zis.readBytes().decodeToString()
-    }
-
-    /** [zipBytes] as iOS writes it: no `Credits.json`, and [creditsText] as its `Credits.txt`. */
-    private fun replaceCredits(zipBytes: ByteArray, creditsText: String): ByteArray {
-        val withoutData = rewriteZip(zipBytes) { name -> !name.endsWith("/Credits.json") }
-        val out = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(withoutData)).use { input ->
-            ZipOutputStream(out).use { output ->
-                for (entry in generateSequence { input.nextEntry }) {
-                    output.putNextEntry(ZipEntry(entry.name))
-                    val bytes = input.readBytes()
-                    output.write(if (entry.name.endsWith("/Credits.txt")) creditsText.encodeToByteArray() else bytes)
-                    output.closeEntry()
-                }
-            }
-        }
-        return out.toByteArray()
-    }
-
-    /** Each credited photo's `Credits.txt` line (without its file name), keyed by the photo's bytes. */
-    private fun creditsByPhotoBytes(zipBytes: ByteArray): Map<List<Byte>, String> {
-        val entries = LinkedHashMap<String, ByteArray>()
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                entries[entry.name] = zis.readBytes()
-                entry = zis.nextEntry
-            }
-        }
-        val credits = entries.entries.single { it.key.endsWith("/Credits.txt") }
-        val stem = credits.key.substringBeforeLast('/')
-        return credits.value.decodeToString().lines().filter { it.isNotBlank() }.associate { line ->
-            val path = line.substringBefore(" — ")
-            entries.getValue("$stem/$path").toList() to line.substringAfter(" — ")
-        }
-    }
-
-    private fun uncompressedBytes(zipBytes: ByteArray): Long {
-        var total = 0L
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                total += zis.readBytes().size.toLong()
-                entry = zis.nextEntry
-            }
-        }
-        return total
-    }
-
     private fun newDevice(
         dispatcher: CoroutineDispatcher,
         documents: Map<String, GpxFilePayload> = emptyMap(),
@@ -704,44 +730,6 @@ class HikeArchiveImportStoreTest {
             reached.complete(Unit)
             release.await()
         }
-    }
-
-    private fun rewriteGpx(bytes: ByteArray, transform: (String) -> String): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
-            ZipOutputStream(out).use { output ->
-                var entry = input.nextEntry
-                while (entry != null) {
-                    output.putNextEntry(ZipEntry(entry.name))
-                    if (entry.name.endsWith(".gpx")) {
-                        output.write(transform(input.readBytes().decodeToString()).encodeToByteArray())
-                    } else {
-                        input.copyTo(output)
-                    }
-                    output.closeEntry()
-                    entry = input.nextEntry
-                }
-            }
-        }
-        return out.toByteArray()
-    }
-
-    private fun rewriteZip(bytes: ByteArray, keep: (String) -> Boolean): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
-            ZipOutputStream(out).use { output ->
-                var entry = input.nextEntry
-                while (entry != null) {
-                    if (keep(entry.name)) {
-                        output.putNextEntry(ZipEntry(entry.name))
-                        input.copyTo(output)
-                        output.closeEntry()
-                    }
-                    entry = input.nextEntry
-                }
-            }
-        }
-        return out.toByteArray()
     }
 
     /** One install of the app: its own databases, photo folder, and documents the picker can hand over. */
@@ -883,4 +871,94 @@ class HikeArchiveImportStoreTest {
             sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee.jpg"
         )
     }
+}
+
+private fun creditsTextOf(zipBytes: ByteArray): String = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+    generateSequence { zis.nextEntry }.first { it.name.endsWith("/Credits.txt") }
+    zis.readBytes().decodeToString()
+}
+
+/** [zipBytes] as iOS writes it: no `Credits.json`, and [creditsText] as its `Credits.txt`. */
+private fun replaceCredits(zipBytes: ByteArray, creditsText: String): ByteArray {
+    val withoutData = rewriteZip(zipBytes) { name -> !name.endsWith("/Credits.json") }
+    val out = ByteArrayOutputStream()
+    ZipInputStream(ByteArrayInputStream(withoutData)).use { input ->
+        ZipOutputStream(out).use { output ->
+            for (entry in generateSequence { input.nextEntry }) {
+                output.putNextEntry(ZipEntry(entry.name))
+                val bytes = input.readBytes()
+                output.write(if (entry.name.endsWith("/Credits.txt")) creditsText.encodeToByteArray() else bytes)
+                output.closeEntry()
+            }
+        }
+    }
+    return out.toByteArray()
+}
+
+/** Each credited photo's `Credits.txt` line (without its file name), keyed by the photo's bytes. */
+private fun creditsByPhotoBytes(zipBytes: ByteArray): Map<List<Byte>, String> {
+    val entries = LinkedHashMap<String, ByteArray>()
+    ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            entries[entry.name] = zis.readBytes()
+            entry = zis.nextEntry
+        }
+    }
+    val credits = entries.entries.single { it.key.endsWith("/Credits.txt") }
+    val stem = credits.key.substringBeforeLast('/')
+    return credits.value.decodeToString().lines().filter { it.isNotBlank() }.associate { line ->
+        val path = line.substringBefore(" — ")
+        entries.getValue("$stem/$path").toList() to line.substringAfter(" — ")
+    }
+}
+
+private fun uncompressedBytes(zipBytes: ByteArray): Long {
+    var total = 0L
+    ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            total += zis.readBytes().size.toLong()
+            entry = zis.nextEntry
+        }
+    }
+    return total
+}
+
+private fun rewriteGpx(bytes: ByteArray, transform: (String) -> String): ByteArray {
+    val out = ByteArrayOutputStream()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
+        ZipOutputStream(out).use { output ->
+            var entry = input.nextEntry
+            while (entry != null) {
+                output.putNextEntry(ZipEntry(entry.name))
+                if (entry.name.endsWith(".gpx")) {
+                    output.write(transform(input.readBytes().decodeToString()).encodeToByteArray())
+                } else {
+                    input.copyTo(output)
+                }
+                output.closeEntry()
+                entry = input.nextEntry
+            }
+        }
+    }
+    return out.toByteArray()
+}
+
+private fun rewriteZip(bytes: ByteArray, keep: (String) -> Boolean): ByteArray {
+    val out = ByteArrayOutputStream()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
+        ZipOutputStream(out).use { output ->
+            var entry = input.nextEntry
+            while (entry != null) {
+                if (keep(entry.name)) {
+                    output.putNextEntry(ZipEntry(entry.name))
+                    input.copyTo(output)
+                    output.closeEntry()
+                }
+                entry = input.nextEntry
+            }
+        }
+    }
+    return out.toByteArray()
 }

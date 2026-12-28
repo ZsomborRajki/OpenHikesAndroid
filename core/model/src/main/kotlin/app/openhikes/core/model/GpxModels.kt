@@ -90,7 +90,10 @@ data class GpxTrack(
     val distanceMeters: Double,
     val places: List<GpxWaypoint> = emptyList(),
     val photos: List<GpxPhotoWaypoint> = emptyList()
-)
+) {
+    /** A line needs at least one pair of consecutive points in the same segment. */
+    fun hasLine(): Boolean = route.asSequence().drop(1).any { !it.isPauseBoundary }
+}
 
 /**
  * GPX 1.1 document payload prepared for sharing or saving.

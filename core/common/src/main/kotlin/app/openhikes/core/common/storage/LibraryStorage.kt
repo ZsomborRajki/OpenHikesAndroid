@@ -78,7 +78,8 @@ import kotlinx.coroutines.flow.flow
  * - My Hikes: its list and how many hikes it counts, its *History*, and *Totals*;
  * - Settings' *Back Up* and *Restore*, which are off and say so in the words a refused backup does,
  *   and *Storage*, which still counts the photos kept on disk;
- * - a place's page, a walk's summary and *Edit Route*, which a restored back stack opens;
+ * - a place's page, a walk's summary and share editor, and *Edit Route*, which a restored
+ *   back stack opens;
  * - the home map's search, which cannot say whether a saved hike matches;
  * - a shared hike's page and a community trail's preview, which cannot say whether the hike is saved
  *   already, and offer no adding, which would be refused;

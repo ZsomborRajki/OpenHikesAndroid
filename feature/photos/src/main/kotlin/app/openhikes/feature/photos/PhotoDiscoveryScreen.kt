@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +30,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.SheetHeaderWholeTitleDialog
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -97,32 +97,32 @@ fun PhotoDiscoveryScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_SCREEN)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            PhotoDiscoveryTopBar(
-                phase = uiState.phase,
-                onDone = onDone,
-                onAddSelected = { onAction(PhotoDiscoveryAction.AddSelected) }
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                PhotoDiscoveryPhaseContent(
+        val title = stringResource(R.string.photo_discovery_title)
+        var isWholeTitleShown by rememberSaveable(title) { mutableStateOf(false) }
+        if (isWholeTitleShown) {
+            SheetHeaderWholeTitleDialog(title = title, onDismiss = { isWholeTitleShown = false })
+        }
+        val header: @Composable () -> Unit = {
+            Column {
+                PhotoDiscoveryTopBar(
+                    title = title,
+                    onShowWholeTitle = { isWholeTitleShown = true },
                     phase = uiState.phase,
-                    loadThumbnailBytes = loadThumbnailBytes,
-                    onAction = onAction,
-                    onChoosePhotos = onChoosePhotos
+                    onDone = onDone,
+                    onAddSelected = { onAction(PhotoDiscoveryAction.AddSelected) }
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            val results = uiState.phase as? PhotoDiscoveryPhase.Results
-            if (results != null) {
-                PhotoDiscoveryBottomBar(
-                    results = results,
-                    onToggleSelectAll = { onAction(PhotoDiscoveryAction.ToggleSelectAll) },
-                    modifier = Modifier.navigationBarsPadding()
-                )
+        }
+        val phase = uiState.phase
+        if (phase is PhotoDiscoveryPhase.Results) {
+            PhotoDiscoveryResults(phase, loadThumbnailBytes, onAction, onChoosePhotos, header)
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                header()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    PhotoDiscoveryStatus(phase, onAction, onChoosePhotos)
+                }
             }
         }
     }
@@ -133,10 +133,17 @@ fun PhotoDiscoveryScreen(
  * leading edge, well away from *Add* at the trailing edge, as on the new-place form.
  */
 @Composable
-private fun PhotoDiscoveryTopBar(phase: PhotoDiscoveryPhase, onDone: () -> Unit, onAddSelected: () -> Unit) {
+private fun PhotoDiscoveryTopBar(
+    title: String,
+    onShowWholeTitle: () -> Unit,
+    phase: PhotoDiscoveryPhase,
+    onDone: () -> Unit,
+    onAddSelected: () -> Unit
+) {
     val results = phase as? PhotoDiscoveryPhase.Results
     SheetHeader(
-        title = stringResource(R.string.photo_discovery_title),
+        title = title,
+        onShowWholeTitle = onShowWholeTitle,
         navigation = SheetHeaderNavigation.BACK,
         onNavigate = onDone,
         navigationTestTag = OpenHikesTestTags.PHOTO_DISCOVERY_DONE_BUTTON

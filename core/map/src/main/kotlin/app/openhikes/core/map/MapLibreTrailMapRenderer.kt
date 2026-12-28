@@ -554,7 +554,7 @@ private fun rememberTrailMapState(
         }
     }
     if (stylePlan.showsHikingRoutes && !stylePlan.usesOpenHikesVector) {
-        HikingRoutesLayers(provider = hikingRoutesTileProvider, lines = hikingRoutesLines, details = details)
+        HikingRoutesLayers(hikingRoutesTileProvider, hikingRoutesLines, details, retries = tileRetries)
     }
     CountryOutlineLayers(
         outlines = overlayState.countryOutlines,

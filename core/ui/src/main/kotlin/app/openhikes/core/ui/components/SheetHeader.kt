@@ -141,7 +141,9 @@ enum class SheetHeaderNavigation {
  * The header uses at most [HEADER_MAX_WINDOW_HEIGHT_FRACTION] of the window's height, always
  * keeping at least one title line. Using the window height keeps the title steady as the sheet
  * is dragged. A title shortened by either limit ends in an ellipsis. TalkBack reads it in full,
- * and tapping it shows the whole title in a dialog.
+ * and tapping it shows the whole title in a dialog. A screen that moves the header in and out
+ * of a lazy list can supply [onShowWholeTitle] and host [SheetHeaderWholeTitleDialog] itself
+ * so the dialog survives the header leaving composition.
  *
  * [navigationTestTag] and [titleTestTag] keep each screen's own tags on these leaves, and
  * [navigationDescription] replaces the default *Close* / *Back* label where the screen has a more
@@ -160,6 +162,7 @@ fun SheetHeader(
     navigationDescription: String? = null,
     contextActions: SheetContextActions = SheetContextActions(),
     subtitle: (@Composable () -> Unit)? = null,
+    onShowWholeTitle: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val isBack = navigation == SheetHeaderNavigation.BACK
@@ -198,7 +201,7 @@ fun SheetHeader(
                     title = title,
                     titleTestTag = titleTestTag,
                     singleLine = singleLineTitle,
-                    onShowWholeTitle = { isWholeTitleShown = true }
+                    onShowWholeTitle = onShowWholeTitle ?: { isWholeTitleShown = true }
                 )
             },
             { Column { subtitle?.invoke() } },
@@ -548,8 +551,9 @@ private fun SheetHeaderTitle(title: String, titleTestTag: String?, singleLine: B
 
 /** The whole of a title the header shortened, scrolling when it is taller than the window allows. */
 @Composable
-private fun SheetHeaderWholeTitleDialog(title: String, onDismiss: () -> Unit) {
+fun SheetHeaderWholeTitleDialog(title: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     AlertDialog(
+        modifier = modifier,
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.sheet_header_close)) }
