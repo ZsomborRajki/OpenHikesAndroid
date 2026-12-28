@@ -6,6 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -89,6 +90,34 @@ class ControlSavesTest {
 
         assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
         assertThat(saves.shownValue(Control.FOLLOW, unreported = true)).isFalse()
+    }
+
+    @Test
+    fun anOldReadThatArrivesAfterTheSaveButBeforeCancellationNeverShows() = runTest {
+        val saves = ControlSaves(
+            scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+            writers = mapOf<Control, suspend (Boolean) -> ControlSaveOutcome>(
+                Control.FOLLOW to { ControlSaveOutcome.SAVED }
+            )
+        )
+        val shown = recordShown(saves)
+        var reads = 0
+        val values = flow {
+            reads += 1
+            emit(true)
+            if (reads == 1) {
+                // The writer finishes inline. This old read delivers Off before it yields to the
+                // coroutine that cancels it and starts the next read.
+                saves.save(Control.FOLLOW, true)
+                emit(false)
+            }
+        }
+
+        backgroundScope.launch { saves.observeStored(Control.FOLLOW, values) }
+        runCurrent()
+
+        assertThat(reads).isEqualTo(2)
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(true)
     }
 
     @Test
