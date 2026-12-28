@@ -13,6 +13,8 @@ import androidx.wear.compose.foundation.AmbientModeManager
 import androidx.wear.compose.foundation.LocalAmbientModeManager
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.WatchFollowPosition
 import app.openhikes.core.model.WatchTrail
@@ -20,6 +22,7 @@ import app.openhikes.core.model.WatchTrailMap
 import app.openhikes.wear.WatchScreenPreviews
 import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchScreenshotHost
+import app.openhikes.wear.follow.ShownJunctionCue
 import app.openhikes.wear.follow.TrailFollowState
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.coroutines.awaitCancellation
@@ -30,6 +33,19 @@ import kotlinx.coroutines.awaitCancellation
 @Composable
 fun TrailMapWholeTrailPreview() {
     MapPreview(look = TrailMapLook.WHOLE_TRAIL, following = null, position = null)
+}
+
+/** The longest turn notice and Follow your location must both fit. */
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun TrailMapJunctionPreview() {
+    val cue = JunctionCue(junctionIndex = 0, JunctionManeuver.SHARP_RIGHT, 140.0)
+    MapPreview(
+        look = TrailMapLook.WHOLE_TRAIL,
+        following = WatchScreenshotFixtures.following(MAP_TRAIL, ShownJunctionCue(id = 1, cue = cue)),
+        position = hiker(longitude = 12.81, offTrailMeters = 0.0)
+    )
 }
 
 /** Close up on a hiker who has left the trail, with the way back to it. */

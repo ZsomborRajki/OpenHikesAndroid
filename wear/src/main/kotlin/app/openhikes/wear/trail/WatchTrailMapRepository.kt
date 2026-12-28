@@ -24,6 +24,8 @@ import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,9 +70,10 @@ class WatchTrailMapRepository @Inject constructor(
     private val mutex = Mutex()
     private val mutableHeld = MutableStateFlow<Set<TileAddress>?>(null)
 
-    /** What the shelf [neededBy] needs; read and written under [mutex]. */
+    /** What the shelf and any older copy still being followed need; read and written under [mutex]. */
     private var needed: Set<TileAddress> = emptySet()
     private var neededBy: WatchTrailShelf? = null
+    private var neededByFollow: WatchTrail? = null
 
     /** The squares asked for and not yet answered. */
     private val awaited = MutableStateFlow<Set<TileAddress>>(emptySet())
@@ -113,13 +116,15 @@ class WatchTrailMapRepository @Inject constructor(
     }
 
     /**
-     * From the first call on, lets go of the pictures no trail on the shelf needs, and runs the rounds
+     * From the first call on, lets go of the pictures no kept or followed trail needs, and runs the rounds
      * one at a time. Asks the phone for nothing by itself: a removal, too, may be what started this
      * process.
      */
     fun followShelf() {
         if (!started.compareAndSet(false, true)) return
-        scope.launch { trails.shelf.collect { shelf -> if (shelf != null) letGoOfUnneeded() } }
+        scope.launch {
+            combine(trails.shelf.filterNotNull(), trails.followedTrail) { _, _ -> }.collect { letGoOfUnneeded() }
+        }
         scope.launch { asks.consumeEach { round(asked = hikerAsked.getAndSet(false)) } }
     }
 
@@ -185,12 +190,19 @@ class WatchTrailMapRepository @Inject constructor(
         }
     }
 
-    /** Every square of every trail on the shelf as it is now, worked out once for each shelf. */
+    /**
+     * A refresh can move the whole line. Keep the old ground until Stop, even though only the new
+     * line is asked for. Read both values here so a queued cleanup always uses the latest pin.
+     */
     private fun neededLocked(): Set<TileAddress> {
-        val shelf = trails.shelf.value
-        if (shelf == null || shelf !== neededBy) {
-            needed = shelf?.trails.orEmpty().flatMapTo(HashSet()) { WatchTrailMap(it).squares }
+        val (shelf, followed) = trails.mapSources()
+        val pinned = followed?.takeUnless { shelf?.trail(it.hikeId) === it }
+        if (shelf !== neededBy || pinned !== neededByFollow) {
+            val squares = shelf?.trails.orEmpty().flatMapTo(HashSet()) { WatchTrailMap(it).squares }
+            if (pinned != null) squares.addAll(WatchTrailMap(pinned).squares)
+            needed = squares
             neededBy = shelf
+            neededByFollow = pinned
         }
         return needed
     }

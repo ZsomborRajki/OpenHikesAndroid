@@ -5,8 +5,10 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -124,17 +126,29 @@ private fun BoxScope.MapNotice(
     distanceUnit: DistanceUnit,
     onDismissCue: (Int) -> Unit
 ) {
+    val cue = following.cue?.takeUnless { isPositionStale }
     val status = following.reading.status(isPositionStale).takeUnless { it == WatchFollowStatus.ON_TRAIL }
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .padding(top = 28.dp)
-            .fillMaxWidth(NOTICE_WIDTH)
+            .padding(top = 28.dp, bottom = ACTION_BOTTOM_INSET + ACTION_SIZE + 4.dp)
+            .fillMaxWidth(if (cue != null) CUE_WIDTH else NOTICE_WIDTH)
     ) {
-        val cue = following.cue?.takeUnless { isPositionStale }
         if (cue != null) {
-            JunctionCueCard(cue, distanceUnit, onDismissCue)
+            // On a 192 dp watch, five lines at the largest font must fit between the clock and the button.
+            JunctionCueCard(
+                shown = cue,
+                distanceUnit = distanceUnit,
+                onDismissCue = onDismissCue,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    lineHeight = 13.sp,
+                    letterSpacing = 0.sp,
+                    textAlign = TextAlign.Center
+                )
+            )
         } else if (status != null) {
             Text(
                 text = stringResource(status.label),
@@ -158,8 +172,8 @@ private fun BoxScope.MapActionButton(camera: TrailMapCamera, position: State<Wat
         onClick = { camera.perform(action) },
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = 20.dp)
-            .size(48.dp)
+            .padding(bottom = ACTION_BOTTOM_INSET)
+            .size(ACTION_SIZE)
             .testTag(WatchTestTags.MAP_ACTION)
     ) {
         Icon(painterResource(action.icon), contentDescription = stringResource(action.label))
@@ -248,6 +262,9 @@ private val TrailMapAction.label: Int
 
 /** Pictures are read a little past the screen's edge, so a walk onto the next one shows no gap. */
 private const val LOAD_REACH = 1.15
+private val ACTION_BOTTOM_INSET = 20.dp
+private val ACTION_SIZE = 48.dp
+private const val CUE_WIDTH = 0.78f
 private const val NOTICE_WIDTH = 0.72f
 private const val BOTTOM_DEGREES = 90f
 private const val CREDIT_SWEEP_DEGREES = 160f
