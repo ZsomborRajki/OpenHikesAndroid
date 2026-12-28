@@ -18,6 +18,8 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -88,6 +90,7 @@ class HikeDetailPinViewModelTest {
                 TrailWalkProgressState(
                     hikeId = hike.id,
                     followMarkerHikeId = hike.id,
+                    followMarkerRouteRevision = TrailWalkRecord.routeRevision(hike.route),
                     followMarkerDistanceMeters = profile.totalDistanceMeters * 0.4
                 )
             )
@@ -137,6 +140,26 @@ class HikeDetailPinViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun aVerifiedMarkerWaitsForTheMatchingLineAndThenMovesWithoutAnotherFix() = runTest {
+        val hike = sampleDetailHike()
+        val edited = hike.copy(route = hike.route.reversed())
+        val repo = FakeHikeRepository(listOf(hike))
+        val highlight = RouteHighlightState()
+        val controller = FakeTrailWalkController()
+        val detail = createViewModel(hike, controller, MapClaimCoordinator(), highlight, repo = repo)
+        advanceUntilIdle()
+        controller.setProgress(followMarkerAt(edited, 55.0))
+        advanceUntilIdle()
+        assertThat(highlight.highlight.value).isNull()
+        assertThat(detail.scrubDistanceMeters.value).isEqualTo(0.0)
+
+        repo.replaceRouteForTest(hike.id, edited.route)
+        advanceUntilIdle()
+        assertThat(detail.scrubDistanceMeters.value).isEqualTo(55.0)
+        assertThat(highlight.highlight.value?.coordinate).isEqualTo(RouteProfile.from(edited.route).coordinateAt(55.0))
     }
 
     @Test
@@ -248,6 +271,7 @@ class HikeDetailPinViewModelTest {
     private fun followMarkerAt(hike: Hike, distanceMeters: Double) = TrailWalkProgressState(
         hikeId = hike.id,
         followMarkerHikeId = hike.id,
+        followMarkerRouteRevision = TrailWalkRecord.routeRevision(hike.route),
         followMarkerDistanceMeters = distanceMeters
     )
 
@@ -256,12 +280,13 @@ class HikeDetailPinViewModelTest {
         walkController: FakeTrailWalkController,
         coordinator: MapClaimCoordinator,
         highlightState: RouteHighlightState,
-        photosOverlay: TrailPhotosOverlayState = TrailPhotosOverlayState()
+        photosOverlay: TrailPhotosOverlayState = TrailPhotosOverlayState(),
+        repo: FakeHikeRepository = FakeHikeRepository(listOf(hike))
     ): HikeDetailViewModel = HikeDetailViewModel(
         savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
-        hikeRepository = FakeHikeRepository(listOf(hike)),
+        hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),
         trailWalkController = walkController,

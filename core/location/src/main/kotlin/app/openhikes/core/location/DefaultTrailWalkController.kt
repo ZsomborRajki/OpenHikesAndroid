@@ -333,6 +333,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             visitHikeId = hike.id
             openedVisit += 1
         }
+        // Opening another detail chooses that trail immediately, even while its line is checked.
+        if (runtime.arrivingHike?.let { it.id != hike.id } == true) endArrivalLocked(clock.now().toEpochMilli())
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hike.id }
         cancelVerificationLocked()
         runtime.foregroundHike?.id?.takeIf { it != hike.id }?.let(::detachLocked)
@@ -362,6 +364,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         val request = change.request
         if (pendingVerification !== request) return
         if (change.saved.isFailure) {
+            request.failed = true
             if (!request.retry && runtime.isAppInForeground) retryVerificationLocked(request)
             return
         }
@@ -407,6 +410,12 @@ internal class DefaultTrailWalkController @Inject constructor(
         openedTrailFlow.value = OpenedTrail(hike, openedVisit)
         // The hiker opened another trail than the one they arrived at: that is the one they chose.
         if (runtime.arrivingHike?.let { it.id != hike.id } == true) endArrivalLocked(now)
+        // Cache the marker's line at attachment. Metadata changes keep its distance, and
+        // neither fixes nor progress ticks need to hash a long trail.
+        val revision = runtime.foregroundRevision?.takeIf { runtime.foregroundHike?.route === hike.route }
+            ?: TrailWalkRecord.routeRevision(hike.route)
+        if (runtime.foregroundRevision != revision) runtime.followMarkerDistanceMeters = null
+        runtime.foregroundRevision = revision
         runtime.foregroundHike = hike
         runtime.foregroundProfile = profile
         val active = runtime.activeRecord
@@ -426,9 +435,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (runtime.foregroundHike?.id == hikeId) {
             runtime.foregroundHike = null
             runtime.foregroundProfile = null
-        }
-        if (runtime.followMarkerHikeId == hikeId) {
-            runtime.followMarkerHikeId = null
+            runtime.foregroundRevision = null
             runtime.followMarkerDistanceMeters = null
         }
     }
@@ -785,16 +792,12 @@ internal class DefaultTrailWalkController @Inject constructor(
             // After any Follow change stored before the delete has been remembered, never before.
             autoFollowWriteMutex.withLock { choices.forgetFollow(hikeId) }
             mutex.withLock {
-                cancelVerificationLocked(hikeId)
+                detachLocked(hikeId)
                 if (visitHikeId == hikeId) visitHikeId = null
                 editedRevisions.remove(hikeId)
                 runtime.endedHikeIds.remove(hikeId)
                 if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
                 if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(clock.now().toEpochMilli())
-                if (runtime.foregroundHike?.id == hikeId) {
-                    runtime.foregroundHike = null
-                    runtime.foregroundProfile = null
-                }
                 if (openedTrailFlow.value?.hike?.id == hikeId) openedTrailFlow.value = null
                 if (runtime.activeRecord?.hikeId == hikeId.value) {
                     runtime.clearActiveWalkState()
@@ -933,7 +936,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 }
                 // The hiker opened the app: a walk an arrival started may now read its junctions in full.
                 // Unless they have closed it again since, before that walk began.
-                pendingVerification?.let {
+                pendingVerification?.takeIf { it.failed }?.let {
                     pendingForegroundChanges.add(ForegroundChange.Retry(it))
                     applyForegroundChangesLocked()
                 }
@@ -1013,7 +1016,6 @@ internal class DefaultTrailWalkController @Inject constructor(
         val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         if (onTrail && hike.autoFollowEnabled && runtime.foregroundHike?.id == hike.id) {
-            runtime.followMarkerHikeId = hike.id
             runtime.followMarkerDistanceMeters = projection.distanceAlongRouteMeters
         }
         runtime.evaluateOffTrailAndJunctions(projection.distanceAlongRouteMeters, projection.offRouteMeters, now)
@@ -1052,7 +1054,6 @@ internal class DefaultTrailWalkController @Inject constructor(
             return
         }
         if (hike.autoFollowEnabled) {
-            runtime.followMarkerHikeId = hike.id
             runtime.followMarkerDistanceMeters = projection.distanceAlongRouteMeters
         }
         // Another leg is not ground walked: the hiker sets off afresh from there.
@@ -1388,7 +1389,11 @@ private suspend fun UserSettingsRepository.trySetJunctionWarningsEnabled(enabled
 }
 
 /** Each attempt has its own identity, even when retrying the very same attachment. */
-private class Verification(val attachment: ForegroundChange.Attach, val retry: Boolean)
+private class Verification(val attachment: ForegroundChange.Attach, val retry: Boolean) {
+    // Set under the engine lock only after the result is applied. A foreground event must
+    // leave an in-flight first attempt and its one timed retry intact.
+    var failed = false
+}
 
 private const val ATTACH_RETRY_MILLIS = 5_000L
 

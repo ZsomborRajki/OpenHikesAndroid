@@ -7,6 +7,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -19,6 +20,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -63,6 +65,7 @@ class HikeDetailForegroundTest {
     private val firstKey = HikeDetailRoute(first.id)
     private val secondKey = HikeDetailRoute(second.id)
     private val coordinator = MapClaimCoordinator()
+    private val highlight = RouteHighlightState()
     private val repo = FakeHikeRepository(listOf(first, second))
     private val walk = FakeTrailWalkController()
     private var foreground: Hike? = null
@@ -140,6 +143,39 @@ class HikeDetailForegroundTest {
         advanceUntilIdle()
         assertThat(attachments).containsExactly(first.id)
         assertThat(foreground).isEqualTo(latest)
+        lower.clear()
+    }
+
+    @Test
+    fun backDropsTheEarlierFollowPinWhileTheVerifiedLineIsBeingMeasured() = runTest {
+        coordinator.syncBackStack(listOf(firstKey))
+        val lower = open(first)
+        advanceUntilIdle()
+        val marker = TrailWalkProgressState(
+            followMarkerHikeId = first.id,
+            followMarkerRouteRevision = TrailWalkRecord.routeRevision(first.route),
+            followMarkerDistanceMeters = 55.0
+        )
+        walk.setProgress(marker)
+        advanceUntilIdle()
+        assertThat(highlight.highlight.value?.coordinate).isEqualTo(checkNotNull(profile).coordinateAt(55.0))
+        coordinator.syncBackStack(listOf(firstKey, secondKey))
+        val upper = open(second)
+        walk.setProgress(TrailWalkProgressState())
+        advanceUntilIdle()
+        coordinator.syncBackStack(listOf(firstKey))
+        upper.clear()
+        advanceUntilIdle()
+
+        val reversed = first.route.reversed()
+        preparation.hold = true
+        repo.replaceRouteForTest(first.id, reversed)
+        walk.setProgress(marker.copy(followMarkerRouteRevision = TrailWalkRecord.routeRevision(reversed)))
+        advanceUntilIdle()
+        assertThat(highlight.highlight.value).isNull()
+        preparation.release()
+        advanceUntilIdle()
+        assertThat(highlight.highlight.value?.coordinate).isEqualTo(RouteProfile.from(reversed).coordinateAt(55.0))
         lower.clear()
     }
 
@@ -277,7 +313,7 @@ class HikeDetailForegroundTest {
         trailWalkController = controller,
         recordingController = FakeRecordingController(),
         mapClaimCoordinator = coordinator,
-        routeHighlightState = RouteHighlightState(),
+        routeHighlightState = highlight,
         trailPlacesOverlayState = TrailPlacesOverlayState(),
         trailPhotosOverlayState = TrailPhotosOverlayState(),
         photoCaptureController = PhotoCaptureController(),

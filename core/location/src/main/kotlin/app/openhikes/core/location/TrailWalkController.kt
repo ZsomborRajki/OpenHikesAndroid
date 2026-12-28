@@ -200,6 +200,9 @@ data class TrailWalkSessionState(
 /**
  * Fine per-fix trail-following progress read only by narrow leaf composables and map overlays.
  *
+ * [followMarkerRouteRevision] identifies the line for [followMarkerDistanceMeters], including
+ * during preview when no active walk supplies a [routeRevision].
+ *
  * [ascentLeftMeters] is the climb [secondsLeft] is timed from: what the line still climbs between
  * the last match and the end the walk is going for. Zero with no climb ahead, and `null` before a
  * first match and on a route with no heights.
@@ -215,6 +218,7 @@ data class TrailWalkProgressState(
     val isOnRoute: Boolean = true,
     val followMarkerHikeId: HikeId? = null,
     val followMarkerDistanceMeters: Double? = null,
+    val followMarkerRouteRevision: String? = null,
     val direction: TrailWalkDirection? = null,
     val routeRevision: String? = null
 )

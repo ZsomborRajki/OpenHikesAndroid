@@ -21,6 +21,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -254,7 +255,11 @@ class HikeDetailControlSaveViewModelTest {
             assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
             assertThat(expectMostRecentItem().followSwitchShows()).isTrue()
             walkController.setProgress(
-                TrailWalkProgressState(followMarkerHikeId = hike.id, followMarkerDistanceMeters = 55.0)
+                TrailWalkProgressState(
+                    followMarkerHikeId = hike.id,
+                    followMarkerRouteRevision = TrailWalkRecord.routeRevision(hike.route),
+                    followMarkerDistanceMeters = 55.0
+                )
             )
             advanceUntilIdle()
             assertThat(detail.scrubDistanceMeters.value).isEqualTo(55.0)

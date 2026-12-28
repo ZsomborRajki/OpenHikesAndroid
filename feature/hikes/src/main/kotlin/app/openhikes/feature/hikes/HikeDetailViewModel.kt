@@ -244,7 +244,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     private var activeElevationRequestToken: Long = 0L
 
     @Volatile
-    private var latestProfile: RouteProfile? = null
+    private var latestData: PreparedDetailData? = null
+    private val latestProfile: RouteProfile? get() = latestData?.profile
 
     @Volatile
     private var latestTintHex: String = ""
@@ -254,6 +255,7 @@ class HikeDetailViewModel @AssistedInject constructor(
      * marker, so the map's pin belongs under it whenever this screen owns the map.
      */
     private var showsPin = false
+    private var followPinRevision: String? = null
 
     /** This screen's hold on the map's pin, so a covered screen never moves a pin placed above it. */
     private val pin = routeHighlightState.pin()
@@ -290,7 +292,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         .filter(::isCurrent)
         .onEach { prepared ->
             latestTintHex = prepared?.hike?.tintHex.orEmpty()
-            latestProfile = prepared?.data?.profile
+            latestData = prepared?.data
+            if (followPinRevision != null && followPinRevision != latestData?.routeRevision) clearFollowPin()
             val bounds = prepared?.data?.profile?.boundingBox
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
                 mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
@@ -644,19 +647,23 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             combine(
-                preparedHikeFlow.map { it != null }.distinctUntilChanged(),
+                preparedHikeFlow.map { it?.data?.routeRevision }.distinctUntilChanged(),
                 controlSaves.storedValue(HikeControl.FOLLOW_TRAIL),
                 trailWalkController.progressState
                     .map { progress ->
-                        if (progress.followMarkerHikeId == hikeId) progress.followMarkerDistanceMeters else null
+                        if (progress.followMarkerHikeId == hikeId) {
+                            progress.followMarkerRouteRevision to progress.followMarkerDistanceMeters
+                        } else {
+                            null
+                        }
                     }
                     .distinctUntilChanged()
-            ) { ready, autoFollow, followDistance ->
-                if (ready && autoFollow == true) followDistance else null
-            }.collect { followDistance ->
-                if (followDistance != null) {
-                    onScrubDistance(followDistance)
-                }
+            ) { revision, autoFollow, marker ->
+                // Back may restore the saved line before this detail has measured it. Keep the
+                // distance pending until its own profile arrives, even without another fix.
+                if (autoFollow == true && revision != null) marker else null
+            }.collect { marker ->
+                marker?.let { (revision, distance) -> followMarker(revision, distance) }
             }
         }
         viewModelScope.launch {
@@ -1364,6 +1371,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     fun onScrubDistance(distanceMeters: Double) {
         val profile = latestProfile ?: return
         scrubDistanceState.value = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
+        followPinRevision = null
         showsPin = true
         val ownsMap = mapClaimCoordinator.activeClaim.value?.routeKey == routeKey
         val highlight = pinUnderTracker() ?: return
@@ -1381,6 +1389,22 @@ class HikeDetailViewModel @AssistedInject constructor(
                 .distinctUntilChanged()
                 .collect { ownsMap -> if (ownsMap) placePin() }
         }
+    }
+
+    private fun followMarker(revision: String?, distance: Double?) {
+        if (revision != null && revision == latestData?.routeRevision && distance != null) {
+            onScrubDistance(distance)
+            followPinRevision = revision
+        } else if (followPinRevision != null) {
+            clearFollowPin()
+        }
+    }
+
+    private fun clearFollowPin() {
+        followPinRevision = null
+        showsPin = false
+        scrubDistanceState.value = 0.0
+        pin.clear()
     }
 
     private fun placePin() {

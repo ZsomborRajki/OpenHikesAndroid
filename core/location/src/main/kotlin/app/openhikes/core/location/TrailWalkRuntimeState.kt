@@ -72,6 +72,7 @@ internal class TrailWalkRuntimeState(
     var walkedHike: Hike? = null
     var walkedProfile: RouteProfile? = null
     var foregroundHike: Hike? = null
+    var foregroundRevision: String? = null
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
 
@@ -144,7 +145,6 @@ internal class TrailWalkRuntimeState(
     var lastEndedWalk: HikeWalk? = null
     var lastJunctionCue: app.openhikes.core.model.JunctionCue? = null
     private var activeCueTarget: PendingJunctionCueTarget? = null
-    var followMarkerHikeId: HikeId? = null
     var followMarkerDistanceMeters: Double? = null
     var lastIsOnRoute: Boolean = true
     var hapticCue: ActivityHapticCue? = null
@@ -272,7 +272,8 @@ internal class TrailWalkRuntimeState(
             timeLeftMark = mark,
             lastMatchedDistanceMeters = position,
             isOnRoute = lastIsOnRoute,
-            followMarkerHikeId = followMarkerHikeId,
+            followMarkerHikeId = followMarkerDistanceMeters?.let { foregroundHike?.id },
+            followMarkerRouteRevision = followMarkerDistanceMeters?.let { foregroundRevision },
             followMarkerDistanceMeters = followMarkerDistanceMeters,
             direction = record?.coverage?.direction,
             routeRevision = record?.routeRevision
@@ -707,7 +708,8 @@ internal class TrailWalkRuntimeState(
             if (pendingStart?.hikeId == hike.id.value) pendingStart = null
             return null
         }
-        val revision = TrailWalkRecord.routeRevision(hike.route)
+        val revision = foregroundRevision?.takeIf { hike === foregroundHike }
+            ?: TrailWalkRecord.routeRevision(hike.route)
         val existing = pendingStart
         val canExtend = existing != null &&
             existing.hikeId == hike.id.value &&

@@ -36,6 +36,7 @@ import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeAppReviewPrompt
@@ -144,13 +145,13 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
 
-            walkController.setProgress(followMarkerProgress(hike.id, 120.0))
+            walkController.setProgress(followMarkerProgress(hike, 120.0))
             advanceUntilIdle()
             assertThat(viewModel.scrubDistanceMeters.value).isWithin(1e-3).of(120.0)
 
             viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
             advanceUntilIdle()
-            walkController.setProgress(followMarkerProgress(hike.id, 200.0))
+            walkController.setProgress(followMarkerProgress(hike, 200.0))
             advanceUntilIdle()
             assertThat(viewModel.scrubDistanceMeters.value).isWithin(1e-3).of(120.0)
             assertThat(walkController.lastAutoFollowChange).isEqualTo(hike.id to false)
@@ -729,10 +730,11 @@ class HikeDetailViewModelTest {
         )
     )
 
-    private fun followMarkerProgress(hikeId: HikeId, distanceMeters: Double): TrailWalkProgressState =
+    private fun followMarkerProgress(hike: Hike, distanceMeters: Double): TrailWalkProgressState =
         TrailWalkProgressState(
-            hikeId = hikeId,
-            followMarkerHikeId = hikeId,
+            hikeId = hike.id,
+            followMarkerHikeId = hike.id,
+            followMarkerRouteRevision = TrailWalkRecord.routeRevision(hike.route),
             followMarkerDistanceMeters = distanceMeters
         )
 
