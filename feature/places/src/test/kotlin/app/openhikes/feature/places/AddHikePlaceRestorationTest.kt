@@ -371,6 +371,55 @@ class AddHikePlaceRestorationTest {
     }
 
     @Test
+    fun aDuplicateReleasedAfterStateWasSavedDoesNotReportAnInterruptedCopy() = runTest {
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.readGate = copying
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+        assertThat(stagingDir.walk().filter { it.isFile && it.length() > 0 }.map { it.name }.toList())
+            .containsExactly("original", "asset")
+
+        restart()
+        advanceUntilIdle()
+        assertThat(app.photos.alert.value).isNull()
+        assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        app.leaveForm()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
+    @Test
+    fun aRefileFinishedAfterStateWasSavedDoesNotReportAnInterruptedCopy() = runTest {
+        val existing = hikes.addPickedPhoto(HIKE_ID, PICKED_JPEG, "media:7", INITIAL, null, "existing").getOrThrow()
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        photoFileIo.readGate = copying
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().photos.single()).isEqualTo(existing.copy(placeId = hike().places.single().id))
+        assertThat(stagingDir.walk().none { it.isFile && it.length() > 0 }).isTrue()
+
+        restart()
+        advanceUntilIdle()
+        assertThat(app.photos.alert.value).isNull()
+        assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        app.leaveForm()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
+    @Test
     fun aDuplicateCopyLeftOnDiskAfterStateWasSavedIsReleasedOnRestore() = runTest {
         app = App(deletesFiles = false)
         photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")

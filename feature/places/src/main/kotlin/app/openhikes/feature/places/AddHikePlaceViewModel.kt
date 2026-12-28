@@ -151,6 +151,9 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     /** Photos on their way into the form, whose files are being written. */
     private val photosBeingCopied = mutableListOf<StagedPlacePhoto>()
 
+    // Only the latest snapshot can name a pick without knowing its eventual library identity.
+    private var savedWithoutIdentity = emptySet<String>()
+
     @Volatile
     private var latestHikePins: List<MapPlacePin> = emptyList()
 
@@ -206,12 +209,27 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 note = noteFlow.value,
                 coordinate = coordinateFlow.value,
                 photosBeingCopied = photosBeingCopied
-            )
+            ).also(::rememberSavedPicks)
         }
         restoredDraft?.let(::resume)
         publishPlacementOverlay()
         observeHikePins()
         observeMapCenter()
+    }
+
+    private fun rememberSavedPicks(draft: AddHikePlaceDraft) {
+        val obsolete = savedWithoutIdentity - draft.photoIds.toSet()
+        ownedStagedIds.removeAll(obsolete)
+        stagedPlacePhotoStore.releaseInBackground(obsolete)
+        savedWithoutIdentity = draft.photos.filter { !it.fromCamera && it.assetLocalIdentifier == null }
+            .mapTo(mutableSetOf()) { it.id }
+    }
+
+    /** A saved pick can disappear under a different id. Keep proof until the snapshot is replaced. */
+    private fun releaseCompletedPhoto(id: String, reusedAnotherId: Boolean) {
+        val keepCompletion = reusedAnotherId && !isCleared && id in savedWithoutIdentity
+        if (keepCompletion) ownedStagedIds.add(id) else ownedStagedIds.remove(id)
+        stagedPlacePhotoStore.releaseInBackground(listOf(id), keepCompletion = keepCompletion)
     }
 
     /**
@@ -240,7 +258,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      * waits until that is known; the previews follow at their own pace.
      *
      * The hike says which photos an *Add* has attached, even one that ran on after the draft was
-     * saved. Of the others, one without a file was cut off while it was copied.
+     * saved. A pick filed under another id or released as a duplicate may have only a completion
+     * marker left. A missing original without either explanation was cut off while copying.
      */
     private fun resume(draft: AddHikePlaceDraft) {
         ownedStagedIds.addAll(draft.photoIds)
@@ -256,8 +275,9 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 it.copy(assetLocalIdentifier = originals[it.id]?.assetLocalIdentifier ?: it.assetLocalIdentifier)
             }
             val (done, open) = restored.partition { photo -> attached.any(photo::isStoredAs) }
-            val cutOff = open.filter { originals[it.id] == null }
-            dropStagedPhotos((done + cutOff).map { it.id })
+            val missing = open.filter { originals[it.id] == null }
+            val cutOff = missing.filterNot { stagedPlacePhotoStore.wasCompleted(it.id) }
+            dropStagedPhotos((done + missing).map { it.id })
             restoreIdentities(restored)
             cutOff.firstOrNull()?.let { reportLeftOut(fromCamera = it.fromCamera) }
             isResumingDraft = false
@@ -377,7 +397,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         val alreadyStaged = staged.assetLocalIdentifier != null &&
             uiStateFlow.value.stagedPhotos.any { it.assetLocalIdentifier == staged.assetLocalIdentifier }
         if (isCleared || alreadyStaged) {
-            stagedPlacePhotoStore.releaseInBackground(listOf(photo.id))
+            releaseCompletedPhoto(photo.id, reusedAnotherId = alreadyStaged)
             return
         }
         ownedStagedIds.add(photo.id)
@@ -580,8 +600,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 )
             }
             if (result.isSuccess) {
-                ownedStagedIds.remove(item.id)
-                stagedPlacePhotoStore.releaseInBackground(listOf(item.id))
+                releaseCompletedPhoto(item.id, reusedAnotherId = result.getOrThrow().id != item.id)
             } else {
                 failed.add(item)
             }

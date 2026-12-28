@@ -80,7 +80,11 @@ interface StagedPlacePhotoStore {
 
     suspend fun delete(id: String)
 
-    fun releaseInBackground(ids: Collection<String>)
+    /** True when a completed pick was deliberately discarded as a duplicate or filed under another id. */
+    suspend fun wasCompleted(id: String): Boolean
+
+    /** [keepCompletion] leaves only an empty marker owned by the draft until its next release. */
+    fun releaseInBackground(ids: Collection<String>, keepCompletion: Boolean = false)
 
     suspend fun sweepAbandoned(): Int
 
@@ -237,12 +241,28 @@ class DiskStagedPlacePhotoStore(
         }
     }
 
-    override fun releaseInBackground(ids: Collection<String>) {
+    override suspend fun wasCompleted(id: String): Boolean = withContext(ioDispatcher) {
+        File(entry(id), COMPLETED).isFile
+    }
+
+    override fun releaseInBackground(ids: Collection<String>, keepCompletion: Boolean) {
         if (ids.isEmpty()) return
         val snapshot = ids.toList()
-        snapshot.forEach(activeIds::remove)
+        if (!keepCompletion) snapshot.forEach(activeIds::remove)
         cleanupScope.launch(ioDispatcher) {
-            for (id in snapshot) delete(id)
+            for (id in snapshot) {
+                val directory = entry(id)
+                if (keepCompletion && directory.isDirectory) {
+                    // Publish before removing either file. A process ending here leaves either the
+                    // complete original and identity, or proof that the draft no longer needs them.
+                    runCatching { File(directory, COMPLETED).createNewFile() }
+                    runCatching { File(directory, ORIGINAL).delete() }
+                    runCatching { File(directory, ASSET).delete() }
+                    if (!isActive(id)) delete(id)
+                } else {
+                    delete(id)
+                }
+            }
         }
     }
 
@@ -259,19 +279,20 @@ class DiskStagedPlacePhotoStore(
         removed
     }
 
-    /** The photo a file belongs to, whole or partial. */
-    private fun parseId(fileName: String): String? {
-        val knownSuffix = fileName.endsWith(FILE_SUFFIX) || fileName.endsWith(PARTIAL_SUFFIX)
-        if (!fileName.startsWith(FILE_PREFIX) || !knownSuffix) return null
-        return fileName.removePrefix(FILE_PREFIX).substringBeforeLast('.')
-    }
-
     private companion object {
+        const val COMPLETED = "completed"
         const val ORIGINAL = "original"
         const val ASSET = "asset"
         const val FILE_PREFIX = "staged-"
         const val FILE_SUFFIX = ".img"
         const val PARTIAL_SUFFIX = ".part"
+
+        /** The photo a file belongs to, whole or partial. */
+        fun parseId(fileName: String): String? {
+            val knownSuffix = fileName.endsWith(FILE_SUFFIX) || fileName.endsWith(PARTIAL_SUFFIX)
+            if (!fileName.startsWith(FILE_PREFIX) || !knownSuffix) return null
+            return fileName.removePrefix(FILE_PREFIX).substringBeforeLast('.')
+        }
     }
 }
 

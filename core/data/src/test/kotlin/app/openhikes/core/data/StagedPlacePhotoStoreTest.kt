@@ -282,6 +282,31 @@ class StagedPlacePhotoStoreTest {
         assertThat(root.list()).isEmpty()
     }
 
+    @Test
+    fun completionMarkersStayWithTheirDraftAndAreSweptWithoutIt() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val root = tempFolder.newFolder("staged_pick")
+        val picker = TestPhotoFileIo()
+        val uri = "content://media/picker/0/local/7"
+        picker.pickedByUri[uri] = PickedImagePayload(TINY_JPEG, "media:7")
+        fun process() = DiskStagedPlacePhotoStore(root, picker, backgroundScope, dispatcher, previewRenderer = { null })
+        val earlier = process()
+        val completed = requireNotNull(earlier.stagePickedUri(newId(), uri))
+        earlier.releaseInBackground(listOf(completed.id), keepCompletion = true)
+        runCurrent()
+        assertThat(earlier.sweepAbandoned()).isEqualTo(0)
+        assertThat(root.walk().filter { it.isFile }.map { it.length() }.toList()).containsExactly(0L)
+
+        val restored = process()
+        restored.reclaim(listOf(completed.id))
+        assertThat(restored.sweepAbandoned()).isEqualTo(0)
+        assertThat(restored.wasCompleted(completed.id)).isTrue()
+        assertThat(restored.restore(completed.id)).isNull()
+        assertThat(restored.readOriginalBytes(completed.id)).isNull()
+        assertThat(process().sweepAbandoned()).isEqualTo(1)
+        assertThat(root.list()).isEmpty()
+    }
+
     private fun newId(): String = UUID.randomUUID().toString()
 
     private fun encodeTestJpeg(width: Int, height: Int): ByteArray {
