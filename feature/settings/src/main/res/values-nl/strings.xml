@@ -149,7 +149,7 @@
     <string name="settings_backup_error_no_file_picker">De bestandskiezer kon niet worden geopend. Hij staat mogelijk uit op deze telefoon. Er is geen reservekopie gemaakt.</string>
     <string name="settings_restore_error_not_backup">Dit bestand is geen reservekopie van een OpenHikes-bibliotheek.</string>
     <string name="settings_restore_error_newer">Deze reservekopie komt uit een nieuwere versie van OpenHikes. Werk de app bij en probeer het opnieuw.</string>
-    <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
+    <string name="settings_restore_error_too_large">Deze reservekopie overschrijdt de limieten voor herstel in OpenHikes. Bewaar het oorspronkelijke bestand en probeer een kleinere, compatibele reservekopie.</string>
     <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
     <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
     <string name="settings_restore_error_no_file_picker">De bestandskiezer kon niet worden geopend. Hij staat mogelijk uit op deze telefoon. Er is niets teruggezet.</string>

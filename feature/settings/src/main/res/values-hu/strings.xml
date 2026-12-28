@@ -149,7 +149,7 @@
     <string name="settings_backup_error_no_file_picker">Nem sikerült megnyitni a fájlválasztót. Lehet, hogy ki van kapcsolva ezen a telefonon. Nem készült biztonsági mentés.</string>
     <string name="settings_restore_error_not_backup">Ez a fájl nem OpenHikes-könyvtármentés.</string>
     <string name="settings_restore_error_newer">Ez a mentés az OpenHikes egy újabb verziójából származik. Frissítse az alkalmazást, majd próbálja újra.</string>
-    <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadítson fel helyet, majd próbálja újra.</string>
+    <string name="settings_restore_error_too_large">Ez a mentés meghaladja az OpenHikes visszaállítási korlátait. Őrizze meg az eredeti fájlt, és próbálkozzon egy kisebb, kompatibilis mentéssel.</string>
     <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
     <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizze a szabad tárhelyet, majd indítsa újra a visszaállítást a többi túra hozzáadásához.</string>
     <string name="settings_restore_error_no_file_picker">Nem sikerült megnyitni a fájlválasztót. Lehet, hogy ki van kapcsolva ezen a telefonon. Semmi sem lett visszaállítva.</string>

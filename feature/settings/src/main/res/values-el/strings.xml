@@ -149,7 +149,7 @@
     <string name="settings_backup_error_no_file_picker">Δεν ήταν δυνατό το άνοιγμα του επιλογέα αρχείων. Μπορεί να είναι απενεργοποιημένος σε αυτό το τηλέφωνο. Δεν δημιουργήθηκε αντίγραφο ασφαλείας.</string>
     <string name="settings_restore_error_not_backup">Αυτό το αρχείο δεν είναι αντίγραφο ασφαλείας βιβλιοθήκης του OpenHikes.</string>
     <string name="settings_restore_error_newer">Αυτό το αντίγραφο προέρχεται από νεότερη έκδοση του OpenHikes. Ενημερώστε την εφαρμογή και δοκιμάστε ξανά.</string>
-    <string name="settings_restore_error_too_large">Αυτό το αντίγραφο είναι πολύ μεγάλο για επαναφορά. Ελευθερώστε χώρο και δοκιμάστε ξανά.</string>
+    <string name="settings_restore_error_too_large">Αυτό το αντίγραφο ασφαλείας υπερβαίνει τα όρια επαναφοράς του OpenHikes. Κρατήστε το αρχικό αρχείο και δοκιμάστε ένα μικρότερο, συμβατό αντίγραφο ασφαλείας.</string>
     <string name="settings_restore_error_unreadable">Δεν ήταν δυνατή η ανάγνωση του αντιγράφου. Μπορεί να είναι κατεστραμμένο ή ελλιπές.</string>
     <string name="settings_restore_error_save">Δεν αποθηκεύτηκαν όλες οι πεζοπορίες που επαναφέρθηκαν. Ελέγξτε τον διαθέσιμο χώρο και κάντε ξανά επαναφορά για να προσθέσετε τις υπόλοιπες.</string>
     <string name="settings_restore_error_no_file_picker">Δεν ήταν δυνατό το άνοιγμα του επιλογέα αρχείων. Μπορεί να είναι απενεργοποιημένος σε αυτό το τηλέφωνο. Δεν επαναφέρθηκε τίποτα.</string>

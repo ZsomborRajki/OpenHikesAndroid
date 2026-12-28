@@ -160,7 +160,7 @@
     <string name="settings_backup_error_no_file_picker">Impossible d’ouvrir le sélecteur de fichiers. Il est peut-être désactivé sur ce téléphone. Rien n’a été sauvegardé.</string>
     <string name="settings_restore_error_not_backup">Ce fichier n’est pas une sauvegarde de bibliothèque OpenHikes.</string>
     <string name="settings_restore_error_newer">Cette sauvegarde provient d’une version plus récente d’OpenHikes. Mettez l’app à jour, puis réessayez.</string>
-    <string name="settings_restore_error_too_large">Cette sauvegarde est trop volumineuse pour être restaurée. Libérez de l’espace, puis réessayez.</string>
+    <string name="settings_restore_error_too_large">Cette sauvegarde dépasse les limites de restauration d’OpenHikes. Conservez le fichier d’origine et essayez une sauvegarde compatible plus petite.</string>
     <string name="settings_restore_error_unreadable">Impossible de lire cette sauvegarde. Elle est peut-être endommagée ou incomplète.</string>
     <string name="settings_restore_error_save">Toutes les randonnées restaurées n’ont pas pu être enregistrées. Vérifiez l’espace disponible, puis restaurez à nouveau pour ajouter le reste.</string>
     <string name="settings_restore_error_no_file_picker">Impossible d’ouvrir le sélecteur de fichiers. Il est peut-être désactivé sur ce téléphone. Rien n’a été restauré.</string>

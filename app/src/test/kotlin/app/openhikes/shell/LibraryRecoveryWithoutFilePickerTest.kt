@@ -77,6 +77,21 @@ class LibraryRecoveryWithoutFilePickerTest {
         composeRule.onNodeWithText("This file isn’t an OpenHikes library backup.").assertIsDisplayed()
     }
 
+    @Test
+    fun restoreLimitsAreAnnouncedWhenThePickerReturnsAnOversizedBackup() {
+        val readings = LiveRegionReadings(composeRule)
+        phone.checkActivities(false)
+        show()
+        tapRestore()
+        answerPicker()
+
+        recovery.value = LibraryRecoveryState.Failed(LibraryBackupFailure.TOO_LARGE)
+        val message = "This backup exceeds OpenHikes’ restore limits. " +
+            "Keep the original file and try a smaller, compatible backup."
+        composeRule.onNodeWithText(message).assertIsDisplayed()
+        assertThat(readings.next()).containsExactly(message)
+    }
+
     /** New words in the message of the last backup would be read once for them and once for the try. */
     @Test
     fun aPickerThatDoesNotOpenAfterAFailedRestoreIsReadOnce() {

@@ -171,7 +171,7 @@
     <string name="settings_backup_error_no_file_picker">Výběr souborů se nepodařilo otevřít. V tomto telefonu může být vypnutý. Nic se nezálohovalo.</string>
     <string name="settings_restore_error_not_backup">Tento soubor není záloha knihovny OpenHikes.</string>
     <string name="settings_restore_error_newer">Tato záloha pochází z novější verze OpenHikes. Aktualizujte aplikaci a zkuste to znovu.</string>
-    <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
+    <string name="settings_restore_error_too_large">Tato záloha překračuje limity pro obnovení v aplikaci OpenHikes. Ponechte si původní soubor a zkuste menší kompatibilní zálohu.</string>
     <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
     <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
     <string name="settings_restore_error_no_file_picker">Výběr souborů se nepodařilo otevřít. V tomto telefonu může být vypnutý. Nic se neobnovilo.</string>

@@ -160,7 +160,7 @@
     <string name="settings_backup_error_no_file_picker">Impossibile aprire il selettore di file. Potrebbe essere disattivato su questo telefono. Non è stato creato alcun backup.</string>
     <string name="settings_restore_error_not_backup">Questo file non è un backup della libreria di OpenHikes.</string>
     <string name="settings_restore_error_newer">Questo backup proviene da una versione più recente di OpenHikes. Aggiorna l’app, poi riprova.</string>
-    <string name="settings_restore_error_too_large">Questo backup è troppo grande da ripristinare. Libera spazio, poi riprova.</string>
+    <string name="settings_restore_error_too_large">Questo backup supera i limiti di ripristino di OpenHikes. Conserva il file originale e prova con un backup compatibile più piccolo.</string>
     <string name="settings_restore_error_unreadable">Impossibile leggere questo backup. Potrebbe essere danneggiato o incompleto.</string>
     <string name="settings_restore_error_save">Impossibile salvare tutte le escursioni ripristinate. Controlla lo spazio disponibile e ripristina di nuovo per aggiungere le altre.</string>
     <string name="settings_restore_error_no_file_picker">Impossibile aprire il selettore di file. Potrebbe essere disattivato su questo telefono. Non è stato ripristinato nulla.</string>

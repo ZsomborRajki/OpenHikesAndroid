@@ -566,7 +566,10 @@ class SettingsScreenTest {
             LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.TOO_LARGE)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
-            .assertTextEquals("This backup is too large to restore. Free up some space, then try again.")
+            .assertTextEquals(
+                "This backup exceeds OpenHikes’ restore limits. " +
+                    "Keep the original file and try a smaller, compatible backup."
+            )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
         assertThat(dismissed).isEqualTo(1)
     }

@@ -171,7 +171,7 @@
     <string name="settings_backup_error_no_file_picker">Не удалось открыть окно выбора файлов. Возможно, оно отключено на этом телефоне. Резервная копия не создана.</string>
     <string name="settings_restore_error_not_backup">Этот файл не является резервной копией библиотеки OpenHikes.</string>
     <string name="settings_restore_error_newer">Эта резервная копия создана в более новой версии OpenHikes. Обновите приложение и попробуйте снова.</string>
-    <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
+    <string name="settings_restore_error_too_large">Эта резервная копия превышает ограничения на восстановление в OpenHikes. Сохраните исходный файл и попробуйте использовать совместимую резервную копию меньшего размера.</string>
     <string name="settings_restore_error_unreadable">Не удалось прочитать резервную копию. Возможно, она повреждена или неполная.</string>
     <string name="settings_restore_error_save">Не удалось сохранить все восстановленные походы. Проверьте свободное место и восстановите снова, чтобы добавить остальные.</string>
     <string name="settings_restore_error_no_file_picker">Не удалось открыть окно выбора файлов. Возможно, оно отключено на этом телефоне. Ничего не восстановлено.</string>
