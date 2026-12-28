@@ -68,7 +68,8 @@ class HttpPlaceSquareDataSourceTest {
         assertThat(first).isInstanceOf(PlaceSquaresAnswer.Places::class.java)
         val places = (first as PlaceSquaresAnswer.Places).places
         assertThat(places.map { it.name }).containsExactly("Thumsee Kopf")
-        assertThat(second).isEqualTo(first)
+        assertThat(first.cachedIds).isEmpty()
+        assertThat(second).isEqualTo(first.copy(cachedIds = setOf(places.single().id)))
         assertThat(cached.map { it.name }).containsExactly("Thumsee Kopf")
         assertThat(server.requestCount).isEqualTo(1)
         harness.scope.cancel()
@@ -116,6 +117,7 @@ class HttpPlaceSquareDataSourceTest {
         val cached = harness.dataSource.cachedPlacesNear(THUMSEE_AREA, TrailPlaceSymbol.entries.toSet(), limit = 10)
 
         assertThat((answer as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Thumsee Kopf")
+        assertThat(answer.cachedIds).containsExactly(answer.places.single().id)
         assertThat(cached.map { it.name }).containsExactly("Thumsee Kopf")
         assertThat(server.requestCount).isEqualTo(0)
         harness.scope.cancel()
@@ -165,6 +167,43 @@ class HttpPlaceSquareDataSourceTest {
         assertThat((downloaded as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Edge")
         assertThat(downloadedCached.map { it.name }).containsExactly("Edge")
         downloadedHarness.scope.cancel()
+    }
+
+    @Test
+    fun aMixedAnswerMarksOnlyTheDownloadedSummitAsCached() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 13.10)
+        val west = PlaceSquareGrid.squaresCovering(box).first()
+        val eastKopf = sampleSquareBytes(id = 9_100_005L, longitude = 13_050_000)
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(eastKopf)).build())
+        val harness = createDataSource(
+            allowsNetwork = true,
+            downloaded = mapOf(west to sampleSquareBytes()),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val result = harness.dataSource.placesInBoxes(listOf(box), setOf(TrailPlaceSymbol.SUMMIT))
+        val answer = result as PlaceSquaresAnswer.Places
+        assertThat(answer.places.map { it.id }).containsExactly("osm-node-9100004", "osm-node-9100005")
+        assertThat(answer.cachedIds).containsExactly("osm-node-9100004")
+        assertThat(server.requestCount).isEqualTo(1)
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun aDuplicateOnTheSquareBoundaryUsesTheFetchedCopy() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 13.10)
+        val west = PlaceSquareGrid.squaresCovering(box).first()
+        val updated = sampleSquareBytes(longitude = 13_000_001)
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(updated)).build())
+        val harness = createDataSource(
+            allowsNetwork = true,
+            downloaded = mapOf(west to sampleSquareBytes(longitude = 12_999_999)),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val result = harness.dataSource.placesInBoxes(listOf(box), setOf(TrailPlaceSymbol.SUMMIT))
+        val answer = result as PlaceSquaresAnswer.Places
+        assertThat(answer.places.single().coordinate.longitude).isWithin(1e-8).of(13.000001)
+        assertThat(answer.cachedIds).isEmpty()
+        harness.scope.cancel()
     }
 
     @Test
@@ -350,12 +389,12 @@ class HttpPlaceSquareDataSourceTest {
         return PlaceSquareFile(places = parking + summit).encode()
     }
 
-    private fun sampleSquareBytes(): ByteArray = PlaceSquareFile(
+    private fun sampleSquareBytes(id: Long = 9_100_004L, longitude: Int = 12_841_363): ByteArray = PlaceSquareFile(
         places = listOf(
             PlaceSquareFile.Place(
                 element = PlaceSquareFile.Element.NODE,
-                id = 9_100_004L,
-                point = PlaceSquareFile.Point(latitude = 47_721_500, longitude = 12_841_363),
+                id = id,
+                point = PlaceSquareFile.Point(latitude = 47_721_500, longitude = longitude),
                 tags = mapOf(
                     "natural" to "peak",
                     "name" to "Thumsee Kopf",

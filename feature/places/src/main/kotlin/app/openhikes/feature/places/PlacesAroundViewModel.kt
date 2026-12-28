@@ -15,9 +15,7 @@ import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.PhotoCaptureController
-import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.TrailPlacesClaim
-import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoBoundingBox
@@ -39,9 +37,6 @@ import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.UserSettings
-import app.openhikes.core.model.WikidataPlace
-import app.openhikes.core.ui.haptics.InteractionHaptic
-import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.PlacesAroundRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -58,7 +53,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -101,7 +95,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
-    private val photoCaptureController: PhotoCaptureController,
+    photoCaptureController: PhotoCaptureController,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     savedState: SavedStateHandle
 ) : ViewModel() {
@@ -115,23 +109,19 @@ class PlacesAroundViewModel @AssistedInject constructor(
 
     private val searchState = MutableStateFlow(SearchAccumulator())
 
-    // A photo covers the card with another entry. Only keep its ID, then resolve against live rows.
-    private val selectedIdState = savedState.getMutableStateFlow<String?>("selectedPlaceId", null)
-    private val selectedWikidata = SelectedPlaceWikidataLookup(viewModelScope, wikidataPlaceLookup)
-    private val showSaveRefusalState = MutableStateFlow(false)
-    private val shareState = MutableStateFlow(PlaceShareState())
-    private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
-    private val feedback = InteractionHaptics()
-    internal val haptics = feedback.changes
+    internal val cards = PlaceSearchCards(
+        scope = viewModelScope,
+        savedState = savedState,
+        hikeRepository = hikeRepository,
+        wikidataPlaceLookup = wikidataPlaceLookup,
+        photoCaptureController = photoCaptureController,
+        routeKey = routeKey,
+        depth = INITIAL_CLAIM_DEPTH,
+        held = { latestHike?.places.orEmpty() },
+        found = { searchState.value.found }
+    )
+    internal val haptics = cards.haptics
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
-    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
-        override fun onTapPlacePin(placeId: String) = selectPlace(placeId, fromPin = true)
-        override fun onTapCandidatePin(placeId: String) = selectPlace(placeId, fromPin = true)
-        override fun onLongPressMap(coordinate: GeoCoordinate) {
-            pendingLongPressState.value = coordinate
-            feedback.signal(InteractionHaptic.PIN_DROPPED)
-        }
-    }
 
     private var searchedReachMeters: Double? = null
     private var searchedSymbols: Set<TrailPlaceSymbol> = emptySet()
@@ -176,20 +166,12 @@ class PlacesAroundViewModel @AssistedInject constructor(
         AroundFilterSavesBundle(shownValues, failedSymbols)
     }
 
-    private val noticesFlow = combine(
-        showSaveRefusalState,
-        shareState
-    ) { refusal, share -> refusal to share }
-
     private val selectionBundleFlow = combine(
-        selectedIdState,
-        selectedWikidata.place,
-        noticesFlow,
-        pendingLongPressState,
-        filterSavesFlow
-    ) { selectedId, wikidata, notices, longPress, filterState ->
-        SelectionBundle(selectedId, wikidata, notices.first, notices.second, longPress, filterState)
-    }
+        cards.state,
+        cards.pendingLongPressCoordinate,
+        filterSavesFlow,
+        ::SelectionBundle
+    )
 
     val uiState: StateFlow<PlacesAroundUiState> = combine(
         heldPlacesFlow,
@@ -207,14 +189,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             held = heldSnapshot.places
         )
         val listing = TrailPlaceAroundListing.from(held = heldRows, candidates = candidates)
-        val selectedCard = SelectedAroundCard.of(
-            selectedId = sel.selectedId,
-            heldRows = heldRows,
-            foundRows = search.found,
-            wikidata = sel.wikidata,
-            hikePhotos = heldSnapshot.photos
-        )
-        selectedWikidata.restoreIfNeeded(selectedCard)
+        val selectedCard = cards.resolve(sel.card, heldRows, search.found, heldSnapshot.photos)
         publishMapClaim(
             heldRows = heldRows,
             candidates = candidates,
@@ -234,9 +209,9 @@ class PlacesAroundViewModel @AssistedInject constructor(
             distanceUnit = settings.distanceUnit,
             listing = listing,
             selectedCard = selectedCard,
-            showSaveRefusal = sel.showSaveRefusal,
-            pendingShare = sel.share.pending,
-            showShareFailure = sel.share.hasFailed,
+            showSaveRefusal = sel.card.showSaveRefusal,
+            pendingShare = sel.card.share.pending,
+            showShareFailure = sel.card.share.hasFailed,
             pendingLongPressCoordinate = sel.longPressCoordinate
         )
     }.stateIn(
@@ -264,7 +239,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     override fun onCleared() {
         searchJob?.cancel()
         areaSearchJob?.cancel()
-        selectedWikidata.clear()
+        cards.clearLookup()
         trailPlacesOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
@@ -288,8 +263,13 @@ class PlacesAroundViewModel @AssistedInject constructor(
     }
 
     fun onRetrySearch() {
-        val hike = latestHike ?: return
-        runCorridorSearch(hike, latestShownSymbols)
+        val search = searchState.value
+        if (search.phase != PlacesAroundPhase.FAILED || latestShownSymbols.isEmpty()) return
+        if (search.failedArea != null) {
+            askArea(search.failedArea, latestShownSymbols)
+        } else {
+            latestHike?.let { runCorridorSearch(it, latestShownSymbols) }
+        }
     }
 
     fun onSearchVisibleArea() {
@@ -306,7 +286,10 @@ class PlacesAroundViewModel @AssistedInject constructor(
         areaSearchJob?.cancel()
         lastAreaAsked = area
         lastAreaSymbols = symbols
-        searchState.update { it.copy(isSearchingArea = true) }
+        searchState.update { current ->
+            val phase = if (current.phase == PlacesAroundPhase.FAILED) PlacesAroundPhase.SEARCHING else current.phase
+            current.copy(phase = phase, isSearchingArea = true)
+        }
         areaSearchJob = viewModelScope.launch {
             val result = asking.withLock { trailPointSource.places(area, symbols) }
             val route = latestHike?.route.orEmpty()
@@ -317,7 +300,9 @@ class PlacesAroundViewModel @AssistedInject constructor(
                         result.outage
             }
             val ordered = withContext(defaultDispatcher) { TrailPlaceOrder.ordered(found, route) }
-            mergeFoundRows(ordered, markAsAskedAbout = true, outage = outage)
+            mergeFoundRows(ordered, area = area, outage = outage) {
+                result is TrailPointSearchResult.Places && it.id !in result.cachedIds
+            }
             searchState.update { it.copy(isSearchingArea = false) }
         }
     }
@@ -339,99 +324,11 @@ class PlacesAroundViewModel @AssistedInject constructor(
         searchState.update { it.copy(isSearchingArea = false) }
     }
 
-    fun onAddPlace(placeId: String) {
-        val place = searchState.value.found.firstOrNull { it.id == placeId }?.place ?: return
-        viewModelScope.launch {
-            val result = hikeRepository.addPlace(hikeId, place)
-            if (result.isFailure) {
-                showSaveRefusalState.value = true
-            } else if (result.getOrNull() == true) {
-                feedback.signal(InteractionHaptic.TARGET_HIT)
-            }
-        }
-    }
+    fun onAddPlace(placeId: String) = cards.add(placeId)
 
-    fun onSelectPlace(placeId: String) = selectPlace(placeId, fromPin = false)
+    fun onSelectPlace(placeId: String) = cards.select(placeId)
 
-    private fun selectPlace(placeId: String, fromPin: Boolean) {
-        val changed = selectedIdState.value != placeId
-        selectedIdState.value = placeId
-        val row = latestHike?.places?.firstOrNull { it.id == placeId }
-            ?: searchState.value.found.firstOrNull { it.id == placeId }?.place
-        selectedWikidata.select(row?.osm?.wikidata)
-        if (fromPin && changed && row != null) feedback.signal(InteractionHaptic.TARGET_HIT)
-    }
-
-    fun onCloseCard() {
-        selectedIdState.value = null
-        selectedWikidata.clear()
-    }
-
-    fun onTakeCardPhoto(placeId: String, coordinate: GeoCoordinate) {
-        photoCaptureController.requestCamera(
-            PhotoCaptureSubject(
-                routeKey = routeKey,
-                depth = INITIAL_CLAIM_DEPTH,
-                hikeId = hikeId,
-                placeId = placeId,
-                anchorProvider = { coordinate }
-            )
-        )
-    }
-
-    fun onAddCardPhotos(placeId: String, coordinate: GeoCoordinate) {
-        photoCaptureController.requestLibrary(
-            PhotoCaptureSubject(
-                routeKey = routeKey,
-                depth = INITIAL_CLAIM_DEPTH,
-                hikeId = hikeId,
-                placeId = placeId,
-                anchorProvider = { coordinate }
-            )
-        )
-    }
-
-    suspend fun loadPhotoThumbnailBytes(photo: HikePhoto): ByteArray? = hikeRepository.readPhotoThumbnailBytes(photo)
-
-    fun onDismissSaveRefusal() {
-        showSaveRefusalState.value = false
-    }
-
-    fun onRequestShareCard(title: String) {
-        val place = uiState.value.selectedCard?.row?.place ?: return
-        shareState.update { current ->
-            if (current.pending != null) {
-                current
-            } else {
-                current.copy(
-                    pending = PendingPlaceShare(
-                        title = title,
-                        coordinate = place.coordinate,
-                        osmUrl = place.osm?.url
-                    ),
-                    hasFailed = false
-                )
-            }
-        }
-    }
-
-    /**
-     * Takes the pending share and clears it in the same step, so a route recreated before
-     * [uiState] catches up finds nothing to open and never starts a second chooser.
-     */
-    fun claimShare(): PendingPlaceShare? = shareState.getAndUpdate { it.copy(pending = null) }.pending
-
-    fun onShareSheetResult(opened: Boolean) {
-        if (!opened) shareState.update { it.copy(hasFailed = true) }
-    }
-
-    fun onDismissShareFailure() {
-        shareState.update { it.copy(hasFailed = false) }
-    }
-
-    fun consumeLongPressCoordinate() {
-        pendingLongPressState.value = null
-    }
+    fun onCloseCard() = cards.close()
 
     private fun observeSearchTriggers() {
         viewModelScope.launch {
@@ -509,7 +406,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             }
             askingReachMeters = null
             askingSymbols = emptySet()
-            mergeFoundRows(outcome.rows, markAsAskedAbout = false, outage = outcome.outage)
+            mergeFoundRows(outcome.rows, area = null, outage = outcome.outage) { it.id !in outcome.cachedIds }
             if (outcome.outage == null) {
                 searchedReachMeters = askedReach
                 searchedSymbols = symbols
@@ -517,38 +414,26 @@ class PlacesAroundViewModel @AssistedInject constructor(
         }
     }
 
-    private fun mergeFoundRows(incoming: List<TrailPlaceRow>, markAsAskedAbout: Boolean, outage: PlaceSearchOutage?) {
+    private fun mergeFoundRows(
+        incoming: List<TrailPlaceRow>,
+        area: PlaceSearchArea?,
+        outage: PlaceSearchOutage?,
+        isLive: (TrailPlaceRow) -> Boolean
+    ) {
         searchState.update { current ->
-            val merged = ArrayList(current.found)
-            val existingById = current.found.associateBy { it.id }.toMutableMap()
-            val existingByOsm = current.found.mapNotNull { row ->
-                row.place.osm?.elementKey?.let { it to row.id }
-            }.toMap().toMutableMap()
-            val askedIds = current.askedAbout.toMutableSet()
-
-            for (row in incoming) {
-                val osmKey = row.place.osm?.elementKey
-                val matchedId = existingById[row.id]?.id ?: osmKey?.let { existingByOsm[it] }
-                if (matchedId == null) {
-                    merged.add(row)
-                    existingById[row.id] = row
-                    if (osmKey != null) existingByOsm[osmKey] = row.id
-                    if (markAsAskedAbout) askedIds.add(row.id)
-                } else if (markAsAskedAbout) {
-                    askedIds.add(matchedId)
-                }
-            }
+            val merged = mergePlaceSearch(current.found, incoming, isLive)
             val nextPhase = when {
                 // An area's answer, with the trail itself still to be asked about.
                 askingReachMeters != null -> PlacesAroundPhase.SEARCHING
-                outage != null && merged.isEmpty() -> PlacesAroundPhase.FAILED
+                outage != null && merged.rows.isEmpty() -> PlacesAroundPhase.FAILED
                 else -> PlacesAroundPhase.FOUND
             }
             current.copy(
                 phase = nextPhase,
                 outage = outage,
-                found = merged,
-                askedAbout = askedIds
+                failedArea = area.takeIf { nextPhase == PlacesAroundPhase.FAILED },
+                found = merged.rows,
+                askedAbout = if (area != null) current.askedAbout + merged.answeredIds else current.askedAbout
             )
         }
     }
@@ -581,7 +466,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             TrailPlacesClaim(
                 routeKey = routeKey,
                 overlay = placeSearchOverlay(heldRows = heldRows, candidates = candidates),
-                handler = placesInteractionHandler,
+                handler = cards,
                 searchAreaPill = MapSearchAreaPillState(
                     isVisible = trailPointSource.isAvailable && shownSymbols.isNotEmpty(),
                     isSearching = isSearching,
@@ -601,6 +486,8 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private data class SearchAccumulator(
         val phase: PlacesAroundPhase = PlacesAroundPhase.SEARCHING,
         val outage: PlaceSearchOutage? = null,
+        // A failure without a map area belongs to the trail corridor.
+        val failedArea: PlaceSearchArea? = null,
         val reach: TrailPlaceReach = TrailPlaceReach.AROUND,
         val found: List<TrailPlaceRow> = emptyList(),
         val askedAbout: Set<String> = emptySet(),
@@ -613,10 +500,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     )
 
     private data class SelectionBundle(
-        val selectedId: String?,
-        val wikidata: WikidataPlace?,
-        val showSaveRefusal: Boolean,
-        val share: PlaceShareState,
+        val card: PlaceCardState,
         val longPressCoordinate: GeoCoordinate?,
         val filterSaves: AroundFilterSavesBundle = AroundFilterSavesBundle()
     )

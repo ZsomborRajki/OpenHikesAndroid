@@ -69,28 +69,38 @@ internal fun hikePlaceDetailViewModel(
     savedState = savedState
 )
 
-internal fun placesAroundViewModel(hikeId: HikeId, dispatcher: CoroutineDispatcher) = PlacesAroundViewModel(
+internal fun placesAroundViewModel(
+    hikeId: HikeId,
+    dispatcher: CoroutineDispatcher,
+    hikes: HikeRepository = FakeHikeRepository(listOf(thumseeLoop(hikeId))),
+    photos: PhotoCaptureController = PhotoCaptureController()
+) = PlacesAroundViewModel(
     savedState = SavedStateHandle(),
     rawHikeId = hikeId.value,
-    hikeRepository = FakeHikeRepository(listOf(thumseeLoop(hikeId))),
+    hikeRepository = hikes,
     userSettingsRepository = FakeUserSettingsRepository(),
     trailPointSource = FakeTrailPointSource(),
     wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
     mapClaimCoordinator = MapClaimCoordinator(),
     mapCameraTracker = MapCameraTracker(),
     trailPlacesOverlayState = TrailPlacesOverlayState(),
-    photoCaptureController = PhotoCaptureController(),
+    photoCaptureController = photos,
     defaultDispatcher = dispatcher
 )
 
-internal fun placesNearbyViewModel(hikeId: HikeId, here: GeoCoordinate) = PlacesNearbyViewModel(
+internal fun placesNearbyViewModel(
+    hikeId: HikeId,
+    here: GeoCoordinate,
+    hikes: HikeRepository = FakeHikeRepository(
+        listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+    ),
+    photos: PhotoCaptureController = PhotoCaptureController()
+) = PlacesNearbyViewModel(
     savedState = SavedStateHandle(),
     rawHikeId = hikeId.value,
     initialLatitude = here.latitude,
     initialLongitude = here.longitude,
-    hikeRepository = FakeHikeRepository(
-        listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
-    ),
+    hikeRepository = hikes,
     userSettingsRepository = FakeUserSettingsRepository(),
     recordingController = FakeRecordingController(),
     trailPointSource = FakeTrailPointSource(),
@@ -98,5 +108,5 @@ internal fun placesNearbyViewModel(hikeId: HikeId, here: GeoCoordinate) = Places
     mapClaimCoordinator = MapClaimCoordinator(),
     mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) },
     trailPlacesOverlayState = TrailPlacesOverlayState(),
-    photoCaptureController = PhotoCaptureController()
+    photoCaptureController = photos
 )

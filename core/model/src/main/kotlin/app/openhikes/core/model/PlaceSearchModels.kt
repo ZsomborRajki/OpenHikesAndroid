@@ -98,7 +98,8 @@ enum class PlaceSearchOutage {
  * Outcome of querying [TrailPointSource.places].
  */
 sealed interface TrailPointSearchResult {
-    data class Places(val places: List<TrailPoint>) : TrailPointSearchResult
+    /** A search may succeed entirely or partly from stored squares, without an outage. */
+    data class Places(val places: List<TrailPoint>, val cachedIds: Set<String> = emptySet()) : TrailPointSearchResult
 
     /** [hasTimedOut] when OpenStreetMap's server was asked and the whole wait for it ran out. */
     data class Failed(val outage: PlaceSearchOutage, val hasTimedOut: Boolean = false) : TrailPointSearchResult
@@ -359,7 +360,12 @@ object TrailPlaceCorridorSearch {
     const val MARGIN_METERS = 150.0
     const val MAXIMUM_AREAS = 12
 
-    data class Outcome(val rows: List<TrailPlaceRow>, val outage: PlaceSearchOutage? = null) {
+    /** One corridor may include both successful stretches and cached stand-ins. */
+    data class Outcome(
+        val rows: List<TrailPlaceRow>,
+        val outage: PlaceSearchOutage? = null,
+        val cachedIds: Set<String> = emptySet()
+    ) {
         val places: List<TrailPoint>
             get() = rows.map { it.place }
     }
@@ -409,6 +415,7 @@ object TrailPlaceCorridorSearch {
         reaching: Double = TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS
     ): Outcome {
         val found = ArrayList<TrailPoint>()
+        val cached = ArrayList<TrailPoint>()
         var firstOutage: PlaceSearchOutage? = null
         var hasTimedOut = false
         for (area in areas(route, reaching)) {
@@ -418,18 +425,25 @@ object TrailPlaceCorridorSearch {
                 source.places(area, symbols)
             }
             when (result) {
-                is TrailPointSearchResult.Places -> found.addAll(result.places)
+                is TrailPointSearchResult.Places -> result.places.forEach { place ->
+                    if (place.id in result.cachedIds) cached.add(place) else found.add(place)
+                }
                 is TrailPointSearchResult.Failed -> {
                     hasTimedOut = hasTimedOut || result.hasTimedOut
                     if (firstOutage == null) firstOutage = result.outage
-                    found.addAll(source.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS))
+                    cached.addAll(source.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS))
                 }
             }
         }
+        // Overlapping stretches can return the same element. Let kept see its live version first.
+        val liveIds = found.mapTo(mutableSetOf()) { it.id }
+        found.addAll(cached.filterNot { it.id in liveIds })
         val wanted = found.filter { place -> place.isShownAmong(symbols) }
+        val rows = kept(wanted, route, excluding, reaching)
         return Outcome(
-            rows = kept(wanted, route, excluding, reaching),
-            outage = firstOutage
+            rows = rows,
+            outage = firstOutage,
+            cachedIds = rows.mapNotNullTo(mutableSetOf()) { it.id.takeUnless(liveIds::contains) }
         )
     }
 

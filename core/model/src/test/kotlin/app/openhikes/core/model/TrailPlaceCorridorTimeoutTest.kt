@@ -20,7 +20,9 @@ class TrailPlaceCorridorTimeoutTest {
         assertThat(stretches.size).isGreaterThan(2)
         assertThat(source.asked).containsExactly(stretches.first())
         assertThat(source.askedWithoutOverpass).containsExactlyElementsIn(stretches.drop(1)).inOrder()
-        assertThat(outcome.places).hasSize(stretches.size - 1)
+        assertThat(outcome.places).hasSize(stretches.size)
+        assertThat(outcome.cachedIds).containsExactly("cached-only", "osm-node-2")
+        assertThat(outcome.places.single { it.osm?.elementId == 1L }.name).isEqualTo("Summit 1")
         assertThat(outcome.outage).isEqualTo(PlaceSearchOutage.UNAVAILABLE)
     }
 
@@ -33,6 +35,22 @@ class TrailPlaceCorridorTimeoutTest {
         override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
             asked.add(area)
             return TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE, hasTimedOut = true)
+        }
+
+        override suspend fun cachedPlaces(
+            area: PlaceSearchArea,
+            symbols: Set<TrailPlaceSymbol>,
+            limit: Int
+        ): List<TrailPoint> {
+            val cached = TrailPoint(
+                id = "cached-only",
+                hikeId = HikeId("unassigned"),
+                coordinate = area.center,
+                name = "Cached summit",
+                symbol = TrailPlaceSymbol.SUMMIT.rawValue,
+                osm = TrailPlaceOsm(elementType = "node", elementId = 100L)
+            )
+            return listOf(cached, cached.copy(id = "old", osm = TrailPlaceOsm("node", 1L)))
         }
 
         override suspend fun placesWithoutOverpass(
@@ -51,7 +69,8 @@ class TrailPlaceCorridorTimeoutTest {
                         symbol = TrailPlaceSymbol.SUMMIT.rawValue,
                         osm = TrailPlaceOsm(elementType = "node", elementId = id)
                     )
-                )
+                ),
+                cachedIds = if (id == 2L) setOf("osm-node-2") else emptySet()
             )
         }
     }
