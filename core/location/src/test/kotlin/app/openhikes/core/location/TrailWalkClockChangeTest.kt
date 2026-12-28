@@ -241,6 +241,41 @@ class TrailWalkClockChangeTest {
     }
 
     @Test
+    fun stalePausedWalkEndsAtItsLastMatchBeforeTheLongGap() = runTest {
+        checkStaleWalk(earlierPause = Duration.ZERO)
+    }
+
+    @Test
+    fun stalePausedWalkAlsoExcludesAnEarlierBreak() = runTest {
+        checkStaleWalk(earlierPause = Duration.ofMinutes(5))
+    }
+
+    private suspend fun TestScope.checkStaleWalk(earlierPause: Duration) {
+        val process = process()
+        process.controller.attachForegroundHike(hike, profile)
+        assertThat(process.controller.startByHand(hike.id)).isTrue()
+        process.walkAlong(0.0, 40.0, 80.0)
+        if (!earlierPause.isZero) {
+            process.controller.pause()
+            clock.advanceBy(earlierPause)
+            process.controller.resume()
+        }
+        process.walkAlong(120.0, 160.0, 200.0)
+        val lastMatch = clock.now().toEpochMilli()
+        clock.advanceBy(Duration.ofMinutes(30))
+        process.controller.pause()
+        process.scope.cancel()
+
+        clock.advanceBy(Duration.ofHours(25))
+        process().controller.restoreAtLaunch()
+
+        val walk = hikeRepository.savedWalks().single()
+        assertThat(walk.startedAtEpochMillis).isEqualTo(START.toEpochMilli())
+        assertThat(walk.endedAtEpochMillis).isEqualTo(lastMatch)
+        assertThat(walk.durationSeconds).isWithin(0.001).of(6.0 * STEP_SECONDS)
+    }
+
+    @Test
     fun aWalkRestoredByTheNextProcessGoesOnOnItsOwnClock() = runTest {
         walkAndDie()
         clock.set(clock.now().minus(Duration.ofHours(1)))

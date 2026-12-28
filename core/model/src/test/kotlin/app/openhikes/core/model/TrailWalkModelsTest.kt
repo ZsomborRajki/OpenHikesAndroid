@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class TrailWalkModelsTest {
@@ -160,6 +161,23 @@ class TrailWalkModelsTest {
         assertThat(carriedOn.isAbandoned(t0 + 50_000L + TrailWalkPolicy.ABANDON_AFTER_MILLIS + 1L)).isTrue()
         val paused = left.pausedAt(t0 + 60_000L)
         assertThat(paused.carriedOnAt(t0 + 3_600_000L)).isEqualTo(paused)
+    }
+
+    @Test
+    fun aSecondRelaunchBeforeAnotherMatchKeepsTheOriginalActiveTime() {
+        val left = TrailWalkRecord(hikeId = "h1", startedAtEpochMillis = 0L, routeDistanceMeters = 1_000.0)
+            .pausedAt(30_000L)
+            .resumedAt(90_000L)
+            .copy(
+                lastMatchedAtEpochMillis = 120_000L,
+                clockMark = HikeClockMark(150_000L, 0L, 150_000L, 1)
+            )
+        val carried = left.carriedOnAt(300_000L)
+        val restored = Json.decodeFromString<TrailWalkRecord>(Json.encodeToString(carried))
+        val paused = restored.carriedOnAt(600_000L).pausedAt(630_000L)
+
+        assertThat(paused.activeSeconds(120_000L)).isEqualTo(60.0)
+        assertThat(paused.activeSeconds(630_000L)).isEqualTo(120.0)
     }
 
     @Test
