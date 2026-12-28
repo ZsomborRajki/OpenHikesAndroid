@@ -71,13 +71,8 @@ object OfflineCountryManifestParser {
     // shadowing it with another would leave its archives unowned for the next sweep.
     private fun validateOwnership(countries: List<OfflineCountry>) {
         val ids = mutableSetOf<String>()
-        val names = mutableSetOf<String>()
         for (country in countries) {
             require(country.isReadable && ids.add(country.id))
-            val roles = mutableSetOf<OfflineFileRole>()
-            for (file in country.files) {
-                require(file.byteCount > 0 && roles.add(file.role) && names.add(file.fileName))
-            }
         }
     }
 

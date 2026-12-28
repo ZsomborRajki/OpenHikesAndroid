@@ -70,6 +70,35 @@ class OfflineCountryManifestParserTest {
         }
     }
 
+    @Test
+    fun catalogOffersOnlyAreasThatCanRoundTripThroughBothLocalLists() {
+        val parser = OfflineCountryManifestParser
+        val manifest = parser.parseCatalog(ANDORRA_CATALOG)
+        val andorra = manifest.countries.single()
+        val colorado = andorra.copy(
+            id = "US-CO",
+            group = "US",
+            build = "20261117",
+            files = andorra.files.map {
+                it.copy(path = it.path.replace("AD-", "US-CO-").replace("20261201", "20261117"))
+            }
+        )
+        val detail = colorado.files.first { it.role == OfflineFileRole.DETAIL }
+        val invalid = listOf(
+            colorado.copy(files = colorado.files + detail),
+            colorado.copy(files = colorado.files - detail + detail.copy(byteCount = 0)),
+            colorado.copy(files = colorado.files - detail + detail.copy(path = "US-CO-detail-20261118.pmtiles")),
+            colorado.copy(files = colorado.files - detail + detail.copy(path = "US-CO-routing-20261117.pmtiles"))
+        )
+        assertThat(manifest.copy(countries = invalid).readableCountries).isEmpty()
+        val offered = manifest.copy(countries = listOf(andorra, colorado)).readableCountries
+        assertThat(offered).containsExactly(andorra, colorado)
+        val records = offered.map { InstalledCountryRecord(it, 1_000L, hasDetail = true, hasElevation = true) }
+        val pending = offered.map { PendingCountryDownload(it, listOf(OfflineFileRole.DETAIL)) }
+        assertThat(parser.parseStrictRecords(parser.encodeRecords(records))).isEqualTo(records)
+        assertThat(parser.parseStrictPending(parser.encodePending(pending))).isEqualTo(pending)
+    }
+
     private companion object {
         /** Andorra as `countries/manifest.json` lists it, with the places file the server adds beside routing. */
         val ANDORRA_CATALOG = """

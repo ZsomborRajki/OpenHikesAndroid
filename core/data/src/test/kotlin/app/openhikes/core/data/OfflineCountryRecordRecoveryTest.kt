@@ -25,6 +25,27 @@ class OfflineCountryRecordRecoveryTest {
     fun tearDown() = device.close()
 
     @Test
+    fun aBasemapCannotClaimAnotherRoleRegionOrBuild() = runTest(dispatcher.scheduler) {
+        val germany = device.country("DE", OfflineFileRole.BASEMAP)
+        val store = device.store
+        val archive = store.fileFor(germany.files.single())
+        val wrongNames = listOf("DE-detail-20261117.pmtiles", "DE-XX-20261117.pmtiles", "DE-20261118.pmtiles")
+        for (name in wrongNames) {
+            device.installOnDisk(germany)
+            val valid = store.indexFile.readText()
+            store.indexFile.writeText(valid.replace(archive.name, name))
+            val repository = device.newRepository()
+            repository.start()
+            assertThat(archive.readBytes()).isEqualTo(device.archive)
+            assertThat(repository.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            store.indexFile.writeText(valid)
+            repository.start()
+            assertThat(repository.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+            assertThat(device.archives.containsTile(TileAddress(4, 8, 5))).isTrue()
+        }
+    }
+
+    @Test
     fun missingFileListPreservesBothInstalledMapsUntilTheIndexIsRestored() = runTest(dispatcher.scheduler) {
         val austria = device.country("AT", OfflineFileRole.BASEMAP)
         val germany = device.country("DE", OfflineFileRole.BASEMAP)
