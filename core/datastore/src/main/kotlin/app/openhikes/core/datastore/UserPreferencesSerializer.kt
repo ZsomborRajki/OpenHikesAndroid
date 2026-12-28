@@ -1,9 +1,7 @@
 package app.openhikes.core.datastore
 
-import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
 import app.openhikes.core.common.OpenHikesClock
-import com.google.protobuf.InvalidProtocolBufferException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -28,11 +26,8 @@ object UserPreferencesSerializer : Serializer<UserPreferences> {
         backgroundTrailTrackingOffBootCount = clock.bootCount()
     }
 
-    override suspend fun readFrom(input: InputStream): UserPreferences = try {
-        UserPreferences.parseFrom(input)
-    } catch (exception: InvalidProtocolBufferException) {
-        throw CorruptionException("Cannot read UserPreferences proto.", exception)
-    }
+    override suspend fun readFrom(input: InputStream): UserPreferences =
+        readPreferences("UserPreferences") { UserPreferences.parseFrom(input) }
 
     override suspend fun writeTo(t: UserPreferences, output: OutputStream) {
         t.writeTo(output)
