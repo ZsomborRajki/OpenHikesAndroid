@@ -62,8 +62,8 @@ internal class TrailWalkRuntimeState(
         val direction: TrailWalkDirection
     )
 
-    /** A walk that gave way to a recording, or was taken back: over, but for the store to write it down. */
-    private class OwedEnding(val record: TrailWalkRecord, val endedAtEpochMillis: Long)
+    /** A walk already over, with its last match and reason fixed until the store accepts it. */
+    private class OwedEnding(val record: TrailWalkRecord, val endedAtEpochMillis: Long, val reason: TrailWalkEndReason)
 
     /** See [owe]. Its checkpoint is still on disk, so no other walk begins, which could write over it. */
     private var owedEnding: OwedEnding? = null
@@ -395,7 +395,13 @@ internal class TrailWalkRuntimeState(
         }
         val result = hikeRepository.storeEnding(closing, endedAt, reason)
         val end = if (result.isFailure) {
-            lastPersistedAtMillis = null
+            if (reason == TrailWalkEndReason.ABANDONED) {
+                // Even the fix that revealed the gap must never become this walk's next match.
+                owedEnding = OwedEnding(closing, endedAt, reason)
+                letGoOfWalk()
+            } else {
+                lastPersistedAtMillis = null
+            }
             TrailWalkEnd.Refused
         } else {
             val saved = result.getOrNull()
@@ -488,7 +494,7 @@ internal class TrailWalkRuntimeState(
      * to write that down, as on a full phone, is asked again by [writeOwedEnding].
      */
     private suspend fun owe(record: TrailWalkRecord, endedAtEpochMillis: Long) {
-        owedEnding = OwedEnding(record, endedAtEpochMillis)
+        owedEnding = OwedEnding(record, endedAtEpochMillis, TrailWalkEndReason.ENDED)
         letGoOfWalk()
         writeOwedEnding()
     }
@@ -497,7 +503,7 @@ internal class TrailWalkRuntimeState(
 
     suspend fun writeOwedEnding() {
         val owed = owedEnding ?: return
-        hikeRepository.storeEnding(owed.record, owed.endedAtEpochMillis, TrailWalkEndReason.ENDED).onSuccess { kept ->
+        hikeRepository.storeEnding(owed.record, owed.endedAtEpochMillis, owed.reason).onSuccess { kept ->
             owedEnding = null
             kept?.let(walkWasKept)
         }

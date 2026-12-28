@@ -350,6 +350,58 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
+    fun aRefusedAbandonmentKeepsTheLastMatchBeforeTheGapOnRetry() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        for (meters in 0..200 step 40) {
+            emitCoordinate(checkNotNull(profile.coordinateAt(meters.toDouble())), stepMillis = 30_000L)
+        }
+        val lastMatch = clock.now().toEpochMilli()
+        val matchedMeters = checkNotNull(controller.progressState.value.lastMatchedDistanceMeters)
+        hikeRepository.nextFinishFailure = IOException("Disk full")
+        emitCoordinate(checkNotNull(profile.coordinateAt(280.0)), stepMillis = TrailWalkPolicy.ABANDON_AFTER_MILLIS + 1)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.savedWalks()).isEmpty()
+
+        emitCoordinate(checkNotNull(profile.coordinateAt(320.0)), stepMillis = 30_000L)
+
+        val saved = hikeRepository.savedWalks().single()
+        assertThat(saved.endReason).isEqualTo(TrailWalkEndReason.ABANDONED)
+        assertThat(saved.endedAtEpochMillis).isEqualTo(lastMatch)
+        assertThat(saved.furthestDistanceMeters).isEqualTo(matchedMeters)
+        assertThat(controller.sessionState.value.lastEndedWalk).isNull()
+    }
+
+    @Test
+    fun aStalePausedWalkStaysClosedUntilItsAbandonmentCanBeStored() = runTest {
+        val lastMatch = START_TIME_MILLIS - TrailWalkPolicy.STALE_AT_LAUNCH_AFTER_MILLIS - 1
+        val stale = TrailWalkRecord(
+            hikeId = hike.id.value,
+            startedAtEpochMillis = lastMatch - 600_000L,
+            lastMatchedAtEpochMillis = lastMatch,
+            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(200.0),
+            routeDistanceMeters = hike.distanceMeters
+        ).pausedAt(lastMatch)
+        hikeRepository.seedOpenWalk(stale)
+        hikeRepository.refusesEndings = true
+        val controller = createController()
+        controller.restoreAtLaunch()
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.startByHand(hike.id)).isFalse()
+        assertThat(hikeRepository.savedWalks()).isEmpty()
+        hikeRepository.refusesEndings = false
+        controller.onAppForegrounded()
+
+        val saved = hikeRepository.savedWalks().single()
+        assertThat(saved.id).isEqualTo(stale.durableWalkId)
+        assertThat(saved.endReason).isEqualTo(TrailWalkEndReason.ABANDONED)
+        assertThat(saved.endedAtEpochMillis).isEqualTo(lastMatch)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+    }
+
+    @Test
     fun restoreAtLaunchAdoptsRecentWalkAndAbandonsStaleWalk() = runTest {
         val recentRecord = TrailWalkRecord(
             hikeId = hike.id.value,
