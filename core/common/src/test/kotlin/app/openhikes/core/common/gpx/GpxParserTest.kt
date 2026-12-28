@@ -4,13 +4,16 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxTrack
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.time.Instant
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class GpxParserTest {
@@ -181,6 +184,45 @@ class GpxParserTest {
         assertThat(track.name).isEqualTo("Planned Trail")
         assertThat(track.route).hasSize(2)
         assertThat(track.places).isEmpty()
+    }
+
+    @Test
+    fun aPlannedRouteSuppliesItsNameAndLineWhenTheTrackHasOnlyIsolatedPoints() = runTest {
+        val planned = """<rte><name>Planned</name><rtept lat="47" lon="11"/><rtept lat="47.01" lon="11"/></rte>"""
+        val isolated = listOf(
+            segment(point(1)),
+            segment(point(1)) + segment(point(2)),
+            segment(point(1), """<trkpt lat="0" lon="0"/>""")
+        )
+        for (segments in isolated) {
+            val file = gpx(null, "$planned<trk><name>Stray</name>$segments</trk>").encodeToByteArray()
+            val contents = (GpxParser.parseContentsForImport(file, NOW) as GpxParseResult.Success).value
+            val result = GpxTrackPicker.pick(contents, "trip.gpx", GpxTrackChooser.EveryTrack, EnglishHikeTitleWords)
+            val picked = (result as GpxParseResult.Success).value.tracks.single()
+
+            assertWithMessage(segments).that(picked.title).isEqualTo("Planned")
+            assertThat(picked.track.route.map { it.latitude }).containsExactly(47.0, 47.01).inOrder()
+        }
+    }
+
+    @Test
+    fun aLoneTrackPointWithoutARouteIsStillTooShort() = runTest {
+        val file = gpx(null, track(point(1))).encodeToByteArray()
+        val contents = (GpxParser.parseContentsForImport(file, NOW) as GpxParseResult.Success).value
+
+        val result = GpxTrackPicker.pick(contents, "trip.gpx", GpxTrackChooser.EveryTrack, EnglishHikeTitleWords)
+
+        assertThat(result).isEqualTo(GpxParseResult.Failure(GpxImportFailure.TOO_SHORT))
+    }
+
+    @Test
+    fun aTrackWithALineAfterAPauseStillTakesPrecedenceOverAPlannedRoute() {
+        val recorded = "<trk><name>Recorded</name>${segment(point(0))}${segment(point(1), point(2))}</trk>"
+        val track = parseTracks(gpx(null, route() + recorded)).single()
+
+        assertThat(track.name).isEqualTo("Recorded")
+        assertThat(track.route).hasSize(3)
+        assertThat(track.route[1].boundary).isEqualTo(RouteBoundary.PAUSED)
     }
 
     @Test
