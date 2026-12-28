@@ -125,31 +125,21 @@ internal class ExportDocumentWriter(
             held -= uri
             throw failure
         }
-        var started = false
         val result = try {
             output.checkLength()
+            // A plain provider may return our own bytes from its cache after the URI was
+            // replaced. Reading them back checks a successful write, never ownership for deletion.
             if (!output.verifyContents) onCleanupAllowed(true)
-            started = true
             block(output).also { output.flush() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
-            if (started && output.verifyContents) {
-                // Keep the original error, including cancellation, if checking the partial file fails.
-                runCatching { finish(uri, output, shouldSync = false) }
-                    .onSuccess { onCleanupAllowed(true) }
-                    .onFailure { failure.addSuppressed(it) }
-                throw failure
-            }
             releasing(uri).use { closing(output).use { throw failure } }
         }
-        val synced = finish(uri, output, shouldSync = true)
-        if (output.verifyContents && synced.isFailure) onCleanupAllowed(true)
-        synced.getOrThrow()
+        finish(uri, output)
         result
     }
 
     /**
-     * Closes [output] and verifies plain writes at the URI. Only a completed write asks for a sync.
-     * Returns the sync result only after verification, so a failed sync can still permit cleanup.
+     * Syncs and closes [output] and verifies successful plain writes at the URI.
      * Android takes what is written to a file before it has found room for it, and tells only
      * an app that asks for a sync that there was none.
      *
@@ -158,26 +148,22 @@ internal class ExportDocumentWriter(
      * [SYNC_LIMIT] the document counts as failed, and that thread is left to come back on its own.
      * Whoever cancels waits too, as for a write: the document is closed before it is deleted.
      */
-    private suspend fun finish(uri: Uri, output: ProviderOutputStream, shouldSync: Boolean): Result<Unit> =
-        withContext(NonCancellable) {
-            withTimeoutOrNull(SYNC_LIMIT) {
-                suspendCancellableCoroutine<Result<Unit>> { waiting ->
-                    storing.execute {
-                        waiting.resumeWith(runCatching { store(uri, output, shouldSync) })
-                    }
+    private suspend fun finish(uri: Uri, output: ProviderOutputStream) = withContext(NonCancellable) {
+        withTimeoutOrNull(SYNC_LIMIT) {
+            suspendCancellableCoroutine<Unit> { waiting ->
+                storing.execute {
+                    waiting.resumeWith(runCatching { store(uri, output) })
                 }
-            } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
-        }
+            }
+        } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
+    }
 
-    private fun store(uri: Uri, output: ProviderOutputStream, shouldSync: Boolean) = releasing(uri).use {
-        val synced = closing(output).use {
-            // Even if sync failed, a replacement must survive cleanup.
-            val result = runCatching { if (shouldSync) sync(output.document) }
+    private fun store(uri: Uri, output: ProviderOutputStream) = releasing(uri).use {
+        closing(output).use {
+            sync(output.document)
             output.checkLength()
-            result
         }
         output.checkPublished { context.contentResolver.openInputStream(uri) }
-        synced
     }
 
     private fun releasing(uri: Uri) = Closeable { held -= uri }

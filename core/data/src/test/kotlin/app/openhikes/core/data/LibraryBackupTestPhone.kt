@@ -157,6 +157,7 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
             endAt(end.moment)
         }
         onWriteOpen?.invoke()
+        onCleanupAllowed(true)
         val sink = ByteArrayOutputStream()
         try {
             return block(FailingOutputStream(sink, failWritesAfterBytes))
@@ -184,10 +185,6 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     override suspend fun delete(uriString: String) {
         deleted.add(uriString)
         documents.remove(uriString)
-    }
-
-    override suspend fun deleteIfEmpty(uriString: String) {
-        if (documents[uriString]?.isEmpty() == true) delete(uriString)
     }
 
     private suspend fun endAt(moment: ProcessEnd.Moment) {

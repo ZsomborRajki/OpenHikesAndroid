@@ -133,6 +133,51 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
+    fun aCachedPartialWriteCannotAuthorizeDeletingAnIncomingBackup() = runTest {
+        writeTwoHikes()
+        val incoming = document.readBytes()
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        for (onSync in listOf(false, true)) {
+            val cached = temp.newFile()
+            provider.calls.clear()
+            // Reads match exactly what our write produced. Deletion acts on the current document.
+            provider.onCall = { mode ->
+                provider.document = if (mode == "delete") document else cached
+                if (mode == "wt") throw UnsupportedOperationException()
+            }
+            val phone = if (onSync) {
+                launchApp(fsync = { throw ErrnoException("fsync", OsConstants.ENOSPC) })
+            } else {
+                launchApp(duringWrite = { throw IOException("Write failed") })
+            }
+
+            assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+            assertThat(cached.length()).isGreaterThan(0L)
+            assertThat(provider.calls).doesNotContain("delete")
+            assertThat(document.readBytes()).isEqualTo(incoming)
+        }
+    }
+
+    @Test
+    fun aRefusedPreflightCannotDeleteABackupHiddenByAnEmptyReadCache() = runTest {
+        writeTwoHikes()
+        val incoming = document.readBytes()
+        val cached = temp.newFile()
+        val phone = launchApp()
+        phone.importHike()
+        phone.backup.archiveLimits = LibraryArchiveLimits(maxHikeRecordBytes = 1)
+        provider.listed = "My Hikes.zip" to 0L
+        provider.calls.clear()
+        provider.onCall = { mode -> provider.document = if (mode == "r") cached else document }
+
+        assertThat(phone.backUp()).isEqualTo(TOO_LARGE)
+
+        assertThat(provider.calls).containsExactly("query")
+        assertThat(document.readBytes()).isEqualTo(incoming)
+    }
+
+    @Test
     fun aBackupThatArrivesAsPlainWriteOpensIsPreserved() = runTest {
         writeTwoHikes()
         val older = document.readBytes()
@@ -197,7 +242,8 @@ class LibraryBackupProviderFailureTest {
 
             assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
 
-            assertThat(provider.calls).containsExactly("query", "wt", "r", "w", "r").inOrder()
+            val expected = listOf("query", "wt", "r", "w")
+            assertThat(provider.calls).isEqualTo(if (syncFails) expected else expected + "r")
             assertThat(document.readBytes()).isEqualTo(incoming)
             assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
         }
@@ -230,7 +276,7 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
-    fun aFailedOrCancelledPlainWriteOnlyDeletesItsOwnPartialFile() = runTest {
+    fun aFailedOrCancelledPlainWriteNeverDeletesTheDestination() = runTest {
         writeTwoHikes()
         val incoming = document.readBytes()
         provider.listed = "My Hikes.zip" to 0L
@@ -258,8 +304,8 @@ class LibraryBackupProviderFailureTest {
                     assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
                 }
 
-                assertThat(provider.calls.contains("delete")).isEqualTo(!replacement)
-                assertThat(partial.exists()).isEqualTo(replacement)
+                assertThat(provider.calls).containsExactly("query", "wt", "r", "w").inOrder()
+                assertThat(partial.exists()).isTrue()
                 assertThat(document.readBytes()).isEqualTo(incoming)
                 if (replacement) assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
                 assertSaysNothingAtLaunch()
@@ -268,7 +314,7 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
-    fun aPartialPlainWriteThatCannotBeCheckedKeepsTheFileAndTheOriginalCancellation() = runTest {
+    fun aPartialPlainWriteKeepsTheFileAndTheOriginalCancellationWithoutReadingAgain() = runTest {
         provider.listed = "My Hikes.zip" to 0L
         provider.keepsTailOnPlainWrite = true
         for (timesOut in listOf(false, true)) {
@@ -296,7 +342,7 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
-    fun aPlainWriteThatRunsOutOfSpaceWithoutAReplacementIsStillDeleted() = runTest {
+    fun aPlainWriteThatRunsOutOfSpaceIsKeptEvenWithoutAReplacement() = runTest {
         provider.listed = "My Hikes.zip" to 0L
         provider.keepsTailOnPlainWrite = true
         provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
@@ -304,7 +350,8 @@ class LibraryBackupProviderFailureTest {
 
         assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
 
-        assertThat(document.exists()).isFalse()
+        assertThat(document.exists()).isTrue()
+        assertThat(provider.calls).doesNotContain("delete")
     }
 
     @Test

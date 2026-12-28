@@ -63,7 +63,6 @@ class AndroidLibraryArchiveFileIoTest {
             assertIoFailure(failure) { write(URI) { error("Not opened") } }
             assertIoFailure(failure) { read(URI) { error("Not opened") } }
             fileIo().delete(URI)
-            fileIo().deleteIfEmpty(URI)
         }
     }
 
@@ -206,20 +205,6 @@ class AndroidLibraryArchiveFileIoTest {
         assertThat(failure).isInstanceOf(IOException::class.java)
         assertThat(provider.calls).containsExactly("wt", "r").inOrder()
         assertThat(document.readBytes()).isEqualTo(BYTES)
-    }
-
-    @Test
-    fun onlyAnEmptyDocumentIsDeletedAsEmpty() = runTest {
-        val holding = temp.newFile().apply { writeBytes(BYTES) }
-        val empty = temp.newFile()
-        for (document in listOf(holding, empty)) {
-            provider.document = document
-
-            fileIo().deleteIfEmpty(URI)
-        }
-
-        assertThat(holding.readBytes()).isEqualTo(BYTES)
-        assertThat(empty.exists()).isFalse()
     }
 
     private fun TestScope.fileIo(): LibraryArchiveFileIo {

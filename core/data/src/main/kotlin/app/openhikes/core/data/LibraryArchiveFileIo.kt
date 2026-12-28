@@ -32,10 +32,8 @@ interface LibraryArchiveFileIo {
      * was written is stored, as far as the provider lets the app find out; what a [block] that throws
      * has written is not stored first. A [DocumentStillOpenException] or [UnverifiedDocumentException]
      * means the document must not be deleted. Only a document [listedEmpty] by [describe] may be
-     * opened without truncation. Opening disables cleanup through [onCleanupAllowed] until
-     * the provider opens a truncating stream or a plain write verifies its own nonempty bytes at
-     * the URI. This survives cancellation and a second failure while closing without replacing the
-     * original exception.
+     * opened without truncation. [onCleanupAllowed] permits deletion only for a failed truncating
+     * write. A cached read can still match a plain write after the URI has changed hands.
      */
     suspend fun <T> write(
         uriString: String,
@@ -55,13 +53,6 @@ interface LibraryArchiveFileIo {
 
     /** Removes the document at [uriString], best effort; used to drop a backup that failed half-way. */
     suspend fun delete(uriString: String)
-
-    /**
-     * Removes the document at [uriString] only while it holds no bytes: the empty file the save
-     * picker created for a backup refused before writing began. A file the hiker chose to replace
-     * still has its old contents and is kept, as is one that an earlier write still holds open.
-     */
-    suspend fun deleteIfEmpty(uriString: String)
 }
 
 internal class AndroidLibraryArchiveFileIo @Inject constructor(
@@ -100,6 +91,4 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     }
 
     override suspend fun delete(uriString: String) = documents.delete(uriString)
-
-    override suspend fun deleteIfEmpty(uriString: String) = documents.deleteIfEmpty(uriString)
 }

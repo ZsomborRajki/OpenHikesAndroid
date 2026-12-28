@@ -337,8 +337,9 @@ in Settings → Backup.
     began, and nobody waits for an answer. Nor does it tell the hiker to delete
     that file, which may be their next backup by then. It does clear what the
     app staged in its own cache, also when the library could not be opened.
-    While the app runs, a failed write deletes its partial file unless a write
-    still holds it open or verification cannot establish that it is ours.
+    While the app runs, only a write that opened the document with truncation
+    can delete a partial file after a failure, once it is closed. A refusal
+    before opening leaves the document alone, even if it appears empty.
   - Opening a picked document for replacement empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
     and copied over it only then, from a stream opened before the document is.
@@ -360,12 +361,10 @@ in Settings → Backup.
     cached copy of an older backup. The app checks the same descriptor’s
     position and size before writing and after sync. After close it reads the
     picked URI again and compares the byte count and SHA-256 digest with what it
-    wrote, within the same timeout. A failed or cancelled plain write skips
-    sync but still has to pass those checks before its partial file can be
-    deleted. A write that stopped before its first byte has nothing to verify
-    and leaves the document in place. A sync from another device can change what
-    the URI names without changing the open descriptor. If verification fails,
-    the app reports failure and leaves that document alone.
+    wrote, within the same timeout. A failed or cancelled plain write always
+    leaves the document in place. A cached read can match what was written
+    even after another device has replaced the file. The check can detect a
+    mismatch but can never authorize deletion.
   - A timed-out document is held until it is closed and checked, which the app no longer
     waits for. Until then another save to it fails before anything is opened,
     whatever is saved: many providers store a document once it is closed, and the
