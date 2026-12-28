@@ -486,6 +486,47 @@ class MapHttpResourcesTest {
     }
 
     @Test
+    fun aServerCanExtendTheWaitForAStyleButCannotShortenItsBackoff() = runTest {
+        responses += MockResponse.Builder().code(503).addHeader("Retry-After", "3600").build()
+        responses += MockResponse.Builder().code(503).addHeader("Retry-After", "invalid").build()
+        val resetAt = (now() + 1.hours).epochSeconds
+        responses += MockResponse.Builder().code(503).addHeader("x-rate-limit-reset", resetAt.toString()).build()
+        responses += MockResponse.Builder().code(503).addHeader("Retry-After", "1").build()
+        responses += okResponse()
+
+        val load = resources().load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style))
+
+        assertThat(load).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        assertThat(callTimes).containsExactly(0L, 3_600_000L, 3_601_000L, 3_602_000L, 3_604_000L).inOrder()
+    }
+
+    @Test
+    fun droppingGlyphsCancelsTheWaitUntilTheServersRetryDate() = runTest {
+        val retryDate = MapHttpFetcher.httpDate(now() + 1.hours)
+        responses += MockResponse.Builder().code(503).addHeader("Retry-After", retryDate).build()
+        responses += okResponse()
+
+        val load = launch { resources().load(MapHttpRequest(OPENFREEMAP_GLYPHS, kind = MapResourceKind.Glyphs)) }
+        advanceTimeBy(1.hours - 1.milliseconds)
+        assertThat(load.isActive).isTrue()
+        load.cancelAndJoin()
+        advanceTimeBy(1.hours)
+
+        assertThat(callTimes).containsExactly(0L)
+    }
+
+    @Test
+    fun aTileIsAskedOnlyOnceEvenWhenTheServerSuggestsARetry() = runTest {
+        responses += MockResponse.Builder().code(503).addHeader("Retry-After", "3600").build()
+        responses += okResponse()
+
+        val load = resources().load(MapHttpRequest(OSM_TILE))
+
+        assertThat((load as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.SERVER)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
     fun aLostConnectionIsAskedAgainOnMapLibresOwnSchedule() = runTest {
         connectionsToLose.set(8)
         responses += okResponse()
