@@ -264,6 +264,14 @@ private class RouteTrimPlacement(
         return centeredLeft(isStart, hitWidthPx).coerceIn(0, lastLeft.coerceAtLeast(0))
     }
 
+    /** Only a shared part of the two targets goes to the nearer visible grip. */
+    fun movesStart(isStart: Boolean, localX: Float, hitWidthPx: Float): Boolean {
+        val x = handleLeft(isStart, hitWidthPx) + localX
+        val otherLeft = handleLeft(!isStart, hitWidthPx)
+        if (x < otherLeft || x >= otherLeft + hitWidthPx.roundToInt()) return isStart
+        return x < (startX + endX) / HALF_DIVISOR
+    }
+
     fun gripOffset(isStart: Boolean, hitWidthPx: Float): Int =
         centeredLeft(isStart, hitWidthPx) - handleLeft(isStart, hitWidthPx)
 
@@ -393,9 +401,7 @@ private suspend fun PointerInputScope.dragTrimHandle(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         // The topmost target can cover both grips. Pick once, before crossing touch slop.
-        val downX = placement.value.handleLeft(isStart, hitWidthPx) + down.position.x
-        val midpoint = (placement.value.startX + placement.value.endX) / HALF_DIVISOR
-        val moveStart = downX < midpoint
+        val moveStart = placement.value.movesStart(isStart, down.position.x, hitWidthPx)
         var accumulatedPx = 0f
         val drag = awaitHorizontalPointerSlopOrCancellation(down.id, down.type) { change, over ->
             change.consume()

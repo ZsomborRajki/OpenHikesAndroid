@@ -48,7 +48,45 @@ class RouteTrimDirectionTest {
     @Test
     fun gripsTrackTheBandInRightToLeftLayout() = checkDirection(LayoutDirection.Rtl)
 
-    private fun checkDirection(direction: LayoutDirection) {
+    @Test
+    fun aDragInsideOnlyTheStartTargetStaysThereAtTheLeftEdge() = checkEdgeTarget(isStart = true)
+
+    @Test
+    fun aDragInsideOnlyTheEndTargetStaysThereAtTheRightEdge() = checkEdgeTarget(isStart = false)
+
+    private fun checkEdgeTarget(isStart: Boolean) {
+        showChart(if (isStart) LayoutDirection.Ltr else LayoutDirection.Rtl)
+        val chartWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        // Put the grip centers 64 dp apart. The inner 7 dp of the edge target are closer to
+        // the other grip, but still outside its target.
+        val gap = with(composeRule.density) { total * 46.dp.toPx() / (chartWidth - 36.dp.toPx()) }
+        range.value = if (isStart) {
+            range.value.copy(startMeters = 0.0, endMeters = gap)
+        } else {
+            range.value.copy(startMeters = total - gap, endMeters = total)
+        }
+        composeRule.waitForIdle()
+        val left = start.fetchSemanticsNode().boundsInRoot
+        val right = end.fetchSemanticsNode().boundsInRoot
+        assertThat(left.right).isAtMost(right.left)
+        val grip = if (isStart) start else end
+        grip.performTouchInput {
+            val inside = 3.dp.toPx()
+            down(Offset(if (isStart) width - inside else inside, center.y))
+            moveBy(Offset(if (isStart) 30.dp.toPx() else -30.dp.toPx(), 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        if (isStart) {
+            assertThat(range.value.startMeters).isGreaterThan(0.0)
+            assertThat(range.value.endMeters).isEqualTo(gap)
+        } else {
+            assertThat(range.value.endMeters).isLessThan(total)
+            assertThat(range.value.startMeters).isEqualTo(total - gap)
+        }
+    }
+
+    private fun showChart(direction: LayoutDirection) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
@@ -68,6 +106,10 @@ class RouteTrimDirectionTest {
                 }
             }
         }
+    }
+
+    private fun checkDirection(direction: LayoutDirection) {
+        showChart(direction)
         assertAligned()
         start.performTouchInput {
             down(center)
