@@ -26,6 +26,7 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -54,6 +55,7 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
     private val journal = File(context.noBackupFilesDir, "recording/recording.json")
     private val fileIo = InMemoryLibraryArchiveFileIo()
     private val libraries = mutableListOf<OpenHikesDatabases>()
+    private val connection = DriveConnection(files.account, "kept-writer")
 
     @After
     fun closeLibraries() {
@@ -204,17 +206,79 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
 
     @Test
     fun recoveringAnOlderBackupReadsTheNewerDriveWalkAndRenameBeforeSyncingAgain() = runTest {
+        val restored = recoverAfterDriveChange {
+            walks.insert(walk("later"))
+            hikes.updateCustomName("hill", "New name")
+        }
+        val latest = checkNotNull(remote().hike)
+        assertThat(latest.walks.map { it.id }).containsExactly("outing", "later")
+        restored.sync(connection)
+        assertThat(files.reads).hasSize(1)
+        assertThat(restored.read()).isEqualTo(latest)
+        assertThat(remote().hike).isEqualTo(latest)
+        assertThat(files.uploads).isEqualTo(2)
+
+        restored.hikes.updateCustomName("hill", "Next edit")
+        restored.sync(connection)
+        restored.sync(connection)
+        assertThat(remote().hike).isEqualTo(latest.copy(customName = "Next edit"))
+        assertThat(restored.read()).isEqualTo(remote().hike)
+        assertThat(files.reads).hasSize(1)
+    }
+
+    @Test
+    fun recoveryCannotBringBackADeletedPlace() = runTest {
+        verifyDivergence { places.deleteById("hill", "spring") }
+    }
+
+    @Test
+    fun recoveryCannotCompeteWithANewerNote() = runTest {
+        verifyDivergence { places.updateDetails("spring", "Spring", null, "Water here") }
+    }
+
+    @Test
+    fun recoveryCannotBringBackAWalkOmittedFromAReplacementHike() = runTest {
+        verifyDivergence {
+            hikes.deleteHikeById("hill")
+            sync(connection)
+            seed(trail.copy(walks = emptyList()))
+            walks.insert(walk("replacement"))
+        }
+    }
+
+    @Test
+    fun recoveryKeepsAnUnsentPlaceDeletionEvenWhenDriveContainsEveryRemainingValue() = runTest {
+        verifyDivergence(beforeSync = { places.deleteById("hill", "spring") }) {
+            walks.insert(walk("later"))
+        }
+    }
+
+    private suspend fun TestScope.verifyDivergence(
+        beforeSync: suspend Phone.() -> Unit = {},
+        change: suspend Phone.() -> Unit
+    ) {
+        val restored = recoverAfterDriveChange(change)
+        restored.beforeSync()
+        val cloud = remote()
+        val localCopy = restored.read()
+        val uploads = files.uploads
+        repeat(2) {
+            val failure = runCatching { restored.sync(connection) }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(IOException::class.java)
+            assertThat(remote()).isEqualTo(cloud)
+            assertThat(restored.read()).isEqualTo(localCopy)
+            assertThat(files.uploads).isEqualTo(uploads)
+        }
+    }
+
+    private suspend fun TestScope.recoverAfterDriveChange(change: suspend Phone.() -> Unit): Phone {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val connection = DriveConnection(files.account, "kept-writer")
         val original = Phone(dispatcher, codec, openLibrary())
         original.seed()
         original.sync(connection)
         assertThat(repository(original.db).backUp(BACKUP_URI)).isEqualTo(LibraryBackupOutcome.BackedUp(1, 0))
-        original.walks.insert(walk("later"))
-        original.hikes.updateCustomName("hill", "New name")
+        original.change()
         original.sync(connection)
-        val latest = checkNotNull(remote().hike)
-        assertThat(latest.walks.map { it.id }).containsExactly("outing", "later")
         val checkpoints = original.db.local.driveCheckpointDao()
         val previous = checkpoints.forAccount(files.account.id).single()
         checkpoints.prepare(PendingDriveCheckpoint(previous.copy(revision = "interrupted")))
@@ -226,20 +290,11 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
         val restored = Phone(dispatcher, codec, openLibrary())
         assertThat(restored.walks.getByHikeId("hill").single().id).isEqualTo("outing")
-        assertThat(restored.db.portable.hikeRevisionDao().get("hill")).isNull()
+        val revision = checkNotNull(restored.db.portable.hikeRevisionDao().get("hill"))
+        assertThat(revision.appliedRevision).isEqualTo("recovered:" + revision.revision)
         assertThat(restored.db.local.driveCheckpointDao().forAccount(files.account.id)).isEmpty()
         assertThat(restored.db.local.driveCheckpointDao().pending()).isEmpty()
-        restored.sync(connection)
-        assertThat(files.reads).hasSize(1)
-        assertThat(restored.read()).isEqualTo(latest)
-        assertThat(remote().hike).isEqualTo(latest)
-
-        restored.hikes.updateCustomName("hill", "Next edit")
-        restored.sync(connection)
-        restored.sync(connection)
-        assertThat(remote().hike).isEqualTo(latest.copy(customName = "Next edit"))
-        assertThat(restored.read()).isEqualTo(remote().hike)
-        assertThat(files.reads).hasSize(1)
+        return restored
     }
 
     @Test

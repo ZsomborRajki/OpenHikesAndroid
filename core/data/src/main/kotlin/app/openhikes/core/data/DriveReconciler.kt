@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
@@ -11,6 +12,7 @@ import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.driveContentDigest
 import app.openhikes.core.database.OpenHikesDatabases
+import app.openhikes.core.database.dao.HikeRevisionDao
 import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.database.entity.HikeRevisionEntity
 import app.openhikes.core.database.entity.PendingDriveCheckpoint
@@ -23,6 +25,16 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+private const val RECOVERED = "recovered:"
+
+// Record the origin before the stage is installed. A later edit moves the revision but
+// keeps this marker. Never replace a surviving portable history when only local storage failed.
+internal suspend fun HikeRevisionDao.markRecovered(id: String) {
+    track(id)
+    val row = checkNotNull(get(id))
+    if (row.appliedRevision == null) rememberSync(id, RECOVERED + row.revision)
+}
 
 internal fun interface DriveReconciler {
     suspend fun sync(connection: DriveConnection, access: DriveGrant.Access)
@@ -117,7 +129,7 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
-            val here = if (recovering) convert { before.recover(history, there.values) } else known
+            val here = if (recovering) convert { before.recover(history, there.values, entry.saved != null) } else known
             val all = there.values + listOfNotNull(here)
             if (all.isEmpty()) return
             val joined = convert { DriveHike.merge(all.distinctBy { it.version }) }
@@ -169,7 +181,11 @@ internal class RoomDriveReconciler @Inject constructor(
         // A healthy portable library may survive replacement of just the device-local database.
         // Never start the old writer at tick one. Reconstruct the base when we saw its file,
         // even if a newer file superseded it. An unchanged copy can simply take the remote heads.
-        private fun LocalDriveHike.recover(history: Receipts, remote: Collection<DriveHike>): DriveHike? {
+        private fun LocalDriveHike.recover(
+            history: Receipts,
+            remote: Collection<DriveHike>,
+            staleCheckpoint: Boolean
+        ): DriveHike? {
             val agreed = history.agreed
             val ancestor = agreed?.ancestor
 
@@ -178,7 +194,14 @@ internal class RoomDriveReconciler @Inject constructor(
             return when {
                 agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
                 ancestor != null -> record(ancestor, agreed.token, fork())
-                hike == null || remote.any { it.hike == hike } -> null
+                hike == null -> null
+                history.needsVerifiedPull(staleCheckpoint, remote) -> {
+                    // A backup is not a concurrent writer. An old place, note or walk might
+                    // have been removed deliberately. Pull only if no local value is lost.
+                    history.verifyPull(hike, token, remote.singleOrNull()?.hike)
+                    null
+                }
+                remote.any { it.hike == hike } -> null
                 // Without the older version, a fork would restamp every field and place.
                 // Keep both copies when a previous agreement proves this is an edit.
                 history.ambiguous(remote) -> throw DriveHikeBusy()
@@ -286,8 +309,19 @@ internal class RoomDriveReconciler @Inject constructor(
      */
     private class Receipts(value: String?, connection: DriveConnection) {
         private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
+        private val recovered = entries.firstOrNull { it.value.startsWith(RECOVERED) }?.value?.removePrefix(RECOVERED)
+
         val agreed = entries.firstOrNull { it.matches }
         val possiblyEvicted = agreed == null && entries.size >= MAX_RECEIPTS
+
+        fun needsVerifiedPull(staleCheckpoint: Boolean, remote: Collection<DriveHike>) =
+            remote.isNotEmpty() && agreed == null && (staleCheckpoint || recovered != null)
+
+        fun verifyPull(local: ArchivedHike, token: String, live: ArchivedHike?) {
+            if (local == live) return
+            val edited = recovered != null && recovered != token
+            if (edited || live == null || !live.includes(local)) throw DriveHikeBusy()
+        }
 
         fun update(latest: String): String {
             val others = entries.filterNot { it.matches }.take(MAX_RECEIPTS - 1)
@@ -322,6 +356,13 @@ internal class RoomDriveReconciler @Inject constructor(
         const val RECEIPT_FIELDS = 4
         const val MAX_RECEIPTS = 8
     }
+}
+
+private fun ArchivedHike.includes(local: ArchivedHike): Boolean {
+    val saved = local.places.toHashSet()
+    return local.copy(customName = local.customName ?: customName, places = places, walks = walks) == this &&
+        places.filter { it in saved } == local.places &&
+        walks.toHashSet().containsAll(local.walks)
 }
 
 private fun DriveConnection.fingerprint(token: String) = "$token:${account.id}".digest()

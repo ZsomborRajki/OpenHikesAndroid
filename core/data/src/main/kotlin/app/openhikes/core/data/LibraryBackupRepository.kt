@@ -313,7 +313,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
                             defaultDispatcher
                         ),
                         photoStore = DiskHikePhotoStore(stage.photoDirectory, ioDispatcher, defaultDispatcher),
-                        defaultDispatcher = defaultDispatcher
+                        defaultDispatcher = defaultDispatcher,
+                        recovering = true
                     )
                     val outcome = importer.restore(staged.hikes, limits, titleWords) { _, _ -> }
                     // Ordinary restore can skip an unreadable record. Recovery replaces the active

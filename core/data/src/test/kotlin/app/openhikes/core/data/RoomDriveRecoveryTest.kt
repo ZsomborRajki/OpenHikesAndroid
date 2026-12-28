@@ -153,6 +153,23 @@ internal class RoomDriveRecoveryTest : RoomDriveFixture() {
     }
 
     @Test
+    fun aCheckpointLeftByAnEarlierRecoveryCannotReintroduceARemovedPlace() = runTest {
+        val original = phone()
+        original.seed()
+        original.sync()
+        original.places.deleteById("hill", "spring")
+        original.sync()
+        val cloud = remote()
+        val restored = phone()
+        val stale = original.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+        restored.db.local.driveCheckpointDao().save(stale)
+        restored.seed()
+        repeat(2) { restored.expectRetry() }
+        assertThat(remote()).isEqualTo(cloud)
+        assertThat(restored.places.getById("spring")).isNotNull()
+    }
+
+    @Test
     fun aCheckpointLeftByAnEarlierRecoveryCannotReviveADeletedHikeEvenAfterARetry() = runTest {
         val original = phone()
         original.seed()
