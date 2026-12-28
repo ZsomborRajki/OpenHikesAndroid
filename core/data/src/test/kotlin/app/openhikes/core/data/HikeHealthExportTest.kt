@@ -246,6 +246,28 @@ class HikeHealthExportTest {
     }
 
     @Test
+    fun aRemovalRefusedAfterTheGrantCheckStaysOwedUntilAccessReturns() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.failNextDeletes(HealthConnectOutcome.REFUSED)
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = emptySet()
+        export.onAppForegrounded().join()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
+        export.onAppForegrounded().join()
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
     fun aRemovalThatFailsIsRetriedAtTheNextReturnToTheForeground() = runTest {
         val (repository, export) = createRepository()
         switchOn(grant = HealthConnectDataType.entries.toSet())
