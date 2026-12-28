@@ -155,7 +155,8 @@ internal open class BackgroundTrailFixture {
             junctionVoice = SilentJunctionVoice(),
             appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope,
-            giveUpAlarm = giveUpAlarm
+            giveUpAlarm = giveUpAlarm,
+            allowancesSource = allowances
         )
         val tracker = BackgroundTrailTracker(
             userSettingsRepository = trackingSettings,

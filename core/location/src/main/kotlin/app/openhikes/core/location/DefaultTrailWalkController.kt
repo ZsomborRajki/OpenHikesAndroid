@@ -11,6 +11,8 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.BackgroundAllowances
+import app.openhikes.core.model.BackgroundAllowancesSource
 import app.openhikes.core.model.FollowAnchor
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -63,7 +65,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val junctionVoice: JunctionVoice,
     appReviewPrompt: AppReviewPrompt,
     @ApplicationScope private val applicationScope: CoroutineScope,
-    private val giveUpAlarm: ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None
+    private val giveUpAlarm: ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None,
+    private val allowancesSource: BackgroundAllowancesSource = BackgroundAllowancesSource { BackgroundAllowances.ALL }
 ) : TrailWalkController {
     private val mutex = Mutex()
     private val junctionWarningsWriteMutex = Mutex()
@@ -361,6 +364,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
             when {
+                !allowancesSource.current().notifications -> {
+                    endArrivalLocked(now)
+                    TrailArrivalStart.NOT_STARTED
+                }
                 runtime.arrivingHike?.id == current.id -> TrailArrivalStart.CONFIRMING
                 runtime.arrivingHike != null ||
                     !runtime.canAutoStart(current) ||
@@ -971,7 +978,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         profile: RouteProfile,
         now: Long
     ) {
-        if (!runtime.canAutoStart(hike)) {
+        // The confirming fix may already hold the engine lock when the tracker asks to dismiss.
+        if (!runtime.canAutoStart(hike) || !allowancesSource.current().notifications) {
             endArrivalLocked(now)
             return
         }
@@ -983,7 +991,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             startNotice = TrailWalkStartNotice(hikeId = hike.id, title = hike.displayTitle),
             byHand = false,
             now = now,
-            serviceRunning = true
+            fromArrival = true
         )
         if (activation == WalkActivation.NOT_STARTED) runtime.junctionsOnPhoneOnly = false
     }
@@ -998,7 +1006,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      * is stored, the start is carried through whoever is still there to see it. The start is felt
      * only once the service runs; a start [byHand] that could not happen is felt as refused, while
      * an automatic one the hiker never asked for stays silent, and so does one that gave way to a
-     * recording, whose own start is felt. With [serviceRunning], the service already runs for an
+     * recording, whose own start is felt. With [fromArrival], the service already runs for an
      * arrival and is not asked for again.
      */
     private suspend fun activateFollowingWalkLocked(
@@ -1008,16 +1016,16 @@ internal class DefaultTrailWalkController @Inject constructor(
         startNotice: TrailWalkStartNotice?,
         byHand: Boolean,
         now: Long,
-        serviceRunning: Boolean = false
+        fromArrival: Boolean = false
     ): WalkActivation {
-        if (!storeFirstCheckpointLocked(record, byHand, now)) return WalkActivation.NOT_STARTED
+        if (!storeFirstCheckpointLocked(record, byHand, now, fromArrival)) return WalkActivation.NOT_STARTED
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
-        val serviceStarted = serviceRunning || runtime.location.tryEnsureServiceStarted()
+        val serviceStarted = fromArrival || runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
         val started = registration?.isTaken == true
         if (started) {
@@ -1044,7 +1052,12 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     /** Whether [record] is on disk and may begin; if not, nothing of it is left there. */
-    private suspend fun storeFirstCheckpointLocked(record: TrailWalkRecord, byHand: Boolean, now: Long): Boolean {
+    private suspend fun storeFirstCheckpointLocked(
+        record: TrailWalkRecord,
+        byHand: Boolean,
+        now: Long,
+        fromArrival: Boolean
+    ): Boolean {
         clock.hold(HikeClockUse.FOLLOWING)
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
         val wasArriving = runtime.arrivingHike != null
@@ -1062,7 +1075,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         } finally {
             if (isStored == null) withContext(NonCancellable) { takeBackLocked(record, now) }
         }
-        val mayBegin = isStored == true && outings.mayWalk()
+        // An access refresh can also arrive while the first write holds the lock.
+        val stillAllowed = !fromArrival || allowancesSource.current().notifications
+        val mayBegin = isStored == true && outings.mayWalk() && stillAllowed
         if (isStored == false) {
             letGoOfUnstoredWalkLocked(wasArriving, now)
             if (byHand) runtime.signal(ActivityHaptic.FAILED)
