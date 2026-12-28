@@ -189,7 +189,7 @@ class TrailWidgetConfiguratorTest {
 
     @Test
     fun deletionDuringConfigurationWinsButARestoredHikeRefreshesTheOriginalWidget() = runTest {
-        val harness = configureSecondWidget(expectSuccess = false) { repository ->
+        val harness = configureWithPendingWrite(expectSuccess = false) { repository ->
             repository.deleteHike(chosenHike.id)
             runCurrent()
             assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
@@ -205,10 +205,27 @@ class TrailWidgetConfiguratorTest {
     }
 
     @Test
+    fun firstPinDrawsOnlyTheRestoredHikeBeforeInstalledWidgetsAreObserved() = runTest {
+        val restored = chosenHike.copy(title = "Restored Loop", route = chosenHike.route.reversed())
+        configureWithPendingWrite(expectSuccess = true, firstPin = true) { repository ->
+            repository.deleteHike(chosenHike.id)
+            runCurrent()
+            repository.restoreHikeForTest(restored)
+            runCurrent()
+            assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+        }
+
+        assertThat(pins.redrawnWidgetIds()).containsExactly(SECOND_WIDGET_ID)
+        val drawn = snapshotStore.loadPinnedTrail(chosenHike.id)
+        assertThat(drawn?.title).isEqualTo(restored.title)
+        assertThat(drawn?.routeRevision).isEqualTo(SharedTrailSnapshot.fromHike(restored, 0L).routeRevision)
+    }
+
+    @Test
     fun aSecondPinKeepsTheRestoredRouteAlreadyDrawnByTheFirstWidget() = runTest {
         val restored = chosenHike.copy(title = "Restored Loop", route = chosenHike.route.reversed())
         var drawn: SharedTrailSnapshot? = null
-        configureSecondWidget(expectSuccess = true) { repository ->
+        configureWithPendingWrite(expectSuccess = true) { repository ->
             repository.deleteHike(chosenHike.id)
             runCurrent()
             assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
@@ -223,7 +240,7 @@ class TrailWidgetConfiguratorTest {
 
     @Test
     fun aSecondPinKeepsARenamePublishedWhileItWasWaiting() = runTest {
-        configureSecondWidget(expectSuccess = true) { repository ->
+        configureWithPendingWrite(expectSuccess = true) { repository ->
             repository.renameHike(chosenHike.id, "Renamed Loop")
             runCurrent()
             assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo("Renamed Loop")
@@ -231,8 +248,9 @@ class TrailWidgetConfiguratorTest {
         assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo("Renamed Loop")
     }
 
-    private suspend fun TestScope.configureSecondWidget(
+    private suspend fun TestScope.configureWithPendingWrite(
         expectSuccess: Boolean,
+        firstPin: Boolean = false,
         whileWaiting: suspend (FakeHikeRepository) -> Unit
     ): WidgetCoordinatorHarness {
         val reachedWrite = CompletableDeferred<Unit>()
@@ -251,8 +269,10 @@ class TrailWidgetConfiguratorTest {
                 return snapshotStore.updatePinnedTrail(hikeId, transform)
             }
         }
-        pins.savePinnedHikeId(WIDGET_ID, chosenHike.id)
-        pins.savePinnedHikeId(SECOND_WIDGET_ID, previousHike.id)
+        if (!firstPin) {
+            pins.savePinnedHikeId(WIDGET_ID, chosenHike.id)
+            pins.savePinnedHikeId(SECOND_WIDGET_ID, previousHike.id)
+        }
         val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(previousHike, chosenHike)),
             installedWidgetPins = {
@@ -264,7 +284,7 @@ class TrailWidgetConfiguratorTest {
         val configurator = TrailWidgetConfigurator(harness.coordinator, pins, StandardTestDispatcher(testScheduler))
         harness.coordinator.start()
         runCurrent()
-        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNotNull()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id) == null).isEqualTo(firstPin)
         gateWrites = true
         val result = async { configurator.apply(SECOND_WIDGET_ID, chosenHike.id) }
         runCurrent()
@@ -273,8 +293,10 @@ class TrailWidgetConfiguratorTest {
         whileWaiting(harness.repository)
         resumeWrite.complete(Unit)
         assertThat(result.await()).isEqualTo(expectSuccess)
-        harness.coordinator.onInstalledWidgetsChanged()
-        runCurrent()
+        if (!firstPin) {
+            harness.coordinator.onInstalledWidgetsChanged()
+            runCurrent()
+        }
         return harness
     }
 
