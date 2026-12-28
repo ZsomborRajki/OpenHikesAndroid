@@ -500,6 +500,34 @@ class WatchWalkReceiverTest {
     }
 
     @Test
+    fun aLaunchDropsCommittedBytesEvenWhenTheirNoteStillCannotBeWritten() = runTest {
+        val saved = transferOf(walk)
+        val incomplete = transferOf(longWalk().copy(id = "nearby"))
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        val blocked = folder.root.resolve("stored")
+        blocked.writeText("in the way")
+        runCatching { receiver(repository = CrashingAfterSave(hikes)).sendWhole(saved) }
+        assertThat(storedHikeCount()).isEqualTo(1)
+        assertThat(inbox.read(saved.offer)).isNotNull()
+        assertThat(inbox.append(incomplete.chunk(0))).isTrue()
+
+        receiver().start()
+        runCurrent()
+        assertThat(inbox.read(saved.offer)).isNull()
+        val remaining = folder.root.resolve("staging").listFiles()!!.single()
+        assertThat(remaining.readBytes()).isEqualTo(incomplete.chunk(0).bytes)
+        assertThat(inbox.pendingStores().single().digest).isEqualTo(saved.offer.digest)
+        assertThat(inbox.hasStored(walk.id, saved.offer.digest)).isFalse()
+
+        assertThat(blocked.delete()).isTrue()
+        receiver().start()
+        runCurrent()
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(inbox.hasStored(walk.id, saved.offer.digest)).isTrue()
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
     fun aNoteThatCannotBeWrittenIsNeverAnsweredStored() = runTest {
         val transfer = transferOf(walk)
         // Something in the way of the ledger: a file where its directory goes.
@@ -509,6 +537,7 @@ class WatchWalkReceiverTest {
             receiver().sendWhole(transfer)
         ).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
         assertThat(storedHikeCount()).isEqualTo(1)
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
 
         folder.root.resolve("stored").delete()
         assertThat(receiver().sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))

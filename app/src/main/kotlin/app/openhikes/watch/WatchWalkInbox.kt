@@ -54,16 +54,16 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
     fun hasStored(walkId: String, digest: String): Boolean = File(File(stored, walkId), digest).isFile
 
     /**
-     * Notes that the version of [walkId] with [digest] is in the library, synced to the disk, and
-     * lets its staged bytes and intent go; `false` when the note could not be written, and then nothing changed.
+     * The library already committed this version. Discard its staged track even when the note
+     * cannot be written. Keep the intent until the note is synced so the next launch can repair it.
      */
     fun markStored(walkId: String, digest: String): Boolean = try {
+        stagingFile(walkId, digest).delete()
         val directory = File(stored, walkId)
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No ledger directory")
         writeSynced(File(directory, digest), ByteArray(0))
         syncDirectory(directory)
         syncDirectory(stored)
-        stagingFile(walkId, digest).delete()
         File(storing, intentName(walkId, digest)).delete()
         true
     } catch (_: IOException) {
