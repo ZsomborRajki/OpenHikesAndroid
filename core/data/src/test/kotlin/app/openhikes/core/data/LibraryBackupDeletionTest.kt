@@ -6,10 +6,12 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -35,18 +37,23 @@ class LibraryBackupDeletionTest {
     fun restoreReusesTheIdOnlyAfterDelayedDeletionHasRemovedTheOldFile() = runTest {
         val hikeId = backUpHike()
         val original = phone.db.hikePhotoDao().getAll().single().toDomain()
+        val line = requireNotNull(phone.repository.observeHike(hikeId).first()).route
+        val revision = TrailWalkRecord.routeRevision(line)
         gate.pauseCleanup = true
         val deletion = async { phone.repository.deleteHike(hikeId).getOrThrow() }
         gate.paused.await()
         val restore = try {
             assertThat(phone.db.hikeDao().getHikeById(hikeId.value)).isNull()
             assertThat(phone.photoStore.hasOriginalFile(original)).isTrue()
+            assertThat(phone.repository.isRouteSuperseded(hikeId, revision)).isTrue()
             async { phone.backup.restore(URI) }.also { gate.contender.await() }
         } finally {
             gate.resume.complete(Unit)
         }
         deletion.await()
         assertThat(assertRestored(restore.await(), hikeId).id).isEqualTo(original.id)
+        assertThat(phone.repository.isRouteSuperseded(hikeId, revision)).isFalse()
+        assertThat(phone.repository.isRouteSuperseded(hikeId, TrailWalkRecord.routeRevision(line.reversed()))).isTrue()
     }
 
     @Test

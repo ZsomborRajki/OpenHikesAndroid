@@ -48,7 +48,8 @@ internal class RecordingDraftStore(
     private val photoStore: HikePhotoStore,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
     suspend fun createOrClaimRecordingDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String): Result<Hike> =
         withContext(ioDispatcher) {
@@ -126,10 +127,11 @@ internal class RecordingDraftStore(
             }
             val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
 
-            database.withTransaction {
+            routeCommits.insertRoute(database, hikeId, prepared.route) {
                 hikeDao.replaceHikeWithRoute(finalizedEntity, chunks)
                 hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
                 hikeWalkDao.insert(walk)
+                true
             }
             upsertFinalizedLocalState(hikeId.value, prepared)
             val points = trailPointDao.getByHikeId(hikeId.value)
@@ -158,7 +160,7 @@ internal class RecordingDraftStore(
                 encodeFinalizedChunks(hikeId.value, prepared)
             }
             val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
-            val written = database.withTransaction {
+            val written = routeCommits.insertRoute(database, hikeId, prepared.route) {
                 if (hikeDao.hasStoredWatchWalk(hikeId.value)) {
                     false
                 } else {

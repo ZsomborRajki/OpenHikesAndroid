@@ -54,6 +54,40 @@ internal class RoomDriveRouteHandoffTest : RoomDriveFixture() {
         assertThat(repo.isRouteSuperseded(id, edit.revision)).isTrue()
         assertThat(repo.isRouteSuperseded(id, updated)).isFalse()
         repo.deleteHike(id).getOrThrow()
-        assertThat(repo.isRouteSuperseded(id, edit.revision)).isFalse()
+        assertThat(repo.saveWalkInProgress(id, start.copy(routeRevision = updated)) { true }.isFailure).isTrue()
+        assertThat(second.local.getByHikeId(id.value)).isNull()
+        assertThat(repo.isRouteSuperseded(id, updated)).isTrue()
+    }
+
+    @Test
+    fun aDriveDeletionVetoesArrivalBeforeCleanupAndOnlyTheRestoredLineCanStart() = runTest {
+        val (first, second) = paired()
+        val repo = createTestLibrary(
+            second.db.portable,
+            second.db.local,
+            TestClock(),
+            StandardTestDispatcher(testScheduler),
+            second.routeCommits
+        )
+        val id = HikeId(trail.id)
+        val old = TrailWalkRecord.routeRevision(trail.route.map(ArchivedRoutePoint::toRouteCoordinate))
+        val arrival = TrailWalkRecord(id.value, 11L, routeDistanceMeters = 400.0, routeRevision = old)
+        first.hikes.deleteHikeById(id.value)
+        first.sync()
+        second.afterPortableChange = {
+            assertThat(second.forgotten).isEmpty()
+            assertThat(second.read()).isNull()
+            assertThat(repo.saveWalkInProgress(id, arrival) { true }.isFailure).isTrue()
+            assertThat(repo.isRouteSuperseded(id, old)).isTrue()
+        }
+        second.sync()
+        assertThat(second.forgotten).containsExactly(id)
+        val restored = trail.copy(route = trail.route.take(2))
+        first.seed(restored)
+        first.sync()
+        second.sync()
+        val current = TrailWalkRecord.routeRevision(restored.route.map(ArchivedRoutePoint::toRouteCoordinate))
+        assertThat(repo.isRouteSuperseded(id, old)).isTrue()
+        assertThat(repo.saveWalkInProgress(id, arrival.copy(routeRevision = current)) { true }.isSuccess).isTrue()
     }
 }

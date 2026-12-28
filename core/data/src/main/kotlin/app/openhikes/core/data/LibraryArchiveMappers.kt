@@ -47,6 +47,7 @@ internal class LibraryHikeSnapshot(
  */
 @Suppress("LongParameterList") // One field per table a restored hike writes.
 internal class RestoredHikeRows(
+    val route: List<RouteCoordinate>,
     val hike: HikeEntity,
     val routeChunks: List<HikeRouteChunkEntity>,
     val originalRouteChunks: List<HikeOriginalRouteChunkEntity>,
@@ -236,6 +237,7 @@ internal fun ArchivedHike.toRestoredRows(photoExtensions: Map<String, String>): 
     val currentRoute = route.map(ArchivedRoutePoint::toRouteCoordinate)
     val stats = HikeRouteStatistics.from(distanceMeters, currentRoute)
     return RestoredHikeRows(
+        route = currentRoute,
         hike = toHikeEntity(currentRoute.size),
         routeChunks = encodeRoute(currentRoute) { index, blob -> HikeRouteChunkEntity(id, index, blob) },
         originalRouteChunks = encodeRoute(originalRoute.map(ArchivedRoutePoint::toRouteCoordinate)) { index, blob ->

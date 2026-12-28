@@ -7,11 +7,13 @@ import app.openhikes.core.common.links.SharedHikeDocumentRead
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.SharedHikeFixtures
 import app.openhikes.core.testing.TestClock
@@ -108,6 +110,22 @@ class SharedHikePersistenceTest {
         assertThat(portableDb.hikeDao().getHikeCount()).isEqualTo(1)
         assertThat(portableDb.hikeDao().getHikeById(HIKE_ID)?.title).isEqualTo("Thumsee Loop")
         assertThat(portableDb.trailPointDao().getByHikeId(HIKE_ID)).hasSize(2)
+    }
+
+    @Test
+    fun keepingASharedHikeAgainAfterDeletionOnlyReopensTheInsertedRoute() = runTest {
+        val repo = createTestLibrary(portableDb, localDb, TestClock(), UnconfinedTestDispatcher(testScheduler))
+        val id = HikeId(HIKE_ID)
+        val old = TrailWalkRecord.routeRevision(hike.route)
+        val changed = hike.copy(route = hike.route.reversed())
+        val latest = TrailWalkRecord.routeRevision(changed.route)
+        requireNotNull(repo.saveSharedHike(hike, id, date).getOrThrow())
+        repo.deleteHike(id).getOrThrow()
+        assertThat(repo.isRouteSuperseded(id, old)).isTrue()
+        requireNotNull(repo.saveSharedHike(changed, id, date).getOrThrow())
+        assertThat(repo.saveSharedHike(hike, id, date).getOrThrow()).isNull()
+        assertThat(repo.isRouteSuperseded(id, latest)).isFalse()
+        assertThat(repo.isRouteSuperseded(id, old)).isTrue()
     }
 
     private fun TestScope.createStore(): GpxImportStore {

@@ -4,7 +4,6 @@ import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.backup.ArchivedHike
-import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.entity.HikeEntity
@@ -99,9 +98,7 @@ internal class DriveLibrary @Inject constructor(
                 applied
             }
         }
-        val changedRoute = incoming?.takeIf { it.route != before.hike?.route }?.let {
-            withContext(cpu) { it.route.map(ArchivedRoutePoint::toRouteCoordinate) }
-        }
+        val changedRoute = if (incoming?.route != before.hike?.route) rows?.route else null
         val commit: suspend () -> Boolean = {
             if (changedRoute == null && rows != null) {
                 transaction()

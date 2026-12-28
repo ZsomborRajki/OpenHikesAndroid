@@ -150,6 +150,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         ioDispatcher = ioDispatcher
     )
     private val gpxImportStore = GpxImportStore(
+        routeCommits = routeCommits,
         titleWords = AndroidHikeTitleWords(context),
         database = database,
         hikeDao = hikeDao,
@@ -174,6 +175,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         )
     )
     private val recordingDraftStore = RecordingDraftStore(
+        routeCommits = routeCommits,
         database = database,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,

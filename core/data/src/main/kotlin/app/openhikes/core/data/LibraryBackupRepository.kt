@@ -118,7 +118,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     private val libraryStorage: LibraryStorage = LibraryStorage.Durable,
     private val recoveryDatabases: OpenHikesDatabases? = null,
-    private val keptLines: KeptLibraryLines? = null
+    private val keptLines: KeptLibraryLines? = null,
+    routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) : LibraryBackupRepository {
     private val restoreDirectory = File(context.cacheDir, "library_restore")
     private val stagedBackup = File(context.cacheDir, "library_backup.zip")
@@ -150,6 +151,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     )
     internal val backupWriter = LibraryBackupWriter(exporter, fileIo, journal, stagedBackup, ioDispatcher)
     private val importer = LibraryArchiveImporter(
+        routeCommits = routeCommits,
         database = database,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,

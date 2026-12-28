@@ -51,4 +51,15 @@ class TrailRouteCommitsTest {
         assertThat(commits.superseded(id, revision)).isTrue()
         assertThat(commits.mayStart(id, reversed)).isTrue()
     }
+
+    @Test
+    fun deletionAlsoVetoesLegacyCheckpointsWithoutARevision() = runTest {
+        assertThat(commits.mayStart(id, null)).isTrue()
+        commits.write(id, removed = { it }) { true }
+        assertThat(commits.mayStart(id, null)).isFalse()
+        assertThat(commits.superseded(id, revision)).isTrue()
+        commits.write(id, route = { line }) { true }
+        assertThat(commits.mayStart(id, null)).isTrue()
+        assertThat(commits.mayStart(id, reversed)).isFalse()
+    }
 }

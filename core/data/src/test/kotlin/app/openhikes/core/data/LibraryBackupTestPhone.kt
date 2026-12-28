@@ -76,9 +76,11 @@ internal class BackupTestPhone(
         photoStore = wrapPhotoStore(store)
     }
 
+    private val routeCommits = TrailRouteCommits()
     val repository = OfflineFirstHikeRepository(
         context = context,
         database = db,
+        routeCommits = routeCommits,
         hikeDao = db.hikeDao(),
         trailPointDao = db.trailPointDao(),
         hikePhotoDao = db.hikePhotoDao(),
@@ -111,6 +113,7 @@ internal class BackupTestPhone(
         hikeLocalStateDao = localDb.hikeLocalStateDao(),
         photoStore = photoStore,
         fileIo = fileIo,
+        routeCommits = routeCommits,
         clock = clock,
         applicationScope = applicationScope,
         ioDispatcher = dispatcher,
