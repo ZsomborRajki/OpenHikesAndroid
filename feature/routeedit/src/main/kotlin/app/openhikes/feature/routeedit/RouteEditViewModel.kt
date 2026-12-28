@@ -31,6 +31,7 @@ import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.RoutedStretchWay
+import app.openhikes.core.model.replacementEndpoints
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.RouteEditRoute
@@ -465,13 +466,16 @@ class RouteEditViewModel @AssistedInject constructor(
     }
 
     private fun followTrailsAcrossStretch() {
-        val from = session.spotOf(RouteTrimHandle.START)
-        val to = session.spotOf(RouteTrimHandle.END)
         val canFollow = routeStretchRouter.supportsMappedRouting && session.isSelectingStretch && session.canMakeSteps
-        if (!canFollow || from == null || to == null) return
+        if (!canFollow) return
         holdingSteps {
+            val line = session.line ?: return@holdingSteps
             val asked = session.stepGround
-            val way = lookUpWay(from, to)
+            val endpoints = withContext(defaultDispatcher) {
+                line.replacementEndpoints(asked.startMeters, asked.endMeters)
+            }
+            if (endpoints == null || session.stepGround != asked) return@holdingSteps
+            val way = lookUpWay(endpoints.first, endpoints.second)
             if (way == null || session.stepGround != asked) return@holdingSteps
             if (!way.isMapped) {
                 session.refusal = RouteEditRefusal.NO_MAPPED_WAY
