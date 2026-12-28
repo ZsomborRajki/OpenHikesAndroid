@@ -28,7 +28,7 @@ class WeatherWarningRelayTest {
 
     @Test
     fun theRepositoryHearsOfATapAtOnceAndTheShellOnceTheWarningIsKnownToStand() = runTest {
-        val answer = CompletableDeferred<Boolean>()
+        val answer = CompletableDeferred<OpenedWeatherWarning?>()
         repository.openWarningAnswer = { answer.await() }
         val relay = WeatherWarningRelay(repository, backgroundScope)
 
@@ -36,11 +36,35 @@ class WeatherWarningRelayTest {
         assertThat(repository.openedWarnings).containsExactly(storm)
         assertThat(relay.pending.value).isNull()
 
-        answer.complete(true)
+        answer.complete(storm)
         runCurrent()
         assertThat(relay.pending.value).isEqualTo(storm)
         relay.consume(storm)
         assertThat(relay.pending.value).isNull()
+    }
+
+    @Test
+    fun aRestoredTapHandsTheRevisionToTheShellAndSavesItUntilShown() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        relay.post(storm)
+        val saved = Bundle().also(relay::saveTo)
+        val revision = storm.copy(
+            alert = storm.alert.copy(id = "storm-2", replacesIds = listOf(storm.id)),
+            origin = storm.origin.copy(checkedAtEpochMillis = storm.origin.checkedAtEpochMillis + 1)
+        )
+        repository.openWarningAnswer = { revision }
+        val restarted = WeatherWarningRelay(repository, backgroundScope)
+        restarted.restoreFrom(saved)
+        runCurrent()
+
+        assertThat(restarted.pending.value).isEqualTo(revision)
+        val next = WeatherWarningRelay(repository, backgroundScope)
+        next.restoreFrom(Bundle().also(restarted::saveTo))
+        // The bounded saved-state codec omits the chain of earlier issues.
+        assertThat(repository.openedWarnings.last())
+            .isEqualTo(revision.copy(alert = revision.alert.copy(replacesIds = emptyList())))
+        restarted.consume(revision)
+        assertThat(Bundle().also(restarted::saveTo).isEmpty).isTrue()
     }
 
     @Test
@@ -56,7 +80,7 @@ class WeatherWarningRelayTest {
         restarted.consume(storm)
         assertThat(Bundle().also(restarted::saveTo).isEmpty).isTrue()
 
-        repository.openWarningAnswer = { false }
+        repository.openWarningAnswer = { null }
         restarted.post(storm)
         runCurrent()
         assertThat(restarted.pending.value).isNull()

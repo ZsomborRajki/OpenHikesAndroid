@@ -392,7 +392,7 @@ internal class LocalFakeWeatherRepository : WeatherRepository {
     }
 
     override fun refreshNow() = Unit
-    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean = false
+    override suspend fun openWarning(warning: OpenedWeatherWarning): OpenedWeatherWarning? = null
     override suspend fun resolvePlaceForCurrentSubject() = Unit
     override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
         walkDaylightProvider(hikeId, coordinate)

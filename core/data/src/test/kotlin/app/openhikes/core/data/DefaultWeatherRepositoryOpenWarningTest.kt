@@ -115,7 +115,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
         repo.pinToHiker(budapest)
         runCurrent()
 
-        assertThat(repo.openWarning(tapped)).isTrue()
+        assertThat(repo.openWarning(tapped)).isNotNull()
 
         assertThat(repo.badgeState.value.subject).isEqualTo(WeatherSubject.Me(budapest))
         assertThat(forecast.requestedCoordinates).containsExactly(trailhead, budapest, budapest).inOrder()
@@ -132,7 +132,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
         runCurrent()
         forecast.failWith()
 
-        assertThat(repository(backgroundScope).openWarning(tapped)).isTrue()
+        assertThat(repository(backgroundScope).openWarning(tapped)).isNotNull()
     }
 
     @Test
@@ -145,7 +145,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
         repo.focusOnPlace(trailhead, "Dropped Pin")
         runCurrent()
 
-        assertThat(repo.openWarning(tapped)).isFalse()
+        assertThat(repo.openWarning(tapped)).isNull()
         assertThat(notifier.showing).isNull()
     }
 
@@ -238,7 +238,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
         val repo = repository(backgroundScope)
         warnOf(WeatherTestFixtures.severeAlert("storm-1", endsAtEpochMillis = millisIn(Duration.ofHours(1))))
         walkUnder(repo)
-        assertThat(repo.openWarning(checkNotNull(notifier.showing))).isTrue()
+        assertThat(repo.openWarning(checkNotNull(notifier.showing))).isNotNull()
         notifier.showing = null
         val newEnd = millisIn(Duration.ofHours(3))
         checkAgain(
@@ -260,6 +260,109 @@ class DefaultWeatherRepositoryOpenWarningTest {
         repository(backgroundScope).start()
         runCurrent()
         assertThat(store.storedWarning).isNull()
+    }
+
+    @Test
+    fun aMergedWarningEscalatesFromTheMostRecentlyObservedPartOfAnOpenedSplit() = runTest {
+        val merged = mergeOpenedSplit(severeFirst = true)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, merged).inOrder()
+    }
+
+    @Test
+    fun aMergedWarningStaysSilentWhenTheSeverePartWasObservedLast() = runTest {
+        val merged = mergeOpenedSplit(severeFirst = false)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(merged)
+        assertThat(store.storedWarning?.isRead).isTrue()
+    }
+
+    @Test
+    fun aRefusedUpgradeAfterAMergeRemainsEligibleForRetry() = runTest {
+        val merged = mergeOpenedSplit(severeFirst = true, refuseFirst = true)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, merged, merged).inOrder()
+        assertThat(store.storedWarning?.isRead).isFalse()
+    }
+
+    private suspend fun TestScope.mergeOpenedSplit(
+        severeFirst: Boolean,
+        refuseFirst: Boolean = false
+    ): WeatherAlertSummary {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        val severe = tapped.alert.copy(id = "north", replacesIds = listOf(tapped.id))
+        val moderate = advisory("south", replacing = tapped.id)
+        if (severeFirst) checkAgain(repo, severe, moderate) else checkAgain(repo, moderate, severe)
+        val merged = tapped.alert.copy(id = "merged", replacesIds = listOf(severe.id, moderate.id))
+        notifier.shouldSucceed = !refuseFirst
+        checkAgain(repo, merged)
+        if (refuseFirst) assertThat(store.storedWarning?.warning?.alert).isEqualTo(severe)
+        notifier.shouldSucceed = true
+        checkAgain(repo, merged)
+        return merged
+    }
+
+    @Test
+    fun aSavedTapFindsItsExtensionOfflineAfterTheOriginalEnd() = runTest {
+        replayExtendedWarning(newId = tapped.id)
+    }
+
+    @Test
+    fun aSavedTapFindsItsReplacementOfflineAfterTheOriginalEnd() = runTest {
+        replayExtendedWarning(newId = "replacement")
+    }
+
+    private suspend fun TestScope.replayExtendedWarning(newId: String) {
+        val repo = repository(backgroundScope)
+        val original = tapped.alert.copy(endsAtEpochMillis = millisIn(Duration.ofHours(1)))
+        warnOf(original)
+        walkUnder(repo)
+        val tap = checkNotNull(notifier.showing)
+        repo.openWarning(tap)
+        val extended = original.copy(
+            id = newId,
+            replacesIds = if (newId == original.id) emptyList() else listOf(original.id),
+            endsAtEpochMillis = millisIn(Duration.ofHours(3))
+        )
+        checkAgain(repo, extended)
+        switchPlaceAndGoOffline(repo)
+        clock.advanceBy(Duration.ofHours(2))
+
+        assertThat(repository(backgroundScope).openWarning(tap)?.alert).isEqualTo(extended)
+        runCurrent()
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(extended)
+        assertThat(store.storedWarning?.isRead).isTrue()
+    }
+
+    @Test
+    fun anUnchangedWarningKeepsItsLastSuccessfulCheckWhenTheForecastMovesOn() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        clock.advanceBy(Duration.ofMinutes(38))
+        checkAgain(repo, tapped.alert)
+        val checked = clock.nowEpochMillis()
+        warnings.failWith()
+        clock.advanceBy(Duration.ofMinutes(2))
+        repo.refreshNow()
+        runCurrent()
+        switchPlaceAndGoOffline(repo)
+        clock.advanceBy(Duration.ofMinutes(3))
+
+        val opened = repository(backgroundScope).openWarning(tapped)
+        assertThat(opened?.origin?.checkedAtEpochMillis).isEqualTo(checked)
+        runCurrent()
+        assertThat(store.storedWarning?.warning?.origin?.checkedAtEpochMillis).isEqualTo(checked)
+    }
+
+    private fun TestScope.switchPlaceAndGoOffline(repo: DefaultWeatherRepository) {
+        warnings.answer(WeatherAlerts.Clear)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        repo.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+        assertThat(store.stored?.subject?.coordinate).isEqualTo(budapest)
+        forecast.failWith()
     }
 
     @Test
@@ -472,7 +575,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
         walkUnder(repo)
         checkAgain(repo, WeatherTestFixtures.severeAlert("storm-2", replacesIds = listOf("storm-1")))
 
-        assertThat(repo.openWarning(tapped)).isTrue()
+        assertThat(repo.openWarning(tapped)).isNotNull()
         runCurrent()
         walkUnder(repository(backgroundScope))
 
@@ -495,7 +598,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
             )
         )
 
-        assertThat(repo.openWarning(tapped)).isTrue()
+        assertThat(repo.openWarning(tapped)).isNotNull()
         runCurrent()
         walkUnder(repository(backgroundScope))
 
@@ -556,11 +659,11 @@ class DefaultWeatherRepositoryOpenWarningTest {
         // The notification is the update's now, and so is the tap.
         val updated = checkNotNull(notifier.showing)
         assertThat(updated.id).isEqualTo("storm-2")
-        assertThat(repo.openWarning(tapped)).isTrue()
-        assertThat(repo.openWarning(updated)).isTrue()
+        assertThat(repo.openWarning(tapped)).isEqualTo(updated)
+        assertThat(repo.openWarning(updated)).isEqualTo(updated)
 
         clock.advanceBy(Duration.ofHours(2))
-        assertThat(repo.openWarning(updated)).isFalse()
+        assertThat(repo.openWarning(updated)).isNull()
         assertThat(store.storedWarning).isNull()
     }
 
@@ -570,7 +673,7 @@ class DefaultWeatherRepositoryOpenWarningTest {
         val repo = repository(backgroundScope, slow)
         warnOf(WeatherTestFixtures.severeAlert("storm-1"))
         walkUnder(repo)
-        assertThat(repo.openWarning(tapped)).isTrue()
+        assertThat(repo.openWarning(tapped)).isNotNull()
         slow.go.complete(Unit)
         runCurrent()
         clock.advanceBy(Duration.ofMinutes(2))

@@ -51,22 +51,28 @@ internal class WarningNotifications(
 
     fun onPosted(warning: OpenedWeatherWarning) = keep(PostedWeatherWarning(warning))
 
-    /** The hiker opened [warning]. Answers whether it still stands, by [readings] or its own end. */
+    /** The hiker opened [warning]. Returns the revision still standing, by [readings] or its own end. */
     fun onOpened(
         warning: OpenedWeatherWarning,
         watches: Collection<WeatherAlertWatch>,
         readings: Collection<StoredWeatherReading>
-    ): Boolean {
-        remember(warning, watches)
-        val stands = warning.standsAt(clock.nowEpochMillis(), readings)
+    ): OpenedWeatherWarning? {
+        // A saved tap can outlive both its original end and the forecast that extended it.
         val last = posted?.warning
-        if (last == null || last.id == warning.id) {
-            keep(if (stands) PostedWeatherWarning(warning, isRead = true) else null)
-        } else if (warning.id in last.alert.replacesIds && last.severity.rank <= warning.severity.rank) {
-            // The tap came as a check replaced that issue with one that is no news after it.
-            keep(PostedWeatherWarning(last, isRead = true))
+        val matching = last?.takeIf {
+            warning.id in it.issueIds &&
+                it.severity.rank <= warning.severity.rank &&
+                it.origin.covers(warning.origin.coordinate)
         }
-        return stands
+        val current = matching?.takeIf { it.origin.checkedAtEpochMillis >= warning.origin.checkedAtEpochMillis }
+            ?: warning
+        remember(warning, watches)
+        if (current.id != warning.id) remember(current, watches)
+        val standing = current.takeIf { it.standsAt(clock.nowEpochMillis(), readings) }
+        if (last == null || matching != null) {
+            keep(standing?.let { PostedWeatherWarning(it, isRead = true) })
+        }
+        return standing
     }
 
     /**
@@ -89,7 +95,10 @@ internal class WarningNotifications(
             withdraw()
         } else if (!last.isRead) {
             follow(current)
-        } else if (current.severity == last.warning.severity && last.warning.id in current.issueIds) {
+        } else if (current.severity == last.warning.severity &&
+            last.warning.id in current.issueIds &&
+            watches.all { it.canInheritOpenedGrade(current.alert) }
+        ) {
             keep(last.copy(warning = current))
             // A later issue may name only this replacement, even between hikes.
             if (current.id != last.warning.id) remember(current, watches)

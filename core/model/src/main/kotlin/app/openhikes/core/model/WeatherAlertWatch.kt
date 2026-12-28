@@ -64,6 +64,17 @@ class WeatherAlertWatch {
     }
 
     /**
+     * Whether [alert] can inherit an opened warning's grade. A split can merge back at that
+     * grade yet upgrade the last part observed. Leave that announcement to its pass, including
+     * any retry after a refusal.
+     */
+    fun canInheritOpenedGrade(alert: WeatherAlertSummary): Boolean {
+        val basis = entries[alert.id] ?: supersededEntry(alert, entries) ?: return true
+        val grade = basis.settled
+        return basis.pendingPass == null && grade != null && grade.rank >= alert.severity.rank
+    }
+
+    /**
      * Forgets the issues [ids] of a warning that a check lists only below the grade that interrupts:
      * announced or opened before, its return to that grade is news.
      */

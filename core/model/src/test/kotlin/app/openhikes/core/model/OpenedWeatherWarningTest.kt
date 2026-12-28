@@ -117,12 +117,13 @@ class OpenedWeatherWarningTest {
     }
 
     @Test
-    fun itStaysAsItIsWhereNothingChangedOrTheCheckHasNoSay() {
+    fun anUnchangedIssueKeepsItsContentButTakesTheTimeOfEachSuccessfulCheck() {
         val sameAgain = storm.copy(detailsUrl = "https://forecast.weather.gov/2", replacesIds = listOf("storm-0"))
         val update = storm.copy(id = "storm-2", replacesIds = listOf("storm-1"))
         val away = GeoCoordinate(here.latitude + 0.01, here.longitude)
+        assertThat(warning.updatedBy(reading(WeatherAlerts.Active(listOf(sameAgain)), later), later))
+            .isEqualTo(warning.copy(origin = warning.origin.copy(checkedAtEpochMillis = later)))
         listOf(
-            reading(WeatherAlerts.Active(listOf(sameAgain)), later),
             reading(WeatherAlerts.Active(listOf(update)), checkedAt - 1),
             reading(WeatherAlerts.Active(listOf(update)), later, away),
             reading(WeatherAlerts.Clear, later),

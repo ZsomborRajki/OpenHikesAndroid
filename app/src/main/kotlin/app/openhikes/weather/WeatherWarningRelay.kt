@@ -41,10 +41,11 @@ class WeatherWarningRelay @Inject constructor(
     fun post(warning: OpenedWeatherWarning) {
         tapped.value = warning
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (weatherRepository.openWarning(warning)) {
-                if (tapped.value == warning) pendingState.value = warning
-            } else {
+            val standing = weatherRepository.openWarning(warning)
+            if (standing == null) {
                 consume(warning)
+            } else if (tapped.compareAndSet(warning, standing)) {
+                pendingState.value = standing
             }
         }
     }

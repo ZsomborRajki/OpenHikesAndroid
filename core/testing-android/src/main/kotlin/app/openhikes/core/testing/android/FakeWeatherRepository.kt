@@ -113,11 +113,11 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
         refreshCalls += 1
     }
 
-    /** Warnings opened from their notification, in order, and whether each still stands. */
+    /** Warnings opened from their notification, in order, and what still stands. */
     val openedWarnings = mutableListOf<OpenedWeatherWarning>()
-    var openWarningAnswer: suspend (OpenedWeatherWarning) -> Boolean = { true }
+    var openWarningAnswer: suspend (OpenedWeatherWarning) -> OpenedWeatherWarning? = { it }
 
-    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
+    override suspend fun openWarning(warning: OpenedWeatherWarning): OpenedWeatherWarning? {
         openedWarnings += warning
         return openWarningAnswer(warning)
     }

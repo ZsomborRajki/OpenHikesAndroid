@@ -63,8 +63,7 @@ data class OpenedWeatherWarning(
      * This warning as the check behind [reading] lists it at [asOfEpochMillis]: the issue that
      * updates it, or the same one with another end, as of that check. Of several it is the worst, and
      * then the one that lasts longest. It is still about the place this one was raised for, wherever
-     * within its reach that check was made. The warning itself when nothing changed, or that check
-     * does not list it.
+     * within its reach that check was made. A successful check advances the time even for an unchanged issue.
      *
      * An authority may name only the issue before in each update, so a warning that is followed over
      * several has to become the newest one to be found in the next.
@@ -79,7 +78,7 @@ data class OpenedWeatherWarning(
         val isUnchanged = current.id == id &&
             current.severity == severity &&
             current.alert.endsAtEpochMillis == alert.endsAtEpochMillis
-        return if (isUnchanged) this else current
+        return if (isUnchanged) copy(origin = asOfCheck) else current
     }
 
     /**
