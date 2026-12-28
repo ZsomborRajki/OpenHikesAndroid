@@ -122,11 +122,83 @@ class ForegroundHikeChangeTest {
         controller.detachForegroundHike(other.id)
         controller.attachForegroundHike(hike, profile)
         runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(second)
         assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
         controller.attachForegroundHike(second, RouteProfile.from(second.route))
         runCurrent()
         assertThat(controller.openedTrail.value?.hike).isEqualTo(second)
         assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+    }
+
+    @Test
+    fun backWithAnOldDetailRestoresTheSavedProfileAndAutoStart() = inDetail { app, _ ->
+        val controller = app.walk
+        val edited = hike.copy(route = hike.route.dropLast(1))
+        val other = hike.copy(id = HikeId("other"))
+        library.replaceHikes(listOf(edited, other))
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        controller.attachForegroundHike(other, profile)
+        runCurrent()
+        controller.detachForegroundHike(other.id)
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(edited)
+        for (index in 0..3) emitPoint(app, index)
+        val savedDistance = RouteProfile.from(edited.route).totalDistanceMeters
+        assertThat(library.openWalk(hike.id)?.routeDistanceMeters).isEqualTo(savedDistance)
+    }
+
+    @Test
+    fun verifyingAnotherTrailDoesNotBlockFixesOrPause() = inDetail { app, _ ->
+        val controller = app.walk
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val other = hike.copy(id = HikeId("other"))
+        val edited = other.copy(route = other.route.dropLast(1))
+        library.replaceHikes(listOf(hike, edited))
+        controller.onHikeRouteChanged(other.id, edited.route)
+        val gate = CompletableDeferred<Unit>()
+        library.nextHikeReadGate = gate
+        controller.attachForegroundHike(other, profile)
+        runCurrent()
+        try {
+            assertThat(library.nextHikeReadGate).isNull()
+            emitPoint(app, 1)
+            val pause = async { controller.pause() }
+            runCurrent()
+            assertThat(pause.isCompleted).isTrue()
+            assertThat(pause.await()).isTrue()
+            assertThat(controller.progressState.value.lastMatchedDistanceMeters).isGreaterThan(0.0)
+        } finally {
+            gate.complete(Unit)
+        }
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(edited)
+    }
+
+    @Test
+    fun aHeldVerificationCannotUndoTheLineConfirmedByStart() = inDetail { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        val newer = hike.copy(route = hike.route.dropLast(1))
+        val gate = CompletableDeferred<Unit>()
+        library.nextHikeReadGate = gate
+        controller.attachForegroundHike(newer, RouteProfile.from(newer.route))
+        runCurrent()
+        try {
+            assertThat(library.nextHikeReadGate).isNull()
+            library.replaceHikes(listOf(newer))
+            val start = async { controller.startByHand(hike.id) }
+            runCurrent()
+            assertThat(start.isCompleted).isTrue()
+            assertThat(start.await()).isTrue()
+        } finally {
+            gate.complete(Unit)
+        }
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(newer)
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(library.openWalk(hike.id)?.isAlong(newer.route)).isTrue()
     }
 
     @Test
@@ -141,10 +213,11 @@ class ForegroundHikeChangeTest {
         library.replaceHikes(listOf(replacement))
         controller.attachForegroundHike(replacement, RouteProfile.from(replacement.route))
         runCurrent()
-        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+        val opened = checkNotNull(controller.openedTrail.value)
+        assertThat(opened.hike).isEqualTo(replacement)
         controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
         runCurrent()
-        assertThat(controller.openedTrail.value?.hike).isEqualTo(replacement)
+        assertThat(controller.openedTrail.value).isEqualTo(opened)
     }
 
     @Test
@@ -239,10 +312,19 @@ class ForegroundHikeChangeTest {
         val newer = hike.copy(route = hike.route.dropLast(1))
         library.replaceHikes(listOf(newer))
         library.nextHikeReadFailure = IOException("Storage unavailable")
+        val gate = CompletableDeferred<Unit>()
+        library.nextHikeReadGate = gate
         controller.attachForegroundHike(newer, RouteProfile.from(newer.route))
         runCurrent()
-        emitPoint(app, 2)
-        emitPoint(app, 3)
+        try {
+            emitPoint(app, 2)
+            emitPoint(app, 3)
+            assertThat(controller.sessionState.value.isWalkActive).isFalse()
+            assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+        } finally {
+            gate.complete(Unit)
+        }
+        runCurrent()
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
         assertThat(controller.progressState.value.followMarkerDistanceMeters).isNull()
         assertThat(app.engine.locationFeed.activeProfile.value).isNull()

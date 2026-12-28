@@ -31,11 +31,13 @@ import java.time.Instant
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -880,7 +882,11 @@ class DefaultTrailWalkControllerTest {
 
         override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> = hikesFlow.map { hikes ->
             hikeReads++
-            nextHikeReadGate?.also { nextHikeReadGate = null }?.await()
+            // A read already underway can return its snapshot even after a screen has closed.
+            nextHikeReadGate?.let { gate ->
+                nextHikeReadGate = null
+                withContext(NonCancellable) { gate.await() }
+            }
             nextHikeReadFailure?.also { nextHikeReadFailure = null }?.let { throw it }
             hikes.firstOrNull { it.id == hikeId }
         }
