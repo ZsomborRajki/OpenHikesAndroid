@@ -10,6 +10,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,7 +34,7 @@ import javax.inject.Singleton
  *   other bytes is another version, kept as a hike of its own ([WatchWalkReceiver]).
  * - Before a walk's hike is written, an intent names it and its hike's id ([beginStoring]), and it
  *   goes once the note above is written ([markStored]). One left behind is a save that a dying
- *   process cut short somewhere, and [WatchWalkReceiver] settles it by whether the hike is there.
+ *   process cut short somewhere, and [WatchWalkReceiver] checks whether the library committed the hike.
  *
  * Not thread-safe: [WatchWalkReceiver] calls it under its lock.
  */
@@ -53,11 +54,21 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
     /** Whether the version of [walkId] whose bytes hash to [digest] is in the library, or was. */
     fun hasStored(walkId: String, digest: String): Boolean = File(File(stored, walkId), digest).isFile
 
+    /** Whether a full note identifies the version behind a short legacy receipt. Null if unreadable. */
+    internal fun hasStoredWithPrefix(walkId: String, prefix: String): Boolean? {
+        val notes = File(stored, walkId)
+        if (Files.notExists(notes.toPath())) return false
+        return notes.listFiles()?.any { note ->
+            note.name.startsWith(prefix) && WatchWalkTransfer.isValidDigest(note.name) && note.isFile
+        }
+    }
+
     /**
-     * Notes that the version of [walkId] with [digest] is in the library, synced to the disk, and
-     * lets its intent go; `false` when the note could not be written, and then nothing changed.
+     * The library already committed this version. Discard its staged track even when the note
+     * cannot be written. Keep the intent until the note is synced so the next launch can repair it.
      */
     fun markStored(walkId: String, digest: String): Boolean = try {
+        stagingFile(walkId, digest).delete()
         val directory = File(stored, walkId)
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No ledger directory")
         writeSynced(File(directory, digest), ByteArray(0))
@@ -101,19 +112,12 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
     private fun intentName(walkId: String, digest: String) = "$walkId$INTENT_SEPARATOR$digest"
 
-    private fun writeSynced(file: File, bytes: ByteArray) {
-        FileOutputStream(file).use { out ->
-            out.write(bytes)
-            out.fd.sync()
-        }
-    }
-
     /**
      * How many chunks of [offer] have arrived whole, after cutting off a torn chunk and letting go
      * of any other version of the walk and of transfers long abandoned.
      */
     fun stagedChunks(offer: WatchWalkOffer): Int {
-        pruneStaging(keep = offer)
+        pruneStaging(offer)
         val file = stagingFile(offer)
         val length = file.length()
         val (chunks, wholeBytes) = if (length >= offer.byteCount) {
@@ -153,14 +157,26 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
         stagingFile(offer).delete()
     }
 
-    private fun stagingFile(offer: WatchWalkOffer) = File(staging, "${offer.walkId}-${offer.digest}.part")
+    private fun stagingFile(offer: WatchWalkOffer) = stagingFile(offer.walkId, offer.digest)
 
-    private fun pruneStaging(keep: WatchWalkOffer) {
-        val keptName = stagingFile(keep).name
+    private fun stagingFile(walkId: String, digest: String) = File(staging, "$walkId-$digest.part")
+
+    /**
+     * On launch, also clear bytes left behind after the receipt was synced but before deletion.
+     * During a transfer only the offered walk supersedes other versions of itself. Walk ids may
+     * contain hyphens, so only the last one separates the digest.
+     */
+    fun pruneStaging(offer: WatchWalkOffer? = null) {
         val staleBefore = nowEpochMillis() - TimeUnit.DAYS.toMillis(STALE_STAGING_DAYS)
         staging.listFiles()?.forEach { file ->
-            val otherVersion = file.name.startsWith("${keep.walkId}-") && file.name != keptName
-            if (file.name != keptName && (otherVersion || file.lastModified() < staleBefore)) file.delete()
+            val walkId = file.nameWithoutExtension.substringBeforeLast('-')
+            val digest = file.nameWithoutExtension.substringAfterLast('-')
+            val obsolete = if (offer == null) {
+                hasStored(walkId, digest)
+            } else {
+                walkId == offer.walkId && digest != offer.digest
+            }
+            if (obsolete || file.lastModified() <= staleBefore) file.delete()
         }
     }
 
@@ -179,5 +195,12 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
         /** Between a walk's id (letters, digits, hyphens) and its digest in an intent's name. */
         const val INTENT_SEPARATOR = "_"
+    }
+}
+
+private fun writeSynced(file: File, bytes: ByteArray) {
+    FileOutputStream(file).use { out ->
+        out.write(bytes)
+        out.fd.sync()
     }
 }

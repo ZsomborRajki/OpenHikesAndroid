@@ -41,11 +41,40 @@ object OpenHikesMigrations {
     internal const val PORTABLE_PULL_RECEIPTS_VERSION = 12
     internal const val LOCAL_PENDING_CHECKPOINTS_VERSION = 7
 
+    internal const val PORTABLE_WATCH_RECEIPTS_VERSION = 13
+
     /** Portable library migrations, oldest first. */
-    val portable: List<Migration> = listOf(PortableMigration9To10, PortableMigration10To11, PortableMigration11To12)
+    val portable: List<Migration> = listOf(
+        PortableMigration9To10,
+        PortableMigration10To11,
+        PortableMigration11To12,
+        PortableMigration12To13
+    )
 
     /** Device-local migrations, oldest first. */
     val local: List<Migration> = listOf(LocalMigration4To5, LocalMigration5To6, LocalMigration6To7)
+}
+
+internal object PortableMigration12To13 : Migration(
+    OpenHikesMigrations.PORTABLE_PULL_RECEIPTS_VERSION,
+    OpenHikesMigrations.PORTABLE_WATCH_RECEIPTS_VERSION
+) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE watch_walk_receipts (hike_id TEXT NOT NULL PRIMARY KEY)")
+        // A v12 watch import can still be waiting for its inbox note. Preserve its evidence
+        // before any deletion (including Drive) can run. Its pending intent has the full digest.
+        // Old ids were 1–128 ASCII letters, digits or hyphens, a hyphen and 16 lowercase hex digits.
+        db.execSQL(
+            """
+            INSERT INTO watch_walk_receipts (hike_id)
+            SELECT id FROM hikes
+            WHERE is_recording = 0 AND length(id) BETWEEN 18 AND 145
+                AND substr(id, 1, length(id) - 17) NOT GLOB '*[^a-zA-Z0-9-]*'
+                AND substr(id, -17, 1) = '-'
+                AND substr(id, -16) NOT GLOB '*[^0-9a-f]*'
+            """.trimIndent()
+        )
+    }
 }
 
 internal object PortableMigration11To12 : Migration(

@@ -12,6 +12,8 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.RecordingPreparation
+import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkChunk
@@ -23,6 +25,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.util.Random
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -355,6 +358,50 @@ class WatchWalkReceiverTest {
     }
 
     @Test
+    fun onlyADurableLaunchExpiresAbandonedChunksEvenWithoutAWatch() = runTest {
+        val long = longWalk()
+        val abandoned = transferOf(long)
+        val recent = transferOf(long.copy(id = "recent"))
+        val staging = folder.root.resolve("staging")
+        receiver().send(abandoned.chunk(0))
+        val oldFile = staging.listFiles()!!.single()
+        receiver().send(recent.chunk(0))
+        // Set the ages after the last delivery, which also prunes abandoned files.
+        assertThat(oldFile.setLastModified(startMillis - TimeUnit.DAYS.toMillis(31))).isTrue()
+        val recentFile = staging.listFiles()!!.single { it != oldFile }
+        assertThat(recentFile.setLastModified(startMillis - TimeUnit.DAYS.toMillis(29))).isTrue()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+
+        receiver(libraryStorage = { LibraryStorageState.TEMPORARY }).start()
+        runCurrent()
+        assertThat(staging.listFiles()!!.toList()).containsExactly(oldFile, recentFile)
+
+        receiver().start()
+        runCurrent()
+        assertThat(staging.listFiles()!!.toList()).containsExactly(recentFile)
+        assertThat(recentFile.readBytes()).isEqualTo(recent.chunk(0).bytes)
+    }
+
+    @Test
+    fun aLaunchAndARepeatEachClearBytesLeftBehindAfterTheNote() = runTest {
+        val transfer = transferOf(walk)
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        val stored = WatchWalkAnswer.Stored(walk.id, transfer.offer.digest)
+        assertThat(receiver().sendWhole(transfer)).isEqualTo(stored)
+        assertThat(inbox.append(transfer.chunk(0))).isTrue()
+
+        receiver().start()
+        runCurrent()
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
+        assertThat(inbox.hasStored(walk.id, transfer.offer.digest)).isTrue()
+
+        assertThat(inbox.append(transfer.chunk(0))).isTrue()
+        assertThat(receiver().offer(transfer)).isEqualTo(stored)
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
     fun aLongerVersionOfAStoredWalkIsAHikeOfItsOwnAndOnlyItsOwnVersionIsAnsweredStored() = runTest {
         val short = transferOf(walk.copy(points = walk.points.take(20), endedAtEpochMillis = startMillis + 200_000L))
         val long = transferOf(walk)
@@ -435,6 +482,7 @@ class WatchWalkReceiverTest {
         val restarted = receiver()
         restarted.start()
         runCurrent()
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
         hikes.deleteHike(WatchWalkReceiver.hikeIdOf(transfer.offer))
 
         assertThat(restarted.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
@@ -449,7 +497,36 @@ class WatchWalkReceiverTest {
 
         assertThat(receiver().sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
         assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
         assertThat(WatchWalkInbox(folder.root) { startMillis }.hasStored(walk.id, transfer.offer.digest)).isTrue()
+    }
+
+    @Test
+    fun aLaunchDropsCommittedBytesEvenWhenTheirNoteStillCannotBeWritten() = runTest {
+        val saved = transferOf(walk)
+        val incomplete = transferOf(longWalk().copy(id = "nearby"))
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        val blocked = folder.root.resolve("stored")
+        blocked.writeText("in the way")
+        runCatching { receiver(repository = CrashingAfterSave(hikes)).sendWhole(saved) }
+        assertThat(storedHikeCount()).isEqualTo(1)
+        assertThat(inbox.read(saved.offer)).isNotNull()
+        assertThat(inbox.append(incomplete.chunk(0))).isTrue()
+
+        receiver().start()
+        runCurrent()
+        assertThat(inbox.read(saved.offer)).isNull()
+        val remaining = folder.root.resolve("staging").listFiles()!!.single()
+        assertThat(remaining.readBytes()).isEqualTo(incomplete.chunk(0).bytes)
+        assertThat(inbox.pendingStores().single().digest).isEqualTo(saved.offer.digest)
+        assertThat(inbox.hasStored(walk.id, saved.offer.digest)).isFalse()
+
+        assertThat(blocked.delete()).isTrue()
+        receiver().start()
+        runCurrent()
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(inbox.hasStored(walk.id, saved.offer.digest)).isTrue()
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
     }
 
     @Test
@@ -462,10 +539,116 @@ class WatchWalkReceiverTest {
             receiver().sendWhole(transfer)
         ).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
         assertThat(storedHikeCount()).isEqualTo(1)
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
 
         folder.root.resolve("stored").delete()
         assertThat(receiver().sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
         assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    private suspend fun WatchWalkReceiver.importAndDeleteBeforeNote(transfer: Transfer) {
+        val blocked = folder.root.resolve("stored")
+        blocked.writeText("in the way")
+        assertThat(sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(1)
+        hikes.deleteHike(WatchWalkReceiver.hikeIdOf(transfer.offer)).getOrThrow()
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(blocked.delete()).isTrue()
+    }
+
+    @Test
+    fun aRetryAfterDeletionRepairsTheFailedNoteWithoutRestoringTheHike() = runTest {
+        val transfer = transferOf(walk)
+        val phone = receiver()
+        phone.importAndDeleteBeforeNote(transfer)
+
+        assertThat(phone.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun restartingAfterDeletionRepairsTheFailedNoteBeforeTheWatchRetries() = runTest {
+        val transfer = transferOf(walk)
+        receiver().importAndDeleteBeforeNote(transfer)
+        val restarted = receiver()
+        restarted.start()
+        runCurrent()
+
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        assertThat(inbox.hasStored(walk.id, transfer.offer.digest)).isTrue()
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(restarted.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    /** The hike and the short receipt the v12 migration would have preserved. */
+    private suspend fun seedLegacyImport(transfer: Transfer): HikeId {
+        val legacy = HikeId("${walk.id}-${transfer.offer.digest.take(16)}")
+        val prepared = RecordingPreparation.prepare(walk.points, startMillis) as RecordingPreparationResult.Success
+        hikes.saveWatchWalk(legacy, "Watch Hike", startMillis, walk.endedAtEpochMillis, prepared.prepared).getOrThrow()
+        return legacy
+    }
+
+    @Test
+    fun aLegacyHikeDeletedAfterUpgradeWhileTheNoteIsBlockedStaysDeleted() = runTest {
+        val transfer = transferOf(walk)
+        val legacy = seedLegacyImport(transfer)
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        assertThat(inbox.beginStoring(walk.id, transfer.offer.digest, legacy.value)).isTrue()
+        val blocked = folder.root.resolve("stored")
+        blocked.writeText("in the way")
+        val phone = receiver()
+        phone.start()
+        runCurrent()
+        assertThat(inbox.pendingStores()).hasSize(1)
+        assertThat(phone.offer(transfer)).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+
+        hikes.deleteHike(legacy).getOrThrow()
+        assertThat(blocked.delete()).isTrue()
+        val otherDigest = transfer.offer.digest.take(16) + "0".repeat(48)
+        val other = Transfer(transfer.offer.copy(digest = otherDigest), transfer.bytes)
+        assertThat(phone.offer(other)).isEqualTo(WatchWalkAnswer.Next(walk.id, otherDigest, 0))
+        assertThat(phone.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        // A restart after the note was repaired no longer has the intent to tell the two apart.
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(inbox.hasStored(walk.id, transfer.offer.digest)).isTrue()
+        assertThat(receiver().offer(other)).isEqualTo(WatchWalkAnswer.Next(walk.id, otherDigest, 0))
+        assertThat(inbox.hasStored(walk.id, otherDigest)).isFalse()
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aLegacyImportWithoutAnIntentOrNoteStillAnswersItsOffer() = runTest {
+        val transfer = transferOf(walk)
+        seedLegacyImport(transfer)
+        assertThat(receiver().offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aNewReceiptNeverAcknowledgesAnotherDigestWithTheSamePrefixAfterDeletion() = runTest {
+        val transfer = transferOf(walk)
+        val phone = receiver()
+        phone.importAndDeleteBeforeNote(transfer)
+        val digest = transfer.offer.digest
+        val otherDigest = digest.take(16) + "0".repeat(48)
+        val other = Transfer(transfer.offer.copy(digest = otherDigest), transfer.bytes)
+
+        assertThat(phone.offer(other)).isEqualTo(WatchWalkAnswer.Next(walk.id, otherDigest, 0))
+        assertThat(phone.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun longIdsKeepTheEntireVersionInABoundedHikeId() {
+        val offer = transferOf(walk).offer.copy(walkId = "a".repeat(WatchWalk.MAX_ID_LENGTH), digest = "0".repeat(64))
+        val id = WatchWalkReceiver.hikeIdOf(offer)
+        assertThat(id.value.length).isAtMost(100)
+        assertThat(WatchWalkReceiver.hikeIdOf(offer.copy(digest = "0".repeat(63) + "1"))).isNotEqualTo(id)
+        assertThat(WatchWalkReceiver.hikeIdOf(offer.copy(walkId = offer.walkId.dropLast(1) + "b"))).isNotEqualTo(id)
     }
 
     @Test

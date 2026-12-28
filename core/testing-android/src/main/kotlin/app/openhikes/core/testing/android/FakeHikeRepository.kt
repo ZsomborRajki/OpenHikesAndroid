@@ -1162,6 +1162,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
     }
 
+    private val watchWalkReceipts = mutableSetOf<HikeId>()
+
+    override suspend fun hasStoredWatchWalk(hikeId: HikeId): Boolean =
+        hikeId in watchWalkReceipts || hikesState.value.any { it.id == hikeId }
+
     override suspend fun saveWatchWalk(
         hikeId: HikeId,
         title: String,
@@ -1172,8 +1177,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val failure = nextWatchWalkSaveFailure?.also { nextWatchWalkSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
-            hikesState.value.any { it.id == hikeId } -> Result.success(null)
+            hasStoredWatchWalk(hikeId) -> Result.success(null)
             else -> {
+                watchWalkReceipts += hikeId
                 watchWalkSaveCount += 1
                 val hike = finalizedHike(hikeId, title, null, startedAtEpochMillis, prepared, existing = null)
                 commitFinalizedHike(hike, endedAtEpochMillis, prepared)

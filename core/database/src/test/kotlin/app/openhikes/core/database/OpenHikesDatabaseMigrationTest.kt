@@ -212,6 +212,56 @@ class OpenHikesDatabaseMigrationTest {
         migrated.close()
     }
 
+    @Test
+    fun versionTwelveHikesSurviveWithoutInventedWatchReceipts() {
+        val name = "portable-before-watch-receipts.db"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_PULL_RECEIPTS_VERSION).apply {
+            execSQL(FrozenLibraryRows.INSERT_HIKE)
+            execSQL(FrozenLibraryRows.INSERT_WALK)
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+        migrated.query("SELECT * FROM watch_walk_receipts").use { assertThat(it.count).isEqualTo(0) }
+        migrated.query("SELECT * FROM hikes WHERE id = '${FrozenLibraryRows.HIKE_ID}'").use {
+            assertThat(it.count).isEqualTo(1)
+        }
+        migrated.query("SELECT * FROM hike_walks WHERE hike_id = '${FrozenLibraryRows.HIKE_ID}'").use {
+            assertThat(it.count).isEqualTo(1)
+        }
+        migrated.close()
+    }
+
+    @Test
+    fun legacyWatchReceiptsSurviveDeletionEvenBeforeTheReceiverStarts() {
+        val name = "portable-legacy-watch.db"
+        val legacy = "watch-1--derived-0123456789abcdef"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_PULL_RECEIPTS_VERSION).apply {
+            val others = listOf("watch-1-0123456789abcdef0", "walk-0123456789abcdeg", "other.id-0123456789abcdef")
+            for (id in others + legacy) {
+                execSQL(FrozenLibraryRows.INSERT_HIKE.replace(FrozenLibraryRows.HIKE_ID, id))
+            }
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+        migrated.execSQL("DELETE FROM hikes")
+        migrated.query("SELECT hike_id FROM watch_walk_receipts").use {
+            assertThat(it.count).isEqualTo(1)
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getString(0)).isEqualTo(legacy)
+        }
+        migrated.close()
+    }
+
     /** The version and identity hash Room writes into a database this build creates. */
     private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()
@@ -235,7 +285,8 @@ class OpenHikesDatabaseMigrationTest {
             9 to "8a6486396fcb65eda88fdc464c04a27f",
             10 to "edea433949b1efe8e0f802375ca454d3",
             11 to "17de721a4a2c04a85b18554cf441634e",
-            12 to "a1d348ee217e443156f56bcc602ec3be"
+            12 to "a1d348ee217e443156f56bcc602ec3be",
+            13 to "f1d69f3c418bb2b0bc623a8b997a8432"
         )
     }
 }

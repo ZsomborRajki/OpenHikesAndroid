@@ -78,8 +78,18 @@ class WatchWalkInboxTest {
     }
 
     @Test
+    fun offeringTheSameWalkAfterThirtyDaysStartsOver() {
+        inbox.append(chunk(0))
+        assertThat(stagingFiles().single().setLastModified(now)).isTrue()
+        now += TimeUnit.DAYS.toMillis(30)
+
+        assertThat(inbox.stagedChunks(offer)).isEqualTo(0)
+        assertThat(stagingFiles()).isEmpty()
+    }
+
+    @Test
     fun aRecentTransferOfAnotherWalkIsKept() {
-        val other = WatchWalkOffer("walk-2", "c".repeat(64), byteCount, 3)
+        val other = WatchWalkOffer("walk-1-extra", "c".repeat(64), byteCount, 3)
         inbox.append(chunk(0, other))
         stagingFiles().single().setLastModified(now)
 

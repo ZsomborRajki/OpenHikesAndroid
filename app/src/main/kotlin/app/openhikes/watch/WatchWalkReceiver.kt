@@ -25,12 +25,14 @@ import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
+import app.openhikes.watch.WatchWalkInbox.PendingStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Base64
+import java.util.HexFormat
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,14 +61,11 @@ import kotlinx.coroutines.withContext
  *
  * ## Every crash point
  *
- * A save notes its intent first ([WatchWalkInbox.beginStoring]), then writes the hike in one
- * transaction, then notes the version stored ([WatchWalkInbox.markStored]), synced, and only then
- * answers. A process that dies before the hike is written leaves an intent with no hike, which is
- * let go, and the walk is stored when it is next sent. One that dies after leaves a hike whose id
- * says which version it is, so the next offer of it, or the next launch ([start]), finds the hike
- * and writes the note: one hike, and its version remembered, even after the hiker deletes it. The
- * launch settles every intent before anything else can reach the hike. A note that cannot be
- * written is not answered *stored*; the watch keeps the walk and sends it again.
+ * A save notes its intent first ([WatchWalkInbox.beginStoring]), writes the hike and a receipt
+ * in one library transaction, then syncs the inbox note ([WatchWalkInbox.markStored]) before
+ * answering. A retry or the next launch ([start]) can finish that note even after the hiker
+ * deletes the hike. A transaction that never committed leaves no receipt, so the watch can
+ * still send the hike. While the note cannot be written the watch keeps its copy.
  *
  * On a launch
  * whose library could not be opened ([LibraryStorage]) nothing is stored, and the watch is told to
@@ -130,7 +129,10 @@ class WatchWalkReceiver(
         applicationScope.launch {
             if (!libraryStorage.isDurable()) return@launch
             lock.withLock {
-                withContext(ioDispatcher) { inbox.pendingStores() }.forEach { pending -> settle(pending) }
+                withContext(ioDispatcher) {
+                    inbox.pruneStaging()
+                    inbox.pendingStores()
+                }.forEach { pending -> settle(pending) }
             }
             // Names this app's version: a walk an earlier version rejected is offered again.
             val request = WatchWalkTransferCodec.encodeWalkRequest(appVersion)
@@ -139,10 +141,10 @@ class WatchWalkReceiver(
     }
 
     /**
-     * Settles a save begun and not noted: stored when its hike is in the library, let go when it is
-     * not; `false` when the library could not be asked, or the note could not be written.
+     * Finishes the note for a committed import and drops the intent for an uncommitted one.
+     * Returns `false` when the library could not be asked or the note could not be written.
      */
-    private suspend fun settle(pending: WatchWalkInbox.PendingStore): Boolean = when (hasHike(HikeId(pending.hikeId))) {
+    private suspend fun settle(pending: PendingStore): Boolean = when (wasStored(HikeId(pending.hikeId))) {
         true -> withContext(ioDispatcher) { inbox.markStored(pending.walkId, pending.digest) }
         false -> {
             withContext(ioDispatcher) { inbox.forgetStoring(pending.walkId, pending.digest) }
@@ -151,8 +153,8 @@ class WatchWalkReceiver(
         null -> false
     }
 
-    private suspend fun hasHike(hikeId: HikeId): Boolean? =
-        runCatching { hikeRepository.observeHike(hikeId).first() != null }.getOrNull()
+    private suspend fun wasStored(hikeId: HikeId): Boolean? =
+        runCatching { hikeRepository.hasStoredWatchWalk(hikeId) }.getOrNull()
 
     /** Answers one offer or chunk; one at a time. */
     suspend fun handle(message: WearableMessage) {
@@ -191,15 +193,18 @@ class WatchWalkReceiver(
 
     /**
      * The answer that needs no chunk: the library cannot store now, or it already has this version
-     * of the walk (noted, or its hike is there and the note is written now).
+     * of the walk (noted, or committed and the note is written now).
      */
     private suspend fun settled(offer: WatchWalkOffer): WatchWalkAnswer? {
         val stored = WatchWalkAnswer.Stored(offer.walkId, offer.digest)
         val unavailable = WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)
         return when {
             !libraryStorage.isDurable() -> unavailable
-            withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) } -> stored
-            else -> when (hasHike(hikeIdOf(offer))) {
+            withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) } -> {
+                withContext(ioDispatcher) { inbox.discard(offer) }
+                stored
+            }
+            else -> when (wasStored(offer)) {
                 true -> if (withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }) {
                     stored
                 } else {
@@ -208,6 +213,31 @@ class WatchWalkReceiver(
                 false -> null
                 null -> unavailable
             }
+        }
+    }
+
+    /**
+     * A v12 import still waiting for its note can be retried before startup settles it.
+     * Use the full digest from an intent or from the note that replaces it. Otherwise we have only
+     * the old id, so preserve v12 deduplication for those hikes. Two legacy versions whose
+     * first 16 digest characters match are then indistinguishable.
+     */
+    private suspend fun wasStored(offer: WatchWalkOffer): Boolean? {
+        val current = wasStored(hikeIdOf(offer))
+        if (current != false) return current
+        val prefix = offer.digest.take(LEGACY_DIGEST_CHARACTERS)
+        val legacy = "${offer.walkId}-$prefix"
+        return when (val migrated = wasStored(HikeId(legacy))) {
+            true -> withContext(ioDispatcher) {
+                val intents = inbox.pendingStores().filter { it.hikeId == legacy }
+                if (intents.isNotEmpty()) {
+                    PendingStore(offer.walkId, offer.digest, legacy) in intents
+                } else {
+                    // The exact note was checked first. Any note with this prefix is another version.
+                    inbox.hasStoredWithPrefix(offer.walkId, prefix)?.not()
+                }
+            }
+            else -> migrated
         }
     }
 
@@ -254,18 +284,15 @@ class WatchWalkReceiver(
                     endedAtEpochMillis = walk.endedAtEpochMillis,
                     prepared = prepared
                 )
-                // A save that failed may still have written its hike (it failed after the transaction),
-                // so the hike decides, as at the next launch. Without the note, a walk sent again after
-                // the hiker deleted its hike would come back; a note that will not go keeps the intent,
-                // and the next offer or launch writes it.
+                // Updating local state can fail after the library transaction committed.
+                // Settle against the same receipt a restart would see.
                 if (saved.isSuccess) {
                     withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }
                 } else {
-                    settle(WatchWalkInbox.PendingStore(offer.walkId, offer.digest, hikeId.value)) &&
+                    settle(PendingStore(offer.walkId, offer.digest, hikeId.value)) &&
                         withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) }
                 }
             }
-        if (noted) withContext(ioDispatcher) { inbox.discard(offer) }
         return if (noted) {
             WatchWalkAnswer.Stored(offer.walkId, offer.digest)
         } else {
@@ -274,15 +301,23 @@ class WatchWalkReceiver(
     }
 
     companion object {
-        /** Hex digits of the digest a hike's id carries: 64 bits tell one walk's versions apart. */
-        private const val HIKE_ID_DIGEST_CHARACTERS = 16
+        private const val LEGACY_DIGEST_CHARACTERS = 16
+        private const val MAX_HIKE_ID_LENGTH = 100
 
         /**
-         * The id of the hike a version of a watch walk becomes: the walk's id and its digest, so a
-         * repeat of that version is recognized by its hike even when the ledger's note was lost, and
-         * another version of the walk is a hike of its own.
+         * FileKeptTileStore allows 200 hex characters for an id, or 100 ASCII bytes. A UUID or
+         * derived id fits beside a URL-safe encoding of the full digest. The final w distinguishes
+         * these from legacy ids ending in hex. For unusually long walk ids, fingerprint the pair
+         * as a whole. That form has no hyphen and cannot be a literal pair.
          */
-        fun hikeIdOf(offer: WatchWalkOffer): HikeId =
-            HikeId("${offer.walkId}-${offer.digest.take(HIKE_ID_DIGEST_CHARACTERS)}")
+        fun hikeIdOf(offer: WatchWalkOffer): HikeId {
+            val digest = Base64.getUrlEncoder().withoutPadding().encodeToString(HexFormat.of().parseHex(offer.digest))
+            val pair = "${offer.walkId}-${digest}w"
+            return if (pair.length <= MAX_HIKE_ID_LENGTH) {
+                HikeId(pair)
+            } else {
+                HikeId(WatchWalkCodec.digest(pair.encodeToByteArray()))
+            }
+        }
     }
 }

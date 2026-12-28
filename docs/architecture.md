@@ -826,7 +826,11 @@ is in the KDoc of the types named here.
   `FileWatchWalkOutbox`.
 - **Hand-over:** `WatchWalkSender` decides when the waiting walks go and sends
   them in chunks (`WatchWalkTransfer`); `WatchWalkReceiver` (`:app`) makes each
-  one hike, however often it arrives. `WatchQueueHold` keeps back a walk the
+  one hike, however often it arrives. The phone writes a receipt in
+  `watch_walk_receipts` in the same transaction as the hike. It survives deletion
+  so the phone can finish the inbox note after an interruption. Neither Drive
+  nor a library export includes these receipts.
+  `WatchQueueHold` keeps back a walk the
   recorder may still change, and `WatchWalkBackgroundRetry` bounds the retries
   that outlive the watch app's process.
 

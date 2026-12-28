@@ -246,10 +246,13 @@ interface HikeRepository {
      */
     suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
+    /** Whether this version reached the library, including one the hiker has since deleted. */
+    suspend fun hasStoredWatchWalk(hikeId: HikeId): Boolean
+
     /**
-     * Keeps a hike recorded on a paired watch and its walk in one transaction. The phone derives
+     * Keeps a hike recorded on a paired watch, its walk and its receipt in one transaction. The phone derives
      * [hikeId] from the walk id and the digest of the version sent, so a different version cannot
-     * replace it. Answers `null`, with nothing written, when [hikeId] is already in the library,
+     * replace it. Answers `null`, with nothing written, when [hasStoredWatchWalk] is true,
      * so a walk the watch sends again is one hike. Starts, stops, or changes no recording, and is
      * not filed for Health Connect, which holds only hikes recorded on this device.
      */

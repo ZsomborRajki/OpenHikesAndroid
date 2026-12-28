@@ -118,6 +118,34 @@ class WatchWalkPersistenceTest {
     }
 
     @Test
+    fun aDeletedWatchWalkStillHasItsReceiptAndCannotBeInsertedAgain() = runTest {
+        val repository = createRepository(UnconfinedTestDispatcher(testScheduler))
+        repository.saveWatchWalk(hikeId, "Watch Hike", startMillis, startMillis + 700_000L, prepared).getOrThrow()
+        repository.deleteHike(hikeId).getOrThrow()
+
+        val restarted = createRepository(UnconfinedTestDispatcher(testScheduler))
+        assertThat(restarted.hasStoredWatchWalk(hikeId)).isTrue()
+        val again = restarted.saveWatchWalk(hikeId, "Watch Hike", startMillis, startMillis + 700_000L, prepared)
+        assertThat(again.getOrThrow()).isNull()
+        assertThat(portableDb.hikeDao().getHikeCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun aFailedReceiptInsertRollsBackTheHikeAndItsWalkAndAllowsARetry() = runTest {
+        val repository = createRepository(UnconfinedTestDispatcher(testScheduler))
+        refuseWrites(portableDb, tables = listOf("watch_walk_receipts"))
+        val failed = repository.saveWatchWalk(hikeId, "Watch Hike", startMillis, startMillis + 700_000L, prepared)
+
+        assertThat(failed.isFailure).isTrue()
+        assertThat(repository.hasStoredWatchWalk(hikeId)).isFalse()
+        assertThat(portableDb.hikeDao().getHikeCount()).isEqualTo(0)
+        assertThat(portableDb.hikeWalkDao().getByHikeId(hikeId.value)).isEmpty()
+        allowWrites(portableDb)
+        val retried = repository.saveWatchWalk(hikeId, "Watch Hike", startMillis, startMillis + 700_000L, prepared)
+        assertThat(retried.getOrThrow()?.id).isEqualTo(hikeId)
+    }
+
+    @Test
     fun savesRacingEachOtherEndAsOneHike() = runTest {
         val repository = createRepository(UnconfinedTestDispatcher(testScheduler))
 
