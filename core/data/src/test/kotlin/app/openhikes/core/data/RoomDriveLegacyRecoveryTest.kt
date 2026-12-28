@@ -10,6 +10,7 @@ import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -67,6 +68,95 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         assertThat(upgraded.read()).isNotNull()
         assertThat(remote()).isEqualTo(deletion)
         assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun deletingTheRecoveredCopyAndThenRestoringItDeliberatelyAdvancesTheSeenDeletion() = runTest {
+        val witness = recoveringOverDeletion()
+        restoreAndSync(witness)
+        witness.loseCheckpoints()
+        witness.hikes.updateCustomName("hill", "Another edit")
+        witness.sync()
+        assertThat(remote().hike?.customName).isEqualTo("Another edit")
+    }
+
+    @Test
+    fun aDeliberateRestoreCanRetryWhenItsUploadNeverLandedAndTheCheckpointWasLost() = runTest {
+        val witness = recoveringOverDeletion()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        files.beforeCreate = { throw IOException("No connection") }
+        witness.expectRetry()
+        files.beforeCreate = {}
+        assertThat(remote().hike).isNull()
+        witness.loseCheckpoints()
+        repeat(2) { witness.sync() }
+        assertThat(remote().hike).isEqualTo(witness.read())
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    @Test
+    fun retryingADeliberateRestoreCannotAdvanceANewerDeletion() = runTest {
+        val witness = recoveringOverDeletion()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        files.beforeCreate = { throw IOException("No connection") }
+        witness.expectRetry()
+        files.beforeCreate = {}
+        witness.loseCheckpoints()
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun aDeliberateRestoreCanRebaseAnEditAfterLosingItsUploadReplyAndCheckpoint() = runTest {
+        val witness = recoveringOverDeletion()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        files.afterCreate = { throw IOException("Lost reply") }
+        witness.expectRetry()
+        files.afterCreate = {}
+        witness.loseCheckpoints()
+        witness.hikes.updateCustomName("hill", "Newer name")
+        repeat(2) { witness.sync() }
+        assertThat(remote().hike?.customName).isEqualTo("Newer name")
+        assertThat(files.uploads).isEqualTo(4)
+    }
+
+    @Test
+    fun aDeliberateRestoreCannotAdvanceANewerDeletionEvenWhenTheKnownOneRemains() = runTest {
+        val witness = recoveringOverDeletion()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun aDeliberateRestoreCannotUseADifferentAccountsDeletionReceipt() = runTest {
+        val witness = recoveringOverDeletion()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        val other = DriveConnection(files.account.copy(id = "other"), "other-writer")
+        assertThat(runCatching { witness.sync(other) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(2)
+        witness.sync()
+        assertThat(remote().hike).isEqualTo(witness.read())
+    }
+
+    private suspend fun verifyNewerDeletionSurvives(witness: Phone) {
+        val newer = DriveHike.changed("hill", trail, remote().version, "other")
+        val deletion = DriveHike.changed("hill", null, newer.version, "other")
+        files.records[DriveFile("newer", "hill")] = codec.encode(deletion)
+        val untouched = files.records.toMap()
+        repeat(2) { witness.expectRetry() }
+        assertThat(files.records).isEqualTo(untouched)
+        assertThat(witness.read()).isNotNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    private suspend fun TestScope.recoveringOverDeletion(): Phone {
+        val witness = legacyWitness()
+        witness.sync()
+        assertThat(importBackup(witness, recovering = true).restoredHikeCount).isEqualTo(1)
+        witness.loseCheckpoints()
+        witness.expectRetry()
+        witness.hikes.deleteHikeById("hill")
+        return witness
     }
 
     @Test

@@ -267,8 +267,14 @@ in Settings → Backup.
     importer marks each newly recovered hike with its revision token, even
     when only the local database failed and the portable library still has
     receipts for a deletion. Only a receipt written after that marker can
-    establish a base for edits on its account. Sync also recognizes a checkpoint
-    left by an earlier recovery when the portable history is missing, including
+    establish a base for edits to a recovered hike on its account. If the
+    hiker deletes the recovered copy and deliberately restores it again,
+    an earlier deletion receipt can authorize that restore only when every
+    listed file is still the exact deletion that account saw. The provisional
+    receipt keeps that deletion’s digest alongside the attempted version until
+    Drive answers, so the restore can retry even after losing its checkpoint.
+    Sync also recognizes a checkpoint left by an earlier recovery when the
+    portable history is missing, including
     one for a deletion the phone saw before it ever had the hike.
     A phone seeing such a deletion keeps a portable receipt
     so an intentional later restore in that library can sync. On upgrade, sync
