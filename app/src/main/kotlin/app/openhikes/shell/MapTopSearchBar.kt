@@ -84,7 +84,7 @@ data class ShellTopSearchContent(
     val onExpandedChange: (expanded: Boolean, scope: ShellHomeScope) -> Unit = { _, _ -> },
     val onSubmit: (ShellHomeScope) -> Unit = {},
     val onClear: (ShellHomeScope) -> Unit = { scope -> scope.onClearSearch() },
-    val results: @Composable ColumnScope.(ShellHomeScope) -> Unit = {}
+    val results: @Composable ColumnScope.(ShellHomeScope, onSubmit: () -> Unit) -> Unit = { _, _ -> }
 )
 
 /**
@@ -136,7 +136,10 @@ internal fun MapTopSearchBar(
     val fields = TopSearchFields(
         query = query,
         searchBarState = searchBarState,
-        onSubmit = { content.onSubmit(expandedScope) },
+        onSubmit = {
+            query.settle()
+            content.onSubmit(expandedScope)
+        },
         onClear = {
             query.clear()
             content.onClear(scope)
@@ -177,7 +180,7 @@ internal fun MapTopSearchBar(
             colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
             inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
         ) {
-            content.results(this, expandedScope)
+            content.results(this, expandedScope, fields.onSubmit)
         }
     }
 }

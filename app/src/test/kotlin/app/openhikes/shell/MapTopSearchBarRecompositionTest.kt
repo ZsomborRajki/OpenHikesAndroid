@@ -43,6 +43,31 @@ class MapTopSearchBarRecompositionTest {
 
     private lateinit var fieldState: TextFieldState
     private lateinit var resultsScope: ShellHomeScope
+    private lateinit var submitResult: () -> Unit
+    private var submitted: String? = null
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun submittingImmediatelyAfterUndoUsesTheRestoredQuery() {
+        showSearchBar()
+        openSearch()
+        composeRule.runOnIdle { resultsScope.onSearchQueryChange("Rid") }
+        val field = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+        field.performTextInput("ge")
+        val submit = field.fetchSemanticsNode().config[SemanticsActions.OnImeAction]
+
+        composeRule.runOnIdle {
+            fieldState.undoState.undo()
+            assertThat(fieldState.text.toString()).isEqualTo("Rid")
+            submit.action?.invoke()
+            assertThat(submitted).isEqualTo("Rid")
+        }
+        composeRule.runOnIdle {
+            fieldState.undoState.redo()
+            submitResult()
+            assertThat(submitted).isEqualTo("Ridge")
+        }
+    }
 
     @OptIn(ExperimentalFoundationApi::class)
     @Test
@@ -187,10 +212,14 @@ class MapTopSearchBarRecompositionTest {
             onOpenHike = {},
             onHikeDeleted = {}
         )
-        val content = ShellTopSearchContent(results = {
-            resultsScope = it
-            ResultsProbe(it)
-        })
+        val content = ShellTopSearchContent(
+            onSubmit = { submitted = it.currentSearchQuery() },
+            results = { searchScope, onSubmit ->
+                resultsScope = searchScope
+                submitResult = onSubmit
+                ResultsProbe(searchScope)
+            }
+        )
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 val typed = rememberHomeSearchQuery(scope) { query.value }

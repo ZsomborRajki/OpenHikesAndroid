@@ -58,7 +58,8 @@ class TypedText internal constructor(
         onTextChange(text)
     }
 
-    internal fun settle() {
+    /** Reconcile pending undo or redo before an action that reads the owner's text immediately. */
+    fun settle() {
         val kept = ownerText()
         if (kept != sharedText) {
             setFieldText(kept)

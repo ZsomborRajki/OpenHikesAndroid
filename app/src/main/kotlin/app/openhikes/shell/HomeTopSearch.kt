@@ -41,7 +41,7 @@ internal fun rememberHomeTopSearchContent(searchViewModel: HomeSearchViewModel):
 internal fun homeSearchResults(
     searchViewModel: HomeSearchViewModel,
     search: State<MapSearchUiState>? = null
-): @Composable ColumnScope.(ShellHomeScope) -> Unit = { scope ->
+): @Composable ColumnScope.(ShellHomeScope, onSubmit: () -> Unit) -> Unit = { scope, onSubmit ->
     val uiState = search ?: searchViewModel.uiState.collectAsStateWithLifecycle()
     MapSearchResultsPane(
         uiState = uiState.value,
@@ -50,7 +50,7 @@ internal fun homeSearchResults(
         onSelectHike = { searchViewModel.selectHike(it, scope) },
         onSelectCommunityListing = { searchViewModel.selectCommunityListing(it, scope) },
         onSelectPlace = { searchViewModel.selectPlace(it, scope) },
-        onSubmitQuery = { searchViewModel.submitCurrentQuery(scope) },
+        onSubmitQuery = onSubmit,
         modifier = Modifier.weight(1f)
     )
 }

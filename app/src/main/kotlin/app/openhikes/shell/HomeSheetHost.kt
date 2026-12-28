@@ -121,7 +121,6 @@ internal fun HomeSheetHost(
     val hasQuery by remember(query) { derivedStateOf { query.value.isNotBlank() } }
     val isSearching = scope.showsInlineSearch && isSearchFocused && hasQuery
     val search = searchViewModel.uiState.collectAsStateWithLifecycle()
-    val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
     // Only the results need each letter. The field can be a frame ahead of the shell's copy.
     val currentQuery by rememberUpdatedState(scope.currentSearchQuery)
@@ -137,8 +136,9 @@ internal fun HomeSheetHost(
     )
 
     Column(modifier = modifier.fillMaxSize()) {
-        val resultsScope = if (scope.showsInlineSearch) {
+        if (scope.showsInlineSearch) {
             val typed = rememberHomeSearchQuery(scope)
+            val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
             HomeDockedHeader(
                 scope = scope,
                 typed = typed,
@@ -158,17 +158,18 @@ internal fun HomeSheetHost(
                 },
                 searchFocusRequester = takeOver.focusRequester
             )
-            remember(scope, typed) { scope.copy(onSearchQueryChange = typed::replace) }
+            if (isSearching) {
+                val results = remember(searchViewModel, search) { homeSearchResults(searchViewModel, search) }
+                val resultsScope = remember(scope, typed) { scope.copy(onSearchQueryChange = typed::replace) }
+                results(resultsScope) {
+                    typed.settle()
+                    submitQuery()
+                }
+            }
         } else {
             ExpandedSheetChipTipSlot(scope = scope, tipsStateFlow = tipsStateFlow, onDismissTip = onDismissTip)
-            scope
         }
-        if (isSearching) {
-            val results = remember(searchViewModel, search) { homeSearchResults(searchViewModel, search) }
-            results(resultsScope)
-        } else {
-            HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
-        }
+        if (!isSearching) HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
     }
 
     // Keep the search current across layout changes, but only a failure needs the sheet itself.
@@ -406,7 +407,10 @@ private fun DockedSearchField(
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Search
             ),
-            onKeyboardAction = { onSubmitSearch() },
+            onKeyboardAction = {
+                typed.settle()
+                onSubmitSearch()
+            },
             placeholder = { SearchPlaceholder() },
             leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
             trailingIcon = {
