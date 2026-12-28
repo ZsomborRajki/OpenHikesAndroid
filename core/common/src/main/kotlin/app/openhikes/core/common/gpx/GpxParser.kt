@@ -203,17 +203,12 @@ object GpxParser {
     }
 
     /**
-     * Leaves out a container of a single point beside one with a line, which some devices write:
-     * the file is then a lone track, keeping the file's own words and every place, rather than
-     * a split that asks about a track that could never become a hike.
+     * Only lines compete for waypoints and names. Keep the original containers if none has
+     * a line so the picker can distinguish a too-short file from one with no usable points.
      */
     private fun withoutStrayPoints(
         containers: List<Pair<Int, List<List<ValidatedGpxPoint>>>>
-    ): List<Pair<Int, List<List<ValidatedGpxPoint>>>> {
-        fun pointCount(container: Pair<Int, List<List<ValidatedGpxPoint>>>) = container.second.sumOf { it.size }
-        val hasLine = containers.any { pointCount(it) >= MINIMUM_LINE_POINTS }
-        return if (hasLine) containers.filter { pointCount(it) >= MINIMUM_LINE_POINTS } else containers
-    }
+    ): List<Pair<Int, List<List<ValidatedGpxPoint>>>> = containers.filter(::hasLine).ifEmpty { containers }
 
     private fun createSafeSaxFactory(): SAXParserFactory {
         val factory = SAXParserFactory.newInstance()

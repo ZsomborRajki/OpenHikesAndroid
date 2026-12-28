@@ -49,11 +49,9 @@ data class GpxTrackPick(
  * one is named for the file and its place in it ([HikeTitle.imported]).
  */
 object GpxTrackPicker {
-    private const val MINIMUM_ROUTE_POINTS = 2
-
     /**
      * Picks the tracks of [contents] to import. Fails with [GpxImportFailure.TOO_SHORT] when no
-     * track has the two points a route needs; such a track is never offered.
+     * track has two consecutive points in the same segment.
      */
     suspend fun pick(
         contents: GpxFileContents,
@@ -63,7 +61,9 @@ object GpxTrackPicker {
         limits: GpxImportLimits = GpxImportLimits()
     ): GpxParseResult<GpxTrackPick> {
         val offered = GpxFileContents(
-            tracks = contents.tracks.filter { it.track.route.size >= MINIMUM_ROUTE_POINTS },
+            tracks = contents.tracks.filter { fileTrack ->
+                fileTrack.track.route.asSequence().drop(1).any { !it.isPauseBoundary }
+            },
             waypointsOffTrack = contents.waypointsOffTrack
         )
         if (offered.tracks.isEmpty()) return GpxParseResult.Failure(GpxImportFailure.TOO_SHORT)

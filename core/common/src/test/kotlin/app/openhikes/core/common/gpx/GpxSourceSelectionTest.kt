@@ -43,6 +43,35 @@ class GpxSourceSelectionTest {
         assertThat(track.route[1].boundary).isEqualTo(RouteBoundary.PAUSED)
     }
 
+    @Test
+    fun isolatedSegmentsCannotTakeTheOnlyLinesNameOrWaypoints() = runTest {
+        val file = """
+            <metadata><name>Planned</name></metadata>
+            <wpt lat="47.5" lon="11"><name>Trailhead</name></wpt>
+            <trk><trkseg>$FIRST$SECOND</trkseg></trk>
+            $ISOLATED
+        """.trimIndent()
+        val picked = (pick(file) as GpxParseResult.Success).value
+
+        assertThat(picked.offeredTrackCount).isEqualTo(1)
+        assertThat(picked.tracks.single().title).isEqualTo("Planned")
+        assertThat(picked.tracks.single().track.places.single().name).isEqualTo("Trailhead")
+        assertThat(picked.waypointsOffTrack).isEqualTo(0)
+    }
+
+    @Test
+    fun skippingIsolatedSegmentsPreservesTheNumbersOfTheRemainingTracks() = runTest {
+        val line = "<trk><trkseg>$FIRST$SECOND</trkseg></trk>"
+        val picked = (pick(line + ISOLATED + line) as GpxParseResult.Success).value
+
+        assertThat(picked.tracks.map { it.title }).containsExactly("trip, Track 1", "trip, Track 3").inOrder()
+    }
+
+    @Test
+    fun pointsAcrossAPauseAloneAreTooShort() = runTest {
+        assertThat(pick(ISOLATED)).isEqualTo(GpxParseResult.Failure(GpxImportFailure.TOO_SHORT))
+    }
+
     private suspend fun pick(body: String): GpxParseResult<GpxTrackPick> {
         val file = """<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">$body</gpx>"""
         val parsed = GpxParser.parseContentsForImport(file.encodeToByteArray(), nowEpochMillis = 0L)
@@ -51,6 +80,8 @@ class GpxSourceSelectionTest {
     }
 
     private companion object {
+        const val ISOLATED = """<trk><trkseg><trkpt lat="47.5" lon="11"/></trkseg>
+            <trkseg><trkpt lat="47.6" lon="11"/></trkseg></trk>"""
         const val PLANNED = """<rte><name>Planned</name><rtept lat="47" lon="11"/><rtept lat="47.01" lon="11"/></rte>"""
         const val FIRST = """<trkpt lat="47.02" lon="11"/>"""
         const val SECOND = """<trkpt lat="47.03" lon="11"/>"""
