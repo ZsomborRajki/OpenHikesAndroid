@@ -60,7 +60,7 @@ object RecompositionAreaReport {
     private fun place(test: String, step: TracedStep): String =
         "${code(test)} at ${code(step.location.ifEmpty { "no test statement" })}"
 
-    private val LEGEND = """
+    internal val LEGEND = """
         |Every test of the run that showed this part of the app, summed.
         |
         |- **Where recompositions start** lists composables that read a state that changed. *Dragged

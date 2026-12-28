@@ -33,7 +33,7 @@ fun main(arguments: Array<String>) {
     val counts = File(directory, "recompositions.tsv")
     val areas = File(directory, "areas")
     if (rows.isEmpty()) {
-        report.removeGenerated(RecompositionTraceReport.HEADER, baselines)
+        report.removeGenerated(RecompositionTraceReport.HEADER, baselines, RecompositionTraceReport.LEGEND)
         counts.removeGenerated(RecompositionCounts.HEADER, baselines)
         clearAreas(areas, baselines)
         println("Recomposition trace: no test composed anything under ${File(directory, "raw")}.")
@@ -67,12 +67,19 @@ fun main(arguments: Array<String>) {
 private fun clearAreas(directory: File, baselines: List<File>) {
     if (Files.isSymbolicLink(directory.toPath())) return
     directory.listFiles { file -> file.extension == "md" }.orEmpty().forEach { file ->
-        file.removeGenerated(RecompositionAreaReport.header(file.nameWithoutExtension), baselines)
+        val header = RecompositionAreaReport.header(file.nameWithoutExtension)
+        file.removeGenerated(header, baselines, RecompositionAreaReport.LEGEND)
     }
 }
 
 /** A custom trace folder can hold notes or a baseline alongside the generated files. */
-private fun File.removeGenerated(header: String, baselines: List<File>) {
+private fun File.removeGenerated(header: String, baselines: List<File>, legend: String? = null) {
     if (!isFile || Files.isSymbolicLink(toPath()) || baselines.any { it.canonicalFile == canonicalFile }) return
-    if (bufferedReader().use { it.readLine() } == header) Files.delete(toPath())
+    val generated = bufferedReader().use { reader ->
+        // The summary report has a line of totals before the legend. Area reports go straight to it.
+        val heading = reader.readLine()
+        val content = reader.lineSequence().filter(String::isNotBlank).take(2)
+        heading == header && (legend == null || legend.substringBefore('\n') in content)
+    }
+    if (generated) Files.delete(toPath())
 }

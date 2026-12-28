@@ -126,7 +126,7 @@ object RecompositionTraceReport {
         if (count.causes.size == 1) causeText(cause) else "${causeText(cause)} ×${cause.runs}"
     }
 
-    private val LEGEND = """
+    internal val LEGEND = """
         |Which of the app's composables each statement of each test made run, and why. A composable is
         |listed when its body ran; one that Compose skipped is not.
         |

@@ -11,7 +11,8 @@ class RecompositionTraceReportMainTest {
 
     @Test
     fun anEmptyRunRemovesOnlyThePreviousReports() {
-        val notes = folder.newFolder("areas").resolve("notes.md").apply { writeText("Keep these notes") }
+        val personalNotes = "# Recomposition trace: notes\n\nKeep these notes"
+        val notes = folder.newFolder("areas").resolve("notes.md").apply { writeText(personalNotes) }
         val baseline = folder.newFile("baseline.tsv").apply { writeText("Previous counts") }
         val arguments = arrayOf("--trace", folder.root.path, "--baseline", baseline.path)
         val raw = folder.newFolder("raw").resolve("test.tsv")
@@ -25,19 +26,20 @@ class RecompositionTraceReportMainTest {
         main(arguments)
 
         outputs.forEach { assertThat(it.exists()).isFalse() }
-        assertThat(notes.readText()).isEqualTo("Keep these notes")
+        assertThat(notes.readText()).isEqualTo(personalNotes)
         assertThat(baseline.readText()).isEqualTo("Previous counts")
     }
 
     @Test
     fun unrelatedFilesWithTheOutputNamesSurviveWhenThereAreNoValidRows() {
-        val notes = folder.newFile("report.md").apply { writeText("Notes") }
+        val personalNotes = "# Recomposition trace\n\nNotes"
+        val notes = folder.newFile("report.md").apply { writeText(personalNotes) }
         val table = folder.newFile("recompositions.tsv").apply { writeText("Other data") }
         folder.newFolder("raw").resolve("test.tsv").writeText("Truncated row")
 
         main(arrayOf("--trace", folder.root.path))
 
-        assertThat(notes.readText()).isEqualTo("Notes")
+        assertThat(notes.readText()).isEqualTo(personalNotes)
         assertThat(table.readText()).isEqualTo("Other data")
     }
 
