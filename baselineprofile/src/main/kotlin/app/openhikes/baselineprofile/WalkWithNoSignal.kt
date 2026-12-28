@@ -39,6 +39,7 @@ class WalkWithNoSignal : ExternalResource() {
     }
 
     companion object {
-        const val APP_PACKAGE = "app.openhikes"
+        val APP_PACKAGE: String
+            get() = InstrumentationRegistry.getInstrumentation().context.packageName.removeSuffix(".baselineprofile")
     }
 }

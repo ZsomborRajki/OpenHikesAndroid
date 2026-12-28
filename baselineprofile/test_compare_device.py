@@ -11,6 +11,10 @@ from unittest.mock import patch
 
 import compare
 
+TOKEN = "abcd" * 8
+APP = f"app.openhikes.comparison{TOKEN}"
+TESTS = f"{APP}.baselineprofile"
+
 # Run the real remote guards in a temporary directory. Each package file holds
 # the path assigned by this install. An unrelated installer writes "foreign".
 SHELL = r'''
@@ -36,6 +40,10 @@ svc() {
 pm() {
     case "$1" in
         list)
+            if [ "$3" = "--show-versioncode" ]; then
+                echo "package:$4 versionCode:$version"
+                return
+            fi
             [ "$*" = "list packages -u app.openhikes" ] || exit 1
             for pkg in app.openhikes*; do
                 if [ -f "$pkg" ]; then echo "package:$pkg"; fi
@@ -49,16 +57,26 @@ pm() {
             echo Success ;;
         path) cat "$2" ;;
         uninstall)
-            echo "uninstall $2 $(cat "$2")" >> log
-            unlink "$2"
+            # A different install lands after the shell's path check, at the
+            # moment Package Manager processes the removal request.
+            if [ -f install-release ]; then echo hikes > app.openhikes; fi
+            pkg=$2
+            if [ "$2" = "--versionCode" ]; then pkg=$4; fi
+            if [ -f "replace-$pkg" ]; then
+                echo foreign > "$pkg"
+                version=$(cat "replace-$pkg")
+            fi
+            if [ "$2" = "--versionCode" ] && [ "$3" != "$version" ]; then exit 1; fi
+            echo "uninstall $pkg $(cat "$pkg")" >> log
+            unlink "$pkg"
             echo Success ;;
         *) exit 1 ;;
     esac
 }
 sha256sum() {
     case "$1" in
-        /data/app/app.openhikes.baselineprofile-*) echo "$test_digest" ;;
-        /data/app/app.openhikes-*) echo "$app_digest" ;;
+        /data/app/app.openhikes.comparison*.baselineprofile-*) echo "$test_digest" ;;
+        /data/app/app.openhikes.comparison*-*) echo "$app_digest" ;;
         *) exit 1 ;;
     esac
 }
@@ -72,6 +90,7 @@ class FakeTransport:
         self.before = lambda step: None
         self.devices = "A device product:fake transport_id:5"
         self.run_shell = subprocess.run
+        self.version = str((123456 << 32) + 1)
 
     def run(self, args, **kwargs):
         self.before(len(self.commands))
@@ -89,8 +108,8 @@ class FakeTransport:
             (self.target / "marker").mkdir()
             return subprocess.CompletedProcess(args, 0, "/data/local/tmp/openhikes.123456")
         command = command.replace("/data/local/tmp/openhikes.123456", "marker")
-        env = dict(step=str(len(self.commands)), app_digest=hashlib.sha256(compare.APP.encode()).hexdigest(),
-                   test_digest=hashlib.sha256(compare.TESTS.encode()).hexdigest())
+        env = dict(version=self.version, step=str(len(self.commands)), app_digest=hashlib.sha256(APP.encode()).hexdigest(),
+                   test_digest=hashlib.sha256(TESTS.encode()).hexdigest())
         return self.run_shell(["/bin/sh", "-c", SHELL + command], cwd=self.target, env=env, **kwargs)
 
 
@@ -100,22 +119,25 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.apk = self.root / "app.apk"
-        self.apk.write_text(compare.APP)
+        self.apk.write_text(APP)
         self.runner = self.root / "tests.apk"
-        self.runner.write_text(compare.TESTS)
+        self.runner.write_text(TESTS)
         self.transport = FakeTransport(self.root)
-        for replacement in (patch.object(compare.subprocess, "run", self.transport.run),
+        cache = patch.multiple(compare, BUILDS=self.root, TESTS_APK=self.runner,
+                               APKS={name: self.apk for name in compare.APKS})
+        for replacement in (cache, patch.object(compare.subprocess, "run", self.transport.run),
                             patch.dict(os.environ, ANDROID_SERIAL="")):
             replacement.start()
             self.addCleanup(replacement.stop)
+        compare.record_build(TOKEN, 123456)
 
     def exercise(self, serial=None):
         device = compare.Device(serial)
         with device.session():
-            device.require_absent(compare.APP, compare.TESTS)
-            with device.installed(compare.TESTS, self.runner):
+            device.select_build()
+            with device.installed(TESTS, self.runner):
                 for _ in range(2):
-                    with device.installed(compare.APP, self.apk):
+                    with device.installed(APP, self.apk):
                         device.shell("echo instrument >> log")
 
     def test_only_successful_installs_are_removed(self):
@@ -123,15 +145,59 @@ class ComparisonDeviceTest(unittest.TestCase):
         events = (self.root / "log").read_text().splitlines()
         self.assertEqual(["install", "install", "instrument", "uninstall", "install", "instrument",
                           "uninstall", "uninstall"], [event.split()[0] for event in events])
-        self.assertFalse((self.root / compare.APP).exists())
-        self.assertFalse((self.root / compare.TESTS).exists())
+        self.assertFalse((self.root / APP).exists())
+        self.assertFalse((self.root / TESTS).exists())
+
+    def test_release_install_during_uninstall_is_never_targeted(self):
+        (self.root / "install-release").touch()
+        with self.assertRaises(SystemExit):
+            self.exercise()
+        self.assertEqual("hikes", (self.root / compare.APP).read_text().strip())
+        self.assertFalse(any(args[-1].endswith(" " + compare.APP) and "pm uninstall" in args[-1]
+                             for args in self.transport.commands))
+
+    def test_runner_and_report_use_isolated_id_but_test_class_keeps_namespace(self):
+        device = compare.Device(None)
+        with device.session():
+            device.select_build()
+            with patch.object(device, "shell", side_effect=["", "OK (2 tests)", '{"benchmarks":[]}']) as shell:
+                device.instrument()
+            commands = [call.args[0] for call in shell.call_args_list]
+            self.assertIn(f"-e class {compare.TESTS}.FirstMinutesBenchmark", commands[1])
+            self.assertIn(f"{TESTS}/androidx.test.runner.AndroidJUnitRunner", commands[1])
+            self.assertIn(f"/Android/media/{TESTS}/{TESTS}-benchmarkData.json", commands[2])
+
+    def test_replacement_after_path_check_survives_package_manager_uninstall(self):
+        for package, version in ((APP, "57"), (TESTS, str(987654 << 32))):
+            with self.subTest(package=package):
+                trigger = self.root / f"replace-{package}"
+                trigger.write_text(version)
+                with self.assertRaises(SystemExit):
+                    self.exercise()
+                self.assertEqual("foreign", (self.root / package).read_text().strip())
+                trigger.unlink()
+                (self.root / package).unlink()
+
+    def test_no_build_rejects_stale_comparison_apk(self):
+        self.runner.write_text("stale")
+        with self.assertRaisesRegex(SystemExit, "without --no-build"):
+            self.compare_rounds(1)
+        self.assertFalse((self.root / "log").exists())
+
+    def test_release_version_never_qualifies_for_cleanup(self):
+        self.transport.version = "57"
+        with self.assertRaisesRegex(SystemExit, "comparison version"):
+            self.exercise()
+        self.assertTrue((self.root / TESTS).exists())
+        self.assertNotIn("uninstall", (self.root / "log").read_text())
 
     def test_unverified_apk_is_never_claimed(self):
-        self.apk.write_text(compare.APP + "\n")
+        self.apk.write_text(APP + "\n")
+        compare.record_build(TOKEN, 123456)
         with self.assertRaisesRegex(SystemExit, "Installed APK differs"):
             self.exercise()
-        self.assertTrue((self.root / compare.APP).exists())
-        self.assertFalse((self.root / compare.TESTS).exists())
+        self.assertTrue((self.root / APP).exists())
+        self.assertFalse((self.root / TESTS).exists())
         self.assertNotIn("instrument", (self.root / "log").read_text())
 
     def switches(self, airplane, wifi, location):
@@ -143,9 +209,7 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.output, self.errors = io.StringIO(), io.StringIO()
         self.report = self.root / "rounds.json"
         self.report.write_text('["previous"]')
-        apks = {name: self.apk for name in compare.APKS}
-        with patch.multiple(compare, BUILDS=self.root, APKS=apks, TESTS_APK=self.runner), \
-                patch.multiple(compare.sys, argv=["compare.py", "--no-build", "--rounds", str(count)],
+        with patch.multiple(compare.sys, argv=["compare.py", "--no-build", "--rounds", str(count)],
                                stdout=self.output, stderr=self.errors), \
                 patch.object(compare.os, "getloadavg", return_value=(1, 1, 1)), \
                 patch.object(compare.Device, "instrument", side_effect=results):
@@ -164,7 +228,7 @@ class ComparisonDeviceTest(unittest.TestCase):
             self.compare_rounds(1, None, None)
         self.assertFalse(self.report.exists())
         self.assertEqual(["previous"], json.loads((self.root / "rounds.previous.json").read_text()))
-        for path in (compare.APP, compare.TESTS, "marker"):
+        for path in (APP, TESTS, "marker"):
             self.assertFalse((self.root / path).exists())
 
     def test_empty_or_mismatched_metrics_cannot_form_a_pair(self):
@@ -195,7 +259,7 @@ class ComparisonDeviceTest(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.compare_rounds(2, slow, fast, fast, KeyboardInterrupt)
         self.assertEqual([{compare.WITHOUT: slow, compare.WITH: fast}], json.loads(self.report.read_text()))
-        for path in (compare.APP, compare.TESTS, "marker"):
+        for path in (APP, TESTS, "marker"):
             self.assertFalse((self.root / path).exists())
 
     def test_interrupted_instrumentation_removes_our_two_installs_and_restores_settings(self):
@@ -207,13 +271,14 @@ class ComparisonDeviceTest(unittest.TestCase):
             raise KeyboardInterrupt
 
         with device.session():
+            device.select_build()
             with self.assertRaises(KeyboardInterrupt), device.preserve_settings():
-                with device.installed(compare.TESTS, self.runner):
+                with device.installed(TESTS, self.runner):
                     with patch.object(device, "instrument", side_effect=interrupt):
                         device.measure(self.apk)
             self.assertEqual(("10", False, True, "false"), device.settings())
-        self.assertFalse((self.root / compare.APP).exists())
-        self.assertFalse((self.root / compare.TESTS).exists())
+        self.assertFalse((self.root / APP).exists())
+        self.assertFalse((self.root / TESTS).exists())
 
     def test_location_only_recovery_preserves_wifi_disabled_by_airplane_mode(self):
         self.switches("1", "3", "false")
@@ -227,12 +292,13 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.switches("1", "3", "false")
         device = compare.Device(None)
         with device.session():
+            device.select_build()
             with self.assertRaises(SystemExit), device.preserve_settings():
-                with device.installed(compare.TESTS, self.runner):
+                with device.installed(TESTS, self.runner):
                     self.switches("0", "1", "true")
-                    (self.root / compare.TESTS).write_text("foreign")
+                    (self.root / TESTS).write_text("foreign")
             self.assertEqual(("10", True, False, "false"), device.settings())
-        self.assertEqual("foreign", (self.root / compare.TESTS).read_text())
+        self.assertEqual("foreign", (self.root / TESTS).read_text())
 
     def test_recovery_never_touches_a_replacement_device(self):
         self.switches("0", "1", "false")
@@ -255,7 +321,7 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.exercise("A")
 
     def test_existing_package_or_retained_data_stops_before_build(self):
-        for package in (compare.APP, compare.TESTS):
+        for package in (compare.APP, compare.TESTS, APP, TESTS):
             (self.root / package).write_text("foreign")
             with self.assertRaises(SystemExit):
                 self.exercise()
@@ -265,7 +331,7 @@ class ComparisonDeviceTest(unittest.TestCase):
     def test_reused_transport_or_new_install_at_every_command_boundary(self):
         self.exercise()
         steps = len(self.transport.commands)
-        for change in ("swap", compare.APP, compare.TESTS):
+        for change in ("swap", APP, TESTS):
             for boundary in range(3, steps):
                 with self.subTest(change=change, boundary=boundary):
                     target = self.root / f"{change}-{boundary}"
@@ -289,7 +355,7 @@ class ComparisonDeviceTest(unittest.TestCase):
                     else:
                         # Installing a package after its last cleanup needs no intervention.
                         self.assertNotEqual(change, "swap")
-                        self.assertFalse(any(args[-1].endswith(f"pm uninstall {change}")
+                        self.assertFalse(any("pm uninstall" in args[-1] and args[-1].endswith(f" {change}")
                                              for args in self.transport.commands[boundary:]))
                     if change == "swap":
                         self.assertFalse(list(self.transport.target.iterdir()))

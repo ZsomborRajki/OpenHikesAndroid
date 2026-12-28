@@ -6,7 +6,8 @@
     build-logic's ReleaseJourneyConventionPlugin writes the config and the anchor; release declares
     no network security config, and its build fails if it ever does.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:versionCodeMajor="${comparisonMajor}">
 
     <application android:networkSecurityConfig="@xml/release_journey_network_security_config" />
 

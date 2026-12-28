@@ -256,9 +256,14 @@ minutes.
   completes. The benchmark’s KDoc records the emulator results and how host load affected
   them. Use a phone to measure what a hiker experiences. Use a dedicated device
   without OpenHikes, its retained data or the benchmark runner. The script pins
-  the adb connection, refuses to replace either package and checks its install
-  path before removal. Use USB because the benchmark turns Wi-Fi off. It
-  enables location and airplane mode, leaving the mobile data switch alone.
+  the adb connection and refuses to replace installed packages. Each comparison
+  build gets random package IDs for the app and runner. Cleanup targets only
+  those IDs and checks the install path and version code. Use `--no-build` to
+  reuse the last comparison’s APKs and IDs. If any APK or its build record is
+  missing or stale, run again without that flag. Keep the cached APKs for
+  this script alone and run one comparison at a time. Use USB because the
+  benchmark turns Wi-Fi off. It enables location and airplane mode, leaving
+  the mobile data switch alone.
   Each test restores the previous settings. The script checks them again
   after runner cleanup and restores them if instrumentation was interrupted.
   If the connection breaks or the script is killed, check those settings

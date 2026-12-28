@@ -9,9 +9,8 @@ each round installs both afresh, and every other round starts with the other one
 warms up or a computer that gets busy touches both alike. Prints each round with this computer's load
 (an emulator shares its processors), then the median and spread of every run of each build.
 
-It drives the app under its release ID, so it stops when OpenHikes is already installed on the device,
-rather than delete its hikes. It turns the radios off and replaces GPS while it runs, puts both back,
-and uninstalls the app at the end.
+It uses dedicated package IDs and stops if OpenHikes is already installed. It turns the radios off
+and replaces GPS while it runs, puts both back, and removes the comparison packages at the end.
 """
 import argparse
 from contextlib import contextmanager
@@ -20,6 +19,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import shlex
 import shutil
 import statistics
@@ -31,22 +31,43 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUILDS = ROOT / "build" / "baseline-profile-comparison"
 APP = "app.openhikes"
 TESTS = "app.openhikes.baselineprofile"
-TESTS_APK = "baselineprofile/build/outputs/apk/benchmarkRelease/baselineprofile-benchmarkRelease.apk"
+RUNNER_OUTPUT = "baselineprofile/build/outputs/apk/benchmarkRelease/baselineprofile-benchmarkRelease.apk"
+TESTS_APK = BUILDS / "runner.apk"
 APP_APK = "app/build/outputs/apk/benchmarkRelease/app-benchmarkRelease.apk"
-RESULTS = f"/sdcard/Android/media/{TESTS}"
 WITHOUT, WITH = "without the profile", "with the profile"
 APKS = {WITHOUT: BUILDS / "without-profile.apk", WITH: BUILDS / "with-profile.apk"}
 
 
+def digest(source):
+    checksum = hashlib.sha256()
+    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+        checksum.update(chunk)
+    return checksum.hexdigest()
+
+
+def record_build(token, major):
+    hashes = {}
+    for apk in [*APKS.values(), TESTS_APK]:
+        with apk.open("rb") as source:
+            hashes[apk.name] = digest(source)
+    (BUILDS / "apks.json").write_text(json.dumps({"token": token, "major": major, "hashes": hashes}))
+
+
 def build():
     BUILDS.mkdir(parents=True, exist_ok=True)
-    gradlew = str(ROOT / "gradlew")
-    subprocess.run([gradlew, ":app:assembleBenchmarkRelease", "-Popenhikes.withoutBaselineProfile"],
+    # The upper 31 bits of Android's long version code are zero for every
+    # release. Reserve a random nonzero value for this comparison alone.
+    major = secrets.randbelow(2**31 - 1) + 1
+    token = secrets.token_hex(16)
+    gradlew = [str(ROOT / "gradlew"), f"-Popenhikes.comparisonId={token}", f"-Popenhikes.comparisonMajor={major}"]
+    subprocess.run([*gradlew, ":app:assembleBenchmarkRelease", "-Popenhikes.withoutBaselineProfile"],
                    cwd=ROOT, check=True)
     shutil.copy(ROOT / APP_APK, APKS[WITHOUT])
-    subprocess.run([gradlew, ":app:assembleBenchmarkRelease", ":baselineprofile:assembleBenchmarkRelease"],
+    subprocess.run([*gradlew, ":app:assembleBenchmarkRelease", ":baselineprofile:assembleBenchmarkRelease"],
                    cwd=ROOT, check=True)
     shutil.copy(ROOT / APP_APK, APKS[WITH])
+    shutil.copy(ROOT / RUNNER_OUTPUT, TESTS_APK)
+    record_build(token, major)
 
 
 class Device:
@@ -68,6 +89,24 @@ class Device:
         if self.run("get-serialno") != self.serial:
             sys.exit("The selected device changed.")
         self.installs = {}
+
+    def select_build(self):
+        try:
+            record = json.loads((BUILDS / "apks.json").read_text())
+            token, major, hashes = record["token"], record["major"], record["hashes"]
+            if not re.fullmatch("[0-9a-f]{32}", token) or type(major) is not int or not 0 < major < 2**31:
+                raise ValueError
+            for apk in [*APKS.values(), TESTS_APK]:
+                with apk.open("rb") as source:
+                    if hashes[apk.name] != digest(source):
+                        raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            sys.exit("Missing or mismatched comparison APKs. Run again without --no-build.")
+        self.app = f"{APP}.comparison{token}"
+        self.tests = f"{self.app}.baselineprofile"
+        self.major = major
+        self.hashes = hashes
+        self.require_absent(APP, TESTS, self.app, self.tests)
 
     def run(self, *args, stdin=None):
         done = subprocess.run(self.adb + list(args), capture_output=True, text=True, stdin=stdin)
@@ -115,13 +154,15 @@ class Device:
     def installed(self, package, apk):
         # -R closes the race between the check and Android accepting the install.
         # Stream the APK and capture its path in that same device shell.
-        flags = "-R -t" if package == TESTS else "-R"
+        if package not in (self.app, self.tests):
+            sys.exit("Refusing to manage a package outside this comparison.")
+        flags = "-R -t" if package == self.tests else "-R"
         with apk.open("rb") as source:
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                digest.update(chunk)
+            checksum = digest(source)
+            if self.hashes.get(apk.name) != checksum:
+                sys.exit("Comparison APK changed during measurement.")
             source.seek(0)
-            self.require_absent(package)
+            self.require_absent(APP, TESTS, package)
             size = os.fstat(source.fileno()).st_size
             reply = self.shell(f"pm install {flags} -S {size} && installed=$(pm path {package}) && "
                                'echo "$installed" && sha256sum "${installed#package:}"', stdin=source)
@@ -129,8 +170,12 @@ class Device:
         if len(lines) != 3 or lines[0] != "Success" or not lines[1].startswith("package:/"):
             sys.exit(f"Could not verify installation of {package}: {reply}")
         path = lines[1]
-        if lines[2].split()[:1] != [digest.hexdigest()]:
+        if lines[2].split()[:1] != [checksum]:
             sys.exit(f"Installed APK differs from {apk}.")
+        listing = self.shell(f"pm list packages --show-versioncode {package}")
+        codes = re.findall(rf"^package:{re.escape(package)} versionCode:([0-9]+)$", listing, re.MULTILINE)
+        if len(codes) != 1 or int(codes[0]) >> 32 != self.major:
+            sys.exit(f"Could not verify the comparison version of {package}.")
         self.installs[package] = path
         try:
             yield
@@ -138,7 +183,10 @@ class Device:
             # Check this package independently so a lost app never prevents
             # cleanup of our own test runner (or vice versa).
             del self.installs[package]
-            if self.device_shell(f'[ "$(pm path {package} </dev/null)" = {shlex.quote(path)} ] && pm uninstall {package}') != "Success":
+            # A replacement can land after pm path. Package Manager must
+            # enforce the version itself, even within a single remote shell.
+            guard = f'[ "$(pm path {package} </dev/null)" = {shlex.quote(path)} ]'
+            if self.device_shell(f"{guard} && pm uninstall --versionCode {codes[0]} {package}") != "Success":
                 sys.exit(f"Could not safely remove {package}.")
 
     def settings(self):
@@ -183,19 +231,20 @@ class Device:
 
     def measure(self, apk):
         """One run of both tests on a fresh install of `apk`: every value by metric, or None if it failed."""
-        with self.installed(APP, apk):
+        with self.installed(self.app, apk):
             return self.instrument()
 
     def instrument(self):
-        self.shell(f"rm -f {RESULTS}/{TESTS}-benchmarkData.json")
+        report_path = f"/sdcard/Android/media/{self.tests}/{self.tests}-benchmarkData.json"
+        self.shell(f"rm -f {report_path}")
         # Benchmark refuses an emulator, whose times are no phone's, unless told to go on.
         suppress = "-e androidx.benchmark.suppressErrors EMULATOR" if self.is_emulator else ""
         said = self.shell(f"am instrument -w -e class {TESTS}.FirstMinutesBenchmark {suppress} "
-                          f"{TESTS}/androidx.test.runner.AndroidJUnitRunner || :")
+                          f"{self.tests}/androidx.test.runner.AndroidJUnitRunner || :")
         if "OK (2 tests)" not in said:
             print(said[-3000:], file=sys.stderr)
             return None
-        report = json.loads(self.shell(f"cat {RESULTS}/{TESTS}-benchmarkData.json"))
+        report = json.loads(self.shell(f"cat {report_path}"))
         values = {}
         for test in report["benchmarks"]:
             for metric, result in test["metrics"].items():
@@ -228,8 +277,8 @@ def main():
     with device.session():
         if not options.no_build:
             build()
-        device.require_absent(APP, TESTS)
-        with device.preserve_settings(), device.installed(TESTS, ROOT / TESTS_APK):
+        device.select_build()
+        with device.preserve_settings(), device.installed(device.tests, TESTS_APK):
             compare(device, options.rounds, report)
 
 
