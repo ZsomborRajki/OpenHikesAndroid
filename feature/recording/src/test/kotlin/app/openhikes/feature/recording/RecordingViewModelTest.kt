@@ -306,7 +306,74 @@ class RecordingViewModelTest {
         val entryCoordinator = RecordingEntryCoordinator()
         // The link queues its question before the screen opens, ahead of the shell's recovery.
         entryCoordinator.requestStopQuestion()
-        val viewModel = RecordingViewModel(
+        val viewModel = coldLaunchViewModel(controller, entryCoordinator)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+
+            assertThat(controller.state.value.sessionId).isEqualTo("rec-cold")
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            assertThat(entryCoordinator.pendingStopQuestion.value).isFalse()
+            assertThat(controller.discardCount).isEqualTo(0)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aStopQuestionWaitsForRecoveryAlreadyStartedByTheShell() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val controller = FakeRecordingController().apply {
+            recoverGate = gate
+            holdsKeepsakesForStop = true
+            sessionRecoveredAtLaunch = RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "restored")
+        }
+        val entryCoordinator = RecordingEntryCoordinator()
+        entryCoordinator.requestStopQuestion()
+        launch { controller.recoverOpenSession() }
+        runCurrent()
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECOVERING)
+
+        coldLaunchViewModel(controller, entryCoordinator).uiState.test {
+            runCurrent()
+            assertThat(entryCoordinator.pendingStopQuestion.value).isTrue()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            assertThat(entryCoordinator.pendingStopQuestion.value).isFalse()
+            assertThat(controller.recoverCount).isEqualTo(1)
+            assertThat(controller.state.value.sessionId).isEqualTo("restored")
+            assertThat(controller.discardCount).isEqualTo(0)
+            assertThat(controller.stopCount).isEqualTo(0)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aStopQuestionExpiresWhenRecoveryFindsNoRecording() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val controller = FakeRecordingController().apply { recoverGate = gate }
+        val entryCoordinator = RecordingEntryCoordinator()
+        entryCoordinator.requestStopQuestion()
+        launch { controller.recoverOpenSession() }
+        runCurrent()
+
+        coldLaunchViewModel(controller, entryCoordinator).uiState.test {
+            runCurrent()
+            assertThat(entryCoordinator.pendingStopQuestion.value).isTrue()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertThat(entryCoordinator.pendingStopQuestion.value).isFalse()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+            assertThat(controller.recoverCount).isEqualTo(1)
+            assertThat(expectMostRecentItem().stopDialogStep).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun coldLaunchViewModel(controller: FakeRecordingController, entryCoordinator: RecordingEntryCoordinator) =
+        RecordingViewModel(
             recordingController = controller,
             photoPinWords = EnglishPhotoPinWords,
             appReviewPrompt = FakeAppReviewPrompt(),
@@ -323,17 +390,6 @@ class RecordingViewModelTest {
             motionSensorAccess = FakeMotionSensorAccess(),
             savedState = SavedStateHandle()
         )
-
-        viewModel.uiState.test {
-            advanceUntilIdle()
-
-            assertThat(controller.state.value.sessionId).isEqualTo("rec-cold")
-            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
-            assertThat(entryCoordinator.pendingStopQuestion.value).isFalse()
-            assertThat(controller.discardCount).isEqualTo(0)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
 
     @Test
     fun stopQuestionFromAnExportedLinkAsksButNeverEndsARecordingByItself() = runTest {

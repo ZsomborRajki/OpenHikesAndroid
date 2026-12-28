@@ -285,6 +285,8 @@ class RecordingViewModel @Inject constructor(
             current.phase == RecordingPhase.IDLE &&
             current.sessionId == null
         if (awaitsRecovery) recordingController.recoverOpenSession()
+        // The shell may already be reading the journal when this screen opens.
+        recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
     }
 
     override fun onCleared() {
