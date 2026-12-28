@@ -31,9 +31,10 @@ interface LibraryArchiveFileIo {
      * Opens [uriString] for writing from the start and hands the stream to [block]. Returns once what
      * was written is stored, as far as the provider lets the app find out; what a [block] that throws
      * has written is not stored first. A [DocumentStillOpenException] means that the document must not
-     * be deleted.
+     * be deleted. Only a document [listedEmpty] by [describe] may be opened without truncation,
+     * after checking that it is still empty.
      */
-    suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T
+    suspend fun <T> write(uriString: String, listedEmpty: Boolean = false, block: suspend (OutputStream) -> T): T
 
     /** Opens [uriString] for reading and hands the stream to [block]. */
     suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T
@@ -60,8 +61,8 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val documents: ExportDocumentWriter
 ) : LibraryArchiveFileIo {
-    override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T =
-        documents.replace(uriString, orWithoutTruncating = true, block)
+    override suspend fun <T> write(uriString: String, listedEmpty: Boolean, block: suspend (OutputStream) -> T): T =
+        documents.replace(uriString, listedEmpty, block)
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T = withContext(ioDispatcher) {
         val document = askProvider { context.contentResolver.openInputStream(uriString.toUri()) }

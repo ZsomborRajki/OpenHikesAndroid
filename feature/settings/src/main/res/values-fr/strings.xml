@@ -154,7 +154,7 @@
         <item quantity="other">%d photos dans cette sauvegarde n’étaient pas des images valides.</item>
     </plurals>
     <string name="settings_restore_photos_incomplete_guidance">Les détails des randonnées et les emplacements des photos ont été enregistrés sans ces fichiers image. Avant de remplacer votre ancien téléphone, enregistrez-en des copies des photos manquantes ou illisibles — une nouvelle restauration ignore les randonnées déjà sur ce téléphone sauf si vous les supprimez d’abord.</string>
-    <string name="settings_backup_error_write">Impossible d’enregistrer la sauvegarde. Vérifiez que l’emplacement choisi a de la place, puis réessayez.</string>
+    <string name="settings_backup_error_write">Impossible d’enregistrer la sauvegarde. Vérifiez qu’il reste assez de place et essayez d’enregistrer la sauvegarde dans un nouveau fichier.</string>
     <string name="settings_backup_error_too_large">Votre bibliothèque est trop volumineuse pour être sauvegardée en un seul fichier. Enregistrez certaines randonnées séparément depuis leur page ou supprimez celles dont vous n’avez pas besoin, puis réessayez.</string>
     <string name="settings_backup_error_unreadable_route">Impossible de sauvegarder votre bibliothèque, car l’une de vos randonnées enregistrées, « %1$s », comporte un itinéraire endommagé. Vos randonnées enregistrées n’ont pas été modifiées. Enregistrez les randonnées intactes depuis leur page ou supprimez celle qui est endommagée, puis réessayez.</string>
     <string name="settings_backup_error_no_file_picker">Impossible d’ouvrir le sélecteur de fichiers. Il est peut-être désactivé sur ce téléphone. Rien n’a été sauvegardé.</string>

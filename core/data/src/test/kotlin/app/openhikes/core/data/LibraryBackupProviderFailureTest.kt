@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FilterOutputStream
 import java.util.concurrent.Executor
+import java.util.zip.ZipFile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -84,6 +85,60 @@ class LibraryBackupProviderFailureTest {
         assertThat(phone.restore()).isEqualTo(NOTHING_NEW)
     }
 
+    @Test
+    fun aProviderThatCannotTruncateCannotReplaceAnOlderBackupWithAShorterOrEmptyOne() = runTest {
+        writeTwoHikes()
+        val older = document.readBytes()
+        provider.keepsTailOnPlainWrite = true
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        val phone = launchApp()
+        for (count in 0..1) {
+            if (count == 1) phone.importHike()
+            for (size in listOf(document.length(), null, -1L, 0L)) {
+                provider.listed = "My Hikes.zip" to size
+                provider.calls.clear()
+
+                assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+                assertThat(provider.calls).containsNoneOf("w", "delete")
+                assertThat(document.readBytes()).isEqualTo(older)
+                assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
+            }
+        }
+        provider.document = temp.newFile()
+        provider.listed = "New backup.zip" to 0L
+        assertThat(phone.backUp()).isEqualTo(BACKED_UP_ONE)
+        assertThat(hikeEntries()).containsExactly("hikes/1/hike.json")
+    }
+
+    @Test
+    fun aTruncatingReplacementLeavesOnlyTheNewHikesEvenWhenThereAreNone() = runTest {
+        writeTwoHikes()
+        val phone = launchApp()
+        phone.importHike()
+        provider.listed = "My Hikes.zip" to document.length()
+
+        assertThat(phone.backUp()).isEqualTo(BACKED_UP_ONE)
+        assertThat(hikeEntries()).containsExactly("hikes/1/hike.json")
+
+        provider.listed = "My Hikes.zip" to document.length()
+        assertThat(launchApp().backUp()).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 0, photoCount = 0))
+        assertThat(hikeEntries()).isEmpty()
+    }
+
+    private suspend fun TestScope.writeTwoHikes() {
+        val source = launchApp()
+        source.importHike()
+        source.repository.importGpxBytes(TestFixtures.thumseeWalkThenDriveGpxBytes(), "Second.gpx")
+        assertThat(source.backUp()).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 2, photoCount = 0))
+        assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
+    }
+
+    // Read the central directory independently of the app’s streaming reader.
+    private fun hikeEntries(): List<String> = ZipFile(checkNotNull(provider.document)).use { zip ->
+        zip.entries().asSequence().map { it.name }.filter { it.endsWith("/hike.json") }.toList()
+    }
+
     /** Nothing can cancel the cleanup, so a provider slow to answer there would hold up the next backup too. */
     @Test
     fun theCleanupAsksNothingMoreAboutAFileAlreadyListedAsHoldingSomething() = runTest {
@@ -95,7 +150,7 @@ class LibraryBackupProviderFailureTest {
 
         assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
 
-        assertThat(provider.calls).containsExactly("query", "wt", "w").inOrder()
+        assertThat(provider.calls).containsExactly("query", "wt").inOrder()
         assertThat(document.readText()).isEqualTo("An older backup")
         assertSaysNothingAtLaunch()
     }

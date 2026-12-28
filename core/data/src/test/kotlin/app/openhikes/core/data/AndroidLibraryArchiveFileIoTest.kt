@@ -171,11 +171,24 @@ class AndroidLibraryArchiveFileIoTest {
             provider.calls.clear()
             provider.onCall = { mode -> if (mode == "wt") throw failure }
 
-            fileIo().write(URI) { it.write(BYTES) }
+            fileIo().write(URI, listedEmpty = true) { it.write(BYTES) }
 
-            assertThat(provider.calls).containsExactly("wt", "w").inOrder()
+            assertThat(provider.calls).containsExactly("wt", "r", "w").inOrder()
             assertThat(document.readBytes()).isEqualTo(BYTES)
         }
+    }
+
+    @Test
+    fun aZeroSizeListingAloneDoesNotAllowPlainWriteWhenTheDocumentCannotBeRead() = runTest {
+        val document = temp.newFile().apply { writeBytes(BYTES) }
+        provider.document = document
+        provider.onCall = { mode -> if (mode == "wt" || mode == "r") throw UnsupportedOperationException() }
+
+        val failure = failureOf { write(URI, listedEmpty = true) { error("Not opened") } }
+
+        assertThat(failure).isInstanceOf(IOException::class.java)
+        assertThat(provider.calls).containsExactly("wt", "r").inOrder()
+        assertThat(document.readBytes()).isEqualTo(BYTES)
     }
 
     @Test

@@ -52,7 +52,7 @@ internal class LibraryBackupWriter(
                 val document = fileIo.describe(uriString)
                 holdsSomething = document.holdsSomething == true
                 writeOnRecord(document, onProgress) { block ->
-                    fileIo.write(uriString) { output ->
+                    fileIo.write(uriString, listedEmpty = document.holdsSomething == false) { output ->
                         opened = true
                         val written = block(output)
                         if (written !is LibraryBackupOutcome.BackedUp) {

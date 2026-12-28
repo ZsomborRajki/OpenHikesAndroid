@@ -100,17 +100,19 @@ internal class ExportDocumentWriter(
      * earlier write holds the document, and once this one's provider takes too long.
      *
      * A provider may implement plain "w" without truncating the old contents, so that mode is tried
-     * only when [orWithoutTruncating] allows it, after the provider refused the other.
+     * only for a backup whose provider reported zero bytes ([documentListedEmpty]). The listing
+     * may be stale by the time the backup is ready. Check for EOF while holding the document before
+     * falling back to "w", or an older ZIP directory and its hikes could survive a shorter write.
      */
     suspend fun <T> replace(
         uriString: String,
-        orWithoutTruncating: Boolean = false,
+        documentListedEmpty: Boolean = false,
         block: suspend (OutputStream) -> T
     ): T = withContext(ioDispatcher) {
         val uri = uriString.toUri()
         if (!held.add(uri)) throw DocumentStillOpenException("An earlier write still holds the document")
         val document = try {
-            openToReplace(uri, orWithoutTruncating)
+            openToReplace(uri, documentListedEmpty)
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
             held -= uri
             throw failure
@@ -172,10 +174,11 @@ internal class ExportDocumentWriter(
         deleteEmptyDocument(uriString.toUri())
     }
 
-    private fun openToReplace(uri: Uri, orWithoutTruncating: Boolean): OutputStream = try {
+    private fun openToReplace(uri: Uri, documentListedEmpty: Boolean): OutputStream = try {
         open(uri, "wt")
     } catch (refused: IOException) {
-        if (orWithoutTruncating) open(uri, "w") else throw refused
+        if (!documentListedEmpty || !isEmptyDocument(uri)) throw refused
+        open(uri, "w")
     }
 
     private fun open(uri: Uri, mode: String): OutputStream =
@@ -183,11 +186,11 @@ internal class ExportDocumentWriter(
             ?: throw IOException("Unable to open the document for writing")
 
     private fun deleteEmptyDocument(uri: Uri) {
-        if (uri in held) return
-        val empty = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.read() == -1 }
-        }.getOrNull() == true
-        if (empty) delete(uri)
+        if (uri !in held && runCatching { isEmptyDocument(uri) }.getOrDefault(false)) delete(uri)
+    }
+
+    private fun isEmptyDocument(uri: Uri): Boolean = askProvider {
+        context.contentResolver.openInputStream(uri)?.use { it.read() == -1 } == true
     }
 
     private fun delete(uri: Uri) {

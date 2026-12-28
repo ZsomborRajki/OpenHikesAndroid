@@ -143,7 +143,7 @@
         <item quantity="other">%d Fotos in diesem Backup waren keine gültigen Bilder.</item>
     </plurals>
     <string name="settings_restore_photos_incomplete_guidance">Ihre Wanderdetails und Foto-Orte wurden ohne diese Bilddateien gesichert. Sichere vor dem Wechsel deines alten Telefons Kopien aller fehlenden oder unlesbaren Fotos davon – ein erneutes Wiederherstellen überspringt Wanderungen, die schon auf diesem Telefon sind, sofern du sie nicht vorher löschst.</string>
-    <string name="settings_backup_error_write">Das Backup konnte nicht gesichert werden. Prüfe, ob am gewählten Ort Platz ist, und versuche es erneut.</string>
+    <string name="settings_backup_error_write">Das Backup konnte nicht gesichert werden. Prüfe, ob genug Speicherplatz frei ist, und versuche, das Backup in einer neuen Datei zu sichern.</string>
     <string name="settings_backup_error_too_large">Deine Bibliothek ist zu groß, um sie in einer Datei zu sichern. Speichere einzelne Wanderungen über ihre Seiten oder entferne nicht benötigte Wanderungen und versuche es erneut.</string>
     <string name="settings_backup_error_unreadable_route">Deine Bibliothek konnte nicht gesichert werden, da eine deiner gespeicherten Wanderungen, „%1$s“, eine beschädigte Route hat. Deine gespeicherten Wanderungen wurden nicht verändert. Speichere intakte Wanderungen über ihre Seiten oder entferne die beschädigte Wanderung und versuche es erneut.</string>
     <string name="settings_backup_error_no_file_picker">Die Dateiauswahl konnte nicht geöffnet werden. Sie ist auf diesem Telefon möglicherweise deaktiviert. Es wurde nichts gesichert.</string>

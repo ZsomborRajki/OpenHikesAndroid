@@ -154,7 +154,7 @@
         <item quantity="other">%d fotografija u ovoj sigurnosnoj kopiji nije bilo valjanih slika.</item>
     </plurals>
     <string name="settings_restore_photos_incomplete_guidance">Podaci o turama i mjesta fotografija ipak su spremljeni bez tih slikovnih datoteka. Prije nego što zamijenite stari telefon, spremite s njega kopije fotografija koje nedostaju ili se ne mogu pročitati — ponovno vraćanje preskače ture koje su već na ovom telefonu ako ih najprije ne obrišete.</string>
-    <string name="settings_backup_error_write">Sigurnosnu kopiju nije moguće spremiti. Provjerite ima li odabrano mjesto prostora pa pokušajte ponovno.</string>
+    <string name="settings_backup_error_write">Sigurnosnu kopiju nije moguće spremiti. Provjerite ima li dovoljno prostora i pokušajte spremiti kopiju u novu datoteku.</string>
     <string name="settings_backup_error_too_large">Vaša biblioteka je prevelika za sigurnosnu kopiju u jednoj datoteci. Spremite pojedinačne ture s njihovih stranica ili uklonite ture koje vam ne trebaju pa pokušajte ponovno.</string>
     <string name="settings_backup_error_unreadable_route">Nije moguće izraditi sigurnosnu kopiju biblioteke jer jedna od vaših spremljenih tura, “%1$s”, ima oštećenu rutu. Vaše spremljene ture ostale su netaknute. Spremite ispravne ture s njihovih stranica ili uklonite oštećenu turu pa pokušajte ponovno.</string>
     <string name="settings_backup_error_no_file_picker">Birač datoteka nije moguće otvoriti. Možda je isključen na ovom telefonu. Sigurnosna kopija nije izrađena.</string>

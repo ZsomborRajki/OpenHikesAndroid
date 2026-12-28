@@ -154,7 +154,7 @@
         <item quantity="other">%d foto in questo backup non erano immagini valide.</item>
     </plurals>
     <string name="settings_restore_photos_incomplete_guidance">I dettagli delle escursioni e i luoghi delle foto sono stati salvati senza questi file immagine. Prima di sostituire il vecchio telefono, salva da lì una copia delle foto mancanti o illeggibili: ripristinare di nuovo salta le escursioni già presenti su questo telefono, a meno che non le elimini prima.</string>
-    <string name="settings_backup_error_write">Impossibile salvare il backup. Verifica che la posizione scelta abbia spazio, poi riprova.</string>
+    <string name="settings_backup_error_write">Impossibile salvare il backup. Verifica che ci sia spazio sufficiente e prova a salvare il backup in un nuovo file.</string>
     <string name="settings_backup_error_too_large">La tua libreria è troppo grande per salvarla in un unico backup. Salva le singole escursioni dalle rispettive pagine o rimuovi quelle che non ti servono, poi riprova.</string>
     <string name="settings_backup_error_unreadable_route">Impossibile eseguire il backup della libreria perché una delle escursioni salvate, «%1$s», ha un percorso danneggiato. Le escursioni salvate non sono state toccate. Salva le escursioni integre dalle rispettive pagine o rimuovi quella danneggiata, poi riprova.</string>
     <string name="settings_backup_error_no_file_picker">Impossibile aprire il selettore di file. Potrebbe essere disattivato su questo telefono. Non è stato creato alcun backup.</string>
