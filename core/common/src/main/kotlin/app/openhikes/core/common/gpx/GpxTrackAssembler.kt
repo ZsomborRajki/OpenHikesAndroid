@@ -2,7 +2,6 @@ package app.openhikes.core.common.gpx
 
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
-import app.openhikes.core.common.places.CommonsLicense
 import app.openhikes.core.model.GpxFileContents
 import app.openhikes.core.model.GpxFileTrack
 import app.openhikes.core.model.GpxPhotoWaypoint
@@ -14,10 +13,6 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailPlaceOsm
 
 internal object GpxTrackAssembler {
-    private const val CREDIT_AUTHOR_PREFIX = "Photo by "
-    private const val CREDIT_LICENSE_PREFIX = "Photo · "
-    private const val CREDIT_SEPARATOR = " · "
-
     fun buildSingleTrack(
         document: ParsedGpxDocument,
         words: ContainerWords,
@@ -132,7 +127,7 @@ internal object GpxTrackAssembler {
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
         if (!GpxWaypointKind.isPhotograph(raw) || !raw.isTimed) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
-            val (author, license) = photoCredit(raw)
+            val (author, license) = GpxPhotoCredit.read(raw)
             GpxPhotoWaypoint(
                 coordinate = point.coordinate,
                 capturedAtEpochMillis = raw.timestampEpochMillis,
@@ -141,26 +136,6 @@ internal object GpxTrackAssembler {
                 licenseName = BoundedText.bounded(license, TextBound.CREDIT),
                 archiveHref = raw.firstRelativeLinkHref
             )
-        }
-    }
-
-    /**
-     * Only the last dot can introduce a license. OpenHikes writes a source link with a license,
-     * but older files can also name a Commons license without a link. Recognize even restricted
-     * variants here so archive restore can reject a credit it cannot keep.
-     */
-    private fun photoCredit(raw: RawGpxPoint): Pair<String?, String?> {
-        val note = raw.note.orEmpty().trim()
-        return when {
-            note.startsWith(CREDIT_LICENSE_PREFIX) -> null to note.removePrefix(CREDIT_LICENSE_PREFIX)
-            note.startsWith(CREDIT_AUTHOR_PREFIX) -> {
-                val byline = note.removePrefix(CREDIT_AUTHOR_PREFIX)
-                val suffix = byline.substringAfterLast(CREDIT_SEPARATOR, "").trim()
-                val licensed = suffix.isNotEmpty() &&
-                    (raw.firstHttpsLinkHref != null || CommonsLicense.recognizes(suffix))
-                if (licensed) byline.substringBeforeLast(CREDIT_SEPARATOR) to suffix else byline to null
-            }
-            else -> null to null
         }
     }
 

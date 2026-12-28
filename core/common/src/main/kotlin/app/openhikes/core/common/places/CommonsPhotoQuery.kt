@@ -141,11 +141,10 @@ object CommonsLicense {
     private val acceptedPrefixes = listOf("CC BY", "CC0", "Public domain")
     private val refusedClauses = listOf("-NC", "-ND")
 
-    internal fun recognizes(name: String): Boolean = acceptedPrefixes.any { name.startsWith(it) }
-
     fun accepted(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
-        val allowed = recognizes(trimmed) && refusedClauses.none { trimmed.contains(it) }
+        val allowed = acceptedPrefixes.any { trimmed.startsWith(it) } &&
+            refusedClauses.none { trimmed.contains(it) }
         return if (allowed) trimmed else null
     }
 }

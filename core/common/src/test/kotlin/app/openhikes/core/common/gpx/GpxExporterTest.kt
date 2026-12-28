@@ -1,8 +1,11 @@
 package app.openhikes.core.common.gpx
 
+import app.openhikes.core.common.photos.ArchivedPhotoCredit
+import app.openhikes.core.common.photos.HikeArchiveCredits
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
+import app.openhikes.core.model.GpxPhotoWaypoint
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
@@ -107,22 +110,75 @@ class GpxExporterTest {
     }
 
     @Test
-    fun readsLegacyCreditsWithoutSourceLinksIncludingRestrictedLicenses() {
+    fun roundTripsBylinesEndingInLicenseWordsWithoutInventingLicenses() {
+        val sample = samplePausedHikeWithSpecialChars()
+        val authors = listOf(
+            "Ridge Club · CC BY Policy Team",
+            "Ridge Club · CC0",
+            "Ridge Club · CC BY-SA 4.0",
+            "Ridge Club · All rights reserved"
+        )
+        val photos = authors.mapIndexed { index, author ->
+            HikePhoto(
+                id = "team-$index",
+                hikeId = sample.id,
+                capturedAtEpochMillis = sample.dateEpochMillis + index,
+                coordinate = GeoCoordinate(47.7185, 12.8318),
+                importedAuthorName = author
+            )
+        }
+        val xml = GpxExporter.exportXml(sample.copy(photos = photos))
+        val track = (GpxParser.parseSingle(xml.encodeToByteArray()) as GpxParseResult.Success).value
+
+        assertThat(track.photos.map { it.authorName }).containsExactlyElementsIn(authors).inOrder()
+        assertThat(track.photos.mapNotNull { it.licenseName }).isEmpty()
+    }
+
+    @Test
+    fun legacyBylinesNeedACompleteLicenseOrACommonsFilePage() {
+        val unrelated = "https://example.org/wiki/File:Team.jpg"
+        for (suffix in listOf("Photo Team", "CC BY Policy Team", "Public domain group", "CC0 Club")) {
+            val author = "Ridge Club · $suffix"
+            val photo = legacyPhoto(author, unrelated)
+            assertThat(photo.authorName).isEqualTo(author)
+            assertThat(photo.licenseName).isNull()
+            assertThat(photo.sourceUrl).isEqualTo(unrelated)
+        }
+        for (label in listOf("CC BY-SA 4.0 International", "CC BY 3.0 Unported", "Public domain", "CC0 1.0")) {
+            assertThat(legacyPhoto("Ridge Club · $label").licenseName).isEqualTo(label)
+        }
+        val commons = "https://commons.wikimedia.org/wiki/File:Team.jpg"
+        val photo = legacyPhoto("Ridge Club · Photo Team · GFDL", commons)
+        assertThat(photo.authorName).isEqualTo("Ridge Club · Photo Team")
+        assertThat(photo.licenseName).isEqualTo("GFDL")
+    }
+
+    @Test
+    fun legacyRestrictionsWithoutSourceLinksStillPreventUncreditedRestore() {
+        for (label in listOf("CC BY-NC 4.0", "CC BY-ND 3.0", "CC BY-NC-ND 4.0", "All rights reserved")) {
+            val photo = legacyPhoto("Ridge Club · Photo Team · $label")
+            assertThat(photo.authorName).isEqualTo("Ridge Club · Photo Team")
+            assertThat(photo.licenseName).isEqualTo(label)
+            assertThat(photo.archiveHref).isEqualTo("Photos/photo-1.jpeg")
+            assertThat(HikeArchiveCredits.credit(photo.authorName, photo.licenseName, null, photo.sourceUrl))
+                .isEqualTo(ArchivedPhotoCredit.Unusable)
+        }
+    }
+
+    private fun legacyPhoto(byline: String, source: String? = null): GpxPhotoWaypoint {
+        val link = source?.let { """<link href="$it"/>""" }.orEmpty()
         val xml = """
             <gpx>
               <wpt lat="47.7185" lon="12.8318">
-                <time>2026-01-01T08:01:00Z</time><sym>Photo</sym>
-                <desc>Photo by Ridge Club · Photo Team · CC BY-NC 4.0</desc>
-                <link href="Photos/photo-1.jpeg"/>
+                <time>2026-01-01T08:01:00Z</time><name>Photo</name>
+                <desc>Photo by $byline</desc>
+                <link href="Photos/photo-1.jpeg"/>$link<sym>Photo</sym>
               </wpt>
               <trk><trkseg><trkpt lat="47.7184" lon="12.8317"/><trkpt lat="47.7192" lon="12.8308"/></trkseg></trk>
             </gpx>
         """.trimIndent()
         val track = (GpxParser.parseSingle(xml.encodeToByteArray()) as GpxParseResult.Success).value
-        val photo = track.photos.single()
-        assertThat(photo.authorName).isEqualTo("Ridge Club · Photo Team")
-        assertThat(photo.licenseName).isEqualTo("CC BY-NC 4.0")
-        assertThat(photo.archiveHref).isEqualTo("Photos/photo-1.jpeg")
+        return track.photos.single()
     }
 
     private fun samplePausedHikeWithSpecialChars(): Hike = Hike(
