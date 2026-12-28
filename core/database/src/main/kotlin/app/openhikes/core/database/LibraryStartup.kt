@@ -73,24 +73,32 @@ internal class LibraryStartup(
     }
 
     /**
-     * In TRUNCATE mode a killed CREATE can leave a single unsynced journal header. Its first
-     * twelve bytes (magic and record count) are zero, followed by a random checksum seed, the
-     * original page count, sector size and page size, in big endian. Never ignore page records.
+     * A killed first CREATE can leave one journal header, even after SQLite syncs it but
+     * before it writes the main file. The unsynced prefix is all zeros. With SQLite's magic,
+     * a count of 0xffffffff means read to EOF, so it too is empty only for exactly one header
+     * sector. Never ignore original pages or a record following the header.
      */
     private fun File.isInitialHeader(): Boolean = DataInputStream(inputStream()).use { input ->
-        val magic = input.readLong()
+        val magic = input.readLong().toULong()
         val records = input.readInt()
         input.readInt() // checksum seed
         val originalPages = input.readInt()
         val sector = input.readInt()
         val page = input.readInt()
-        val empty = magic == 0L && records == 0 && originalPages == 0
-        empty && sector.isBlockSize() && page.isBlockSize() && length() == sector.toLong()
+        val noRecords = when (magic) {
+            0uL -> records == 0
+            JOURNAL_MAGIC -> records == 0 || records == READ_TO_EOF
+            else -> false
+        }
+        val singleHeader = sector.isBlockSize() && page.isBlockSize() && length() == sector.toLong()
+        noRecords && originalPages == 0 && singleHeader
     }
 
     private fun Int.isBlockSize(): Boolean = this in BLOCK_SIZES && countOneBits() == 1
 
     private companion object {
+        const val JOURNAL_MAGIC = 0xd9d505f920a163d7uL
+        const val READ_TO_EOF = -1
         val BLOCK_SIZES = 512..65_536
     }
 }

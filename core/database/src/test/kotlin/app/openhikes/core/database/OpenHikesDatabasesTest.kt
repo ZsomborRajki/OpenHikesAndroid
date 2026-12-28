@@ -82,8 +82,22 @@ class OpenHikesDatabasesTest {
 
     @Test
     fun killedFirstSchemaTransactionCanFinishWithItsEmptyTruncateJournal() = runTest {
+        assertFirstCreationFinishes(firstJournal())
+    }
+
+    @Test
+    fun killedFirstCommitCanFinishAfterSyncingItsJournalHeader() = runTest {
+        assertFirstCreationFinishes(syncedJournal(records = 0))
+    }
+
+    @Test
+    fun killedFirstCommitCanFinishWithAReadToEofHeaderAndNoRecords() = runTest {
+        assertFirstCreationFinishes(syncedJournal(records = -1))
+    }
+
+    private suspend fun TestScope.assertFirstCreationFinishes(header: ByteArray) {
         check(portableFile.createNewFile())
-        File(portableFile.path + "-journal").writeBytes(firstJournal())
+        File(portableFile.path + "-journal").writeBytes(header)
 
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
@@ -94,17 +108,29 @@ class OpenHikesDatabasesTest {
     }
 
     @Test
-    fun aJournalWithPreviousPagesIsNotAnInterruptedFirstCreation() = runTest {
+    fun previousPagesRecordsAndMalformedJournalsAreKept() = runTest {
         check(portableFile.createNewFile())
         val journal = File(portableFile.path + "-journal")
-        val previous = ByteBuffer.wrap(firstJournal()).putInt(16, 5).array()
-        journal.writeBytes(previous)
+        val cases = listOf(
+            ByteBuffer.wrap(firstJournal()).putInt(16, 5).array(),
+            ByteBuffer.wrap(syncedJournal(-1)).putInt(16, 5).array(),
+            ByteBuffer.wrap(firstJournal()).putInt(8, -1).array(),
+            ByteBuffer.wrap(syncedJournal(0)).putLong(0, 1L).array(),
+            syncedJournal(1),
+            syncedJournal(-2),
+            syncedJournal(-1) + ByteArray(4104),
+            syncedJournal(0).copyOf(512)
+        )
+        for (previous in cases) {
+            journal.writeBytes(previous)
+            val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
-        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
-
-        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
-        assertThat(library.storage.canRecoverCorruption()).isTrue()
-        assertThat(journal.readBytes()).isEqualTo(previous)
+            assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+            assertThat(library.storage.canRecoverCorruption()).isTrue()
+            closeAll()
+            assertThat(journal.readBytes()).isEqualTo(previous)
+            assertThat(portableFile.readBytes()).isEmpty()
+        }
     }
 
     // Captured after PRAGMA journal_mode=TRUNCATE, BEGIN EXCLUSIVE, CREATE TABLE items(id INTEGER
@@ -115,6 +141,15 @@ class OpenHikesDatabasesTest {
         .putInt(24, 4096)
         .array()
 
+    // SQLite's header during COMMIT, immediately before the first write to the main database.
+    private fun syncedJournal(records: Int): ByteArray = ByteBuffer.allocate(4096)
+        .putLong(0, 0xd9d505f920a163d7uL.toLong())
+        .putInt(8, records)
+        .putInt(12, 0xbac45035.toInt())
+        .putInt(20, 4096)
+        .putInt(24, 4096)
+        .array()
+
     @Test
     fun successfulInitializationIsRememberedEvenIfBothDatabasesVanish() = runTest {
         val first = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
@@ -122,6 +157,7 @@ class OpenHikesDatabasesTest {
         closeAll()
         check(SQLiteDatabase.deleteDatabase(portableFile))
         check(SQLiteDatabase.deleteDatabase(localFile))
+        File(portableFile.path + "-journal").writeBytes(syncedJournal(0))
 
         val next = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
