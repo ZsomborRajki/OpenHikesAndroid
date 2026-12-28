@@ -320,13 +320,10 @@ class SettingsViewModel @Inject constructor(
             HealthConnectAvailability.UNAVAILABLE -> Unit
             HealthConnectAvailability.NEEDS_UPDATE -> prompt(HealthConnectPrompt.Kind.UPDATE_PROVIDER)
             HealthConnectAvailability.AVAILABLE -> viewModelScope.launch {
-                val canWrite = canWriteSessions()
-                healthConnectState.update { it.copy(canWriteSessions = canWrite) }
-                if (canWrite) {
-                    persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) {
-                        userSettingsRepository.setSavesHikesToHealthConnect(true)
-                    }
+                if (canWriteSessions()) {
+                    onHealthConnectPermissionResult(canWriteSessions = true)
                 } else {
+                    healthConnectState.update { it.copy(canWriteSessions = false) }
                     prompt(HealthConnectPrompt.Kind.REQUEST_PERMISSION)
                 }
             }
@@ -522,7 +519,12 @@ class SettingsViewModel @Inject constructor(
             val availability = healthConnectGateway.availability()
             val canWrite = availability == HealthConnectAvailability.AVAILABLE && canWriteSessions()
             healthConnectState.update {
-                it.copy(isLoaded = true, availability = availability, canWriteSessions = canWrite)
+                it.copy(
+                    isLoaded = true,
+                    availability = availability,
+                    canWriteSessions = canWrite,
+                    wasDenied = it.wasDenied && !canWrite
+                )
             }
         }
     }

@@ -80,6 +80,29 @@ internal object HealthConnectRecords {
             },
             exerciseRoute = exerciseRoute(session).takeIf { HealthConnectDataType.EXERCISE_ROUTE in types }
         )
+        records += metricsFor(session, version, types, zone)
+        return records
+    }
+
+    /** Only records actually encodable by the gateway can become new cleanup targets. */
+    fun availableRecords(session: HikeHealthSession): Set<HealthConnectDataType> = buildSet {
+        add(HealthConnectDataType.EXERCISE)
+        if (distanceMeters(session) != null) add(HealthConnectDataType.DISTANCE)
+        if (elevationGainMeters(session) != null) add(HealthConnectDataType.ELEVATION_GAINED)
+    }
+
+    /** Replace individual metrics after their exercise session has already been written. */
+    fun metricsFor(
+        session: HikeHealthSession,
+        version: Long,
+        types: Set<HealthConnectDataType>,
+        zone: ZoneId
+    ): List<Record> {
+        val start = Instant.ofEpochMilli(session.startedAtEpochMillis)
+        val end = Instant.ofEpochMilli(session.endedAtEpochMillis)
+        val startOffset = zone.rules.getOffset(start)
+        val endOffset = zone.rules.getOffset(end)
+        val records = ArrayList<Record>(2)
         distanceMeters(session)?.takeIf { HealthConnectDataType.DISTANCE in types }?.let { meters ->
             records += DistanceRecord(
                 startTime = start,
@@ -103,31 +126,13 @@ internal object HealthConnectRecords {
         return records
     }
 
-    /**
-     * The records an older write may have left that [session] no longer has, such as the climb of a
-     * line an edit left without heights, so a replacement takes them out.
-     */
-    fun staleRecordsFor(
-        session: HikeHealthSession,
-        types: Set<HealthConnectDataType>
-    ): List<Pair<KClass<out Record>, String>> = buildList {
-        if (HealthConnectDataType.DISTANCE in types && distanceMeters(session) == null) {
-            add(DistanceRecord::class to clientId(session.hikeId, DISTANCE_SUFFIX))
-        }
-        if (HealthConnectDataType.ELEVATION_GAINED in types && elevationGainMeters(session) == null) {
-            add(ElevationGainedRecord::class to clientId(session.hikeId, ELEVATION_SUFFIX))
-        }
+    /** A route disappears with its session and has no separate deletion target. */
+    fun deletionTarget(hikeId: HikeId, type: HealthConnectDataType): Pair<KClass<out Record>, String>? = when (type) {
+        HealthConnectDataType.EXERCISE -> ExerciseSessionRecord::class to clientId(hikeId)
+        HealthConnectDataType.DISTANCE -> DistanceRecord::class to clientId(hikeId, DISTANCE_SUFFIX)
+        HealthConnectDataType.ELEVATION_GAINED -> ElevationGainedRecord::class to clientId(hikeId, ELEVATION_SUFFIX)
+        HealthConnectDataType.EXERCISE_ROUTE -> null
     }
-
-    /** Every record a write for [hikeId] may have saved, of the kinds [types] allows deleting. */
-    fun allRecordsOf(hikeId: HikeId, types: Set<HealthConnectDataType>): List<Pair<KClass<out Record>, String>> =
-        buildList {
-            if (HealthConnectDataType.EXERCISE in types) add(ExerciseSessionRecord::class to clientId(hikeId))
-            if (HealthConnectDataType.DISTANCE in types) add(DistanceRecord::class to clientId(hikeId, DISTANCE_SUFFIX))
-            if (HealthConnectDataType.ELEVATION_GAINED in types) {
-                add(ElevationGainedRecord::class to clientId(hikeId, ELEVATION_SUFFIX))
-            }
-        }
 
     private fun exerciseRoute(session: HikeHealthSession): ExerciseRoute? {
         if (session.route.isEmpty()) return null

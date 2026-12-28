@@ -394,8 +394,10 @@ bound alone in `HealthConnectModule` so test graphs swap in
   their hike so a deletion can still remove the session. Every record carries a
   client record ID derived from the hike's ID and a version per filing, so a
   retry or an edit replaces the session instead of adding a second one.
-- Owed writes and removals are retried from `MainActivity.onStart`; a refusal
-  owes nothing more. The rationale `activity-alias` Health Connect requires
+- The filing tracks exercise (including its route), distance and elevation
+  gained separately. A refused first export leaves nothing owed. For records
+  already sent, `MainActivity.onStart` retries outstanding replacements and
+  removals as their write permissions return. The rationale `activity-alias` Health Connect requires
   opens the privacy policy (see *Privacy policy, terms & support page*), which
   lists exactly what a session carries.
 

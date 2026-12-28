@@ -25,16 +25,20 @@ import kotlinx.coroutines.withContext
  * part of the platform, so on OpenHikes's floor it is there unless the device or profile has none.
  *
  * Health Connect reports a refusal as a [SecurityException] and a record it will not take as an
- * [IllegalArgumentException]; neither passes, so neither is owed. Everything else it throws is IPC,
- * disk, or quota trouble that a later return to the foreground can get past.
+ * [IllegalArgumentException]. A refused insert ends the write. A refused removal stays owed, even
+ * after a successful insert, because a permission can disappear between the check and the call.
  */
 @Singleton
-internal class PlatformHealthConnectGateway @Inject constructor(
-    @ApplicationContext private val context: Context,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+internal class PlatformHealthConnectGateway internal constructor(
+    private val context: Context,
+    private val ioDispatcher: CoroutineDispatcher,
+    @Volatile private var connectedClient: HealthConnectClient?
 ) : HealthConnectGateway {
-    @Volatile
-    private var connectedClient: HealthConnectClient? = null
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(context, ioDispatcher, connectedClient = null)
 
     private val client: HealthConnectClient?
         get() = connectedClient ?: if (availability() == HealthConnectAvailability.AVAILABLE) {
@@ -75,35 +79,56 @@ internal class PlatformHealthConnectGateway @Inject constructor(
     ): HealthConnectOutcome = withContext(ioDispatcher) {
         val healthConnect = client ?: return@withContext HealthConnectOutcome.FAILED
         val records = try {
-            HealthConnectRecords.recordsFor(session, version, types, ZoneId.systemDefault())
+            val zone = ZoneId.systemDefault()
+            if (HealthConnectDataType.EXERCISE in types) {
+                HealthConnectRecords.recordsFor(session, version, types, zone)
+            } else {
+                HealthConnectRecords.metricsFor(session, version, types, zone)
+            }
         } catch (_: IllegalArgumentException) {
             return@withContext HealthConnectOutcome.REFUSED
         }
         if (records.isEmpty()) return@withContext HealthConnectOutcome.REFUSED
-        var written = call { healthConnect.insertRecords(records) }
-        if (written == HealthConnectOutcome.DONE) {
-            // A record this version no longer has (a climb trimmed away) must go too, or Health
-            // Connect keeps the old figure; the write is idempotent, so a failed cleanup stays owed.
-            for ((recordType, clientId) in HealthConnectRecords.staleRecordsFor(session, types)) {
-                val removed = call { healthConnect.deleteRecords(recordType, emptyList(), listOf(clientId)) }
-                if (removed == HealthConnectOutcome.FAILED) written = HealthConnectOutcome.FAILED
-            }
+        val written = call { healthConnect.insertRecords(records) }
+        if (written != HealthConnectOutcome.DONE) return@withContext written
+
+        // REFUSED would settle the write. Once inserted, any unfinished cleanup needs a retry.
+        val stale = types - HealthConnectRecords.availableRecords(session)
+        if (healthConnect.removeRecords(session.hikeId, stale) == HealthConnectOutcome.DONE) {
+            HealthConnectOutcome.DONE
+        } else {
+            HealthConnectOutcome.FAILED
         }
-        written
     }
 
-    override suspend fun deleteHikeSession(hikeId: HikeId, types: Set<HealthConnectDataType>): HealthConnectOutcome =
-        withContext(ioDispatcher) {
-            val healthConnect = client ?: return@withContext HealthConnectOutcome.FAILED
-            val records = HealthConnectRecords.allRecordsOf(hikeId, types)
-            if (records.isEmpty()) return@withContext HealthConnectOutcome.REFUSED
-            var outcome = HealthConnectOutcome.DONE
-            for ((recordType, clientId) in records) {
-                val deleted = call { healthConnect.deleteRecords(recordType, emptyList(), listOf(clientId)) }
-                if (deleted == HealthConnectOutcome.FAILED) outcome = HealthConnectOutcome.FAILED
+    override suspend fun deleteHikeSession(
+        hikeId: HikeId,
+        types: Set<HealthConnectDataType>,
+        onRemoved: suspend (HealthConnectDataType) -> Unit
+    ): HealthConnectOutcome = withContext(ioDispatcher) {
+        val healthConnect = client ?: return@withContext HealthConnectOutcome.FAILED
+        val targets = types - HealthConnectDataType.EXERCISE_ROUTE
+        if (targets.isEmpty()) return@withContext HealthConnectOutcome.REFUSED
+        healthConnect.removeRecords(hikeId, targets, onRemoved)
+    }
+
+    private suspend fun HealthConnectClient.removeRecords(
+        hikeId: HikeId,
+        types: Set<HealthConnectDataType>,
+        onRemoved: suspend (HealthConnectDataType) -> Unit = {}
+    ): HealthConnectOutcome {
+        var outcome = HealthConnectOutcome.DONE
+        for (type in types) {
+            val (recordType, clientId) = HealthConnectRecords.deletionTarget(hikeId, type) ?: continue
+            val removed = call { deleteRecords(recordType, emptyList(), listOf(clientId)) }
+            if (removed == HealthConnectOutcome.DONE) {
+                onRemoved(type)
+            } else if (outcome != HealthConnectOutcome.FAILED) {
+                outcome = removed
             }
-            outcome
         }
+        return outcome
+    }
 
     private suspend fun call(block: suspend () -> Unit): HealthConnectOutcome = try {
         block()
