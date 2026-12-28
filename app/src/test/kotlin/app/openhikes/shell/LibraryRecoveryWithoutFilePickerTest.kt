@@ -81,7 +81,8 @@ class LibraryRecoveryWithoutFilePickerTest {
     fun restoreLimitsAreAnnouncedWhenThePickerReturnsAnOversizedBackup() {
         assertRestoreFailure(
             LibraryBackupFailure.TOO_LARGE,
-            "This backup exceeds OpenHikes’ restore limits. Keep the original file and try a smaller, compatible backup."
+            "This backup exceeds OpenHikes’ restore limits. " +
+                "Keep the original file and try a smaller, compatible backup."
         )
     }
 
