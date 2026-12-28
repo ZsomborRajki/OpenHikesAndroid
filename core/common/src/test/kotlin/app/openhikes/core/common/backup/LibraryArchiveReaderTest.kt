@@ -152,6 +152,29 @@ class LibraryArchiveReaderTest {
     }
 
     @Test
+    fun aLaterChunkOfTheSameEntryCanExceedAFixedLimitAfterSpaceRunsOut() {
+        val payload = ByteArray(128 * 1024)
+        val oversized = LibraryArchiveReadResult.Failure(LibraryBackupFailure.TOO_LARGE)
+        val full = LibraryArchiveReadResult.Failure(LibraryBackupFailure.INSUFFICIENT_SPACE)
+
+        fun read(path: String, limits: LibraryArchiveLimits = LibraryArchiveLimits()): LibraryArchiveReadResult {
+            val staging = tempFolder.newFolder()
+            val zip = zipOf(path to payload, "next/library.json" to payload)
+            val result = LibraryArchiveReader.read(zip.inputStream(), staging, limits, stagingBudgetBytes = 1024)
+            assertThat(staging.listFiles()).isEmpty()
+            return result
+        }
+
+        assertThat(read("library.json")).isEqualTo(oversized)
+        assertThat(read("library-complete.json")).isEqualTo(oversized)
+        assertThat(read("hikes/1/hike.json", LibraryArchiveLimits(maxHikeRecordBytes = 96_000))).isEqualTo(oversized)
+        assertThat(read("hikes/1/photos/1.jpeg", LibraryArchiveLimits(maxTotalBytes = 96_000))).isEqualTo(oversized)
+        // The next entry would exceed the manifest limit, but the reader stops at the full phone.
+        assertThat(read("hikes/1/hike.json")).isEqualTo(full)
+        assertThat(read("notes/readme.txt")).isEqualTo(full)
+    }
+
+    @Test
     fun countsBytesOfSkippedEntriesSoABombHiddenInAnUnusedFileStillStops() {
         val bomb = ByteArray(1_000_000)
         val archive = zipOf(

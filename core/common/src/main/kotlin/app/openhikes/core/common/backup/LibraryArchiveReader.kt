@@ -227,28 +227,24 @@ object LibraryArchiveReader {
             copyBounded(zip, OutputStream.nullOutputStream(), Long.MAX_VALUE)
 
         /**
-         * A fixed archive bound applies on every phone. Only the separate staging budget can grow
-         * when the hiker frees space. Count every decompressed byte against both, even when skipped.
+         * Count every decompressed byte against both limits, even when skipped. After the staging
+         * budget runs out, stop writing but check the current entry for a fixed limit violation.
+         * Skipped entries have only the archive-wide limit, so never chase that up to 64 GiB.
          */
         private fun copyBounded(zip: ZipInputStream, out: OutputStream, maxBytes: Long): LibraryBackupFailure? {
             val archiveLimit = minOf(maxBytes, limits.maxTotalBytes - totalBytes)
-            val allowance = minOf(archiveLimit, stagingBudgetBytes - totalBytes)
-            var copied = 0L
-            while (true) {
+            val allowance = stagingBudgetBytes - totalBytes
+            val hasEntryLimit = maxBytes != Long.MAX_VALUE
+            var consumed = 0L
+            while (consumed <= allowance || hasEntryLimit) {
                 val read = zip.read(buffer)
                 if (read < 0) break
-                copied += read
-                if (copied > allowance) {
-                    return if (copied > archiveLimit) {
-                        LibraryBackupFailure.TOO_LARGE
-                    } else {
-                        LibraryBackupFailure.INSUFFICIENT_SPACE
-                    }
-                }
-                out.write(buffer, 0, read)
+                consumed += read
+                if (consumed > archiveLimit) return LibraryBackupFailure.TOO_LARGE
+                if (consumed <= allowance) out.write(buffer, 0, read)
             }
-            totalBytes += copied
-            return null
+            totalBytes += consumed
+            return if (consumed > allowance) LibraryBackupFailure.INSUFFICIENT_SPACE else null
         }
 
         private fun finish(): LibraryArchiveReadResult {
