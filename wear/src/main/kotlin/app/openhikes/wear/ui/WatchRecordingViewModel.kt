@@ -31,12 +31,11 @@ class WatchRecordingViewModel @Inject constructor(
     val isLocationOn: StateFlow<Boolean> = location.isLocationOnIn(viewModelScope)
 
     /**
-     * The screen came to the front: ask whether the phone records now, so a Start soon after knows
-     * without waiting, and offer the kept walks if the phone is in reach.
+     * Refresh the phone's recording state before a possible Start. Only [TrailsViewModel.onShown]
+     * offers waiting walks on app entry, since this screen can open again within the same showing.
      */
     fun onShown() {
         phone.requestReadingIfQuiet()
-        sender.send()
     }
 
     fun hasPreciseLocation(): Boolean = location.hasPreciseLocation()

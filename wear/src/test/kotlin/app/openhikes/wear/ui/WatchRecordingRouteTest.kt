@@ -2,20 +2,24 @@ package app.openhikes.wear.ui
 
 import android.Manifest
 import android.app.Application
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.HikeClock
@@ -24,6 +28,7 @@ import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkOffer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
@@ -34,12 +39,19 @@ import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.FakeRecordingServiceStarter
+import app.openhikes.wear.record.FakeWatchDistanceUnitSource
 import app.openhikes.wear.record.FakeWatchLocationSource
 import app.openhikes.wear.record.InMemoryWatchJournalStore
 import app.openhikes.wear.record.WatchRecorder
+import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
 import app.openhikes.wear.record.WatchRecordingFixtures.fixAt
+import app.openhikes.wear.surfaces.FakeInterruptedHikeSurface
+import app.openhikes.wear.surfaces.OngoingRecordingSurface
+import app.openhikes.wear.surfaces.WatchSurfacesSync
+import app.openhikes.wear.trail.InMemoryWatchMapPictureStore
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
+import app.openhikes.wear.trail.WatchTrailMapRepository
 import app.openhikes.wear.trail.WatchTrailRepository
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
@@ -63,7 +75,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
 class WatchRecordingRouteTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val scope = CoroutineScope(dispatcher)
@@ -72,6 +84,9 @@ class WatchRecordingRouteTest {
     private val outbox = InMemoryWatchWalkOutbox()
     private val link = FakeWearableMessageLink()
     private val clock = TestClock(START_MILLIS)
+    private val recordingVisible = mutableStateOf(true)
+    private lateinit var app: TrailsViewModel
+    private lateinit var recording: WatchRecordingViewModel
     private lateinit var sender: WatchWalkSender
 
     /** The hiker says no each time Android asks. */
@@ -93,12 +108,13 @@ class WatchRecordingRouteTest {
         scope.cancel()
     }
 
-    private fun viewModel(): WatchRecordingViewModel {
+    private fun show() {
         val hikeClock = HikeClock(clock)
         val phone = PhoneRecordingRepository(link, clock, scope)
         sender = WatchWalkSender(link, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, dispatcher, scope)
+        val trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, scope)
         val follow = TrailFollowController(
-            trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, scope),
+            trails = trails,
             location = location,
             tapper = {},
             service = object : FollowServiceStarter {
@@ -123,18 +139,82 @@ class WatchRecordingRouteTest {
             scope = scope
         )
         recorder.load()
-        return WatchRecordingViewModel(recorder, sender, location, phone, hikeClock)
+        recording = WatchRecordingViewModel(recorder, sender, location, phone, hikeClock)
+        val maps = WatchTrailMapRepository(link, InMemoryWatchMapPictureStore(), trails, { false }, scope)
+        val ongoing = object : OngoingRecordingSurface {
+            override fun show(active: WatchPhoneRecordingDisplay.Active, distanceUnit: DistanceUnit) = Unit
+
+            override fun hide() = Unit
+        }
+        val surfaces = WatchSurfacesSync(
+            phone,
+            recorder.state,
+            ongoing,
+            FakeInterruptedHikeSurface(),
+            FakeWatchDistanceUnitSource(),
+            {},
+            scope
+        )
+        app = TrailsViewModel(trails, maps, follow, location, phone, recorder, sender, surfaces)
+        attach()
     }
 
-    private fun show() {
-        val viewModel = viewModel()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides refusing) {
-                OpenHikesWatchTheme(useDynamicColor = false) {
-                    AppScaffold { WatchRecordingRoute(DistanceUnit.METRIC, viewModel = viewModel) }
+    private fun attach() {
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                OnEachShowing(app::onShown)
+                if (recordingVisible.value) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides refusing) {
+                        OpenHikesWatchTheme(useDynamicColor = false) {
+                            AppScaffold { WatchRecordingRoute(DistanceUnit.METRIC, viewModel = recording) }
+                        }
+                    }
+                } else {
+                    OnEachShowing(app::onHomeShown)
                 }
             }
         }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun openingRecordingFromHomeRefreshesThePhoneWithoutOfferingTheWaitingHikeAgain() {
+        outbox.put(WatchRecordingFixtures.walk())
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
+        recordingVisible.value = false
+        show()
+        answerTheOffer { WatchWalkAnswer.Unavailable(it.walkId, it.digest) }
+
+        clock.advanceBy(Duration.ofHours(1))
+        recordingVisible.value = true
+        composeRule.waitForIdle()
+
+        assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(1)
+        assertThat(link.sentTo(WatchLinkPaths.WALK_OFFER)).isEmpty()
+    }
+
+    @Test
+    fun openingDirectlyIntoRecordingOffersOnceThroughRecreationAndAgainOnReturn() {
+        outbox.put(WatchRecordingFixtures.walk())
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
+        show()
+        assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(1)
+        answerTheOffer { WatchWalkAnswer.Unavailable(it.walkId, it.digest) }
+
+        val scenario = composeRule.activityRule.scenario
+        scenario.recreate()
+        attach()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_START).assertExists()
+        assertThat(link.sentTo(WatchLinkPaths.WALK_OFFER)).isEmpty()
+
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+        answerTheOffer { WatchWalkAnswer.Rejected(it.walkId, it.digest, phoneVersion = 1L) }
+
+        tap(WatchTestTags.RECORD_RETRY_REJECTED)
+        answerTheOffer { WatchWalkAnswer.Stored(it.walkId, it.digest) }
+        assertThat(outbox.walkIds).isEmpty()
     }
 
     /** Shows the screen, taps Start, and has precise location refused. */
@@ -215,9 +295,8 @@ class WatchRecordingRouteTest {
         tap(WatchTestTags.RECORD_START)
         walk(metersNorth = 0.0)
         walk(metersNorth = 10.0)
-        stop()
         link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
-        sender.send()
+        stop()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assertTextEquals(WAITING_NOTE)
 
         answerTheOffer { WatchWalkAnswer.Rejected(it.walkId, it.digest, phoneVersion = 1L) }
