@@ -1,5 +1,6 @@
 package app.openhikes.wear.record
 
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -13,13 +14,10 @@ import javax.inject.Provider
  * nobody asked for ([WatchWalkRecordingCheck]):
  * - **on the watch:** a walk recording or paused, or a Start or Continue still waiting to hear from
  *   the phone ([WatchRecordingState.needsService]);
- * - **on the phone:** as the watch's mirror of it holds ([PhoneRecordingRepository]), and when this
- *   process has not heard (one started for the background retry, or for the phone coming back in
- *   reach), as the phone answers when asked, as Start asks it. A phone that records always answers,
- *   since its recorder keeps its app running; silence means none. The ask is the one the app on
- *   screen makes, so a phone that records sends its figures for the minute and a half the ask lets
- *   it, which costs less than the walk it keeps from going. Once heard, later checks in the same
- *   round read the mirror without asking again.
+ * - **on the phone:** use the mirror ([PhoneRecordingRepository]) while its answer is fresh
+ *   ([WatchPhoneLinkState.isSettledAt]). After expiry the display can show nothing recording even
+ *   when a keepalive was missed. Ask again as Start does. A recording keeps the phone's app
+ *   running to answer the request, so silence counts as idle.
  *
  * While an ask is out, whoever made it, the phone may be recording, though the mirror still holds
  * its last answer ([WatchPhoneLinkState.isAwaitingAnswer]): each check waits for the new one, and
@@ -31,22 +29,25 @@ import javax.inject.Provider
  */
 class WatchAndPhoneRecordingCheck @Inject constructor(
     private val recorder: Provider<WatchRecorder>,
-    private val phone: PhoneRecordingRepository
+    private val phone: PhoneRecordingRepository,
+    private val clock: OpenHikesClock
 ) : WatchWalkRecordingCheck {
     override fun mayBeRecording(): Boolean {
         if (recorder.get().state.value.needsService) return true
         val known = phone.state.value
-        return known.isAwaitingAnswer || known.display != WatchPhoneRecordingDisplay.NotRecording
+        return known.isAwaitingAnswer ||
+            !known.isSettledAt(clock.monotonicMillis()) ||
+            known.display != WatchPhoneRecordingDisplay.NotRecording
     }
 
     override suspend fun refreshIfUnknown() {
         if (recorder.get().state.value.needsService) return
         val known = phone.state.value
         when {
-            // Not heard in this process, or heard of as gone while the link has it in reach.
-            known.display == WatchPhoneRecordingDisplay.Checking ||
-                known.display == WatchPhoneRecordingDisplay.OutOfReach -> phone.requestReading().join()
             known.isAwaitingAnswer -> phone.requestReadingIfQuiet()
+            // The sender found a nearby phone, so even a settled "out of reach" needs a new check.
+            !known.isSettledAt(clock.monotonicMillis()) ||
+                known.display == WatchPhoneRecordingDisplay.OutOfReach -> phone.requestReading().join()
         }
         phone.awaitAnswer(PHONE_ANSWER_MILLIS)
     }

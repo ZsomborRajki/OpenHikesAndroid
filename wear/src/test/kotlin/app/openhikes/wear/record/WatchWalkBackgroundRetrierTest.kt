@@ -144,7 +144,7 @@ class WatchWalkBackgroundRetrierTest {
         val scope = CoroutineScope(backgroundScope.coroutineContext + job)
         val io = UnconfinedTestDispatcher(testScheduler)
         mirror = PhoneRecordingRepository(phone, clock, scope)
-        val recordingCheck = CheckWithHook(WatchAndPhoneRecordingCheck({ recorder }, mirror))
+        val recordingCheck = CheckWithHook(WatchAndPhoneRecordingCheck({ recorder }, mirror, clock))
         sender = WatchWalkSender(phone, outbox, FakeWatchWalkRetryScheduler(), recordingCheck, 1L, io, scope)
         receiver = PhoneLinkReceiver(mirror, sender)
         val follow = TrailFollowController(
@@ -520,19 +520,74 @@ class WatchWalkBackgroundRetrierTest {
     }
 
     @Test
-    fun anExpiredPhoneReadingDoesNotCountAsAStop() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
-        process()
-        receiver.receive(reading(WatchPhoneRecordingState.RECORDING))
+    fun anExpiredRecordingIsCheckedBeforeAnAutomaticOffer() = runTest {
+        checkExpiredAnswer(WatchPhoneRecordingState.RECORDING)
+    }
 
+    @Test
+    fun anExpiredIdleAnswerIsCheckedBeforeAnAutomaticOffer() = runTest {
+        checkExpiredAnswer(WatchPhoneRecordingState.IDLE)
+    }
+
+    private suspend fun TestScope.checkExpiredAnswer(previous: WatchPhoneRecordingState) {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        receiver.receive(reading(previous))
         runCurrent()
         clock.advanceMonotonicBy(Duration.ofMillis(HeldPhoneRecording.EXPIRY_MILLIS))
         advanceTimeBy(HeldPhoneRecording.EXPIRY_MILLIS)
         runCurrent()
-
         assertThat(mirror.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
+        assertThat(mirror.state.value.isSettledAt(clock.monotonicMillis())).isFalse()
+        // Expiry itself is no stop and must not start a round.
         assertThat(phone.sent).isEmpty()
         assertThat(outbox.walkIds).containsExactly("walk-1")
+        phone.recording = WatchPhoneRecordingState.RECORDING
+
+        assertThat(retrier.attempt()).isTrue()
+
+        assertThat(phone.sent).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun aFreshIdleAnswerAllowsAnOfferWithoutAnotherRequest() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        receiver.receive(reading(WatchPhoneRecordingState.IDLE))
+
+        assertThat(retrier.attempt()).isFalse()
+
+        assertThat(phone.sent).containsExactly(WatchLinkPaths.WALK_OFFER)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun anAnswerExpiringDuringTheLastLookupHoldsTheOffer() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val retrier = process()
+        settledAsNotRecording()
+        afterNextRefresh = {
+            phone.onNextLookup = { clock.advanceMonotonicBy(Duration.ofMillis(HeldPhoneRecording.EXPIRY_MILLIS)) }
+        }
+
+        assertThat(retrier.attempt()).isTrue()
+
+        assertThat(phone.offers()).isEqualTo(0)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun anExplicitSendStillDeliversDuringAPhoneRecording() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        process()
+        receiver.receive(reading(WatchPhoneRecordingState.RECORDING))
+
+        sender.send()
+        runCurrent()
+
+        assertThat(phone.sent).containsExactly(WatchLinkPaths.WALK_OFFER)
+        assertThat(outbox.walkIds).isEmpty()
     }
 
     /** Starts a recording on the watch; the phone stays silent, so the Start goes ahead. */
