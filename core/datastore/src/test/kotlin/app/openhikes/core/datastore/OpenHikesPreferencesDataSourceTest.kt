@@ -250,6 +250,39 @@ class OpenHikesPreferencesDataSourceTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun aSecondOutageOnOneObserverGetsANewFallbackAndRestartsAtOneSecond() = runTest {
+        val store = createDataStore(backgroundScope, tempFolder.newFile("prefs_twice.pb"))
+        val optedIn = userPreferences { commonsPhotosEnabled = true }
+        var reads = 0
+        val failingStore = object : DataStore<UserPreferences> by store {
+            override val data = flow {
+                reads++
+                if (reads >= 3) emit(optedIn)
+                if (reads <= 3) throw IOException("Storage unavailable")
+            }
+        }
+
+        OpenHikesPreferencesDataSource(failingStore, clock).userSettings.test {
+            assertThat(awaitItem().commonsPhotosEnabled).isFalse()
+            clock.advanceBy(Duration.ofSeconds(3))
+            advanceTimeBy(3_000)
+            expectNoEvents()
+            runCurrent()
+            assertThat(awaitItem().commonsPhotosEnabled).isTrue()
+            assertThat(awaitItem()).isEqualTo(
+                UserSettings(commonsPhotosEnabled = false, backgroundTrailTrackingOffAt = clock.moment())
+            )
+            advanceTimeBy(1_000)
+            assertThat(reads).isEqualTo(3)
+            runCurrent()
+            assertThat(reads).isEqualTo(4)
+            assertThat(awaitItem().commonsPhotosEnabled).isTrue()
+            awaitComplete()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun persistentReadFailureBacksOffAndKeepsOneConservativeFallbackUntilCancelled() = runTest {
         val store = createDataStore(backgroundScope, tempFolder.newFile("prefs_unreadable.pb"))
         var reads = 0

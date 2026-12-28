@@ -3,12 +3,16 @@ package app.openhikes.core.datastore
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
+import app.cash.turbine.test
 import app.openhikes.core.datastore.di.DataStoreModule
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.io.InputStream
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +47,7 @@ class PreferencesSerializerTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failureAfterValidPrefixLeavesTheOriginalFileForTheNextRead() = runTest {
         val prefix = userPreferences { keepScreenAwake = true }
@@ -68,7 +73,15 @@ class PreferencesSerializerTest {
         assertThat(failure).isNotInstanceOf(CorruptionException::class.java)
         assertThat(file.readBytes()).isEqualTo(original.toByteArray())
 
-        interrupted = false
+        OpenHikesPreferencesDataSource(store, TestClock()).userSettings.test {
+            assertThat(awaitItem().commonsPhotosEnabled).isFalse()
+            interrupted = false
+            advanceTimeBy(1_000)
+            runCurrent()
+            val recovered = awaitItem()
+            assertThat(recovered.keepScreenAwake).isTrue()
+            assertThat(recovered.commonsPhotosEnabled).isTrue()
+        }
         assertThat(store.data.first()).isEqualTo(original)
     }
 
