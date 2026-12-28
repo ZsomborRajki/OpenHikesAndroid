@@ -180,6 +180,38 @@ class MapModesPreviewsTest {
         assertThat(previews.requests).containsExactly(MapStyleId.OSM_RASTER to valley)
     }
 
+    @Test
+    fun cardsQueuedByAFreshFixAreSkippedWhenTheViewerLeavesBeforeTheyRun() = runTest {
+        val fix = CompletableDeferred<GeoCoordinate?>()
+        location.currentCoordinateProvider = { fix.await() }
+        val screen = show(mapModes())
+        runCurrent()
+
+        fix.complete(GRINDELWALD)
+        screen.cancel()
+        runCurrent()
+
+        assertThat(previews.requests).isEmpty()
+    }
+
+    @Test
+    fun leavingOneOfTwoViewersKeepsTheSharedLookupRunning() = runTest {
+        val fix = CompletableDeferred<GeoCoordinate?>()
+        location.currentCoordinateProvider = { fix.await() }
+        val viewModel = mapModes()
+        val first = show(viewModel)
+        show(viewModel)
+        runCurrent()
+
+        first.cancel()
+        fix.complete(GRINDELWALD)
+        runCurrent()
+
+        assertThat(location.currentCoordinateRequestCount).isEqualTo(1)
+        val frame = TilePreviewFrame.around(GRINDELWALD)
+        assertThat(previews.requests).containsExactlyElementsIn(MapStyleCatalog.all.map { it.id to frame })
+    }
+
     private fun TestScope.leaveDuringLookupAndReturn() {
         val fix = CompletableDeferred<GeoCoordinate?>()
         location.currentCoordinateProvider = { fix.await() }
@@ -189,7 +221,7 @@ class MapModesPreviewsTest {
         assertThat(location.currentCoordinateRequestCount).isEqualTo(1)
 
         screen.cancel()
-        runCurrent()
+        // The fix can arrive before the dispatcher has processed the last viewer leaving.
         fix.complete(null)
         runCurrent()
         assertThat(previews.requests).isEmpty()
