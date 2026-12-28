@@ -252,6 +252,27 @@ class HikeLinkDocumentTest {
     }
 
     @Test
+    fun thinningPastARunsOnlyHeightKeepsItsElevation() {
+        val sample = 75_001
+        val route = List(SharedHikeDocument.MAXIMUM_POINTS + 1) { index ->
+            val height = when (index) {
+                0, 1 -> 500.0
+                sample -> 800.0
+                else -> null
+            }
+            point(index, height, paused = index == 2)
+        }
+        val hike = readBack(source(route))
+
+        assertThat(hike.route.size).isAtMost(SharedHikeDocument.MAXIMUM_POINTS)
+        val dropped = SharePolyline.spotOf(route[sample])
+        assertThat(hike.route.none { SharePolyline.spotOf(it) == dropped }).isTrue()
+        assertThat(hike.route[2].isPauseBoundary).isTrue()
+        assertThat(hike.route.take(2).map { it.elevationMeters }).containsExactly(500.0, 500.0)
+        assertThat(hike.route.drop(2).all { it.elevationMeters == 800.0 }).isTrue()
+    }
+
+    @Test
     fun thinningKeepsTheTurnOfAWalkOutAndBack() {
         val out = List(50) { point(it) }
         val route = out + out.reversed().drop(1)

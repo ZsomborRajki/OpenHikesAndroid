@@ -70,7 +70,7 @@ internal object HikeLinkLine {
         } else {
             anchorsOfLongest(pieces, anchors, route, most)
         }
-        return pointsAt(kept, route)
+        return pointsAt(kept, route, pieces)
     }
 
     /** The fewest points that keep every walked run of [route]. */
@@ -135,19 +135,43 @@ internal object HikeLinkLine {
      * The points at [indices], which ascend, each opening a new stretch where a pause lies between
      * it and the one before: a piece left out never joins the two either side of it.
      */
-    private fun pointsAt(indices: List<Int>, route: List<RouteCoordinate>): List<RouteCoordinate> {
-        var previous = -1
+    private fun pointsAt(
+        indices: List<Int>,
+        route: List<RouteCoordinate>,
+        pieces: List<IntRange>
+    ): List<RouteCoordinate> {
+        val runs = pieces.iterator()
+        var piece = runs.next()
         return indices.map { index ->
-            val follows = previous >= 0
-            val crossesPause = follows && (previous + 1..index).any { route[it].isPauseBoundary }
-            previous = index
-            if (crossesPause) route[index].copy(boundary = RouteBoundary.PAUSED) else route[index]
+            val crossesPause = index > piece.last
+            while (index > piece.last) piece = runs.next()
+            val point = pointWithEndHeight(index, route, piece)
+            if (crossesPause) point.copy(boundary = RouteBoundary.PAUSED) else point
         }
     }
 
+    /**
+     * Extend the original run's nearest heights to its ends before dropping interior samples.
+     * Even a run kept by just one endpoint keeps a reading, without spending another anchor.
+     * Each run is scanned at most once from each end.
+     */
+    private fun pointWithEndHeight(index: Int, route: List<RouteCoordinate>, piece: IntRange): RouteCoordinate {
+        val point = route[index]
+        if (point.usableHeight() != null) return point
+        val inward = when (index) {
+            piece.first -> piece
+            piece.last -> piece.reversed()
+            else -> return point
+        }
+        val height = inward.firstNotNullOfOrNull { route[it].usableHeight() } ?: return point
+        return point.copy(elevationMeters = height)
+    }
+
+    private fun RouteCoordinate.usableHeight(): Double? = elevationMeters?.takeIf { it in HEIGHTS_ON_EARTH }
+
     /** A run without a usable height leaves the whole stream out since the format has no missing value. */
     private fun decimeters(route: List<RouteCoordinate>, distances: DoubleArray): List<Long> {
-        val heights = route.map { point -> point.elevationMeters?.takeIf { it in HEIGHTS_ON_EARTH } }
+        val heights = route.map { it.usableHeight() }
         return filled(heights, distances, route.toTrailRuns().pieces).map { (it * DECIMETERS_PER_METER).roundToLong() }
     }
 
