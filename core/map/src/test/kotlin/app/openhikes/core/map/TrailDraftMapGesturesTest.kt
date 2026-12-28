@@ -3,9 +3,12 @@ package app.openhikes.core.map
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
@@ -148,9 +152,10 @@ class TrailDraftMapGesturesTest {
                 true
             },
             onMoveDrag = { dragMoves.add(it) },
-            onEndDrag = { dragEnds += 1 }
+            onEndDrag = { dragEnds += 1 },
+            onCancelDrag = { error("A voluntary lift must commit the stop") }
         )
-        setStopPinContent(handler = handler, onPanLockChanged = { panLocks.add(it) })
+        setStopPinContent(handlerProvider = { handler }, onPanLockChanged = { panLocks.add(it) })
 
         val pinNode = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
         pinNode.performTouchInput {
@@ -178,9 +183,69 @@ class TrailDraftMapGesturesTest {
     }
 
     @Test
+    fun cancelledStopDragReleasesPanWithoutCommittingTheMove() {
+        val events = mutableListOf<String>()
+        setDragContent(events)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1)).performTouchInput {
+            down(center)
+            advanceEventTime(TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS + 50L)
+            moveBy(Offset(40f, 20f))
+            cancel()
+        }
+        composeRule.runOnIdle {
+            assertThat(events).containsExactly("begin", "lock", "move", "cancel", "unlock").inOrder()
+        }
+    }
+
+    @Test
+    fun replacingTheHandlerForTheSamePinMidDragCancelsBeforeAnotherMoveOrLift() {
+        val events = mutableListOf<String>()
+        val newEvents = mutableListOf<String>()
+        var handler = recordingDragHandler(events)
+        setStopPinContent({ handler }) { events.add(if (it) "lock" else "unlock") }
+        val pin = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
+        pin.performTouchInput {
+            down(center)
+            advanceEventTime(TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS + 50L)
+            moveBy(Offset(40f, 20f))
+        }
+        composeRule.runOnIdle { handler = recordingDragHandler(newEvents) }
+        pin.performTouchInput {
+            moveBy(Offset(10f, 10f))
+            up()
+        }
+        composeRule.runOnIdle {
+            assertThat(events).containsExactly("begin", "lock", "move", "cancel", "unlock").inOrder()
+            assertThat(newEvents).isEmpty()
+        }
+    }
+
+    @Test
+    fun changingDensityMidDragCancelsBeforeUnlockingPan() {
+        val density = mutableStateOf(Density(1f))
+        val events = mutableListOf<String>()
+        setDragContent(events) { density.value }
+        val pin = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
+        pin.performTouchInput {
+            down(center)
+            advanceEventTime(TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS + 50L)
+            moveBy(Offset(40f, 20f))
+        }
+
+        composeRule.runOnIdle { density.value = Density(2f) }
+        composeRule.runOnIdle {
+            assertThat(events).containsExactly("begin", "lock", "move", "cancel", "unlock").inOrder()
+        }
+        pin.performTouchInput { up() }
+        composeRule.runOnIdle { assertThat(events).hasSize(5) }
+    }
+
+    @Test
     fun stopPinSupportsSemanticClickAndKeyboardActivation() {
         val tappedIds = mutableListOf<String>()
-        setStopPinContent(handler = RecordingDraftHandler(onTap = { tappedIds.add(it) }), onPanLockChanged = {})
+        val handler = RecordingDraftHandler(onTap = { tappedIds.add(it) })
+        setStopPinContent(handlerProvider = { handler }, onPanLockChanged = {})
 
         val pinNode = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
         pinNode.assertHasClickAction()
@@ -195,7 +260,23 @@ class TrailDraftMapGesturesTest {
         assertThat(tappedIds).containsExactly("wp-1", "wp-1", "wp-1")
     }
 
-    private fun setStopPinContent(handler: TrailDraftMapInteractionHandler, onPanLockChanged: (Boolean) -> Unit) {
+    private fun recordingDragHandler(events: MutableList<String>) = RecordingDraftHandler(
+        onBeginDrag = { events.add("begin") },
+        onMoveDrag = { events.add("move") },
+        onEndDrag = { events.add("commit") },
+        onCancelDrag = { events.add("cancel") }
+    )
+
+    private fun setDragContent(events: MutableList<String>, density: () -> Density? = { null }) {
+        val handler = recordingDragHandler(events)
+        setStopPinContent({ handler }, density) { events.add(if (it) "lock" else "unlock") }
+    }
+
+    private fun setStopPinContent(
+        handlerProvider: () -> TrailDraftMapInteractionHandler,
+        density: () -> Density? = { null },
+        onPanLockChanged: (Boolean) -> Unit
+    ) {
         val pin = MapTrailDraftPin(
             id = "wp-1",
             index = 0,
@@ -207,13 +288,15 @@ class TrailDraftMapGesturesTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 Box(modifier = Modifier.size(300.dp)) {
-                    DraftStopPinSurface(
-                        pin = pin,
-                        screenToCoordinate = { o -> GeoCoordinate(47.7200 + o.y * 1e-4, 12.8200 + o.x * 1e-4) },
-                        handlerProvider = { handler },
-                        onPanLockChanged = onPanLockChanged,
-                        modifier = Modifier.offset(x = 60.dp, y = 80.dp)
-                    )
+                    CompositionLocalProvider(LocalDensity provides (density() ?: LocalDensity.current)) {
+                        DraftStopPinSurface(
+                            pin = pin,
+                            screenToCoordinate = { o -> GeoCoordinate(47.7200 + o.y * 1e-4, 12.8200 + o.x * 1e-4) },
+                            handlerProvider = handlerProvider,
+                            onPanLockChanged = onPanLockChanged,
+                            modifier = Modifier.offset(x = 60.dp, y = 80.dp)
+                        )
+                    }
                 }
             }
         }
@@ -224,7 +307,8 @@ class TrailDraftMapGesturesTest {
         private val onTap: (String) -> Unit = {},
         private val onBeginDrag: (Int) -> Boolean = { false },
         private val onMoveDrag: (GeoCoordinate) -> Unit = {},
-        private val onEndDrag: () -> Unit = {}
+        private val onEndDrag: () -> Unit = {},
+        private val onCancelDrag: () -> Unit = {}
     ) : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) = onDrop(coordinate, legEnds)
 
@@ -240,6 +324,6 @@ class TrailDraftMapGesturesTest {
 
         override fun onEndPinDrag() = onEndDrag()
 
-        override fun onCancelPinDrag() = Unit
+        override fun onCancelPinDrag() = onCancelDrag()
     }
 }

@@ -53,6 +53,7 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.collectAsCurrentValue
 import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.HoldBackWhileBusy
+import app.openhikes.core.ui.navigation.RouteBackCommitEffect
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -104,6 +105,8 @@ fun TrailMakerRoute(
     // recreates this screen around the same view model, has them worded again with the rows.
     val languageTags = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(viewModel, languageTags) { viewModel.onLanguageShown(languageTags) }
+
+    RouteBackCommitEffect { viewModel.onBackRequested(onBack) }
 
     // A save still waiting for paths ends with the screen, and one that is refused is explained here.
     HoldBackWhileBusy(
@@ -181,13 +184,10 @@ fun TrailMakerScreen(
     stopSearch: () -> TrailStopSearchUiState? = { null }
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        // A drawing on temporary storage, or one storage refused, is lost when the screen goes, so
-        // system Back asks or writes it first; composed before the dialogs and sheets so their own
-        // Back still wins while they are open.
-        RouteBackHandler(
-            enabled = (uiState.isTemporaryStorage || uiState.isDrawingUnstored) && !uiState.isEmpty,
-            onBack = onBack
-        )
+        // A pending change or a temporary drawing may have to stay here. Stored drawings
+        // preview the previous entry through NavDisplay and check again at commit.
+        val needsStorage = uiState.isDrawingUnstored || (uiState.isTemporaryStorage && !uiState.isEmpty)
+        RouteBackHandler(enabled = needsStorage && !uiState.holdsBack, onBack = onBack)
         Column(modifier = Modifier.fillMaxSize()) {
             TrailMakerTopBar(
                 drawing = uiState.drawing,
