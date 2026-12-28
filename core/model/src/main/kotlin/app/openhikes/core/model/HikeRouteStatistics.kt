@@ -86,6 +86,7 @@ data class HikeRouteStatistics(
         var inferredMeters: Double = 0.0
         private var walkedMeters = 0.0
         private var timedMeters = 0.0
+        private var segmentHasTimestamp = false
         private var pendingMeters = 0.0
         private var previousPoint: RouteCoordinate? = null
 
@@ -107,10 +108,16 @@ data class HikeRouteStatistics(
 
         private fun recordCoverage(point: RouteCoordinate, segmentMeters: Double) {
             walkedMeters += segmentMeters
-            if (firstTimestampMillis != null) {
+            // Only timestamps in the same segment can bracket a stretch of untimed points.
+            if (point.isPauseBoundary) {
+                segmentHasTimestamp = false
+                pendingMeters = 0.0
+            }
+            if (segmentHasTimestamp) {
                 pendingMeters += segmentMeters
             }
             if (point.timestampEpochMillis != null) {
+                segmentHasTimestamp = true
                 timedMeters += pendingMeters
                 pendingMeters = 0.0
             }
