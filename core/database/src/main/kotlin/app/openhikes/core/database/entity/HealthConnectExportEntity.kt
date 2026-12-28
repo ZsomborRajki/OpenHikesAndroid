@@ -19,5 +19,11 @@ data class HealthConnectExportEntity(
     /** Health Connect does not yet match the hike: a first write, an edit, or a deletion is still owed. */
     @ColumnInfo(name = "is_owed") val isOwed: Boolean,
     /** Health Connect was asked to write this hike, so it may hold a session to replace or remove. */
-    @ColumnInfo(name = "was_asked") val wasAsked: Boolean
+    @ColumnInfo(name = "was_asked") val wasAsked: Boolean,
+    /** Records a write may have left behind. Stable bits: exercise 1, distance 2, gain 4, embedded route 8. */
+    @ColumnInfo(name = "possible_records", defaultValue = "0") val possibleRecords: Int = 0,
+    /** Only acknowledged writes can authorize a replacement ahead of the session. */
+    @ColumnInfo(name = "confirmed_records", defaultValue = "0") val confirmedRecords: Int = 0,
+    /** The subset still owed this version, or null until its first attempt. */
+    @ColumnInfo(name = "pending_records") val pendingRecords: Int? = null
 )

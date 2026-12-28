@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.location.RecordingController
@@ -19,6 +20,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
+import app.openhikes.shell.MapShellViewModel
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -212,9 +214,23 @@ class RecordThenBackJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
     }
 
+    /**
+     * Record is available while launch still checks the library for an open walk. The tap waits for
+     * that read on IO. Hold the first frame until the shell has the request so the transition's
+     * frame budget never runs down waiting for the read. The same-frame journeys never wait here.
+     */
+    private fun tapRecordAndAwaitScreenRequest(scenario: ActivityScenario<MainActivity>) {
+        tapRecordAndHoldTheNextFrame()
+        val tapTime = composeRule.mainClock.currentTime
+        lateinit var shell: MapShellViewModel
+        scenario.onActivity { shell = ViewModelProvider(it)[MapShellViewModel::class.java] }
+        composeRule.waitUntilMainLooperShows { shell.proceedToRecordingRequest.value != null }
+        assertThat(composeRule.mainClock.currentTime).isEqualTo(tapTime)
+    }
+
     /** Back as soon as it leads to the map again, which is before the recording screen is composed. */
     private fun recordThenBackBeforeTheScreenIsDrawn(scenario: ActivityScenario<MainActivity>) {
-        tapRecordAndHoldTheNextFrame()
+        tapRecordAndAwaitScreenRequest(scenario)
         composeRule.mainClock.advanceTimeUntil(SCREEN_FIRST_SEEN_MILLIS) { scenario.takesBack() }
         assertThat(composeRule.onAllNodesWithTag(OpenHikesTestTags.RECORDING_SCREEN).fetchSemanticsNodes()).isEmpty()
         scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
@@ -230,7 +246,7 @@ class RecordThenBackJourneyTest {
 
     /** Back while the recording screen is still coming in. */
     private fun recordThenBack(scenario: ActivityScenario<MainActivity>) {
-        tapRecordAndHoldTheNextFrame()
+        tapRecordAndAwaitScreenRequest(scenario)
         composeRule.mainClock.advanceTimeUntil(SCREEN_FIRST_SEEN_MILLIS) {
             composeRule.onAllNodesWithTag(OpenHikesTestTags.RECORDING_SCREEN).fetchSemanticsNodes().isNotEmpty()
         }

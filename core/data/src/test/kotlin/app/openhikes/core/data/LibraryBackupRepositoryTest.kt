@@ -331,8 +331,8 @@ class LibraryBackupRepositoryTest {
         )
 
         assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(realBackup)
-        // The save dialog's new, empty file is the only document a refused backup removes.
-        assertThat(fileIo.deleted).containsExactly(FIRST_BACKUP_URI)
+        assertThat(fileIo.deleted).isEmpty()
+        assertThat(fileIo.documents.getValue(FIRST_BACKUP_URI)).isEmpty()
         assertThat(fileIo.opened).containsExactly(BACKUP_URI)
         assertThat(temporary.db.hikeDao().getAllFinishedHikes()).isEmpty()
         assertThat(temporary.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
@@ -432,8 +432,8 @@ class LibraryBackupRepositoryTest {
             assertThat(source.backup.backUp(FIRST_BACKUP_URI)).isEqualTo(tooLarge)
 
             assertThat(fileIo.opened).isEmpty()
-            assertThat(fileIo.deleted).containsExactly(BACKUP_URI)
-            assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+            assertThat(fileIo.deleted).isEmpty()
+            assertThat(fileIo.documents.getValue(BACKUP_URI)).isEmpty()
             assertThat(fileIo.documents.getValue(FIRST_BACKUP_URI)).isEqualTo(previousBackup)
             assertThat(source.db.hikeDao().getAllFinishedHikes()).isEqualTo(expectedHikes)
             assertThat(source.db.hikePhotoDao().getAll()).isEqualTo(expectedPhotos)

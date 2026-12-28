@@ -154,13 +154,14 @@
         <item quantity="other">%d fotos nesta cópia de segurança não eram imagens válidas.</item>
     </plurals>
     <string name="settings_restore_photos_incomplete_guidance">Os detalhes das caminhadas e os locais das fotos foram guardados sem esses ficheiros de imagem. Antes de substituir o telemóvel antigo, guarde dele cópias das fotos em falta ou ilegíveis — restaurar novamente ignora caminhadas que já estejam neste telemóvel, a menos que as apague primeiro.</string>
-    <string name="settings_backup_error_write">Não foi possível guardar a cópia de segurança. Verifique se o local escolhido tem espaço e tente novamente.</string>
+    <string name="settings_backup_error_write">Não foi possível guardar a cópia de segurança. Verifique se há espaço suficiente e tente guardar a cópia de segurança num novo ficheiro.</string>
     <string name="settings_backup_error_too_large">A sua biblioteca é demasiado grande para caber numa única cópia de segurança. Guarde caminhadas individuais nas respetivas páginas ou remova as que não precisa e tente novamente.</string>
     <string name="settings_backup_error_unreadable_route">Não foi possível fazer a cópia de segurança da sua biblioteca porque uma das caminhadas guardadas, “%1$s”, tem um percurso danificado. As suas caminhadas guardadas não foram alteradas. Guarde as caminhadas intactas nas respetivas páginas ou remova a caminhada danificada e tente novamente.</string>
     <string name="settings_backup_error_no_file_picker">Não foi possível abrir o seletor de ficheiros. Pode estar desativado neste telemóvel. Não foi criada nenhuma cópia de segurança.</string>
     <string name="settings_restore_error_not_backup">Este ficheiro não é uma cópia de segurança da biblioteca do OpenHikes.</string>
     <string name="settings_restore_error_newer">Esta cópia vem de uma versão mais recente do OpenHikes. Atualize a app e tente novamente.</string>
-    <string name="settings_restore_error_too_large">Esta cópia é demasiado grande para restaurar. Liberte espaço e tente novamente.</string>
+    <string name="settings_restore_error_too_large">Esta cópia de segurança excede os limites de restauro do OpenHikes. Guarde o ficheiro original e tente utilizar uma cópia de segurança compatível mais pequena.</string>
+    <string name="settings_restore_error_space">Não há espaço suficiente no telemóvel para restaurar a cópia de segurança. Liberte espaço e tente novamente.</string>
     <string name="settings_restore_error_unreadable">Não foi possível ler esta cópia. Pode estar danificada ou incompleta.</string>
     <string name="settings_restore_error_save">Não foi possível guardar todas as caminhadas restauradas. Verifique o armazenamento disponível e restaure novamente para adicionar as restantes.</string>
     <string name="settings_restore_error_no_file_picker">Não foi possível abrir o seletor de ficheiros. Pode estar desativado neste telemóvel. Nada foi restaurado.</string>

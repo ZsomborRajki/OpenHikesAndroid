@@ -11,6 +11,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.location.HikeReminderResumeScreen
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrackJournal
@@ -18,7 +19,9 @@ import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRecordingControlState
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -36,7 +39,10 @@ import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -50,6 +56,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowService
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -140,6 +147,71 @@ class HikeRecordingTileServiceTest {
     }
 
     @Test
+    fun cachedRetryBeforeFirstRefreshAfterRebindNeverLaunchesStart(): Unit = runBlocking {
+        val service = rebindWithCachedRetry()
+        val shadow = Shadow.extract<LaunchCapturingShadowTileService>(service)
+        val delayedRead = CompletableDeferred<SharedRecordingSnapshot>()
+        val slowStore = object : WidgetSnapshotStore by widgetSnapshotStore {
+            override suspend fun loadRecording() = delayedRead.await()
+        }
+        val refresh = launch(start = CoroutineStart.UNDISPATCHED) { service.refreshTileFromStore(slowStore) }
+        assertThat(refresh.isCompleted).isFalse()
+
+        service.clickAndAwait()
+        assertThat(shadow.launchedPendingIntents).isEmpty()
+        assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
+
+        // The older read completes last. It must not restore Stop over the newly drawn Start.
+        delayedRead.complete(
+            SharedRecordingSnapshot(
+                sessionId = "rec-old",
+                startedAtEpochMillis = clock.nowEpochMillis() - 60_000L,
+                distanceMeters = 500.0,
+                pointCount = 10,
+                polyline = listOf(GeoCoordinate(47.63, 12.86)),
+                updatedAtEpochMillis = clock.nowEpochMillis()
+            )
+        )
+        refresh.join()
+        assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
+        service.clickAndAwait()
+        assertThat(shadow.launchedPendingIntents.map { it.launchedCommand() })
+            .containsExactly(QuickSettingsCommand.START_RECORDING)
+    }
+
+    @Test
+    fun cachedRetryAfterRebindNeverQueuesAStopBehindUnlock(): Unit = runBlocking {
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+        recordingController.start()
+        val sessionId = checkNotNull(recordingController.state.value.sessionId)
+        val service = rebindWithCachedRetry()
+        val shadow = Shadow.extract<LaunchCapturingShadowTileService>(service)
+        shadow.locked = true
+        shadow.holdsUnlock = true
+
+        service.clickAndAwait()
+        assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
+        assertThat(shadow.locked).isTrue()
+        shadow.finishUnlock()
+        service.idleUntil { service.lastClickJob?.isActive == false }
+
+        assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
+        assertThat(shadow.launchedPendingIntents).isEmpty()
+    }
+
+    private fun rebindWithCachedRetry(): HikeRecordingTileService {
+        val old = Robolectric.buildService(HikeRecordingTileService::class.java).create()
+        old.get().applyControlState(HikeRecordingControlState.SAVE_FAILED)
+        val cached = old.get().qsTile
+        old.destroy()
+
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        Shadow.extract<LaunchCapturingShadowTileService>(service).cachedTile = cached
+        assertThat(service.qsTile.label.toString()).isEqualTo("Retry Save")
+        return service
+    }
+
+    @Test
     fun lockedTileClickRequestsUnlockBeforeStoppingActiveRecording(): Unit = runBlocking {
         locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
         val controller = Robolectric.buildService(HikeRecordingTileService::class.java).create()
@@ -181,7 +253,8 @@ class HikeRecordingTileServiceTest {
         check(blocked.mkdirs())
         try {
             service.clickAndAwait()
-            assertThat(launches.map { it.launchedCommand() }).containsExactly(QuickSettingsCommand.OPEN_SAVE_RETRY)
+            assertThat(launches.map { it.launchedCommand() })
+                .containsExactly(QuickSettingsCommand.OPEN_RECORDING_FAILURE)
             val state = recordingController.state.value
             assertThat(state.sessionId).isEqualTo(sessionId)
             assertThat(state.phase).isEqualTo(RecordingPhase.FAILED)
@@ -223,6 +296,8 @@ class HikeRecordingTileServiceTest {
         service.clickAndAwait()
         assertThat(launches.map { it.launchedCommand() })
             .containsExactly(QuickSettingsCommand.OPEN_SAVE_RETRY, QuickSettingsCommand.OPEN_SAVE_RETRY)
+        assertThat(launches.map { HikeReminderResumeScreen.targetOf(Shadows.shadowOf(it).savedIntent) })
+            .containsExactly(LiveUpdateActionTarget.Recording(sessionId), LiveUpdateActionTarget.Recording(sessionId))
         assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
         assertThat(recordingController.state.value.canRetrySave).isTrue()
 
@@ -232,6 +307,36 @@ class HikeRecordingTileServiceTest {
         service.idleUntil { service.qsTile.state == Tile.STATE_INACTIVE }
         assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
 
+        service.onStopListening()
+    }
+
+    @Test
+    fun aLaterRetryCannotRetargetAnEarlierPendingIntent(): Unit = runBlocking {
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val launches = Shadow.extract<LaunchCapturingShadowTileService>(service).launchedPendingIntents
+
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsSaveRetry("first"))
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsSaveRetry("second"))
+
+        assertThat(launches.map { HikeReminderResumeScreen.targetOf(Shadows.shadowOf(it).savedIntent) })
+            .containsExactly(LiveUpdateActionTarget.Recording("first"), LiveUpdateActionTarget.Recording("second"))
+            .inOrder()
+        service.onStopListening()
+    }
+
+    @Test
+    fun aLaterDiscardQuestionCannotRetargetAnEarlierPendingIntent(): Unit = runBlocking {
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val launches = Shadow.extract<LaunchCapturingShadowTileService>(service).launchedPendingIntents
+
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("first"))
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsDiscardConfirmation("second"))
+
+        assertThat(launches.map { it.launchedCommand() })
+            .containsExactly(QuickSettingsCommand.STOP_DISCARD_PROMPT, QuickSettingsCommand.STOP_DISCARD_PROMPT)
+        assertThat(launches.map { HikeReminderResumeScreen.targetOf(Shadows.shadowOf(it).savedIntent) })
+            .containsExactly(LiveUpdateActionTarget.Recording("first"), LiveUpdateActionTarget.Recording("second"))
+            .inOrder()
         service.onStopListening()
     }
 
@@ -402,15 +507,16 @@ class HikeRecordingTileServiceTest {
      * finishes it ([finishUnlock]), as the keyguard holds it while the hiker unlocks.
      */
     @Implements(TileService::class)
-    class LaunchCapturingShadowTileService {
+    class LaunchCapturingShadowTileService : ShadowService() {
         val launchedPendingIntents = mutableListOf<PendingIntent>()
         var locked = false
         var holdsUnlock = false
         private val pendingUnlocks = mutableListOf<Runnable>()
+        var cachedTile: Tile? = null
         private val tile: Tile by lazy { Shadow.newInstanceOf(Tile::class.java) }
 
         @Implementation
-        fun getQsTile(): Tile = tile
+        fun getQsTile(): Tile = cachedTile ?: tile
 
         @Implementation
         fun isLocked(): Boolean = locked

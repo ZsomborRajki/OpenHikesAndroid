@@ -67,6 +67,17 @@ class ExportDocumentWriterTest {
     fun tearDown() = io.close()
 
     @Test
+    fun onlyAnEmptyExportDocumentIsDeletedAsEmpty() = runTest {
+        val writer = documents {}
+        document.writeBytes(BYTES)
+        writer.deleteIfEmpty(URI)
+        assertThat(document.readBytes()).isEqualTo(BYTES)
+        document.writeBytes(byteArrayOf())
+        writer.deleteIfEmpty(URI)
+        assertThat(document.exists()).isFalse()
+    }
+
+    @Test
     fun everyByteIsWrittenAndTheDocumentStillOpenWhenItIsSynced() = runTest {
         val synced = mutableListOf<ByteArray>()
         val documents = documents { descriptor ->

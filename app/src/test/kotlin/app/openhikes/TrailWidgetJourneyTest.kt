@@ -20,8 +20,11 @@ import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.EditedLine
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteCoordinate
@@ -85,6 +88,9 @@ class TrailWidgetJourneyTest {
 
     @Inject
     lateinit var recordingController: RecordingController
+
+    @Inject
+    lateinit var mapFocusGate: MapFocusGate
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
@@ -175,13 +181,28 @@ class TrailWidgetJourneyTest {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             recordTwoWalkedFixes()
 
-            // Launch non-exported trampoline Activity just like the Quick Settings PendingIntent does.
+            val waiting = mapFocusGate.claim(underWay = MapActivity.Recording)
             launchQuickSettingsTrampoline(QuickSettingsCommand.STOP_DISCARD_PROMPT)
+            // A delayed question for a previous recording should not even open this one's screen.
+            launchQuickSettingsTrampoline(
+                QuickSettingsCommand.STOP_DISCARD_PROMPT,
+                LiveUpdateActionTarget.Recording("previous")
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+
+            assertThat(mapFocusGate.holds(waiting, underWay = MapActivity.Recording)).isTrue()
+
+            // Launch non-exported trampoline Activity just like the Quick Settings PendingIntent does.
+            launchQuickSettingsTrampoline(
+                QuickSettingsCommand.STOP_DISCARD_PROMPT,
+                LiveUpdateActionTarget.Recording(checkNotNull(recordingController.state.value.sessionId))
+            )
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG),
                 WAIT_TIMEOUT_MILLIS
             )
+            assertThat(mapFocusGate.holds(waiting, underWay = MapActivity.Recording)).isFalse()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON).performClick()
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
         }
@@ -192,12 +213,22 @@ class TrailWidgetJourneyTest {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent(failFirstSave = true)).use {
             recordTwoWalkedFixes()
 
+            val target = LiveUpdateActionTarget.Recording(checkNotNull(recordingController.state.value.sessionId))
+            launchQuickSettingsTrampoline(QuickSettingsCommand.OPEN_SAVE_RETRY, target)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+
             // The tile's Stop Hike fails the final save and keeps the recording for a retry.
             val outcome = runBlocking { quickSettingsCoordinator.toggleRecording() }
-            assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
+            assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry(target.sessionId))
             assertThat(recordingController.state.value.canRetrySave).isTrue()
 
+            val waiting = mapFocusGate.claim(underWay = MapActivity.Recording)
             launchQuickSettingsTrampoline(QuickSettingsCommand.OPEN_SAVE_RETRY)
+            launchQuickSettingsTrampoline(QuickSettingsCommand.OPEN_SAVE_RETRY, LiveUpdateActionTarget.Recording("old"))
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+            assertThat(mapFocusGate.holds(waiting, underWay = MapActivity.Recording)).isTrue()
+
+            launchQuickSettingsTrampoline(QuickSettingsCommand.OPEN_SAVE_RETRY, target)
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_RETRY_SAVE),
@@ -402,10 +433,11 @@ class TrailWidgetJourneyTest {
         )
     }
 
-    private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand) {
+    private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand, target: LiveUpdateActionTarget? = null) {
         val trampolineIntent = QuickSettingsCommandActivity.createIntent(
             ApplicationProvider.getApplicationContext(),
-            command
+            command,
+            target
         )
         val controller = Robolectric.buildActivity(QuickSettingsCommandActivity::class.java, trampolineIntent).create()
         val activity = controller.get()

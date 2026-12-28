@@ -49,7 +49,7 @@ class WatchTrailRepository @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    /** Guards [mutableShelf]'s publication, [committing], and [followingHikeId] together. */
+    /** Guards [mutableShelf]'s publication, [committing], and [mutableFollowedTrail] together. */
     private val followLock = Any()
     private val mutableShelf = MutableStateFlow<WatchTrailShelf?>(null)
 
@@ -62,10 +62,18 @@ class WatchTrailRepository @Inject constructor(
     /** `null` until the file has been read. */
     val shelf: StateFlow<WatchTrailShelf?> = mutableShelf.asStateFlow()
 
+    private val mutableFollowedTrail = MutableStateFlow<WatchTrail?>(null)
+
+    /** The exact copy pinned at Start, even when the phone replaces it on the shelf. */
+    val followedTrail: StateFlow<WatchTrail?> = mutableFollowedTrail.asStateFlow()
+
     /** The trail being followed, which a full shelf never drops. */
-    @Volatile
-    var followingHikeId: String? = null
-        private set
+    val followingHikeId: String? get() = followedTrail.value?.hikeId
+
+    /** Read these together so a cleanup cannot pair an earlier shelf with a later Stop. */
+    internal fun mapSources(): Pair<WatchTrailShelf?, WatchTrail?> = synchronized(followLock) {
+        shelf.value to followedTrail.value
+    }
 
     fun load(): Job = scope.launch { mutex.withLock { loadedLocked() } }
 
@@ -78,12 +86,12 @@ class WatchTrailRepository @Inject constructor(
             val trail = mutableShelf.value?.trail(hikeId)?.takeIf(admit) ?: return null
             val writing = committing
             if (writing != null && writing.trail(hikeId) == null) return null
-            followingHikeId = hikeId
+            mutableFollowedTrail.value = trail
             trail
         }
 
     fun stopFollowing() {
-        synchronized(followLock) { followingHikeId = null }
+        synchronized(followLock) { mutableFollowedTrail.value = null }
     }
 
     fun receive(message: WearableMessage): Job = scope.launch {

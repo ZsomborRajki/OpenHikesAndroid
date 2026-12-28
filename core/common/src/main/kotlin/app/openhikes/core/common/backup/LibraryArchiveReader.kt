@@ -74,9 +74,10 @@ object LibraryArchiveReader {
     fun read(
         input: InputStream,
         stagingDir: File,
-        limits: LibraryArchiveLimits = LibraryArchiveLimits()
+        limits: LibraryArchiveLimits = LibraryArchiveLimits(),
+        stagingBudgetBytes: Long = Long.MAX_VALUE
     ): LibraryArchiveReadResult = try {
-        ZipInputStream(input).use { zip -> ArchiveScan(stagingDir, limits).run(zip) }
+        ZipInputStream(input).use { zip -> ArchiveScan(stagingDir, limits, stagingBudgetBytes).run(zip) }
     } catch (_: IOException) {
         LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
     } catch (_: IllegalArgumentException) {
@@ -92,7 +93,11 @@ object LibraryArchiveReader {
         val photoFiles = LinkedHashMap<String, File>()
     }
 
-    private class ArchiveScan(private val stagingDir: File, private val limits: LibraryArchiveLimits) {
+    private class ArchiveScan(
+        private val stagingDir: File,
+        private val limits: LibraryArchiveLimits,
+        private val stagingBudgetBytes: Long
+    ) {
         private val buffer = ByteArray(STREAM_BUFFER_BYTES)
         private val folders = LinkedHashMap<FolderKey, MutableStagedHike>()
         private var manifestRoot: String? = null
@@ -103,6 +108,7 @@ object LibraryArchiveReader {
         private var recordCount = 0
         private var photoCount = 0
         private var totalBytes = 0L
+        private var stagedBytes = 0L
 
         fun run(zip: ZipInputStream): LibraryArchiveReadResult {
             var failure: LibraryBackupFailure? = null
@@ -148,11 +154,10 @@ object LibraryArchiveReader {
         private fun readManifest(zip: ZipInputStream, segments: List<String>): LibraryBackupFailure? {
             if (manifestRoot != null) return LibraryBackupFailure.NOT_A_BACKUP
             val out = ByteArrayOutputStream()
-            val copied = copyBounded(zip, out, minOf(limits.maxManifestBytes, remainingBytes()))
-            return if (copied == null) {
-                LibraryBackupFailure.TOO_LARGE
+            val failure = copyBounded(zip, out, limits.maxManifestBytes)
+            return if (failure != null) {
+                failure
             } else {
-                totalBytes += copied
                 val decoded = LibraryArchiveCodec.decodeManifest(out.toByteArray())
                 manifestRoot = segments.dropLast(1).joinToString("/")
                 manifest = decoded
@@ -166,22 +171,14 @@ object LibraryArchiveReader {
         }
 
         private fun readCompletion(zip: ZipInputStream, segments: List<String>): LibraryBackupFailure? {
+            if (completionRoot != null) return LibraryBackupFailure.NOT_A_BACKUP
             val out = ByteArrayOutputStream()
-            val copied = if (completionRoot == null) {
-                copyBounded(zip, out, minOf(limits.maxManifestBytes, remainingBytes()))
-            } else {
-                null
-            }
-            if (copied != null) {
-                totalBytes += copied
+            val failure = copyBounded(zip, out, limits.maxManifestBytes)
+            if (failure == null) {
                 completionRoot = segments.dropLast(1).joinToString("/")
                 completion = LibraryArchiveCodec.decodeCompletion(out.toByteArray())
             }
-            return when {
-                copied != null -> null
-                completionRoot != null -> LibraryBackupFailure.NOT_A_BACKUP
-                else -> LibraryBackupFailure.TOO_LARGE
-            }
+            return failure
         }
 
         private fun stageRecord(zip: ZipInputStream, key: FolderKey): LibraryBackupFailure? {
@@ -221,35 +218,42 @@ object LibraryArchiveReader {
             maxBytes: Long,
             onStaged: () -> Unit
         ): LibraryBackupFailure? {
-            val copied = target.outputStream().use { out -> copyBounded(zip, out, minOf(maxBytes, remainingBytes())) }
-            return if (copied == null) {
-                target.delete()
-                LibraryBackupFailure.TOO_LARGE
-            } else {
-                totalBytes += copied
-                onStaged()
-                null
-            }
+            val failure = target.outputStream().use { out -> copyBounded(zip, out, maxBytes, stageOnDisk = true) }
+            if (failure == null) onStaged() else target.delete()
+            return failure
         }
 
         /** Reads through an entry the restore has no use for, so what it decompresses still counts. */
-        private fun drain(zip: ZipInputStream): LibraryBackupFailure? {
-            val drained = copyBounded(zip, OutputStream.nullOutputStream(), remainingBytes())
-            if (drained != null) totalBytes += drained
-            return if (drained == null) LibraryBackupFailure.TOO_LARGE else null
-        }
+        private fun drain(zip: ZipInputStream): LibraryBackupFailure? =
+            copyBounded(zip, OutputStream.nullOutputStream(), Long.MAX_VALUE)
 
-        private fun remainingBytes(): Long = limits.maxTotalBytes - totalBytes
-
-        /** Copies the current entry into [out], or returns `null` as soon as it passes [maxBytes]. */
-        private fun copyBounded(zip: ZipInputStream, out: OutputStream, maxBytes: Long): Long? {
-            var copied = 0L
+        /**
+         * All decompressed bytes count toward the archive limit. Only files written to disk
+         * consume staging space. Once that runs out, check the rest of the current record or
+         * photo against the fixed limits without writing any more bytes.
+         */
+        private fun copyBounded(
+            zip: ZipInputStream,
+            out: OutputStream,
+            maxBytes: Long,
+            stageOnDisk: Boolean = false
+        ): LibraryBackupFailure? {
+            val archiveLimit = minOf(maxBytes, limits.maxTotalBytes - totalBytes)
+            val allowance = if (stageOnDisk) stagingBudgetBytes - stagedBytes else Long.MAX_VALUE
+            var consumed = 0L
             while (true) {
                 val read = zip.read(buffer)
-                if (read < 0) return copied
-                copied += read
-                if (copied > maxBytes) return null
-                out.write(buffer, 0, read)
+                if (read < 0) break
+                consumed += read
+                if (consumed > archiveLimit) return LibraryBackupFailure.TOO_LARGE
+                if (consumed <= allowance) out.write(buffer, 0, read)
+            }
+            totalBytes += consumed
+            return if (consumed > allowance) {
+                LibraryBackupFailure.INSUFFICIENT_SPACE
+            } else {
+                if (stageOnDisk) stagedBytes += consumed
+                null
             }
         }
 

@@ -32,7 +32,7 @@ import app.openhikes.core.ui.navigation.WeatherDetailRoute
 @Composable
 internal fun HandleExternalNavigationRequests(
     controllers: ShellNavControllers,
-    openRecordingRequestCount: Int,
+    openRecordingRequest: OpenRecordingRequest?,
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
@@ -43,8 +43,9 @@ internal fun HandleExternalNavigationRequests(
     onConsumeActivityEndingEvent: (Long) -> Unit,
     onExitSearch: () -> Unit
 ) {
-    LaunchedEffect(openRecordingRequestCount) {
-        if (openRecordingRequestCount > 0) controllers.returnToOrOpen(RecordingRoute, onExitSearch)
+    ObserveRecordingReturn(controllers.navigator)
+    LaunchedEffect(openRecordingRequest) {
+        openRecordingRequest?.land(controllers, onExitSearch)
     }
     LaunchedEffect(openWalkHikeRequest) {
         val targetHikeId = openWalkHikeRequest?.second ?: return@LaunchedEffect
@@ -171,10 +172,15 @@ private fun handleCommunityNavigationEvent(
 internal fun ShellNavControllers.returnToOrOpen(
     route: OpenHikesRoute,
     exitSearch: () -> Unit,
-    next: OpenHikesRoute? = null
+    next: OpenHikesRoute? = null,
+    guard: OpenHikesNavigator.ReturnGuard? = null
 ) {
+    if (guard?.isCurrent() == false) {
+        guard.finish(reached = false)
+        return
+    }
     if (isSearchActive) exitSearch()
-    if (next == null) navigator.returnTo(route) else navigator.returnTo(route, next)
+    if (next == null) navigator.returnTo(route, guard) else navigator.returnTo(route, next)
     val currentStack = backStack.toList()
     reconcileMapModesDetent(this, currentStack, currentStack.lastOrNull())
     reconcileWeatherDetent(this, currentStack)

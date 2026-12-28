@@ -77,13 +77,13 @@ sealed interface QuickSettingsToggleOutcome {
 
     data object NeedsWalkEndConfirmation : QuickSettingsToggleOutcome
 
-    data object NeedsDiscardConfirmation : QuickSettingsToggleOutcome
+    data class NeedsDiscardConfirmation(val sessionId: String) : QuickSettingsToggleOutcome
 
     /**
      * The recording's final save failed and its draft is kept for a retry; the tile opens the
      * recording screen, where the hiker can retry the save or discard the recording.
      */
-    data object NeedsSaveRetry : QuickSettingsToggleOutcome
+    data class NeedsSaveRetry(val sessionId: String) : QuickSettingsToggleOutcome
 
     /**
      * The hiker's discard could not delete the recording's journal or draft; the tile opens the
@@ -101,9 +101,8 @@ sealed interface QuickSettingsToggleOutcome {
     data object BusyFinishing : QuickSettingsToggleOutcome
 
     /**
-     * A stop asked for one recording found another: the one it was meant for has ended. Only a
-     * caller that names the recording it means (a paired watch, or a tile tap on the Stop it drew
-     * for one recording) is ever answered this.
+     * The tile action or watch command no longer matches the recording. Refresh the surface
+     * without acting, including when a Retry Save tap cannot identify its failed session.
      */
     data object RecordingChanged : QuickSettingsToggleOutcome
 

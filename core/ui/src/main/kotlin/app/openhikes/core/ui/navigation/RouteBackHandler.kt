@@ -12,6 +12,10 @@ import androidx.navigation3.runtime.NavKey
 @Suppress("ComposeCompositionLocalUsage")
 private val LocalIsTopRoute = compositionLocalOf<() -> Boolean> { { true } }
 
+// Even a callback from the previous frame must belong to a still-current return.
+@Suppress("ComposeCompositionLocalUsage")
+internal val LocalBackRequestActive = compositionLocalOf<() -> Boolean> { { true } }
+
 /**
  * Give each entry the identity of the route that owns its Back handlers. During a crossfade the
  * outgoing and incoming screens are both STARTED, even though only one can answer Back.
@@ -20,7 +24,10 @@ fun ((NavKey) -> NavEntry<NavKey>).withRouteBackHandlers(navigator: OpenHikesNav
     { route ->
         val entry = this(route)
         NavEntry(key = route, contentKey = entry.contentKey, metadata = entry.metadata) {
-            CompositionLocalProvider(LocalIsTopRoute provides { navigator.currentRoute == route }) {
+            CompositionLocalProvider(
+                LocalIsTopRoute provides { navigator.currentRoute == route },
+                LocalBackRequestActive provides { navigator.backRequestedOn == route }
+            ) {
                 entry.Content()
             }
         }

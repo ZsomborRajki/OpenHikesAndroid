@@ -67,14 +67,23 @@ class HealthConnectRecordsTest {
     }
 
     @Test
+    fun aDelayedMetricUsesTheSameClientIdAndTheEditVersionWithoutResendingTheSession() {
+        val records = HealthConnectRecords.metricsFor(SESSION, 8L, setOf(HealthConnectDataType.DISTANCE), ZURICH)
+        val distance = records.single() as DistanceRecord
+        assertThat(distance.metadata.clientRecordId).isEqualTo("openhikes-hike-hike-1-distance")
+        assertThat(distance.metadata.clientRecordVersion).isEqualTo(8L)
+        assertThat(distance.distance.inMeters).isEqualTo(SESSION.distanceMeters)
+    }
+
+    @Test
     fun aLineThatLostItsClimbHasTheOlderClimbTakenOut() {
         val flat = SESSION.copy(elevationGainMeters = null)
 
         assertThat(HealthConnectRecords.recordsFor(flat, 2L, ALL, ZURICH).filterIsInstance<ElevationGainedRecord>())
             .isEmpty()
-        assertThat(HealthConnectRecords.staleRecordsFor(flat, ALL))
+        val stale = HealthConnectRecords.availableRecords(SESSION) - HealthConnectRecords.availableRecords(flat)
+        assertThat(stale.mapNotNull { HealthConnectRecords.deletionTarget(SESSION.hikeId, it) })
             .containsExactly(ElevationGainedRecord::class to "openhikes-hike-hike-1-elevation-gained")
-        assertThat(HealthConnectRecords.staleRecordsFor(SESSION, ALL)).isEmpty()
     }
 
     @Test
@@ -91,7 +100,7 @@ class HealthConnectRecordsTest {
                 setOf(HealthPermission.getWritePermission(ExerciseSessionRecord::class), "unrelated")
             )
         ).containsExactly(HealthConnectDataType.EXERCISE)
-        assertThat(HealthConnectRecords.allRecordsOf(HikeId("hike-1"), ALL).map { it.second }).containsExactly(
+        assertThat(ALL.mapNotNull { HealthConnectRecords.deletionTarget(SESSION.hikeId, it)?.second }).containsExactly(
             "openhikes-hike-hike-1",
             "openhikes-hike-hike-1-distance",
             "openhikes-hike-hike-1-elevation-gained"

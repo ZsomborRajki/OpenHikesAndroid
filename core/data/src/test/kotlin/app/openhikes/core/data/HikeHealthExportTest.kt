@@ -1,12 +1,7 @@
 package app.openhikes.core.data
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
-import app.openhikes.core.database.OpenHikesDatabase
-import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HealthConnectDataType
@@ -15,62 +10,29 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteHeightSamples
+import app.openhikes.core.model.RouteStep
+import app.openhikes.core.model.RouteSteps
 import app.openhikes.core.model.RouteTrim
+import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailWalkRecord
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
-import app.openhikes.core.testing.android.FakeHealthConnectGateway
-import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
-import kotlinx.coroutines.CompletableJob
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.After
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class HikeHealthExportTest {
-    private lateinit var portableDb: OpenHikesDatabase
-    private lateinit var localDb: OpenHikesLocalDatabase
-    private val applicationJob = SupervisorJob()
-    private val gateway = FakeHealthConnectGateway()
-    private val settings = FakeUserSettingsRepository()
-    private val clock = TestClock()
-
-    @Before
-    fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        portableDb = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        localDb = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-    }
-
-    @After
-    fun tearDown() {
-        applicationJob.cancel()
-        portableDb.close()
-        localDb.close()
-    }
-
+internal class HikeHealthExportTest : HikeHealthExportFixture() {
     @Test
     fun offByDefaultARecordingIsSavedWithoutAskingHealthConnectAnything() = runTest {
         val (repository, export) = createRepository()
@@ -200,6 +162,55 @@ class HikeHealthExportTest {
     }
 
     @Test
+    fun revertingReverseAfterRestartRestoresTheRecordedSessionUnderItsOriginalId() = runTest {
+        val (repository, _) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        val original = gateway.sessions.value.getValue(HIKE)
+
+        val reversed = reverse(repository, HIKE, route)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isFalse()
+
+        val (restarted, export) = createRepository()
+        export.onAppForegrounded().join()
+        assertThat(gateway.deleteCount).isEqualTo(1)
+        assertThat(restarted.revertRouteEdit(HIKE, reversed)).isEqualTo(RouteEditOutcome.Saved(route))
+        awaitHealthConnect()
+
+        assertThat(gateway.sessions.value.keys).containsExactly(HIKE)
+        val restored = gateway.sessions.value.getValue(HIKE)
+        assertThat(restored.version).isGreaterThan(original.version)
+        assertThat(restored.session.route).isEqualTo(original.session.route)
+        assertThat(restored.types).isEqualTo(original.types)
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isFalse()
+    }
+
+    @Test
+    fun reverseWaitsForOutstandingMetricsAndDeletingTheReversedHikeForgetsItsLink() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
+        reverse(repository, HIKE, route)
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isTrue()
+
+        gateway.grantedTypes = setOf(HealthConnectDataType.DISTANCE, HealthConnectDataType.ELEVATION_GAINED)
+        export.onAppForegrounded().join()
+        assertThat(gateway.lastDeleteTypes).isEqualTo(gateway.grantedTypes)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)?.isOwed).isFalse()
+
+        settings.setSavesHikesToHealthConnect(false)
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+        assertThat(gateway.deleteCount).isEqualTo(2)
+    }
+
+    @Test
     fun anEditMadeWithTheSwitchOffWaitsForTheSwitchAndThenReplacesTheSession() = runTest {
         val (repository, export) = createRepository()
         switchOn(grant = HealthConnectDataType.entries.toSet())
@@ -242,6 +253,28 @@ class HikeHealthExportTest {
         awaitHealthConnect()
 
         assertThat(gateway.sessions.value.keys).containsExactly(OTHER_HIKE)
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
+    fun aRemovalRefusedAfterTheGrantCheckStaysOwedUntilAccessReturns() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.failNextDeletes(HealthConnectOutcome.REFUSED)
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = emptySet()
+        export.onAppForegrounded().join()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
+        export.onAppForegrounded().join()
+        assertThat(gateway.sessions.value).isEmpty()
         assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
     }
 
@@ -290,26 +323,6 @@ class HikeHealthExportTest {
     }
 
     @Test
-    fun aDeletionWhileAPermissionIsWithdrawnStaysOwedUntilEveryRecordCanGo() = runTest {
-        val (repository, export) = createRepository()
-        switchOn(grant = HealthConnectDataType.entries.toSet())
-        recordHike(repository, HIKE)
-        awaitHealthConnect()
-        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
-
-        repository.deleteHike(HIKE).getOrThrow()
-        awaitHealthConnect()
-
-        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
-
-        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
-        export.onAppForegrounded().join()
-
-        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
-        assertThat(gateway.deleteCount).isEqualTo(2)
-    }
-
-    @Test
     fun anImportedHikeNeverReachesHealthConnectEvenWhenEdited() = runTest {
         val (repository, export) = createRepository()
         switchOn(grant = HealthConnectDataType.entries.toSet())
@@ -326,6 +339,11 @@ class HikeHealthExportTest {
             cuts = EditedLine.Cuts(range = 0.0..(distances.last() * 0.5)),
             replacing = line
         )!!
+
+        val reversed = reverse(repository, hikeId, line)
+        assertThat(repository.revertRouteEdit(hikeId, reversed)).isEqualTo(RouteEditOutcome.Saved(line))
+        awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(hikeId.value)).isNull()
 
         repository.applyRouteEdit(hikeId, line, edited)
         repository.deleteHike(hikeId).getOrThrow()
@@ -501,45 +519,28 @@ class HikeHealthExportTest {
         assertThat(exportDao().getByHikeId(drawn.id.value)).isNull()
     }
 
-    private suspend fun switchOn(grant: Set<HealthConnectDataType>) {
-        settings.setSavesHikesToHealthConnect(true)
-        gateway.grantedTypes = grant
-    }
-
-    /** Waits for every write or removal the repository handed to the application scope. */
-    private suspend fun awaitHealthConnect() {
-        while (true) {
-            val running = applicationJob.children.toList()
-            if (running.isEmpty()) return
-            running.joinAll()
-        }
-    }
-
-    private fun exportDao() = localDb.healthConnectExportDao()
-
-    private suspend fun recordHike(
+    private suspend fun reverse(
         repository: HikeRepository,
         hikeId: HikeId,
-        withHeights: Boolean = true
-    ): List<RouteCoordinate> = recordTestHike(repository, hikeId, clock.nowEpochMillis(), withHeights)
-
-    private fun TestScope.createRepository(
-        applicationJob: CompletableJob = this@HikeHealthExportTest.applicationJob,
-        libraryStorage: LibraryStorage = LibraryStorage.Durable
-    ): Wiring {
-        val dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
-        val library = createTestLibrary(portableDb, localDb, clock, dispatcher)
-        val export = HealthConnectHikeExport(
-            gateway = gateway,
-            exportDao = exportDao(),
-            hikes = library,
-            userSettingsRepository = settings,
-            clock = clock,
-            applicationScope = CoroutineScope(applicationJob + dispatcher),
-            ioDispatcher = dispatcher,
-            libraryStorage = libraryStorage
-        )
-        return Wiring(HealthConnectAwareHikeRepository(library, export), export, library)
+        route: List<RouteCoordinate>
+    ): List<RouteCoordinate> {
+        val steps = listOf(RouteStep.Reverse)
+        val applied = RouteSteps.applying(steps, route)
+        val edit = EditedLine.build(
+            whole = applied.route,
+            distances = RouteTrim.distances(applied.route),
+            cuts = EditedLine.Cuts(),
+            replacing = route,
+            steps = EditedLine.Steps(
+                made = steps,
+                moving = setOf(RouteTrimHandle.START, RouteTrimHandle.END),
+                recordedSeconds = applied.recordedSeconds,
+                clockedRoute = applied.clockedRoute
+            )
+        )!!
+        assertThat(repository.applyRouteEdit(hikeId, route, edit)).isEqualTo(RouteEditOutcome.Saved(edit.route))
+        awaitHealthConnect()
+        return edit.route
     }
 }
 
