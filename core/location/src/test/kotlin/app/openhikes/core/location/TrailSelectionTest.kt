@@ -53,6 +53,16 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     }
 
     @Test
+    fun aDriveCommitRejectsAnEarlierDeliveryEvenBeforeTheControllerHearsOfTheChange() = runTest {
+        val edited = hike.copy(route = hike.route.reversed())
+        val controller = deliverAfterSelection {
+            hikeRepository.commitRoute(edited)
+            onAppBackgrounded()
+        }
+        assertThat(controller.confirmArrival(edited)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
     fun anEditRejectsTheEarlierLineAfterPressingHome() = runTest {
         val edited = hike.copy(route = hike.route.reversed())
         val controller = deliverAfterSelection {

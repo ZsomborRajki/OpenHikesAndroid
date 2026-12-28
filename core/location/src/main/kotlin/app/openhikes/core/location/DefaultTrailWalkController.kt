@@ -527,11 +527,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun conflictsWithSelection(hike: Hike): Boolean {
         // The delivery may already hold its snapshot when the editor saves. Closing the
         // detail or pressing Home does not make that line current again.
-        val visible = runtime.isAppInForeground && visitHikeId != null
-        if (!visible && hike.id !in editedRevisions) return false
-        val revision = TrailWalkRecord.routeRevision(hike.route)
+        val revision = revisionOf(hike)
         val superseded = hike.id in editedRevisions && editedRevisions[hike.id] != revision
-        return superseded || conflictsWithVisit(hike.id, revision)
+        return superseded ||
+            hikeRepository.isRouteSuperseded(hike.id, revision) ||
+            conflictsWithVisit(hike.id, revision)
     }
 
     private fun conflictsWithVisit(hikeId: HikeId, revision: String?): Boolean {
