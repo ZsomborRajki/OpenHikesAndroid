@@ -19,8 +19,8 @@ import kotlinx.serialization.json.putJsonArray
  *
  * A reader refuses a stream one value short of the line, so the gaps a stored line has are filled
  * rather than left out. A point with no height, or one no place on Earth has, takes its height
- * from its neighbors in proportion to the distance between them, and the ends take the nearest
- * there is. A point with no time does the same, and the clock is then held from going backwards.
+ * from its neighbors in the same run in proportion to the distance between them. The ends take
+ * the nearest height in that run. The clock spans the whole line and never goes backwards.
  */
 internal object HikeLinkLine {
     private const val DECIMETERS_PER_METER = 10.0
@@ -145,10 +145,10 @@ internal object HikeLinkLine {
         }
     }
 
-    /** None for a line without a height a reader would take. */
+    /** A run without a usable height leaves the whole stream out since the format has no missing value. */
     private fun decimeters(route: List<RouteCoordinate>, distances: DoubleArray): List<Long> {
         val heights = route.map { point -> point.elevationMeters?.takeIf { it in HEIGHTS_ON_EARTH } }
-        return filled(heights, distances).map { (it * DECIMETERS_PER_METER).roundToLong() }
+        return filled(heights, distances, route.toTrailRuns().pieces).map { (it * DECIMETERS_PER_METER).roundToLong() }
     }
 
     /**
@@ -161,7 +161,7 @@ internal object HikeLinkLine {
         if (start == null || end == null || end <= start) return emptyList()
         var previous = 0L
         val offsets = route.map { point -> point.timestampEpochMillis?.let { (it - start) / MILLIS_PER_SECOND } }
-        return filled(offsets, distances).map { offset ->
+        return filled(offsets, distances, listOf(route.indices)).map { offset ->
             previous = max(previous, offset.roundToLong())
             previous
         }
@@ -177,20 +177,22 @@ internal object HikeLinkLine {
     }
 
     /**
-     * [values] with each `null` filled: between two values in proportion to [distances], and at
-     * the ends with the nearest. None when there is no value to fill from.
+     * Fill each piece independently by distance, extending its nearest values to its ends.
+     * A stream is complete only if every piece has a value to fill from.
      */
-    private fun filled(values: List<Double?>, distances: DoubleArray): List<Double> {
-        val known = values.indices.filter { values[it] != null }
-        if (known.isEmpty()) return emptyList()
+    private fun filled(values: List<Double?>, distances: DoubleArray, pieces: List<IntRange>): List<Double> {
         val result = DoubleArray(values.size) { values[it] ?: 0.0 }
-        result.fill(result[known.first()], 0, known.first())
-        result.fill(result[known.last()], known.last() + 1, result.size)
-        known.zipWithNext { from, to ->
-            val span = distances[to] - distances[from]
-            for (index in from + 1 until to) {
-                val fraction = if (span > 0) (distances[index] - distances[from]) / span else 0.0
-                result[index] = result[from] + (result[to] - result[from]) * fraction
+        for (piece in pieces) {
+            val known = piece.filter { values[it] != null }
+            if (known.isEmpty()) return emptyList()
+            result.fill(result[known.first()], piece.first, known.first())
+            result.fill(result[known.last()], known.last() + 1, piece.last + 1)
+            known.zipWithNext { from, to ->
+                val span = distances[to] - distances[from]
+                for (index in from + 1 until to) {
+                    val fraction = if (span > 0) (distances[index] - distances[from]) / span else 0.0
+                    result[index] = result[from] + (result[to] - result[from]) * fraction
+                }
             }
         }
         return result.asList()

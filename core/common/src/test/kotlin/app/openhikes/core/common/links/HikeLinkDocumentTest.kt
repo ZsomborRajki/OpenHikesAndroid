@@ -2,6 +2,7 @@ package app.openhikes.core.common.links
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.SharedHike
@@ -132,6 +133,31 @@ class HikeLinkDocumentTest {
         assertThat(hike.secondsFromStart).containsExactly(0L, 50L, 100L, 200L).inOrder()
         assertThat(readBack(source(route + point(5, 530.0, 300))).secondsFromStart)
             .containsExactly(0L, 50L, 100L, 100L, 300L).inOrder()
+    }
+
+    @Test
+    fun aMissingHeightBeforeAPauseAddsNoClimbWhenImported() {
+        val route = listOf(point(0, 500.0), point(1, 500.0), point(2), point(3, 800.0, paused = true), point(4, 800.0))
+        val hike = readBack(source(route))
+
+        assertThat(hike.route.map { it.elevationMeters }).containsExactly(500.0, 500.0, 500.0, 800.0, 800.0).inOrder()
+        assertThat(hike.route[3].isPauseBoundary).isTrue()
+        val stats = HikeRouteStatistics.from(checkNotNull(hike.figures.distanceMeters), hike.route)
+        assertThat(stats.elevationGainMeters).isEqualTo(0.0)
+    }
+
+    @Test
+    fun aRunWithoutHeightsCannotBorrowASlopeFromItsNeighbors() {
+        val route = listOf(
+            point(0, 500.0, 0),
+            point(1, paused = true),
+            point(2),
+            point(3, 800.0, 120, paused = true)
+        )
+        val hike = readBack(source(route))
+
+        assertThat(hike.route.map { it.elevationMeters }).containsExactly(null, null, null, null)
+        assertThat(hike.secondsFromStart).containsExactly(0L, 0L, 120L, 120L).inOrder()
     }
 
     @Test
