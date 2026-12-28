@@ -299,7 +299,8 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         searchState.update { it.copy(isSearching = true, outage = null) }
         searchJob = viewModelScope.launch {
             when (val result = trailPointSource.places(area, symbols)) {
-                is TrailPointSearchResult.Places -> mergeFound(result.places, outage = null)
+                is TrailPointSearchResult.Places ->
+                    mergeFound(result.places, outage = null, cachedIds = result.cachedIds)
                 is TrailPointSearchResult.Failed -> {
                     val cached = trailPointSource.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS)
                     mergeFound(cached, outage = result.outage)
@@ -308,9 +309,15 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         }
     }
 
-    private fun mergeFound(incoming: List<TrailPoint>, outage: PlaceSearchOutage?) {
+    private fun mergeFound(
+        incoming: List<TrailPoint>,
+        outage: PlaceSearchOutage?,
+        cachedIds: Set<String> = emptySet()
+    ) {
         searchState.update { current ->
-            val merged = mergePlaceSearch(current.found, incoming.map(::TrailPlaceRow)) { outage == null }
+            val merged = mergePlaceSearch(current.found, incoming.map(::TrailPlaceRow)) {
+                outage == null && it.id !in cachedIds
+            }
             current.copy(
                 isSearching = false,
                 outage = outage,

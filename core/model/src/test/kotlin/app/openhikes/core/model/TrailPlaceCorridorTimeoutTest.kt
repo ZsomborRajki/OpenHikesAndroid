@@ -21,7 +21,7 @@ class TrailPlaceCorridorTimeoutTest {
         assertThat(source.asked).containsExactly(stretches.first())
         assertThat(source.askedWithoutOverpass).containsExactlyElementsIn(stretches.drop(1)).inOrder()
         assertThat(outcome.places).hasSize(stretches.size)
-        assertThat(outcome.cachedIds).containsExactly("cached-only")
+        assertThat(outcome.cachedIds).containsExactly("cached-only", "osm-node-2")
         assertThat(outcome.places.single { it.osm?.elementId == 1L }.name).isEqualTo("Summit 1")
         assertThat(outcome.outage).isEqualTo(PlaceSearchOutage.UNAVAILABLE)
     }
@@ -69,7 +69,8 @@ class TrailPlaceCorridorTimeoutTest {
                         symbol = TrailPlaceSymbol.SUMMIT.rawValue,
                         osm = TrailPlaceOsm(elementType = "node", elementId = id)
                     )
-                )
+                ),
+                cachedIds = if (id == 2L) setOf("osm-node-2") else emptySet()
             )
         }
     }

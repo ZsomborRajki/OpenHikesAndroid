@@ -300,7 +300,9 @@ class PlacesAroundViewModel @AssistedInject constructor(
                         result.outage
             }
             val ordered = withContext(defaultDispatcher) { TrailPlaceOrder.ordered(found, route) }
-            mergeFoundRows(ordered, area = area, outage = outage)
+            mergeFoundRows(ordered, area = area, outage = outage) {
+                result is TrailPointSearchResult.Places && it.id !in result.cachedIds
+            }
             searchState.update { it.copy(isSearchingArea = false) }
         }
     }
@@ -416,7 +418,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
         incoming: List<TrailPlaceRow>,
         area: PlaceSearchArea?,
         outage: PlaceSearchOutage?,
-        isLive: (TrailPlaceRow) -> Boolean = { outage == null }
+        isLive: (TrailPlaceRow) -> Boolean
     ) {
         searchState.update { current ->
             val merged = mergePlaceSearch(current.found, incoming, isLive)

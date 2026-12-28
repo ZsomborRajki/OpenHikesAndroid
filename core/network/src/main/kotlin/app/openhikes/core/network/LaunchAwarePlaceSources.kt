@@ -95,7 +95,8 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
             return TrailPointSearchResult.Places(emptyList())
         }
         return when (val squareAnswer = placeSquareDataSource.placesInBoxes(boxes, symbols)) {
-            is PlaceSquaresAnswer.Places -> TrailPointSearchResult.Places(squareAnswer.places)
+            is PlaceSquaresAnswer.Places ->
+                TrailPointSearchResult.Places(squareAnswer.places, squareAnswer.cachedIds)
             PlaceSquaresAnswer.Uncovered,
             is PlaceSquaresAnswer.Unreachable -> if (asksOverpass) {
                 overpassPlaceDataSource.queryPlaces(boxes, symbols)

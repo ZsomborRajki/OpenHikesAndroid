@@ -98,7 +98,8 @@ enum class PlaceSearchOutage {
  * Outcome of querying [TrailPointSource.places].
  */
 sealed interface TrailPointSearchResult {
-    data class Places(val places: List<TrailPoint>) : TrailPointSearchResult
+    /** A search may succeed entirely or partly from stored squares, without an outage. */
+    data class Places(val places: List<TrailPoint>, val cachedIds: Set<String> = emptySet()) : TrailPointSearchResult
 
     /** [hasTimedOut] when OpenStreetMap's server was asked and the whole wait for it ran out. */
     data class Failed(val outage: PlaceSearchOutage, val hasTimedOut: Boolean = false) : TrailPointSearchResult
@@ -424,7 +425,9 @@ object TrailPlaceCorridorSearch {
                 source.places(area, symbols)
             }
             when (result) {
-                is TrailPointSearchResult.Places -> found.addAll(result.places)
+                is TrailPointSearchResult.Places -> result.places.forEach { place ->
+                    if (place.id in result.cachedIds) cached.add(place) else found.add(place)
+                }
                 is TrailPointSearchResult.Failed -> {
                     hasTimedOut = hasTimedOut || result.hasTimedOut
                     if (firstOutage == null) firstOutage = result.outage

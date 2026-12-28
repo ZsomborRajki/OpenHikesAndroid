@@ -65,6 +65,13 @@ class PlacesAroundViewModelTest {
 
             // An explicit area match stays visible outside the selected corridor reach.
             viewModel.onSelectReach(TrailPlaceReach.ON_TRAIL)
+            source.useStoredSquares = true
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val stored = expectMostRecentItem()
+            assertThat(stored.outage).isNull()
+            assertThat(stored.selectedCard?.row).isEqualTo(row)
+
             source.nextOutage = PlaceSearchOutage.OFFLINE
             viewModel.onSearchVisibleArea()
             advanceUntilIdle()

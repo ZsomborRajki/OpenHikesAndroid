@@ -72,6 +72,13 @@ class PlacesNearbyViewModelTest {
             assertThat(refreshed.entries.map { it.entry.row.place }).containsExactly(fresh, other)
             assertThat(refreshed.selectedCard?.row?.place).isEqualTo(fresh)
 
+            source.useStoredSquares = true
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val stored = expectMostRecentItem()
+            assertThat(stored.outage).isNull()
+            assertThat(stored.selectedCard?.row?.place).isEqualTo(fresh)
+
             source.nextOutage = PlaceSearchOutage.OFFLINE
             viewModel.onSearchVisibleArea()
             advanceUntilIdle()
