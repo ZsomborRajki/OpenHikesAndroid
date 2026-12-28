@@ -326,7 +326,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     if (visitHikeId == change.hikeId) visitHikeId = null
                     detachLocked(change.hikeId)
                 }
-                is ForegroundChange.Edited -> routeChangedLocked(change.hikeId, change.route)
+                is ForegroundChange.Edited -> routeChangedLocked(change.hikeId, change.revision)
             }
         }
         runtime.syncLocationFeed()
@@ -582,7 +582,9 @@ internal class DefaultTrailWalkController @Inject constructor(
                     // Building the route profile can take long enough for a dismissal too.
                     eligibleArrival.get() != arrivalId ||
                         hasPendingSelection(hike.id.value, fromArrival = true) ||
-                        hasPendingEdit(hike.id.value) -> TrailArrivalStart.NOT_STARTED
+                        hasConflictingEdit(hike.id.value, confirmation.routeRevision) ||
+                        !hikeRepository.mayStartOnRoute(hike.id, confirmation.routeRevision) ->
+                        TrailArrivalStart.NOT_STARTED
                     runtime.syncLocationFeed() is LocationRegistrationResult.Registered -> {
                         keepClockLocked()
                         giveUpArrivalLater(confirmation)
@@ -869,10 +871,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         applyForegroundChanges()
     }
 
-    private suspend fun routeChangedLocked(hikeId: HikeId, newRoute: List<RouteCoordinate>) {
+    private suspend fun routeChangedLocked(hikeId: HikeId, revision: String) {
         // The editor leaves the same detail in the foreground. Until it has measured the saved
         // line, Start must read from the library. Keep an already updated attachment intact.
-        val revision = TrailWalkRecord.routeRevision(newRoute)
         if (hikeRepository.isRouteSuperseded(hikeId, revision)) return
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hikeId }
         cancelVerificationLocked(hikeId)
@@ -885,13 +886,22 @@ internal class DefaultTrailWalkController @Inject constructor(
             attachLocked(choices.applyTo(waiting.hike), waiting.profile)
         }
         val now = clock.now().toEpochMilli()
-        if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
-        if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(now)
+        withdrawOutdatedStartsLocked(hikeId, revision, now)
         val active = runtime.activeRecord
         if (active != null && active.hikeId == hikeId.value && !active.isAlongRevision(revision)) {
             runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
             junctionSupport.cancelLocked()
         }
+    }
+
+    // The committed line can already have supplied fixes before its callback arrives.
+    private fun withdrawOutdatedStartsLocked(hikeId: HikeId, revision: String, now: Long) {
+        val pending = runtime.pendingStart
+        if (pending != null && pending.hikeId == hikeId.value && pending.record.routeRevision != revision) {
+            runtime.pendingStart = null
+        }
+        val arrival = runtime.arrivalConfirmation
+        if (arrival != null && arrival.hikeId == hikeId && arrival.routeRevision != revision) endArrivalLocked(now)
     }
 
     override fun dismissStartNotice() = launchLocked {
@@ -1297,7 +1307,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun firstCheckpointCheck(record: TrailWalkRecord, arrivalId: String?, byHand: Boolean): () -> Boolean = {
         val hikeId = record.hikeId
         when {
-            hasPendingEdit(hikeId) -> false
+            hasConflictingEdit(hikeId, record.routeRevision) -> false
             !byHand && hasPendingSelection(hikeId, arrivalId != null) -> false
             arrivalId == null -> true
             conflictsWithVisit(HikeId(hikeId), record.routeRevision) -> false
@@ -1396,8 +1406,13 @@ internal class DefaultTrailWalkController @Inject constructor(
             }
         }
 
-    private fun hasPendingEdit(hikeId: String): Boolean =
-        pendingForegroundChanges.any { it is ForegroundChange.Edited && it.hikeId.value == hikeId }
+    private fun hasConflictingEdit(hikeId: String, revision: String?): Boolean =
+        pendingForegroundChanges.any { change ->
+            change is ForegroundChange.Edited &&
+                change.hikeId.value == hikeId &&
+                change.revision != revision &&
+                !hikeRepository.isRouteSuperseded(change.hikeId, change.revision)
+        }
 
     private suspend fun resolveHikeLocked(hikeId: HikeId, retry: Boolean = true): Hike? {
         // The portable write can precede both the detail's next profile and the editor's
@@ -1406,8 +1421,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         // Start can hold this lock while a save commits. Drain that edit before trusting
         // the read. Try once more on the new line, refusing a continually changing one.
         val line = read.getOrNull()
-        val expired = line != null && hikeRepository.isRouteSuperseded(hikeId, revisionOf(line))
-        return if (expired || hasPendingEdit(hikeId.value)) {
+        val revision = line?.let(::revisionOf)
+        val expired = revision != null && hikeRepository.isRouteSuperseded(hikeId, revision)
+        return if (expired || hasConflictingEdit(hikeId.value, revision)) {
             withContext(NonCancellable) { applyForegroundChangesLocked() }
             if (retry) resolveHikeLocked(hikeId, retry = false) else null
         } else {
@@ -1509,7 +1525,9 @@ private sealed interface ForegroundChange {
 
     data class Detach(val hikeId: HikeId) : ForegroundChange
 
-    data class Edited(val hikeId: HikeId, val route: List<RouteCoordinate>) : ForegroundChange
+    class Edited(val hikeId: HikeId, route: List<RouteCoordinate>) : ForegroundChange {
+        val revision by lazy { TrailWalkRecord.routeRevision(route) }
+    }
 }
 
 /** How [DefaultTrailWalkController]'s start of a walk ended. */

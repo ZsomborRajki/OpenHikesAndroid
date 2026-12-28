@@ -314,6 +314,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
         routeCommits.superseded(hikeId, revision)
 
+    override fun mayStartOnRoute(hikeId: HikeId, revision: String): Boolean = routeCommits.mayStart(hikeId, revision)
+
     override fun observeHike(hikeId: HikeId): Flow<Hike?> = combine(
         hikeDao.observeHikeWithRoute(hikeId.value),
         trailPointDao.observeByHikeId(hikeId.value),

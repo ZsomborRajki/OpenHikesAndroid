@@ -89,15 +89,7 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
 
     @Test
     fun aSelectionWhileAndroidStartsTheServiceDoesNotSpendTheEarlierArrival() = runTest {
-        val (controller, tracker) = createArmedTracker()
-        val reply = CompletableDeferred<Unit>()
-        serviceBridge.onEnsureStarted = { reply.await() }
-        val delivery = async { tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3])) }
-        runCurrent()
-        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
-        controller.selectForegroundHike(HikeId("other"))
-        reply.complete(Unit)
-        delivery.await()
+        val controller = duringServiceStart { selectForegroundHike(HikeId("other")) }
         assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
         assertThat(store.stored?.seenAway).isTrue()
         assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
@@ -128,6 +120,91 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
         runCurrent()
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
         assertThat(hikeRepository.openWalk(hike.id)).isNull()
+    }
+
+    @Test
+    fun aDelayedCallbackKeepsTheArrivalOnTheCommittedLine() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        hikeRepository.commitRoute(hike)
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(store.stored?.seenAway).isFalse()
+        val arrival = checkNotNull(controller.sessionState.value.arrivingTrail)
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
+    fun aMatchingCallbackWhileAndroidStartsTheServiceKeepsTheArrival() = runTest {
+        hikeRepository.commitRoute(hike)
+        val controller = duringServiceStart { onHikeRouteChanged(hike.id, hike.route) }
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(store.stored?.seenAway).isFalse()
+    }
+
+    @Test
+    fun anEditWhileAndroidStartsTheServiceDoesNotSpendTheEarlierArrival() = runTest {
+        val controller = duringServiceStart { hikeRepository.commitRoute(hike.copy(route = hike.route.reversed())) }
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(store.stored?.seenAway).isTrue()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aMatchingCallbackDuringTheFirstArrivalCheckpointKeepsTheWalk() = runTest {
+        val controller = callbackDuringCheckpoint { onHikeRouteChanged(hike.id, hike.route) }
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
+    fun aSupersededCallbackDuringTheFirstArrivalCheckpointKeepsTheWalk() = runTest {
+        val controller = callbackDuringCheckpoint { onHikeRouteChanged(hike.id, hike.route.reversed()) }
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
+    fun aReplacementDuringTheFirstArrivalCheckpointWithdrawsTheWalk() = runTest {
+        val controller = callbackDuringCheckpoint {
+            val replacement = hike.copy(route = hike.route.reversed())
+            hikeRepository.commitRoute(replacement)
+            onHikeRouteChanged(hike.id, replacement.route)
+        }
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+    }
+
+    private suspend fun TestScope.duringServiceStart(
+        change: DefaultTrailWalkController.() -> Unit
+    ): DefaultTrailWalkController {
+        val (controller, tracker) = createArmedTracker()
+        val reply = CompletableDeferred<Unit>()
+        serviceBridge.onEnsureStarted = { reply.await() }
+        val delivery = async { tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3])) }
+        runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        controller.change()
+        reply.complete(Unit)
+        delivery.await()
+        return controller
+    }
+
+    private suspend fun TestScope.callbackDuringCheckpoint(
+        callback: DefaultTrailWalkController.() -> Unit
+    ): DefaultTrailWalkController {
+        val (controller, tracker) = createArmedTracker()
+        hikeRepository.commitRoute(hike)
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val gate = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = gate
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+        controller.callback()
+        gate.complete(Unit)
+        runCurrent()
+        return controller
     }
 
     private suspend fun TestScope.deliverAfterSelection(

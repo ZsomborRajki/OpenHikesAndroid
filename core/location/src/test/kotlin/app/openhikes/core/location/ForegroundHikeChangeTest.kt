@@ -38,6 +38,17 @@ class ForegroundHikeChangeTest {
     private val library = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike))
 
     @Test
+    fun aDelayedCallbackKeepsDepartureEvidenceOnTheCommittedLine() = inDetail { app, _ ->
+        library.commitRoute(hike)
+        for (index in 0..2) emitPoint(app, index)
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        app.walk.onHikeRouteChanged(hike.id, hike.route)
+        runCurrent()
+        emitPoint(app, 3)
+        assertThat(library.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
     fun selectingAnotherTrailWithdrawsAnAutomaticDepartureDuringItsFirstWrite() = inDetail { app, _ ->
         val gate = CompletableDeferred<Unit>()
         library.nextPersistGate = gate

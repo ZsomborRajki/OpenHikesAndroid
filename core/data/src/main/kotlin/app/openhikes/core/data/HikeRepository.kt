@@ -93,6 +93,9 @@ interface HikeRepository {
     /** True when a more recent, committed route makes a delayed edit notification obsolete. */
     fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean = false
 
+    /** An arrival may spend its evidence only on a current line with no write in progress. */
+    fun mayStartOnRoute(hikeId: HikeId, revision: String): Boolean = !isRouteSuperseded(hikeId, revision)
+
     /**
      * The full route of one finished hike as the map draws the selected one, or `null` while the
      * library holds none for it. Only this hike is decoded, and only once for each change of its
