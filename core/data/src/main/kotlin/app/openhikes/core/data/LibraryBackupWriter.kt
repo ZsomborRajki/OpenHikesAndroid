@@ -36,27 +36,25 @@ internal class LibraryBackupWriter(
     internal var freeBytes: () -> Long = ::usableBytes
 
     /**
-     * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
-     * enforces is refused before the document is opened, so only the picker's still-empty file goes
-     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started,
-     * up to its last byte being stored, is deleted, never left truncated. Only a document that a write
-     * still holds open is left as it is, this one's or an earlier one's: it may be whole.
+     * A listing or a read can return a cached copy. Neither identifies the document a deletion
+     * would remove. Keep the destination on preflight and plain-write failures, even if it looks
+     * empty. A provider that explicitly truncates a document still permits ordinary cleanup.
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
-        var opened = false
-        var holdsSomething = false
-        var isStillOpen = false
+        var cleanupAllowed = false
         var outcome: LibraryBackupOutcome? = null
         try {
             outcome = withContext(ioDispatcher) {
                 val document = fileIo.describe(uriString)
-                holdsSomething = document.holdsSomething == true
                 writeOnRecord(document, onProgress) { block ->
-                    fileIo.write(uriString) { output ->
-                        opened = true
+                    fileIo.write(
+                        uriString,
+                        listedEmpty = document.holdsSomething == false,
+                        onCleanupAllowed = { cleanupAllowed = it }
+                    ) { output ->
                         val written = block(output)
                         if (written !is LibraryBackupOutcome.BackedUp) {
-                            // Deleted below: storing it first could take long, and fail in a way that hides why.
+                            // Do not let a sync failure obscure the reason for stopping.
                             outcome = written
                             throw IOException("The library could not be written")
                         }
@@ -66,20 +64,17 @@ internal class LibraryBackupWriter(
             }
         } catch (_: DocumentStillOpenException) {
             // Reported below as a failed write.
-            isStillOpen = true
+            cleanupAllowed = false
+        } catch (_: UnverifiedDocumentException) {
+            // The URI may name another backup, even after this write opened it.
+            cleanupAllowed = false
         } catch (_: IOException) {
             // Reported below as a failed write, unless the outcome says why already.
         } catch (_: SQLException) {
             // Reported below as a failed write.
         } finally {
             withContext(NonCancellable) {
-                if (outcome !is LibraryBackupOutcome.BackedUp && !isStillOpen) {
-                    when {
-                        opened -> fileIo.delete(uriString)
-                        // Nothing cancels this: a provider asked for more here could hold up the next backup.
-                        !holdsSomething -> fileIo.deleteIfEmpty(uriString)
-                    }
-                }
+                if (outcome !is LibraryBackupOutcome.BackedUp && cleanupAllowed) fileIo.delete(uriString)
                 journal.strikeOff()
             }
         }

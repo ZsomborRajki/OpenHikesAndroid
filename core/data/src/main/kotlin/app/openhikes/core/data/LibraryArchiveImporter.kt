@@ -162,9 +162,9 @@ internal class LibraryArchiveImporter(
     private enum class PhotoRestoreResult { WRITTEN, SKIPPED_MARKER, MISSING, INVALID }
 
     /**
-     * Copies each staged original that is a real image into the photo store under its photo's id,
-     * recording the extension its bytes prove. Expected originals whose file is absent or invalid
-     * keep their metadata without a file and are counted separately from place-only markers.
+     * Stores a recognized original only if Android accepts its header, without decoding pixels.
+     * Missing and invalid originals keep their metadata without a file and are counted separately
+     * from place-only markers.
      */
     private suspend fun writePhotoOriginals(
         hike: ArchivedHike,
@@ -206,6 +206,7 @@ internal class LibraryArchiveImporter(
             stagedToDelete.add(file)
             val bytes = readBytesOrNull(file)
             val extension = bytes?.let(ImageDataFormat::detectExtension)
+                ?.takeIf { withContext(defaultDispatcher) { PhotoBitmapDecoder.canOpen(bytes) } }
             if (bytes != null && extension != null) {
                 photoStore.writeOriginal(photo.id, bytes, extension)
                     .getOrElse { throw IOException("Unable to store a restored photo", it) }

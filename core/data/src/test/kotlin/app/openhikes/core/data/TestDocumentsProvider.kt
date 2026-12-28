@@ -25,6 +25,9 @@ internal class TestDocumentsProvider : DocumentsProvider() {
     /** What the document holds. Without one it cannot be opened. */
     var document: File? = null
 
+    /** Some providers write from offset zero without dropping the rest of the file in plain "w". */
+    var keepsTailOnPlainWrite = false
+
     /** Each call as it comes in: `query`, `delete`, or the mode the document is opened in. */
     val calls = mutableListOf<String>()
 
@@ -42,7 +45,12 @@ internal class TestDocumentsProvider : DocumentsProvider() {
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
         receive(mode)
         val file = document?.takeIf(File::exists) ?: throw FileNotFoundException(documentId)
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
+        val flags = if (keepsTailOnPlainWrite && mode == "w") {
+            ParcelFileDescriptor.MODE_WRITE_ONLY
+        } else {
+            ParcelFileDescriptor.parseMode(mode)
+        }
+        return ParcelFileDescriptor.open(file, flags)
     }
 
     override fun deleteDocument(documentId: String) {

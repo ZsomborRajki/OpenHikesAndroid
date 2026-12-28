@@ -226,6 +226,7 @@ private fun recoveryFailureMessage(reason: LibraryBackupFailure): Int = when (re
     LibraryBackupFailure.NOT_A_BACKUP -> SettingsR.string.settings_restore_error_not_backup
     LibraryBackupFailure.NEWER_VERSION -> SettingsR.string.settings_restore_error_newer
     LibraryBackupFailure.TOO_LARGE -> SettingsR.string.settings_restore_error_too_large
+    LibraryBackupFailure.INSUFFICIENT_SPACE -> SettingsR.string.settings_restore_error_space
     LibraryBackupFailure.UNREADABLE -> SettingsR.string.settings_restore_error_unreadable
     else -> R.string.library_recovery_failed
 }
