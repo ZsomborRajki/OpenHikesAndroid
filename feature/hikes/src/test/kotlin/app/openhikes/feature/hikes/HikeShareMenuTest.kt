@@ -164,7 +164,7 @@ class HikeShareMenuTest {
         openMenu()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_STOP_LINK_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_STOP_DIALOG).assertExists()
-        composeRule.onNodeWithText("The link stops working for everyone who has it.").assertExists()
+        composeRule.onNodeWithText("This applies to every version of this hike shared from this device.").assertExists()
         assertThat(links.stopRequests).isEmpty()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_STOP_CONFIRM_BUTTON).performClick()

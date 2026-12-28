@@ -108,6 +108,8 @@ class HikeLinkRepositoryTest {
 
         assertThat(repository.shared().url).isNotEqualTo(first.url)
         assertThat(links.getAll()).hasSize(1)
+        // The rejected save already confirmed removal. Only the three saves reached the site.
+        assertThat(site.requestCount).isEqualTo(3)
     }
 
     @Test
@@ -122,6 +124,97 @@ class HikeLinkRepositoryTest {
         assertThat(site.open).isEmpty()
         assertThat(links.getAll()).isEmpty()
         assertThat(repository.observeHasLinks(HIKE_ID).first()).isFalse()
+    }
+
+    @Test
+    fun aGoneVersionCompletesItsStopAndDoesNotBlockTheOlderVersion() = runTest {
+        val repository = repository()
+        savedLink(HIKE_ID)
+        val gone = savedLink(HIKE_ID, createdAt = 1L)
+        site.takeDown(gone.linkId)
+
+        assertThat(repository.stop(HIKE_ID)).isNull()
+        assertThat(site.open).isEmpty()
+        assertThat(links.getAll()).isEmpty()
+        val requests = site.requestCount
+        repository.onAppForegrounded().join()
+        assertThat(site.requestCount).isEqualTo(requests)
+    }
+
+    @Test
+    fun aRefusedKeyStaysPendingWithoutBlockingOtherVersionsOrOtherHikes() = runTest {
+        val repository = repository()
+        savedLink(HIKE_ID)
+        val refused = savedLink(HIKE_ID, createdAt = 2L)
+        site.stopFailures = mapOf(refused.linkId to HikeLinkAnswer.REFUSED)
+
+        assertThat(repository.stop(HIKE_ID)).isEqualTo(HikeLinkFailure.UNAVAILABLE)
+        assertThat(site.open.keys).containsExactly(refused.linkId)
+        assertThat(links.getAll().single().isStopping).isTrue()
+
+        savedLink(HikeId("deleted"))
+        val gone = savedLink(HikeId("deleted"), createdAt = 1L)
+        site.takeDown(gone.linkId)
+        repository.onAppForegrounded().join()
+        assertThat(site.open.keys).containsExactly(refused.linkId)
+        assertThat(links.getAll().single().linkKey).isEqualTo(refused.value)
+
+        site.stopFailures = emptyMap()
+        repository.onAppForegrounded().join()
+        assertThat(links.getAll()).isEmpty()
+        assertThat(site.open).isEmpty()
+    }
+
+    @Test
+    fun aServiceOrNetworkFailurePausesTheBatchAndReportsWhatHeldItBack() = runTest {
+        val repository = repository()
+        savedLink(HIKE_ID)
+        val paused = savedLink(HIKE_ID, createdAt = 1L)
+        val refused = savedLink(HIKE_ID, createdAt = 2L)
+        val failures = mapOf(
+            HikeLinkAnswer.OFFLINE to HikeLinkFailure.OFFLINE,
+            HikeLinkAnswer.DATA_SAVER to HikeLinkFailure.DATA_SAVER,
+            HikeLinkAnswer.BUSY to HikeLinkFailure.BUSY,
+            HikeLinkAnswer.UNAVAILABLE to HikeLinkFailure.UNAVAILABLE
+        )
+        for ((answer, failure) in failures) {
+            site.stopFailures = mapOf(refused.linkId to HikeLinkAnswer.REFUSED, paused.linkId to answer)
+            val before = site.requestCount
+            assertThat(repository.stop(HIKE_ID)).isEqualTo(failure)
+            assertThat(site.requestCount - before).isEqualTo(2)
+            assertThat(links.getAll().count { it.isStopping }).isEqualTo(3)
+        }
+
+        site.stopFailures = emptyMap()
+        repository.onAppForegrounded().join()
+        assertThat(site.open).isEmpty()
+        assertThat(links.getAll()).isEmpty()
+    }
+
+    @Test
+    fun deletingOfflineLeavesBothVersionsPendingUntilARetryReachesTheSite() = runTest {
+        val original = repository()
+        original.shared()
+        library.renameHike(HIKE_ID, "Edited").getOrThrow()
+        original.shared()
+        site.refusal = HikeLinkAnswer.OFFLINE
+        val deleting = LinkAwareHikeRepository(library, original)
+        assertThat(original.pendingStops.first()).isFalse()
+
+        deleting.deleteHike(HIKE_ID).getOrThrow()
+        applicationJob.children.toList().forEach { it.join() }
+        assertThat(library.observeHike(HIKE_ID).first()).isNull()
+        assertThat(site.open).hasSize(2)
+        assertThat(original.pendingStops.first()).isTrue()
+
+        val reopened = repository()
+        reopened.onAppForegrounded().join()
+        assertThat(reopened.pendingStops.first()).isTrue()
+        site.refusal = null
+        reopened.retryPendingStops().join()
+        assertThat(site.open).isEmpty()
+        assertThat(links.getAll()).isEmpty()
+        assertThat(reopened.pendingStops.first()).isFalse()
     }
 
     @Test
@@ -211,10 +304,57 @@ class HikeLinkRepositoryTest {
 
     @Test
     fun aHikeDeletedWhileItsLinkIsMadeLeavesNoLink() = runTest {
+        deleteDuringShare(repository())
+    }
+
+    @Test
+    fun aHikeDeletedWhileItsLinkIsReusedLeavesNoLink() = runTest {
         val repository = repository()
+        val first = repository.shared()
+        deleteDuringShare(repository)
+        assertThat(site.stopped).containsExactly(SharedHikeLinkId.fromLink(first.url))
+    }
+
+    @Test
+    fun aLinkGoneDuringReuseDoesNotCauseAnotherUploadAfterDeletion() = runTest {
+        val repository = repository()
+        val id = checkNotNull(SharedHikeLinkId.fromLink(repository.shared().url))
+        site.takeDown(id)
+
+        deleteDuringShare(repository)
+
+        // The first save and the refused reuse only. The site already confirmed removal.
+        assertThat(site.requestCount).isEqualTo(2)
+        assertThat(site.stopped).containsExactly(id)
+    }
+
+    @Test
+    fun aRefusedReuseCannotSendADeletedHikeUnderANewKey() = runTest {
+        val repository = repository()
+        repository.shared()
         val gate = CompletableDeferred<Unit>()
         site.gate = gate
-        val share = async { repository.share(HIKE_ID) { "" } }
+        val share = async { repository.share(HIKE_ID) { "Named" } }
+        site.awaitHeldSave()
+        LinkAwareHikeRepository(library, repository).deleteHike(HIKE_ID).getOrThrow()
+        site.refusal = HikeLinkAnswer.REFUSED
+        gate.complete(Unit)
+
+        assertThat(share.await()).isEqualTo(HikeLinkShare.Failed(HikeLinkFailure.UNAVAILABLE))
+        applicationJob.children.toList().forEach { it.join() }
+        // Every failed attempt still owns its key until removal can be confirmed.
+        assertThat(links.getAll().single().isStopping).isTrue()
+        site.refusal = null
+        repository.retryPendingStops().join()
+        assertThat(site.stopped).hasSize(1)
+        assertThat(site.open).isEmpty()
+        assertThat(links.getAll()).isEmpty()
+    }
+
+    private suspend fun TestScope.deleteDuringShare(repository: HikeLinkRepository) {
+        val gate = CompletableDeferred<Unit>()
+        site.gate = gate
+        val share = async { repository.share(HIKE_ID) { "Named" } }
         site.awaitHeldSave()
 
         LinkAwareHikeRepository(library, repository).deleteHike(HIKE_ID).getOrThrow()
@@ -276,10 +416,10 @@ class HikeLinkRepositoryTest {
     private suspend fun HikeLinkRepository.shared(): HikeLinkShare.Shared =
         share(HIKE_ID) { "Named" } as HikeLinkShare.Shared
 
-    private suspend fun savedLink(hikeId: HikeId): HikeLinkKey {
+    private suspend fun savedLink(hikeId: HikeId, createdAt: Long = 0L): HikeLinkKey {
         val key = HikeLinkKey.make(SecureRandom())
         links.insert(
-            HikeLinkEntity(key.value, hikeId.value, digest = "", createdAtEpochMillis = 0L, isConfirmed = true)
+            HikeLinkEntity(key.value, hikeId.value, digest = "", createdAtEpochMillis = createdAt, isConfirmed = true)
         )
         site.publish(key, ByteArray(0))
         return key

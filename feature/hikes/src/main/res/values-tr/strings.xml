@@ -291,12 +291,13 @@
     <string name="hike_link_creating">Bağlantı Oluşturuluyor…</string>
     <string name="hike_link_stop">Bağlantıyı Paylaşmayı Durdur</string>
     <string name="hike_link_stop_title">Bağlantı paylaşımı durdurulsun mu?</string>
-    <string name="hike_link_stop_body">Bağlantı, ona sahip olan herkes için çalışmayı durdurur.</string>
+    <string name="hike_link_stop_body">Bu işlem, bu yürüyüşün bu aygıttan paylaşılan tüm sürümleri için geçerlidir.</string>
     <string name="hike_link_stop_confirm">Paylaşmayı Durdur</string>
     <string name="hike_link_stopping">Bağlantı Durduruluyor…</string>
     <string name="hike_link_stop_failed_title">Henüz tüm bağlantılar durdurulmadı.</string>
     <string name="hike_link_stop_failed_body">OpenHikes, uygulamayı bir sonraki açışınızda yeniden dener.</string>
-    <string name="hike_link_delete_note">Bu yürüyüşe ait paylaşılan her bağlantı çalışmayı durdurur.</string>
+    <string name="hike_link_delete_note">Paylaşılan bağlantılar OpenHikes siteye ulaşana kadar ve kaldırıldıktan sonra beş dakikaya kadar çalışabilir.</string>
+    <string name="hike_link_pending">Bazı paylaşılan bağlantılar hâlâ çalışabilir. Uygulamayı yeniden açtığınızda OpenHikes bunları kaldırmayı tekrar deneyecek.</string>
     <string name="hike_link_no_route_title">Bu yürüyüşün paylaşılacak rotası yok.</string>
     <string name="hike_link_no_route_body">Önce bir rota kaydedin ya da içe aktarın.</string>
     <string name="hike_link_offline_body">Bağlantınızı denetleyip yeniden deneyin.</string>

@@ -51,7 +51,12 @@ class FakeHikeLinkRepository : HikeLinkRepository {
         return Job().apply { complete() }
     }
 
-    override fun onAppForegrounded(): Job = Job().apply { complete() }
+    override val pendingStops = MutableStateFlow(false)
+
+    override fun retryPendingStops(): Job = Job().apply {
+        if (nextStop == null) pendingStops.value = false
+        complete()
+    }
 
     companion object {
         const val LINK_ID = "ebNqj4YnC5iVeK4bgJgUgA"

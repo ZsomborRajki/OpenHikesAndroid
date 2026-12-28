@@ -74,7 +74,7 @@ class HikeLibraryViewModel @Inject constructor(
     private val routeHighlightState: RouteHighlightState,
     private val mapFocusGate: MapFocusGate,
     private val importLandings: GpxImportLandings,
-    hikeLinks: HikeLinkRepository,
+    private val hikeLinks: HikeLinkRepository,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
     private val savedState: SavedStateHandle,
     libraryStorage: LibraryStorage = LibraryStorage.Durable
@@ -109,16 +109,27 @@ class HikeLibraryViewModel @Inject constructor(
         if (hike == null) flowOf(null) else hikeLinks.observeHasLinks(hike.id).map { PendingDelete(hike, hasLink = it) }
     }
 
+    private val retryingLinks = MutableStateFlow(false)
+    private val linkRemoval = combine(hikeLinks.pendingStops, retryingLinks) { pending, retrying ->
+        when {
+            !pending -> HikeLibraryUiState.LinkRemoval.NONE
+            retrying -> HikeLibraryUiState.LinkRemoval.RETRYING
+            else -> HikeLibraryUiState.LinkRemoval.PENDING
+        }
+    }
+
     private val dialogAndModeState = combine(
         importState,
         actionErrorState,
         pendingDelete,
-        isReorderingState
-    ) { importing, actionError, pendingDelete, isReordering ->
+        isReorderingState,
+        linkRemoval
+    ) { importing, actionError, pendingDelete, isReordering, removal ->
         TransientLibraryState(
             importing = importing,
             actionError = actionError,
             pendingDelete = pendingDelete,
+            linkRemoval = removal,
             isReordering = isReordering
         )
     }
@@ -174,6 +185,7 @@ class HikeLibraryViewModel @Inject constructor(
             trackChoice = transient.importing.trackChoice,
             actionError = transient.actionError,
             pendingDeleteHike = transient.pendingDelete?.hike,
+            linkRemoval = transient.linkRemoval,
             pendingDeleteHasLink = transient.pendingDelete?.hasLink == true,
             isLibraryUnavailable = isLibraryUnavailable
         )
@@ -378,6 +390,11 @@ class HikeLibraryViewModel @Inject constructor(
         actionErrorState.value = null
     }
 
+    fun onRetryLinkRemoval() {
+        if (!retryingLinks.compareAndSet(expect = false, update = true)) return
+        hikeLinks.retryPendingStops().invokeOnCompletion { retryingLinks.value = false }
+    }
+
     fun onRequestDelete(hike: HikeSummary) {
         pendingDeleteHikeState.value = hike
     }
@@ -435,6 +452,7 @@ class HikeLibraryViewModel @Inject constructor(
         val importing: ImportStatus,
         val actionError: String?,
         val pendingDelete: PendingDelete?,
+        val linkRemoval: HikeLibraryUiState.LinkRemoval,
         val isReordering: Boolean
     )
 

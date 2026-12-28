@@ -63,17 +63,23 @@ class HttpHikeLinkPublisher @Inject constructor(
                     .header("Authorization", "Bearer ${key.value}")
                     .apply(method)
                     .build()
-                client.newCall(request).execute().use { response -> answerOf(response.code) }
+                client.newCall(request).execute().use { response ->
+                    answerOf(response.code, isStop = request.method == "DELETE")
+                }
             } catch (_: IOException) {
                 HikeLinkAnswer.UNAVAILABLE
             }
         }
 
-    private fun answerOf(status: Int): HikeLinkAnswer = when (status) {
+    private fun answerOf(status: Int, isStop: Boolean): HikeLinkAnswer = when (status) {
         HTTP_OK, HTTP_CREATED, HTTP_NO_CONTENT -> HikeLinkAnswer.DONE
+        HTTP_FORBIDDEN -> HikeLinkAnswer.REFUSED
         HTTP_GONE -> HikeLinkAnswer.GONE
         HTTP_TOO_MANY_REQUESTS -> HikeLinkAnswer.BUSY
-        in HTTP_CLIENT_ERRORS -> HikeLinkAnswer.REFUSED
+        // The site only refuses an individual DELETE for a bad key. An endpoint failure
+        // such as 404 or 405 must pause the batch without trying every remaining link.
+        HTTP_CONFLICT, HTTP_LENGTH_REQUIRED, HTTP_TOO_LARGE, HTTP_UNPROCESSABLE ->
+            if (isStop) HikeLinkAnswer.UNAVAILABLE else HikeLinkAnswer.REFUSED
         else -> HikeLinkAnswer.UNAVAILABLE
     }
 
@@ -94,9 +100,13 @@ class HttpHikeLinkPublisher @Inject constructor(
         private const val HTTP_OK = 200
         private const val HTTP_CREATED = 201
         private const val HTTP_NO_CONTENT = 204
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_CONFLICT = 409
         private const val HTTP_GONE = 410
+        private const val HTTP_LENGTH_REQUIRED = 411
+        private const val HTTP_TOO_LARGE = 413
+        private const val HTTP_UNPROCESSABLE = 422
         private const val HTTP_TOO_MANY_REQUESTS = 429
-        private val HTTP_CLIENT_ERRORS = 400..499
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }
