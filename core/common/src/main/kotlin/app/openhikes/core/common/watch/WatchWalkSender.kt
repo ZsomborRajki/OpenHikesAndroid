@@ -254,12 +254,30 @@ class WatchWalkSender @Inject constructor(
             }
             val refused = synchronized(lock) { rejections }
             val standing = withContext(ioDispatcher) {
-                refused.filter { (id, rejection) ->
-                    val here = outbox.readOrNull(id)?.digest
-                    if (here == null) id != walkId else here == rejection.digest
-                }
+                standingRejections(walkId, refused)
             }
             if (stored != null || standing.size < refused.size) synchronized(lock) { publish(lastRead, standing) }
+        }
+    }
+
+    /**
+     * A put can move a misfiled walk home, replacing another damaged walk. Only skip the
+     * bytes when a fresh listing still shows the same invalid size. Under [readMutex].
+     */
+    private fun standingRejections(
+        walkId: String,
+        refused: Map<String, WatchWalkRejection>
+    ): Map<String, WatchWalkRejection> {
+        val listed = if (refused.any { (id, marker) -> id != walkId && marker.phoneVersion == null }) {
+            runCatching { outbox.waiting().associateBy { it.walkId } }.getOrNull()
+        } else {
+            null
+        }
+        return refused.filter { (id, rejection) ->
+            val walk = listed?.get(id)
+            if (id != walkId && walk != null && verifiedDamage(walk, rejection)) return@filter true
+            val here = outbox.readOrNull(id)?.digest
+            if (here == null) id != walkId else here == rejection.digest
         }
     }
 
@@ -272,6 +290,7 @@ class WatchWalkSender @Inject constructor(
             )?.let { phoneVersion ->
                 scope.launch {
                     forgetRejections { it.phoneVersion != null && it.phoneVersion != phoneVersion }
+                    reload()
                     send()
                 }
             }
@@ -285,6 +304,7 @@ class WatchWalkSender @Inject constructor(
             discardFailedNoted = false
         }
         forgetRejections { it.phoneVersion != null }
+        readWaiting { true }
         send()
     }
 
@@ -335,7 +355,7 @@ class WatchWalkSender @Inject constructor(
                 }
             }
         }
-        reload()
+        readWaiting { it == walkId }
     }
 
     private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
@@ -348,7 +368,6 @@ class WatchWalkSender @Inject constructor(
             }
             synchronized(lock) { rejectedThisRun.values.removeAll(which) }
         }
-        reload()
     }
 
     /** The phone came back in reach: a round nobody asked for, so none during a recording. */
@@ -404,7 +423,7 @@ class WatchWalkSender @Inject constructor(
     /** What [attemptOnce] settled, read from the walks left after its round over [due]. */
     private suspend fun outcomeAfterRound(due: List<WaitingWalk>): WatchWalkRetryOutcome {
         // An outbox that cannot be listed now is not taken for a delivered one.
-        val left = readWaiting(reuseDamage = true)?.filter { isOffered(it.walkId) }
+        val left = readWaiting()?.filter { isOffered(it.walkId) }
             ?: return WatchWalkRetryOutcome(
                 WatchWalkRetrySituation.LEFT_UNSENT,
                 attemptsLeft = due.any { hasAttemptsLeft(it.walkId) }
@@ -498,7 +517,7 @@ class WatchWalkSender @Inject constructor(
 
     /** Whether a walk waits that a round offers and that has background attempts left; one may, unread. */
     private suspend fun anyOfferedWithAttemptsLeft(): Boolean =
-        readWaiting(reuseDamage = true)?.any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) } ?: true
+        readWaiting()?.any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) } ?: true
 
     /** After rounds that left a walk unsent, the process's own next try; under [lock]. */
     private fun scheduleOwnRetry() {
@@ -563,7 +582,7 @@ class WatchWalkSender @Inject constructor(
         val delivered = pending.all { !offers(it.walkId, asked) || deliver(phone, it.walkId, messages) }
         return RoundOutcome(
             offered = true,
-            allSent = delivered && readWaiting(reuseDamage = true)?.none { isOffered(it.walkId) } == true,
+            allSent = delivered && readWaiting()?.none { isOffered(it.walkId) } == true,
             heldForRecording = messages.heldForRecording
         )
     }
@@ -609,7 +628,7 @@ class WatchWalkSender @Inject constructor(
             // which waits to go next. One that cannot be deleted now is offered again, and the phone
             // already has it.
             stored(answer.walkId, answer.digest)
-            readWaiting(reuseDamage = true)
+            readWaiting()
             true
         }
         is WatchWalkAnswer.Rejected -> {
@@ -621,7 +640,7 @@ class WatchWalkSender @Inject constructor(
 
     private suspend fun reject(walkId: String, rejection: WatchWalkRejection) {
         withContext(ioDispatcher) { rememberRejection(walkId, rejection) }
-        readWaiting(reuseDamage = true)
+        readWaiting()
     }
 
     private fun rememberRejection(walkId: String, rejection: WatchWalkRejection) {
@@ -700,12 +719,11 @@ class WatchWalkSender @Inject constructor(
     suspend fun reload(): List<WaitingWalk> = readWaiting() ?: synchronized(lock) { lastRead }
 
     /** [reload], or `null` when the outbox could not be listed; a round that gets it ends unsent. */
-    private suspend fun readWaiting(reuseDamage: Boolean = false): List<WaitingWalk>? = readMutex.withLock {
-        readAndPublish(reuseDamage)
-    }
+    private suspend fun readWaiting(recheckDamage: (String) -> Boolean = { false }): List<WaitingWalk>? =
+        readMutex.withLock { readAndPublish(recheckDamage) }
 
     /** [readWaiting]'s read itself; under [readMutex]. */
-    private suspend fun readAndPublish(reuseDamage: Boolean): List<WaitingWalk>? {
+    private suspend fun readAndPublish(recheckDamage: (String) -> Boolean): List<WaitingWalk>? {
         val fallbackRejections = synchronized(lock) { rejectedThisRun.toMap() }
         val read = withContext(ioDispatcher) {
             try {
@@ -718,7 +736,7 @@ class WatchWalkSender @Inject constructor(
                 val rejected = walks.mapNotNull { walk ->
                     val id = walk.walkId
                     val marker = outbox.rejection(id) ?: fallbackRejections[id]
-                    rejectionFor(walk, marker, reuseDamage)?.let { id to it }
+                    rejectionFor(walk, marker, recheckDamage(id))?.let { id to it }
                 }.toMap()
                 walks to rejected
             } catch (_: IOException) {
@@ -741,19 +759,22 @@ class WatchWalkSender @Inject constructor(
     }
 
     /**
-     * Check damage before looking for a phone. During a round, receipt refreshes may reuse a
-     * verified rejection for the same invalid size. A repair has a valid size and never qualifies.
-     * Each new round, explicit reload and confirmed removal checks the actual bytes again.
+     * Under [readMutex], reuse only local damage verified in this process for this listing.
+     * A repair fits the transfer limit. Even a same-size change is checked on Try again and
+     * confirmed discard, which always compares the actual bytes before deleting anything.
      */
+    private fun verifiedDamage(walk: WaitingWalk, marker: WatchWalkRejection): Boolean =
+        walk.invalidSize && marker.phoneVersion == null && marker == rejections[walk.walkId] && walk in lastRead
+
+    /** Check damage before looking for a phone, so an offline watch still shows the warning. */
     private fun rejectionFor(
         walk: WaitingWalk,
         marker: WatchWalkRejection?,
-        reuseDamage: Boolean
+        recheckDamage: Boolean
     ): WatchWalkRejection? {
         val id = walk.walkId
-        val reusable = reuseDamage && walk.invalidSize && marker?.phoneVersion == null
         return when {
-            reusable && marker != null && marker == rejections[id] && walk in lastRead -> marker
+            !recheckDamage && marker != null && verifiedDamage(walk, marker) -> marker
             walk.invalidSize -> {
                 val payload = outbox.readOrNull(id)
                 if (payload != null && (payload.bytes == null || payload.bytes.isEmpty())) {

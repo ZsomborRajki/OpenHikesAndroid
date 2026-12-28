@@ -74,13 +74,56 @@ class WatchWalkSenderDamageTest {
         assertThat(phone.stored).hasSize(6)
         assertThat(reads).isEqualTo(1)
         val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        sender.recordingEnded()
+        runCurrent()
+        assertThat(sender.retryInBackground().situation).isEqualTo(WatchWalkRetrySituation.NOTHING_TO_OFFER)
+        assertThat(reads).isEqualTo(1)
+
         bytes[bytes.lastIndex] = 1
         phone.nearby = false
         sender.retryRejected().join()
         runCurrent()
+        assertThat(reads).isEqualTo(2)
         assertThat(sender.waiting.value.rejectedDigests.getValue("damaged")).isNotEqualTo(digest)
         sender.discardRejected("damaged", digest).join()
         assertThat(outbox.walkIds).containsExactly("damaged")
+    }
+
+    @Test
+    fun automaticChecksReadChangedSizesAndDiscardRechecksEvenAnUnchangedSize() = runTest {
+        val sender = fixture.started(this)
+        sender.reload()
+        val empty = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val bytes = ByteArray(WatchWalkTransfer.MAX_WALK_BYTES + 1)
+        outbox.putRaw("damaged", WatchWalkFixtures.START_MILLIS - 1L, bytes)
+        sender.recordingEnded()
+        runCurrent()
+
+        val oversized = sender.waiting.value.rejectedDigests.getValue("damaged")
+        assertThat(oversized).isNotEqualTo(empty)
+        bytes[bytes.lastIndex] = 1
+        sender.discardRejected("damaged", oversized).join()
+        assertThat(outbox.walkIds).containsExactly("damaged")
+        val changed = sender.waiting.value.rejectedDigests.getValue("damaged")
+        assertThat(changed).isNotEqualTo(oversized)
+        sender.discardRejected("damaged", changed).join()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun keptClearsLocalDamageForBothTheSavedWalkAndARepairMovedHomeByTheSave() = runTest {
+        outbox.putRaw("another", 1L, byteArrayOf())
+        val sender = fixture.started(this)
+        sender.reload()
+        assertThat(sender.waiting.value.unsendableIds).containsExactly("damaged", "another")
+
+        val rescued = WatchWalkFixtures.walk(id = "another")
+        outbox.putRaw("damaged", 1L, WatchWalkCodec.encode(rescued))
+        val kept = outbox.put(WatchWalkFixtures.walk(id = "damaged"))
+        sender.kept(kept)
+
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+        assertThat(outbox.walk("another")).isEqualTo(rescued)
     }
 
     @Test
