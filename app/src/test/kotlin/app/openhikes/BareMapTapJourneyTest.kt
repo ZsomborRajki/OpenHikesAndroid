@@ -2,17 +2,26 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import app.openhikes.core.common.WeatherLaunchScenarios
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -73,6 +82,40 @@ class BareMapTapJourneyTest {
 
             CHROME_TAGS.forEach { tag -> composeRule.waitUntilExactlyOneExists(hasTestTag(tag), WAIT_MILLIS) }
             composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { sheetTop() < rootBottom() }
+        }
+    }
+
+    @Test
+    fun hidingTheSheetMovesFocusFromWeatherToCreditsUntilTheSheetReturns() {
+        val intent = homeIntent(expandedSheet = false)
+            .putExtra(LaunchConfigReader.EXTRA_WEATHER, WeatherLaunchScenarios.SEEDED)
+        ActivityScenario.launch<MainActivity>(intent).use { _ ->
+            val weather = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP)
+            val credits = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_CHIP), WAIT_MILLIS)
+            weather.requestFocus().assertIsFocused()
+
+            tapBareMap()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            credits.assertIsFocused()
+            composeRule.onRoot().performKeyInput {
+                pressKey(Key.Tab)
+                pressKey(Key.Tab)
+            }
+            credits.assertIsFocused()
+            composeRule.onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            credits.assertIsFocused()
+            composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_ATTRIBUTION_DIALOG), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION_CLOSE).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_ATTRIBUTION_DIALOG), WAIT_MILLIS)
+
+            tapBareMap()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_CHIP), WAIT_MILLIS)
+            weather.requestFocus().assertIsFocused()
+            composeRule.onRoot().performKeyInput { pressKey(Key.Enter) }
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN), WAIT_MILLIS)
         }
     }
 

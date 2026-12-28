@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,6 +29,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInParent
@@ -510,6 +513,7 @@ private fun BoxScope.MapBottomChrome(
                 overlayState = overlayState,
                 activityChrome = activityChrome.takeIf { mayShowCapsule },
                 tipSlot = tipSlot.takeIf { !isChromeHidden },
+                isChromeHidden = isChromeHidden,
                 isDimmed = isDimmed,
                 onOpenAttributionDialog = onOpenAttributionDialog
             )
@@ -548,6 +552,7 @@ private fun MapBottomLeadingStack(
     overlayState: MapOverlayState,
     activityChrome: MapActivityChromeState?,
     tipSlot: MapTipSlotState?,
+    isChromeHidden: Boolean,
     isDimmed: Boolean,
     onOpenAttributionDialog: () -> Unit
 ) {
@@ -560,11 +565,15 @@ private fun MapBottomLeadingStack(
             )
         }
         if (overlayState.attribution.credits.isNotEmpty()) {
+            val credits = remember { FocusRequester() }
+            LaunchedEffect(isChromeHidden) {
+                if (isChromeHidden) credits.requestFocus()
+            }
             AttributionPill(
                 compactText = overlayState.attribution.compactText,
                 onClick = onOpenAttributionDialog,
                 isEnabled = !isDimmed,
-                modifier = Modifier.mapMarkerObstruction()
+                modifier = Modifier.focusRequester(credits).mapMarkerObstruction()
             )
         }
         if (tipSlot != null) RecordTipSlot(slot = tipSlot)
