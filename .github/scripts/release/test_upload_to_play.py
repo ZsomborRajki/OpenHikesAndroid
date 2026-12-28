@@ -41,7 +41,7 @@ class Fault:
     """
 
     def __init__(self, method, pattern, kind, on=None, status=None, message="Internal error.", retry_after="0",
-                 payload=b"", content_type="application/json"):
+                 payload=b"", content_type="application/json", headers=None):
         self.method = method
         self.pattern = re.compile(pattern)
         self.kind = kind
@@ -49,7 +49,7 @@ class Fault:
         self.status = status if status is not None else (500 if kind == "status" else 200)
         self.message = message
         self.retry_after = retry_after
-        self.reply = (self.status, content_type, payload, {})
+        self.reply = (self.status, content_type, payload, headers or {})
         self.seen = 0
 
     def matches(self, method, path):
@@ -471,6 +471,9 @@ class UploadToPlayTest(unittest.TestCase):
             Fault("POST", ":commit$", "reply-after", payload=b"{}"),
             Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-99"}'),
             Fault("POST", ":commit$", "reply-after", status=202, payload=b'{"id":"edit-1"}'),
+            Fault("POST", ":commit$", "reply-after", status=303, headers={"Location": f"{BASE}/edits/edit-1"}),
+            Fault("POST", ":commit$", "reply-after", status=503, payload=b'{"error":{"errors":null}}'),
+            Fault("POST", ":commit$", "reply-after", payload=b'{"extra":' + b"[" * 1500 + b"]" * 1500 + b"}"),
             Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-99","id":"edit-1"}'),
             Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-1","expiryTimeSeconds":NaN}'),
             Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-1","expiryTimeSeconds":Infinity}'),
@@ -504,6 +507,23 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertIn("[not committed]", result.stderr)
         self.assertIn("its tracks hold none", result.stderr)
         self.assertEqual(play.summary().count(COMMIT), 1)
+        self.assertEqual(play.edit_states(), {"edit-1": "invalidated", "edit-2": "deleted"})
+
+    def test_a_redirect_to_an_open_edit_cannot_confirm_a_commit(self):
+        edit = f"{BASE}/edits/edit-1"
+        faults = [
+            Fault("POST", ":commit$", "reply", status=303, headers={"Location": edit}),
+            Fault("GET", "/edits/edit-1$", "reply", payload=b'{"id":"edit-1"}'),
+        ]
+        with FakePlay(faults=faults) as play:
+            result = self.upload(play)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("[not committed]", result.stderr)
+        self.assertIn(":commit answered 303", result.stderr)
+        self.assertNotIn(("GET", edit), play.summary())
+        self.assertEqual(play.summary().count(COMMIT), 1)
+        self.assertIn(("GET", f"{BASE}/edits/edit-2/tracks/internal"), play.summary())
+        self.assertIn(("GET", f"{BASE}/edits/edit-2/tracks/wear%3Ainternal"), play.summary())
         self.assertEqual(play.edit_states(), {"edit-1": "invalidated", "edit-2": "deleted"})
 
     def test_invalid_confirmation_reads_leave_the_commit_unknown(self):

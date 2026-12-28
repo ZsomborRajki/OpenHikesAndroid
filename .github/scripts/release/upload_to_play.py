@@ -104,6 +104,15 @@ def _unique_object(pairs):
     return result
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    # A redirected commit can become a GET of the uncommitted edit, with the same id.
+    # Let urllib report the original status without interpreting its Location.
+    def http_error_302(self, req, fp, code, msg, headers):
+        raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 class Play:
     def __init__(self, root, token, package, retry_base_seconds=2.0, sleep=time.sleep):
         self.root = root.rstrip("/")
@@ -111,6 +120,7 @@ class Play:
         self.package = package
         self.retry_base_seconds = retry_base_seconds
         self.sleep = sleep
+        self.opener = urllib.request.build_opener(_NoRedirects)
 
     def scrub(self, text):
         return text.replace(self.token, "***") if self.token else text
@@ -152,7 +162,7 @@ class Play:
         call = f"{method} {path}"
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with self.opener.open(request, timeout=timeout) as response:
                 status = response.status
                 content_type = response.headers.get("Content-Type", "")
                 payload = response.read()
@@ -179,7 +189,7 @@ class Play:
             )
         try:
             answer = json.loads(payload, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise PlayError(f"{call} answered {status} with a body that is not valid JSON ({len(payload)} bytes).") from None
         if not isinstance(answer, dict):
             raise PlayError(f"{call} answered {status} with JSON that is not an object.")
@@ -198,7 +208,7 @@ class Play:
                 detail = str(problem.get("message", ""))
                 reason = ",".join(str(item.get("reason", "")) for item in problem.get("errors", []) if item.get("reason"))
                 reason = reason or str(problem.get("status", ""))
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, TypeError, RecursionError):
                 detail = ""
         if not detail:
             detail = f"{content_type or 'no content type'}, {len(raw)} bytes"
