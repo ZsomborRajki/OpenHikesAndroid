@@ -1,7 +1,10 @@
 package app.openhikes.core.common.offline
 
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.PendingCountryDownload
 import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OfflineCountryManifestParserTest {
@@ -43,6 +46,28 @@ class OfflineCountryManifestParserTest {
             "AD-routing-20261201.pmtiles",
             "AD-places-20261201.pmtiles"
         ).inOrder()
+    }
+
+    @Test
+    fun aPendingSelectionMustIdentifyFilesExactlyOnceAndLeaveTheWholeCountryReadable() {
+        val andorra = OfflineCountryManifestParser.parseCatalog(ANDORRA_CATALOG).readableCountries.single()
+        val detail = PendingCountryDownload(andorra, listOf(OfflineFileRole.DETAIL))
+        val parser = OfflineCountryManifestParser
+        assertThat(parser.parseStrictPending(parser.encodePending(listOf(detail)))).containsExactly(detail)
+
+        val files = andorra.files.filterNot { it.role == OfflineFileRole.DETAIL }
+        val unsafe = andorra.files.last().copy(path = "countries/AD-places-2026120x.pmtiles")
+        for (invalid in listOf(
+            listOf(detail, detail),
+            listOf(detail.copy(roles = emptyList())),
+            listOf(detail.copy(roles = detail.roles + detail.roles)),
+            listOf(detail.copy(country = andorra.copy(files = files))),
+            listOf(detail.copy(country = andorra.copy(files = andorra.files.dropLast(1) + unsafe)))
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                parser.parseStrictPending(parser.encodePending(invalid))
+            }
+        }
     }
 
     private companion object {

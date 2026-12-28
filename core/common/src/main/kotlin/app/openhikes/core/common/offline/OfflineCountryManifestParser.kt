@@ -2,6 +2,7 @@ package app.openhikes.core.common.offline
 
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
+import app.openhikes.core.model.OfflineConnectionRetry
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineCountryManifest
@@ -47,9 +48,38 @@ object OfflineCountryManifestParser {
         return OfflineCountryManifest(version = version, countries = countries)
     }
 
-    fun parseStrictRecords(rawJson: String): List<InstalledCountryRecord> = strictJson.decodeFromString(rawJson)
+    fun parseStrictRecords(rawJson: String): List<InstalledCountryRecord> =
+        strictJson.decodeFromString<List<InstalledCountryRecord>>(rawJson).also { records ->
+            validateOwnership(records.map { it.country })
+        }
 
-    fun parseStrictPending(rawJson: String): List<PendingCountryDownload> = strictJson.decodeFromString(rawJson)
+    fun parseStrictPending(rawJson: String): List<PendingCountryDownload> =
+        strictJson.decodeFromString<List<PendingCountryDownload>>(rawJson).also { downloads ->
+            validateOwnership(downloads.map { it.country })
+            for (download in downloads) {
+                val roles = download.roles.toSet()
+                require(roles.isNotEmpty() && roles.size == download.roles.size)
+                require(download.files.map { it.role }.toSet() == roles)
+                download.connectionRetry?.let { retry ->
+                    require(retry.count in 1..OfflineConnectionRetry.MAX_RETRIES)
+                    require(retry.sinceBytes >= 0 && retry.delayMillis >= 0)
+                }
+            }
+        }
+
+    // Recovery indexes by area and tracks progress by role. Dropping even one bad row or
+    // shadowing it with another would leave its archives unowned for the next sweep.
+    private fun validateOwnership(countries: List<OfflineCountry>) {
+        val ids = mutableSetOf<String>()
+        val names = mutableSetOf<String>()
+        for (country in countries) {
+            require(country.isReadable && ids.add(country.id))
+            val roles = mutableSetOf<OfflineFileRole>()
+            for (file in country.files) {
+                require(file.byteCount > 0 && roles.add(file.role) && names.add(file.fileName))
+            }
+        }
+    }
 
     fun encodeRecords(records: List<InstalledCountryRecord>): String = strictJson.encodeToString(records)
 
