@@ -19,13 +19,10 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocusGate
-import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
-import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
-import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -38,7 +35,6 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.OrderedHikePhotos
-import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingSeed
@@ -47,7 +43,6 @@ import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
-import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.hapticsOnChange
@@ -436,35 +431,14 @@ class RecordingViewModel @Inject constructor(
                         handler = placesInteractionHandler
                     )
                 )
-                if (draft.photos.isEmpty()) {
-                    trailPhotosOverlayState.clearClaim(RecordingRoute)
-                } else {
-                    val tint = draft.tintHex.ifBlank { RouteTint.DEFAULT_HEX }
-                    val photoPins = PhotoMapPin.pinsFor(draft.photos).map { pin ->
-                        MapPhotoPinItem(
-                            pin = pin,
-                            tintHex = tint,
-                            spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(
-                                pin,
-                                photoPinWords,
-                                is24Hour = is24Hour
-                            ),
-                            subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
-                            previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
-                                pin,
-                                photoPinWords,
-                                is24Hour = is24Hour
-                            )
-                        )
-                    }
-                    trailPhotosOverlayState.setClaim(
-                        TrailPhotosClaim(
-                            routeKey = RecordingRoute,
-                            overlay = MapTrailPhotosOverlay(pins = photoPins),
-                            handler = photosInteractionHandler
-                        )
-                    )
-                }
+                trailPhotosOverlayState.setHikePhotos(
+                    routeKey = RecordingRoute,
+                    photos = draft.photos,
+                    tintHex = draft.tintHex,
+                    words = photoPinWords,
+                    is24Hour = is24Hour,
+                    handler = photosInteractionHandler
+                )
             }
         }
     }

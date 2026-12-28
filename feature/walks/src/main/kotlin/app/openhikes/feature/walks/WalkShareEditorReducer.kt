@@ -2,7 +2,6 @@ package app.openhikes.feature.walks
 
 import androidx.compose.ui.graphics.ImageBitmap
 import app.openhikes.core.data.PreparedSharePhoto
-import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -22,12 +21,12 @@ internal data class WalkShareSessionData(
     /** How bright [picture] is, read when it was opened. */
     val ground: WalkShareGround? = null,
     val loadingSource: WalkSharePictureSource? = null,
-    /** The shape the map on the card was drawn for, or `null` for a picture that is not a map. */
-    val mapFormat: WalkShareFormat? = null,
+    /** All inputs baked into the displayed map, including the walked stretches. */
+    val map: MapSubject? = null,
     /** The credit a real map on the card carries, or `null` for any other picture. */
     val mapCredit: String? = null,
-    /** The shape the map still on its way is drawn for, while one is. */
-    val pendingMapFormat: WalkShareFormat? = null,
+    /** The map still on its way, while one is. */
+    val pendingMap: MapSubject? = null,
     val layoutOverride: WalkShareLayout? = null,
     val photoFrame: WalkSharePhotoFrame = WalkSharePhotoFrame(),
     val selectedWidget: WalkShareWidget? = null,
@@ -38,7 +37,7 @@ internal data class WalkShareSessionData(
     val pendingSharePhoto: PreparedSharePhoto? = null
 ) {
     val canFramePicture: Boolean
-        get() = picture != null && mapFormat == null
+        get() = picture != null && map == null
 }
 
 internal data class WalkShareMutation(val session: WalkShareSessionData, val persistedLayout: WalkShareLayout? = null)

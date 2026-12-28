@@ -46,6 +46,51 @@ class PlacesNearbyViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun liveAreaRefreshesTheSelectedIdAndASecondOutageKeepsItsDetailsForAdd() = runTest {
+        val old = EDGE_PEAK.copy(coordinate = CORNER_CENTER, name = "Valley Summit")
+        val fresh = old.copy(name = "Updated summit", elevationMeters = 920.0)
+        val other = EDGE_PEAK.copy(id = "other", coordinate = GeoCoordinate(47.621, 12.97))
+        val source = FakeTrailPointSource(listOf(fresh), listOf(old, other), nextOutage = PlaceSearchOutage.OFFLINE)
+        val viewModel = nearbyViewModel(
+            CORNER_HIKE,
+            CORNER_CENTER,
+            FakeUserSettingsRepository(),
+            source,
+            TrailPlacesOverlayState()
+        )
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onSelectPlace(old.id)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.row?.place).isEqualTo(old)
+
+            source.nextOutage = null
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val refreshed = expectMostRecentItem()
+            assertThat(refreshed.outage).isNull()
+            assertThat(refreshed.entries.map { it.entry.row.place }).containsExactly(fresh, other)
+            assertThat(refreshed.selectedCard?.row?.place).isEqualTo(fresh)
+
+            source.useStoredSquares = true
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val stored = expectMostRecentItem()
+            assertThat(stored.outage).isNull()
+            assertThat(stored.selectedCard?.row?.place).isEqualTo(fresh)
+
+            source.nextOutage = PlaceSearchOutage.OFFLINE
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.row?.place).isEqualTo(fresh)
+            viewModel.onAddPlace(old.id)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().entries.single { it.entry.isAdded }.entry.row.place.name)
+                .isEqualTo(fresh.name)
+        }
+    }
+
+    @Test
     fun nearbyCardReturnsWithTheHikeButStaysClosedAfterDismissal() = runTest {
         fun nearby(state: SavedStateHandle) = nearbyViewModel(
             CORNER_HIKE,

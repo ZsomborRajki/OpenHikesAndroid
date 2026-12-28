@@ -414,7 +414,7 @@ internal fun OpenHikesVectorBaseLayers(
                     palette = palette
                 )
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let {
-                    HikingRoutesLayers(provider = it, lines = hikingRoutesLines, details = details)
+                    HikingRoutesLayers(provider = it, lines = hikingRoutesLines, details = details, retries = retries)
                 }
                 OpenHikesVectorLayerSlot.POI_ICONS -> {
                     OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)

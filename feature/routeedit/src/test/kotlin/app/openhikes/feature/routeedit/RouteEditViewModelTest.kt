@@ -9,12 +9,15 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteAssembly
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCheck
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteIndexRange
 import app.openhikes.core.model.RouteTrimHandle
+import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.RoutedStretchWay
 import app.openhikes.core.testing.FakeRouteStretchRouter
 import app.openhikes.core.testing.MainDispatcherRule
@@ -62,6 +65,59 @@ class RouteEditViewModelTest {
             dateEpochMillis = track.startTimeEpochMillis ?: 0L,
             route = track.route
         )
+    }
+
+    @Test
+    fun followTrailsUsesTheRetainedSidesOfBothPausesWhenHandlesSnap() = runTest(testDispatcher) {
+        val route = listOf(
+            RouteCoordinate(0.0, 0.0),
+            RouteCoordinate(0.0, 0.002),
+            RouteCoordinate(0.0, 0.012, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(0.0, 0.014),
+            RouteCoordinate(0.0, 0.024, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(0.0, 0.026)
+        )
+        val line = RouteTrimLine.measureRoute(route)
+        val hike = Hike(HikeId("gaps"), "Gaps", distanceMeters = line.totalMeters, dateEpochMillis = 0L, route = route)
+        val router = FakeRouteStretchRouter { from, to, _ -> RoutedStretchWay(listOf(from, to), isMapped = true) }
+        val editor = RouteEditViewModel(
+            rawHikeId = hike.id.value,
+            hikeRepository = FakeHikeRepository(listOf(hike)),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            trailWalkController = FakeTrailWalkController(),
+            routeStretchRouter = router,
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeEditOverlayState = RouteEditOverlayState(),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+
+        // Move both handles outward from the middle segment. Negative offsets move them inward.
+        for (offset in listOf(0.22, 0.0, -0.22, 0.51, -0.51)) {
+            editor.onAction(RouteEditAction.BeginStretch)
+            advanceUntilIdle()
+            val start = line.distances[2] - offset
+            val end = line.distances[3] + offset
+            editor.onAction(RouteEditAction.MoveHandle(isStart = true, meters = start))
+            editor.onAction(RouteEditAction.MoveHandle(isStart = false, meters = end))
+            editor.onAction(RouteEditAction.FollowTrails)
+            advanceUntilIdle()
+
+            val (from, to) = router.requests.single()
+            val snaps = offset in -0.5..0.5
+            assertThat(from).isEqualTo(if (snaps) route[2].coordinate else line.startSpot(start))
+            assertThat(to).isEqualTo(if (snaps) route[3].coordinate else line.endSpot(end))
+            val expected = if (offset > 0.5) {
+                RouteGeometry.distanceMeters(route.first().coordinate, route.last().coordinate)
+            } else {
+                line.totalMeters
+            }
+            assertThat(editor.rangeState.value.totalMeters).isWithin(0.01).of(expected)
+            assertThat(editor.uiState.value.canSave).isTrue()
+            editor.onAction(RouteEditAction.UndoStep)
+            advanceUntilIdle()
+            router.requests.clear()
+        }
     }
 
     @Test

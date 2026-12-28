@@ -311,15 +311,16 @@ internal fun WalkDetailsCard(
     modifier: Modifier = Modifier
 ) {
     val locale = LocalConfiguration.current.locales[0]
+    val (start, end) = WalkSummaryWords.timestamps(
+        walk.startedAtEpochMillis,
+        walk.endedAtEpochMillis,
+        locale,
+        zoneId,
+        is24Hour
+    )
     val rows = buildList {
-        add(
-            stringResource(R.string.walk_summary_stat_started) to
-                timestamp(walk.startedAtEpochMillis, locale, zoneId, is24Hour)
-        )
-        add(
-            stringResource(R.string.walk_summary_stat_ended) to
-                timestamp(walk.endedAtEpochMillis, locale, zoneId, is24Hour)
-        )
+        add(stringResource(R.string.walk_summary_stat_started) to start)
+        add(stringResource(R.string.walk_summary_stat_ended) to end)
         add(
             stringResource(R.string.walk_summary_stat_furthest_point) to
                 HikeMetricsFormatter.formatDistance(walk.furthestDistanceMeters, distanceUnit)
@@ -342,9 +343,6 @@ internal fun WalkDetailsCard(
         }
     }
 }
-
-private fun timestamp(epochMillis: Long, locale: java.util.Locale, zoneId: ZoneId, is24Hour: Boolean): String =
-    HikeMetricsFormatter.formatDateTime(epochMillis, locale = locale, zoneId = zoneId, is24Hour = is24Hour)
 
 @Composable
 private fun WalkDetailRow(label: String, value: String) {

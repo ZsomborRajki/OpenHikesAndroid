@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.HikeId
@@ -23,6 +24,7 @@ import app.openhikes.core.model.WalkShareStep
 import app.openhikes.core.model.WalkShareVector
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -66,9 +68,34 @@ class WalkShareViewModelTest {
             )
             viewModel.uiState.test {
                 assertThat(awaitItem().isMissingWalk).isFalse()
-                assertThat(awaitItem().isMissingWalk).isTrue()
+                val loaded = awaitItem()
+                assertThat(loaded.isMissingWalk).isTrue()
+                assertThat(loaded.isLibraryUnavailable).isFalse()
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+    }
+
+    @Test
+    fun aRestoredEditorWaitsForTheLibraryAndNeverCallsATemporaryAbsenceADeletion() = runTest {
+        val storage = CompletableDeferred<LibraryStorageState>()
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            HikeId("trail"),
+            "walk",
+            FakeHikeRepository(),
+            FakeUserSettingsRepository(),
+            FakeWalkShareExporter(),
+            libraryStorage = { storage.await() }
+        )
+        viewModel.uiState.test {
+            assertThat(awaitItem().isMissingWalk).isFalse()
+            runCurrent()
+            expectNoEvents()
+            storage.complete(LibraryStorageState.TEMPORARY)
+            val loaded = awaitItem()
+            assertThat(loaded.isLibraryUnavailable).isTrue()
+            assertThat(loaded.isMissingWalk).isFalse()
+            assertThat(loaded.canShare).isFalse()
         }
     }
 

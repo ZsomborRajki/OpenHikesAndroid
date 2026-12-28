@@ -268,14 +268,7 @@ private object GpxXmlWriter {
             sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
             sb.append("    <time>$iso</time>\n")
             sb.append("    <name>Photo</name>\n")
-            val author = photo.importedAuthorName?.trim()?.takeIf { it.isNotEmpty() }
-            val licenseName = photo.license?.name?.trim()?.takeIf { it.isNotEmpty() }
-            val credit = when {
-                author != null && licenseName != null -> "Photo by $author · $licenseName"
-                author != null -> "Photo by $author"
-                licenseName != null -> "Photo · $licenseName"
-                else -> null
-            }
+            val credit = GpxPhotoCredit.write(photo)
             credit?.let { sb.append("    <desc>").appendEscaped(it).append("</desc>\n") }
             photoArchivePaths[photo.id]?.let { relativePath ->
                 sb.append("    <link href=\"").appendEscaped(relativePath).append("\"/>\n")

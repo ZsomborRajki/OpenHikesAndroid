@@ -51,6 +51,47 @@ class TrailPhotosOverlayStateTest {
     }
 
     @Test
+    fun showingAMissingSiblingBorrowsTheWholeGalleryGroupEvenWhenItsIdMatches() {
+        val state = TrailPhotosOverlayState()
+        val third = summitPhoto.copy(id = "p4", capturedAtEpochMillis = 4_000L)
+        val place = claim("place", summitPhoto, lakePhoto, third)
+        state.setClaim(place)
+        val galleryPin = pinItems(summitPhoto, summitSecond, third).single().copy(
+            spokenLabel = "3 photos taken here",
+            subtitle = "First of 3 photos",
+            previewAccessibilityLabel = "Open first of 3 photos"
+        )
+
+        assertThat(state.openPhotoPin("place", summitSecond.id, galleryPin)).isTrue()
+
+        val overlay = requireNotNull(state.claimFor("place")).overlay
+        assertThat(overlay.pins).containsExactly(galleryPin, pinItems(lakePhoto).single()).inOrder()
+        assertThat(overlay.selectedPin?.pin?.photoIds).containsExactly("p1", "p2", "p4").inOrder()
+
+        state.setPins("place", place.overlay.pins, object : TrailPhotosMapInteractionHandler {})
+        val restored = requireNotNull(state.claimFor("place")).overlay
+        assertThat(restored.pins).isEqualTo(place.overlay.pins)
+        assertThat(restored.selectedPin).isEqualTo(place.overlay.pins.first())
+    }
+
+    @Test
+    fun showingAnEarlierPhotoReplacesThePlaceGroupAtThatSpotInsteadOfAddingASecondPin() {
+        val state = TrailPhotosOverlayState()
+        val place = claim("place", summitSecond)
+        state.setClaim(place)
+        val galleryPin = pinItems(summitPhoto, summitSecond).single()
+
+        assertThat(state.openPhotoPin("place", summitPhoto.id, galleryPin)).isTrue()
+
+        val overlay = requireNotNull(state.claimFor("place")).overlay
+        assertThat(overlay.pins).containsExactly(galleryPin)
+        assertThat(overlay.selectedPinId).isEqualTo(summitPhoto.id)
+
+        state.setClaim(place)
+        assertThat(state.claimFor("place")?.overlay).isEqualTo(place.overlay)
+    }
+
+    @Test
     fun openPhotoPinOpensNothingOnAScreenWithoutPinsOrForAPinOfAnotherPhoto() {
         val overlayState = TrailPhotosOverlayState()
         val lakePin = pinItems(lakePhoto).single()

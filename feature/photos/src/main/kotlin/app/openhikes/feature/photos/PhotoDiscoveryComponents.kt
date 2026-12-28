@@ -6,13 +6,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -75,9 +78,8 @@ private val StatusIconSize = 44.dp
 private val DiscoveryControlTouchTarget = 48.dp
 
 @Composable
-internal fun PhotoDiscoveryPhaseContent(
+internal fun PhotoDiscoveryStatus(
     phase: PhotoDiscoveryPhase,
-    loadThumbnailBytes: suspend (String) -> ByteArray?,
     onAction: (PhotoDiscoveryAction) -> Unit,
     onChoosePhotos: () -> Unit
 ) {
@@ -131,12 +133,7 @@ internal fun PhotoDiscoveryPhaseContent(
             actionTag = OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON,
             onAction = onChoosePhotos
         )
-        is PhotoDiscoveryPhase.Results -> DiscoveryResultsGrid(
-            results = phase,
-            loadThumbnailBytes = loadThumbnailBytes,
-            onToggle = { id -> onAction(PhotoDiscoveryAction.ToggleSelection(id)) },
-            onChoosePhotos = onChoosePhotos
-        )
+        is PhotoDiscoveryPhase.Results -> Unit
     }
 }
 
@@ -247,12 +244,81 @@ private fun DiscoveryMessageState(
     }
 }
 
+/**
+ * A short panel may have no room left after the header, selection controls and an error.
+ * Keep a thumbnail's height for the grid and let the controls scroll with the photos when
+ * there isn't a second row's worth of space for them.
+ */
+@Composable
+internal fun PhotoDiscoveryResults(
+    results: PhotoDiscoveryPhase.Results,
+    loadThumbnailBytes: suspend (String) -> ByteArray?,
+    onAction: (PhotoDiscoveryAction) -> Unit,
+    onChoosePhotos: () -> Unit,
+    header: @Composable () -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
+        val scrollHeader = maxHeight < GridCellMinSize * 2 + DiscoveryControlTouchTarget
+        Column {
+            if (!scrollHeader) header()
+            DiscoveryResultsBody(
+                results = results,
+                loadThumbnailBytes = loadThumbnailBytes,
+                onAction = onAction,
+                onChoosePhotos = onChoosePhotos,
+                scrollingHeader = if (scrollHeader) header else null,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryResultsBody(
+    results: PhotoDiscoveryPhase.Results,
+    loadThumbnailBytes: suspend (String) -> ByteArray?,
+    onAction: (PhotoDiscoveryAction) -> Unit,
+    onChoosePhotos: () -> Unit,
+    scrollingHeader: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val selection: @Composable () -> Unit = {
+        PhotoDiscoveryBottomBar(
+            results = results,
+            onToggleSelectAll = { onAction(PhotoDiscoveryAction.ToggleSelectAll) }
+        )
+    }
+    BoxWithConstraints(modifier) {
+        val scrollSelection = scrollingHeader != null || maxHeight < GridCellMinSize * 2
+        val selectionLimit = maxHeight - GridCellMinSize
+        Column {
+            DiscoveryResultsGrid(
+                results = results,
+                loadThumbnailBytes = loadThumbnailBytes,
+                onToggle = { id -> onAction(PhotoDiscoveryAction.ToggleSelection(id)) },
+                onChoosePhotos = onChoosePhotos,
+                scrollingHeader = scrollingHeader,
+                scrollingSelection = if (scrollSelection) selection else null,
+                modifier = Modifier.weight(1f)
+            )
+            if (!scrollSelection) {
+                Box(Modifier.heightIn(max = selectionLimit).verticalScroll(rememberScrollState())) {
+                    selection()
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DiscoveryResultsGrid(
     results: PhotoDiscoveryPhase.Results,
     loadThumbnailBytes: suspend (String) -> ByteArray?,
     onToggle: (String) -> Unit,
-    onChoosePhotos: () -> Unit
+    onChoosePhotos: () -> Unit,
+    scrollingHeader: (@Composable () -> Unit)?,
+    scrollingSelection: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
     val is24Hour = rememberIs24HourClock()
     LazyVerticalGrid(
@@ -260,30 +326,18 @@ private fun DiscoveryResultsGrid(
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing),
         verticalArrangement = Arrangement.spacedBy(GridSpacing),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID)
     ) {
+        if (scrollingHeader != null) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "header") { scrollingHeader() }
+        }
+        if (scrollingSelection != null) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "selection") { scrollingSelection() }
+        }
         item(span = { GridItemSpan(maxLineSpan) }, key = "pick-more") {
-            Column {
-                if (results.photoReadFailed) {
-                    Text(
-                        text = stringResource(R.string.photo_discovery_picker_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_FAILED)
-                    )
-                }
-                TextButton(
-                    onClick = onChoosePhotos,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .defaultMinSize(minHeight = DiscoveryControlTouchTarget)
-                        .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON)
-                ) {
-                    Text(text = stringResource(R.string.photo_discovery_select_more))
-                }
-            }
+            DiscoveryPickMore(results.photoReadFailed, onChoosePhotos)
         }
         itemsIndexed(
             items = results.matches,
@@ -307,6 +361,29 @@ private fun DiscoveryResultsGrid(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryPickMore(photoReadFailed: Boolean, onChoosePhotos: () -> Unit) {
+    Column {
+        if (photoReadFailed) {
+            Text(
+                text = stringResource(R.string.photo_discovery_picker_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_FAILED)
+            )
+        }
+        TextButton(
+            onClick = onChoosePhotos,
+            modifier = Modifier
+                .align(Alignment.End)
+                .defaultMinSize(minHeight = DiscoveryControlTouchTarget)
+                .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON)
+        ) {
+            Text(text = stringResource(R.string.photo_discovery_select_more))
         }
     }
 }
@@ -426,8 +503,8 @@ internal fun PhotoDiscoveryBottomBar(
                         .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_IMPORT_FAILED)
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                itemVerticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()

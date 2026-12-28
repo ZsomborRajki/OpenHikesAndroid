@@ -20,13 +20,13 @@ internal class TrailHeldLine(val addition: TrailAddition) {
         .apply { add(TrailLineSpot(addition.spots.last().stop, drawn.totalDistanceMeters)) }
 
     /** The legs cut from the settled line. */
-    private val cuts = mutableMapOf<TrailLegEnds, TrailHeldWay>()
+    private val cuts = mutableMapOf<TrailLegVisit, TrailHeldWay>()
 
     /** The legs the hiker chose a way for. They take no part of the line from another leg. */
-    private val chosen = mutableSetOf<TrailLegEnds>()
+    private val chosen = mutableSetOf<TrailLegVisit>()
 
     /** A longer leg may keep the bends it uses, but never lend them back to a redrawn leg. */
-    private val redrawn = mutableSetOf<TrailLegEnds>()
+    private val redrawn = mutableSetOf<TrailLegVisit>()
 
     /** The parts a line drawn later took the place of, in meters along this one. */
     private val given = mutableListOf<ClosedFloatingPointRange<Double>>()
@@ -40,10 +40,10 @@ internal class TrailHeldLine(val addition: TrailAddition) {
 
     /** The leg from one stop to the next, or `null` where the line does not run that way between them. */
     fun wayBetween(from: TrailWaypoint, to: TrailWaypoint) = span(from, to)?.takeIf {
-        it.ends !in chosen && available(it)
+        it.visit !in chosen && available(it)
     }
 
-    private fun available(way: TrailHeldWay) = way.ends !in redrawn && given.none(way::overlaps)
+    private fun available(way: TrailHeldWay) = way.visit !in redrawn && given.none(way::overlaps)
 
     private fun span(from: TrailWaypoint, to: TrailWaypoint): TrailHeldWay? {
         // A line that closes a loop begins and ends at the same stop.
@@ -60,10 +60,10 @@ internal class TrailHeldLine(val addition: TrailAddition) {
      * Gives up its part from one stop to the other for good: the hiker drew it anew. Only what the
      * [legs] of the route have of it stays. Answers the legs that had their cut of it before.
      */
-    fun giveWay(from: TrailWaypoint, to: TrailWaypoint, legs: Collection<TrailHeldWay>): Set<TrailLegEnds> {
+    fun giveWay(from: TrailWaypoint, to: TrailWaypoint, legs: Collection<TrailHeldWay>): Set<TrailLegVisit> {
         // Find the full span even if an earlier redraw already took part of it.
         val part = span(from, to) ?: return emptySet()
-        redrawn += part.ends
+        redrawn += part.visit
         var reached = part.start.meters
         for (leg in legs.filter(part::overlaps).sortedBy { it.start.meters }) {
             if (reached < leg.start.meters) given += reached..leg.start.meters
@@ -92,13 +92,13 @@ internal class TrailHeldLine(val addition: TrailAddition) {
     }
 
     /** Whether the leg along [way] is cut from the settled line for the first time. */
-    fun settles(way: TrailHeldWay) = !isWaiting && cuts.putIfAbsent(way.ends, way) == null
+    fun settles(way: TrailHeldWay) = !isWaiting && cuts.putIfAbsent(way.visit, way) == null
 
     /** Whether the leg between [ends] had its cut until now. It is cut anew once the leg has its part back. */
-    fun takesBack(ends: TrailLegEnds) = cuts.remove(ends) != null
+    fun takesBack(ends: TrailLegVisit) = cuts.remove(ends) != null
 
     /** Leaves the leg between [ends] the way the hiker chose for it. Answers whether it was cut from the line. */
-    fun leave(ends: TrailLegEnds): Boolean {
+    fun leave(ends: TrailLegVisit): Boolean {
         chosen += ends
         return takesBack(ends)
     }
@@ -118,9 +118,9 @@ internal class TrailHeldLine(val addition: TrailAddition) {
 
 /** One leg of the route that runs along a drawn [line]. */
 internal class TrailHeldWay(val line: TrailHeldLine, val start: TrailLineSpot, val end: TrailLineSpot) {
-    val ends = TrailLegEnds.between(start.stop, end.stop)
+    val visit = TrailLegVisit.between(start.stop, end.stop)
     val meters get() = start.meters..end.meters
-    val way: TrailLegChoice by lazy { line.cut(start, end) }
+    val way: TrailLegChoice by lazy { line.cut(start, end).copy(arrivingAtId = end.stop.id) }
 
     fun overlaps(other: TrailHeldWay) = line === other.line && overlaps(other.meters)
 
@@ -161,14 +161,14 @@ internal class TrailHeldLines {
      * Between the same two stops the line drawn last counts. What there was before does not come
      * back once it is taken off, whether it was drawn, found, or chosen.
      */
-    fun giveWay(later: TrailAddition, choices: MutableMap<TrailLegEnds, TrailLegChoice>, memo: TrailLegMemo) {
+    fun giveWay(later: TrailAddition, choices: MutableMap<TrailLegVisit, TrailLegChoice>, memo: TrailLegMemo) {
         val from = later.spots.first().stop
         val to = later.spots.last().stop
-        val lost = mutableSetOf(TrailLegEnds.between(from, to))
+        val lost = mutableSetOf(TrailLegVisit.between(from, to))
         lines.flatMapTo(lost) { it.giveWay(from, to, ways.values) }
         lines.removeAll { !it.hasPart() }
         choices.keys.removeAll(lost)
-        memo.forget { it.ends in lost }
+        memo.forget { it.visit in lost }
     }
 
     /** Forgets the lines that no two of these [stops] are on. A stop taken out does not come back. */
@@ -179,7 +179,7 @@ internal class TrailHeldLines {
     }
 
     /** Leaves the leg between [ends] the way the hiker chose. Answers whether that frees its part of a line. */
-    fun leave(ends: TrailLegEnds) = lines.count { it.leave(ends) } > 0
+    fun leave(ends: TrailLegVisit) = lines.count { it.leave(ends) } > 0
 
     fun drop(addition: TrailAddition) {
         lines.removeAll { it.addition === addition }
@@ -209,21 +209,22 @@ internal class TrailHeldLines {
      */
     fun follow(
         pairs: List<Pair<TrailWaypoint, TrailWaypoint>>,
-        choices: MutableMap<TrailLegEnds, TrailLegChoice>,
+        choices: MutableMap<TrailLegVisit, TrailLegChoice>,
         memo: TrailLegMemo
-    ): Set<TrailLegEnds> {
-        val lost = mutableSetOf<TrailLegEnds>()
+    ): Set<TrailLegVisit> {
+        val lost = mutableSetOf<TrailLegVisit>()
         ways = ways(pairs, onLost = lost::add)
         waiting = ways.filterValues { it.line.isWaiting }
         choices.keys.removeAll(lost)
-        memo.forget { it.ends in lost }
-        val settling = ways.values.filter { it.line.settles(it) }.map { it.way }
-        for (way in settling) {
-            choices[way.ends] = way
+        memo.forget { it.visit in lost }
+        val settling = ways.values.filter { it.line.settles(it) }
+        for (part in settling) {
+            val way = part.way
+            choices[part.visit] = way
             // The router is asked beside an unchecked way, for others to offer.
-            if (!way.hasUncheckedAccess) memo.remember(way.asLeg(""))
+            if (!way.hasUncheckedAccess) memo.remember(way.asLeg(part.end.stop.id), chosen = true)
         }
-        return lost + settling.map { it.ends }
+        return lost + settling.map { it.visit }
     }
 
     /**
@@ -233,7 +234,7 @@ internal class TrailHeldLines {
      */
     private fun ways(
         pairs: List<Pair<TrailWaypoint, TrailWaypoint>>,
-        onLost: (TrailLegEnds) -> Unit
+        onLost: (TrailLegVisit) -> Unit
     ): Map<String, TrailHeldWay> {
         val ways = LinkedHashMap<String, TrailHeldWay>()
         for ((from, to) in pairs) {
@@ -241,7 +242,7 @@ internal class TrailHeldLines {
             when {
                 way == null -> Unit
                 ways.values.none(way::overlaps) -> ways[to.id] = way
-                way.line.takesBack(way.ends) -> onLost(way.ends)
+                way.line.takesBack(way.visit) -> onLost(way.visit)
             }
         }
         return ways
