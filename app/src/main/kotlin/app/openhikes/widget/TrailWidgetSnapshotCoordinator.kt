@@ -197,7 +197,11 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
      * membership as the observers under the store lock, even when the prune found no file.
      */
     internal suspend fun preparePin(hikeId: HikeId): Boolean {
-        val hike = if (libraryStorage.isDurable()) {
+        val durable = libraryStorage.isDurable()
+        // Read the file before the route. An observer can publish a rename or a restored trail
+        // under the same ID while setup waits to write, even with no change to the installed pins.
+        val before = if (durable) snapshotStore.loadPinnedTrail(hikeId) else null
+        val hike = if (durable) {
             // At launch or just after an import, the route can arrive before the list. Keep watching
             // both until the list catches up or the route disappears while we wait.
             combine(hikeRepository.observeHike(hikeId), libraryHikeIds) { route, ids ->
@@ -212,6 +216,8 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
             when {
                 hikeId !in libraryHikeIds.value -> null
                 current == null -> snapshot
+                // Keep intervening route changes. A walk update alone still permits a refresh.
+                before == null || !current.hasSameTrailContent(before) -> current
                 else -> snapshot.retainingProgressOf(current)
             }
         }

@@ -191,6 +191,52 @@ class TrailWidgetConfiguratorTest {
 
     @Test
     fun deletionDuringConfigurationWinsButARestoredHikeRefreshesTheOriginalWidget() = runTest {
+        val harness = configureSecondWidget(expectSuccess = false) { repository ->
+            repository.deleteHike(chosenHike.id)
+            runCurrent()
+            assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+        }
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+        assertThat(pins.pinnedHikeId(SECOND_WIDGET_ID)).isEqualTo(previousHike.id)
+        assertThat(pins.redrawnWidgetIds()).isEmpty()
+
+        val restored = chosenHike.copy(title = "Restored Loop")
+        harness.repository.restoreHikeForTest(restored)
+        runCurrent()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo(restored.title)
+    }
+
+    @Test
+    fun aSecondPinKeepsTheRestoredRouteAlreadyDrawnByTheFirstWidget() = runTest {
+        val restored = chosenHike.copy(title = "Restored Loop", route = chosenHike.route.reversed())
+        var drawn: SharedTrailSnapshot? = null
+        configureSecondWidget(expectSuccess = true) { repository ->
+            repository.deleteHike(chosenHike.id)
+            runCurrent()
+            assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+            repository.restoreHikeForTest(restored)
+            runCurrent()
+            drawn = snapshotStore.loadPinnedTrail(chosenHike.id)
+            assertThat(drawn?.title).isEqualTo(restored.title)
+            assertThat(drawn?.routeRevision).isNotEqualTo(SharedTrailSnapshot.fromHike(chosenHike, 0L).routeRevision)
+        }
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isEqualTo(drawn)
+    }
+
+    @Test
+    fun aSecondPinKeepsARenamePublishedWhileItWasWaiting() = runTest {
+        configureSecondWidget(expectSuccess = true) { repository ->
+            repository.renameHike(chosenHike.id, "Renamed Loop")
+            runCurrent()
+            assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo("Renamed Loop")
+        }
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo("Renamed Loop")
+    }
+
+    private suspend fun TestScope.configureSecondWidget(
+        expectSuccess: Boolean,
+        whileWaiting: suspend (FakeHikeRepository) -> Unit
+    ): WidgetCoordinatorHarness {
         val reachedWrite = CompletableDeferred<Unit>()
         val resumeWrite = CompletableDeferred<Unit>()
         var gateWrites = false
@@ -200,6 +246,7 @@ class TrailWidgetConfiguratorTest {
                 transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
             ): Boolean {
                 if (gateWrites && hikeId == chosenHike.id) {
+                    gateWrites = false
                     reachedWrite.complete(Unit)
                     resumeWrite.await()
                 }
@@ -225,21 +272,12 @@ class TrailWidgetConfiguratorTest {
         runCurrent()
         assertThat(reachedWrite.isCompleted).isTrue()
 
-        harness.repository.deleteHike(chosenHike.id)
-        runCurrent()
-        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
+        whileWaiting(harness.repository)
         resumeWrite.complete(Unit)
-        assertThat(result.await()).isFalse()
+        assertThat(result.await()).isEqualTo(expectSuccess)
         harness.coordinator.onInstalledWidgetsChanged()
         runCurrent()
-        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isNull()
-        assertThat(pins.pinnedHikeId(SECOND_WIDGET_ID)).isEqualTo(previousHike.id)
-        assertThat(pins.redrawnWidgetIds()).isEmpty()
-
-        val restored = chosenHike.copy(title = "Restored Loop")
-        harness.repository.restoreHikeForTest(restored)
-        runCurrent()
-        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo(restored.title)
+        return harness
     }
 
     @Test
