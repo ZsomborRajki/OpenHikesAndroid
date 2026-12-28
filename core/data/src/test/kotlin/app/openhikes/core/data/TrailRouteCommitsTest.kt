@@ -6,7 +6,10 @@ import app.openhikes.core.model.TrailWalkRecord
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -16,6 +19,24 @@ class TrailRouteCommitsTest {
     private val revision = TrailWalkRecord.routeRevision(line)
     private val reversed = TrailWalkRecord.routeRevision(line.reversed())
     private val commits = TrailRouteCommits()
+
+    @Test
+    fun cancellingAQueuedEditDoesNotStartItWhenTheWriterBecomesAvailable() = runTest {
+        val finish = CompletableDeferred<Unit>()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) {
+            commits.write(id, route = { line }) { finish.await() }
+        }
+        var started = false
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) {
+            commits.write(id, route = { line.reversed() }) { started = true }
+        }
+        pending.cancelAndJoin()
+        finish.complete(Unit)
+        first.join()
+        assertThat(started).isFalse()
+        assertThat(commits.mayStart(id, revision)).isTrue()
+        assertThat(commits.mayStart(id, reversed)).isFalse()
+    }
 
     @Test
     fun anUnfinishedEditOnlyHoldsOffAFirstCheckpointForItsOwnHike() = runTest {

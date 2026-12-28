@@ -8,8 +8,12 @@ import app.openhikes.core.model.TrailWalkRecord
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * A portable route write and its handoff to the walk engine. The device database, the editor
@@ -37,18 +41,24 @@ internal class TrailRouteCommits @Inject constructor() {
         removed: (T) -> Boolean = { false },
         transaction: suspend () -> T
     ): T = writers.withLock {
-        writing = id
-        try {
-            transaction().also { result ->
-                if (removed(result)) {
-                    latest[id] = CommittedRoute(null)
-                } else {
-                    route(result)?.let { latest[id] = CommittedRoute(TrailWalkRecord.routeRevision(it)) }
+        currentCoroutineContext().ensureActive()
+        // Room can commit before resuming the caller. Once admitted, finish receiving that
+        // result and publishing its revision even if the editor or sync is cancelled meanwhile.
+        withContext(NonCancellable) {
+            writing = id
+            try {
+                // Pass the original transaction failure back across the coroutine boundary.
+                runCatching { transaction() }.onSuccess { result ->
+                    if (removed(result)) {
+                        latest[id] = CommittedRoute(null)
+                    } else {
+                        route(result)?.let { latest[id] = CommittedRoute(TrailWalkRecord.routeRevision(it)) }
+                    }
                 }
+            } finally {
+                writing = null
             }
-        } finally {
-            writing = null
-        }
+        }.getOrThrow()
     }
 
     fun superseded(id: HikeId, revision: String): Boolean = latest[id]?.rejects(revision) == true

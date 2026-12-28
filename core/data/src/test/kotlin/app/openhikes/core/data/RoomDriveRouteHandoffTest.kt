@@ -1,11 +1,14 @@
 package app.openhikes.core.data
 
+import androidx.room.withTransaction
 import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -16,6 +19,49 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 internal class RoomDriveRouteHandoffTest : RoomDriveFixture() {
+    @Test
+    fun cancellationBetweenThePortableCommitAndItsReplyCannotAdmitTheOldLine() = runTest {
+        val device = phone()
+        device.seed()
+        val repo = createTestLibrary(
+            device.db.portable,
+            device.db.local,
+            TestClock(),
+            StandardTestDispatcher(testScheduler),
+            device.routeCommits
+        )
+        val id = HikeId(trail.id)
+        val changed = trail.copy(route = trail.route + ArchivedRoutePoint(43.5, 17.6, 24.0, 9000L))
+        val rows = changed.toRestoredRows(emptyMap())
+        val original = TrailWalkRecord.routeRevision(trail.route.map(ArchivedRoutePoint::toRouteCoordinate))
+        val incoming = changed.route.map(ArchivedRoutePoint::toRouteCoordinate)
+        val start = TrailWalkRecord(id.value, 11L, routeDistanceMeters = 400.0, routeRevision = original)
+        val committed = CompletableDeferred<Unit>()
+        val resumeCaller = CompletableDeferred<Unit>()
+        val editor = launch {
+            device.routeCommits.write(id, route = { incoming }) {
+                device.db.portable.withTransaction {
+                    device.hikes.replaceHikeWithRoute(rows.hike, rows.routeChunks)
+                }
+                // Room has finished the transaction. Its caller has yet to receive the result.
+                committed.complete(Unit)
+                resumeCaller.await()
+            }
+        }
+
+        committed.await()
+        editor.cancel()
+        resumeCaller.complete(Unit)
+        editor.join()
+        assertThat(editor.isCancelled).isTrue()
+        assertThat(device.read()?.route).isEqualTo(changed.route)
+        assertThat(repo.saveWalkInProgress(id, start) { true }.isFailure).isTrue()
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(repo.isRouteSuperseded(id, original)).isTrue()
+        val current = start.copy(routeRevision = TrailWalkRecord.routeRevision(incoming))
+        assertThat(repo.saveWalkInProgress(id, current) { true }.isSuccess).isTrue()
+    }
+
     @Test
     fun aLocalEditCanLandBeforeDriveNotifiesTheWalkOfTheEarlierEdit() = runTest {
         val (first, second) = paired()
