@@ -40,7 +40,7 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
     constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, DIRECTORY))
 
     override fun waiting(): List<WaitingWalk> = listOutboxFiles()
-        .mapNotNull { file -> parse(file.name) }
+        .mapNotNull { file -> parse(file.name)?.copy(byteCount = file.length()) }
         .sortedWith(compareBy<WaitingWalk> { it.startedAtEpochMillis }.thenBy { it.walkId })
         .distinctBy { it.walkId }
 

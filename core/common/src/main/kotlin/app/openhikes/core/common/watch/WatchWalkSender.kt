@@ -52,12 +52,15 @@ data class WaitingWalks(
     val isLoaded: Boolean = false,
     val waitingIds: List<String> = emptyList(),
     val storedIds: Set<String> = emptySet(),
-    val rejectedIds: Set<String> = emptySet(),
+    val rejectedDigests: Map<String, String> = emptyMap(),
     val unsendableIds: Set<String> = emptySet(),
     val startedAtById: Map<String, Long> = emptyMap(),
     val discardFailedWalkId: String? = null,
     val discardFailed: Boolean = false
 ) {
+    val rejectedIds: Set<String>
+        get() = rejectedDigests.keys
+
     /** Show the reason for the same hike that Discard will ask about. */
     val discardTarget: String?
         get() = discardFailedWalkId?.takeIf { it in waitingIds && it in rejectedIds }
@@ -275,13 +278,13 @@ class WatchWalkSender @Inject constructor(
         }
     }
 
-    /** The hiker's Try again: every rejected walk is offered again. */
+    /** The hiker's Try again: recheck local damage and offer phone refusals again. */
     fun retryRejected(): Job = scope.launch {
         synchronized(lock) {
             discardFailedWalkId = null
             discardFailedNoted = false
         }
-        forgetRejections { true }
+        forgetRejections { it.phoneVersion != null }
         send()
     }
 
@@ -294,48 +297,45 @@ class WatchWalkSender @Inject constructor(
     }
 
     /**
-     * The hiker's Discard, confirmed: deletes the rejected version of [walkId] from the
-     * watch, after checking again that its rejection still stands for that very version. A failed
+     * The hiker's Discard, confirmed: deletes only [digest], captured when the question about
+     * [walkId] opened, after checking that its rejection still stands for that version. A failed
      * removal leaves the walk and its rejection intact so it stays visibly retryable and never
      * returns to automatic sending.
      */
-    fun discardRejected(walkId: String): Job {
-        val digest = synchronized(lock) { rejections[walkId]?.digest }
-        return scope.launch {
+    fun discardRejected(walkId: String, digest: String): Job = scope.launch {
+        if (waiting.value.rejectedDigests[walkId] == digest) {
             synchronized(lock) {
                 if (discardFailedWalkId == walkId) discardFailedNoted = false
             }
-            if (digest != null) {
-                rejectionMutex.withLock {
-                    val fallback = synchronized(lock) { rejectedThisRun[walkId] }
-                    val removed = withContext(ioDispatcher) {
-                        runCatching {
-                            val rejection = outbox.rejection(walkId) ?: fallback
-                            if (rejection?.holds(digest, appVersion) == true) {
-                                outbox.removeIfUnchanged(walkId, digest).takeIf { it }
-                            } else {
-                                null
-                            }
-                        }.getOrElse { false }
-                    }
-                    synchronized(lock) {
-                        when (removed) {
-                            true -> {
-                                digests.remove(walkId)
-                                rejectedThisRun.remove(walkId)
-                                if (discardFailedWalkId == walkId) discardFailedWalkId = null
-                            }
-                            false -> {
-                                discardFailedWalkId = walkId
-                                discardFailedNoted = true
-                            }
-                            null -> Unit
+            rejectionMutex.withLock {
+                val fallback = synchronized(lock) { rejectedThisRun[walkId] }
+                val removed = withContext(ioDispatcher) {
+                    runCatching {
+                        val rejection = outbox.rejection(walkId) ?: fallback
+                        if (rejection?.holds(digest, appVersion) == true) {
+                            outbox.removeIfUnchanged(walkId, digest).takeIf { it }
+                        } else {
+                            null
                         }
+                    }.getOrElse { false }
+                }
+                synchronized(lock) {
+                    when (removed) {
+                        true -> {
+                            digests.remove(walkId)
+                            rejectedThisRun.remove(walkId)
+                            if (discardFailedWalkId == walkId) discardFailedWalkId = null
+                        }
+                        false -> {
+                            discardFailedWalkId = walkId
+                            discardFailedNoted = true
+                        }
+                        null -> Unit
                     }
                 }
             }
-            reload()
         }
+        reload()
     }
 
     private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
@@ -404,7 +404,7 @@ class WatchWalkSender @Inject constructor(
     /** What [attemptOnce] settled, read from the walks left after its round over [due]. */
     private suspend fun outcomeAfterRound(due: List<WaitingWalk>): WatchWalkRetryOutcome {
         // An outbox that cannot be listed now is not taken for a delivered one.
-        val left = readWaiting()?.filter { isOffered(it.walkId) }
+        val left = readWaiting(reuseDamage = true)?.filter { isOffered(it.walkId) }
             ?: return WatchWalkRetryOutcome(
                 WatchWalkRetrySituation.LEFT_UNSENT,
                 attemptsLeft = due.any { hasAttemptsLeft(it.walkId) }
@@ -498,7 +498,7 @@ class WatchWalkSender @Inject constructor(
 
     /** Whether a walk waits that a round offers and that has background attempts left; one may, unread. */
     private suspend fun anyOfferedWithAttemptsLeft(): Boolean =
-        readWaiting()?.any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) } ?: true
+        readWaiting(reuseDamage = true)?.any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) } ?: true
 
     /** After rounds that left a walk unsent, the process's own next try; under [lock]. */
     private fun scheduleOwnRetry() {
@@ -563,7 +563,7 @@ class WatchWalkSender @Inject constructor(
         val delivered = pending.all { !offers(it.walkId, asked) || deliver(phone, it.walkId, messages) }
         return RoundOutcome(
             offered = true,
-            allSent = delivered && readWaiting()?.none { isOffered(it.walkId) } == true,
+            allSent = delivered && readWaiting(reuseDamage = true)?.none { isOffered(it.walkId) } == true,
             heldForRecording = messages.heldForRecording
         )
     }
@@ -609,7 +609,7 @@ class WatchWalkSender @Inject constructor(
             // which waits to go next. One that cannot be deleted now is offered again, and the phone
             // already has it.
             stored(answer.walkId, answer.digest)
-            reload()
+            readWaiting(reuseDamage = true)
             true
         }
         is WatchWalkAnswer.Rejected -> {
@@ -620,11 +620,13 @@ class WatchWalkSender @Inject constructor(
     }
 
     private suspend fun reject(walkId: String, rejection: WatchWalkRejection) {
-        val written = withContext(ioDispatcher) {
-            runCatching { outbox.markRejected(walkId, rejection) }.isSuccess
-        }
+        withContext(ioDispatcher) { rememberRejection(walkId, rejection) }
+        readWaiting(reuseDamage = true)
+    }
+
+    private fun rememberRejection(walkId: String, rejection: WatchWalkRejection) {
+        val written = runCatching { outbox.markRejected(walkId, rejection) }.isSuccess
         if (!written) synchronized(lock) { rejectedThisRun[walkId] = rejection }
-        reload()
     }
 
     /** Publish the receipt even when deletion or the next listing fails, never for a replacement. */
@@ -698,10 +700,12 @@ class WatchWalkSender @Inject constructor(
     suspend fun reload(): List<WaitingWalk> = readWaiting() ?: synchronized(lock) { lastRead }
 
     /** [reload], or `null` when the outbox could not be listed; a round that gets it ends unsent. */
-    private suspend fun readWaiting(): List<WaitingWalk>? = readMutex.withLock { readAndPublish() }
+    private suspend fun readWaiting(reuseDamage: Boolean = false): List<WaitingWalk>? = readMutex.withLock {
+        readAndPublish(reuseDamage)
+    }
 
     /** [readWaiting]'s read itself; under [readMutex]. */
-    private suspend fun readAndPublish(): List<WaitingWalk>? {
+    private suspend fun readAndPublish(reuseDamage: Boolean): List<WaitingWalk>? {
         val fallbackRejections = synchronized(lock) { rejectedThisRun.toMap() }
         val read = withContext(ioDispatcher) {
             try {
@@ -711,14 +715,10 @@ class WatchWalkSender @Inject constructor(
                     val here = outbox.readForTransfer(walkId)?.digest
                     if (here != null && here != stored) storedDigests.remove(walkId)
                 }
-                val rejected = walks.mapNotNull { (walkId) ->
-                    val rejection = outbox.rejection(walkId) ?: fallbackRejections[walkId]
-                    val digest = rejection?.let { outbox.readForTransfer(walkId)?.digest }
-                    if (digest != null && rejection.holds(digest, appVersion)) {
-                        walkId to rejection
-                    } else {
-                        null
-                    }
+                val rejected = walks.mapNotNull { walk ->
+                    val id = walk.walkId
+                    val marker = outbox.rejection(id) ?: fallbackRejections[id]
+                    rejectionFor(walk, marker, reuseDamage)?.let { id to it }
                 }.toMap()
                 walks to rejected
             } catch (_: IOException) {
@@ -740,6 +740,38 @@ class WatchWalkSender @Inject constructor(
         return walks
     }
 
+    /**
+     * Check damage before looking for a phone. During a round, receipt refreshes may reuse a
+     * verified rejection for the same invalid size. A repair has a valid size and never qualifies.
+     * Each new round, explicit reload and confirmed removal checks the actual bytes again.
+     */
+    private fun rejectionFor(
+        walk: WaitingWalk,
+        marker: WatchWalkRejection?,
+        reuseDamage: Boolean
+    ): WatchWalkRejection? {
+        val id = walk.walkId
+        val reusable = reuseDamage && walk.invalidSize && marker?.phoneVersion == null
+        return when {
+            reusable && marker != null && marker == rejections[id] && walk in lastRead -> marker
+            walk.invalidSize -> {
+                val payload = outbox.readOrNull(id)
+                if (payload != null && (payload.bytes == null || payload.bytes.isEmpty())) {
+                    val local = WatchWalkRejection(payload.digest, phoneVersion = null, watchVersion = appVersion)
+                    if (marker != local) rememberRejection(id, local)
+                    local
+                } else {
+                    null
+                }
+            }
+            marker == null -> null
+            else -> {
+                val digest = outbox.readForTransfer(id)?.digest
+                marker.takeIf { digest != null && it.holds(digest, appVersion) }
+            }
+        }
+    }
+
     /** Shows [walks] as waiting, those in [rejected] as refused in the version named; under [readMutex] and [lock]. */
     private fun publish(walks: List<WaitingWalk>, rejected: Map<String, WatchWalkRejection>) {
         rejections = rejected
@@ -751,7 +783,7 @@ class WatchWalkSender @Inject constructor(
             isLoaded = true,
             waitingIds = walks.map { it.walkId }.filterNot(storedDigests::containsKey),
             storedIds = storedDigests.keys.toSet(),
-            rejectedIds = rejected.keys,
+            rejectedDigests = rejected.mapValues { it.value.digest },
             unsendableIds = rejected.filterValues { it.phoneVersion == null }.keys,
             startedAtById = walks.associate { it.walkId to it.startedAtEpochMillis },
             discardFailedWalkId = discardFailedWalkId,

@@ -263,15 +263,18 @@ class WatchRecordingReadOutTest {
             scrollBy(scrolled)
             readOut()
 
-            waiting = waiting.copy(rejectedIds = setOf("walk-1"))
+            waiting = waiting.copy(rejectedDigests = mapOf("walk-1" to "walk-1"))
             assertThat(readOut()).containsExactly(rejectedNote)
             // Another hike is refused too: nothing new about this one.
-            waiting = waiting.copy(waitingIds = listOf("walk-0", "walk-1"), rejectedIds = setOf("walk-0", "walk-1"))
+            waiting = waiting.copy(
+                waitingIds = listOf("walk-0", "walk-1"),
+                rejectedDigests = mapOf("walk-0" to "walk-0", "walk-1" to "walk-1")
+            )
             assertThat(readOut()).isEmpty()
 
             scrollBy(scrolled)
             readOut()
-            waiting = waiting.copy(rejectedIds = emptySet())
+            waiting = waiting.copy(rejectedDigests = emptyMap())
             assertThat(readOut()).containsExactly("Waiting for your phone. It’ll go across on its own.")
         }
     }

@@ -135,10 +135,10 @@ fun WatchRecordingScreen(
 }
 
 /** The rejected walk captured when the hiker tapped Discard, kept across recreation. */
-private data class RejectedDiscardTarget(val walkId: String, val startedAtEpochMillis: Long?) {
+private data class RejectedDiscardTarget(val walkId: String, val startedAtEpochMillis: Long?, val digest: String) {
     fun isCurrentIn(waiting: WaitingWalks): Boolean = waiting.isLoaded &&
         walkId in waiting.waitingIds &&
-        walkId in waiting.rejectedIds &&
+        waiting.rejectedDigests[walkId] == digest &&
         (startedAtEpochMillis == null || waiting.startedAtById[walkId] == startedAtEpochMillis)
 }
 
@@ -146,14 +146,16 @@ private class RecordConfirmState(
     initialKind: String?,
     initialRejectedWalkId: String?,
     initialRejectedStartedAt: Long?,
+    initialDigest: String?,
     private val onKindChange: (String?) -> Unit,
     private val onRejectedWalkIdChange: (String?) -> Unit,
+    private val onDigestChange: (String?) -> Unit,
     private val onRejectedStartedAtChange: (Long?) -> Unit
 ) {
     val kind: String? = initialKind
     val rejectedTarget: RejectedDiscardTarget? =
-        if (initialKind == CONFIRM_DISCARD_REJECTED && initialRejectedWalkId != null) {
-            RejectedDiscardTarget(initialRejectedWalkId, initialRejectedStartedAt)
+        if (initialKind == CONFIRM_DISCARD_REJECTED && initialRejectedWalkId != null && initialDigest != null) {
+            RejectedDiscardTarget(initialRejectedWalkId, initialRejectedStartedAt, initialDigest)
         } else {
             null
         }
@@ -175,12 +177,14 @@ private class RecordConfirmState(
     fun askDiscardRejected(waiting: WaitingWalks) {
         val walkId = waiting.discardTarget ?: return
         onKindChange(CONFIRM_DISCARD_REJECTED)
+        onDigestChange(waiting.rejectedDigests.getValue(walkId))
         onRejectedWalkIdChange(walkId)
         onRejectedStartedAtChange(waiting.startedAtById[walkId])
     }
 
     fun clear() {
         onKindChange(null)
+        onDigestChange(null)
         onRejectedWalkIdChange(null)
         onRejectedStartedAtChange(null)
     }
@@ -191,7 +195,10 @@ private fun rememberRecordConfirmState(): RecordConfirmState {
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectedWalkId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectedStartedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var digest by rememberSaveable { mutableStateOf<String?>(null) }
     return RecordConfirmState(
+        initialDigest = digest,
+        onDigestChange = { digest = it },
         initialKind = kind,
         initialRejectedWalkId = rejectedWalkId,
         initialRejectedStartedAt = rejectedStartedAt,
@@ -245,7 +252,7 @@ private fun DiscardRejectedConfirmDialog(
     confirm: RecordConfirmState,
     state: WatchRecordingState,
     waiting: WaitingWalks,
-    onDiscardRejected: (String) -> Unit,
+    onDiscardRejected: (String, String) -> Unit,
     formatTime: (Long) -> String
 ) {
     val target = confirm.rejectedTarget
@@ -272,9 +279,8 @@ private fun DiscardRejectedConfirmDialog(
         confirmTag = WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM,
         dismissTag = WatchTestTags.RECORD_DISCARD_REJECTED_DISMISS,
         onConfirm = {
-            val confirmedId = target?.walkId?.takeIf { targetStillCurrent }
             confirm.clear()
-            if (confirmedId != null) onDiscardRejected(confirmedId)
+            if (targetStillCurrent) onDiscardRejected(target.walkId, target.digest)
         },
         onDismiss = confirm::clear
     )

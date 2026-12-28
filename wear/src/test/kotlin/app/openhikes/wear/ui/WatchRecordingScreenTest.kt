@@ -65,7 +65,7 @@ class WatchRecordingScreenTest {
         onDiscard = { calls += "discard" },
         onAcknowledge = { calls += "acknowledge" },
         onRetryRejected = { calls += "retryRejected" },
-        onDiscardRejected = { calls += "discardRejected:$it" },
+        onDiscardRejected = { id, digest -> calls += "discardRejected:$id:$digest" },
         onOpenLocationSettings = { calls += "locationSettings" }
     )
     private var isLocationOff by mutableStateOf(false)
@@ -335,7 +335,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b"),
-            rejectedIds = setOf("b", "a"),
+            rejectedDigests = mapOf("b" to "b", "a" to "a"),
             unsendableIds = setOf("a")
         )
         show(WatchRecordingState.Idle())
@@ -347,7 +347,7 @@ class WatchRecordingScreenTest {
 
     @Test
     fun walksWaitingForThePhoneAreCounted() {
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b"), rejectedIds = setOf("b"))
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b"), rejectedDigests = mapOf("b" to "b"))
         show(WatchRecordingState.Idle())
 
         scrollTo(hasTestTag(WatchTestTags.RECORD_WAITING))
@@ -365,7 +365,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedIds = setOf("c", "b"),
+            rejectedDigests = mapOf("c" to "c", "b" to "b"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         show(WatchRecordingState.Idle())
@@ -380,13 +380,13 @@ class WatchRecordingScreenTest {
 
         // The oldest of the rejected walks goes, and only once the hiker confirms.
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
-        assertThat(calls).containsExactly("retryRejected", "discardRejected:b").inOrder()
+        assertThat(calls).containsExactly("retryRejected", "discardRejected:b:b").inOrder()
 
         // The next rejected hike requires a fresh tap and confirmation.
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "c"),
-            rejectedIds = setOf("c"),
+            rejectedDigests = mapOf("c" to "c"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "c" to cStart)
         )
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
@@ -394,7 +394,32 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
         composeRule.onNodeWithText("Started at 2:00", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
-        assertThat(calls).containsExactly("retryRejected", "discardRejected:b", "discardRejected:c").inOrder()
+        assertThat(calls).containsExactly("retryRejected", "discardRejected:b:b", "discardRejected:c:c").inOrder()
+    }
+
+    @Test
+    fun aRepairedWalkRejectedByThePhoneNeedsItsOwnConfirmation() {
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("b"),
+            rejectedDigests = mapOf("b" to "damaged"),
+            unsendableIds = setOf("b"),
+            startedAtById = mapOf("b" to WatchRecordingFixtures.START_MILLIS)
+        )
+        show(WatchRecordingState.Idle())
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertIsDisplayed()
+
+        waiting = waiting.copy(rejectedDigests = mapOf("b" to "repaired"), unsendableIds = emptySet())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        assertThat(calls).isEmpty()
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b:repaired")
     }
 
     @Test
@@ -404,7 +429,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedIds = setOf("b", "c"),
+            rejectedDigests = mapOf("b" to "b", "c" to "c"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         show(WatchRecordingState.Idle())
@@ -417,7 +442,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "c"),
-            rejectedIds = setOf("c"),
+            rejectedDigests = mapOf("c" to "c"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "c" to cStart)
         )
         composeRule.waitForIdle()
@@ -428,7 +453,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedIds = setOf("b", "c"),
+            rejectedDigests = mapOf("b" to "b", "c" to "c"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         composeRule.waitForIdle()
@@ -443,7 +468,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedIds = setOf("b", "c"),
+            rejectedDigests = mapOf("b" to "b", "c" to "c"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         show(WatchRecordingState.Idle())
@@ -456,7 +481,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "a", "b", "c"),
-            rejectedIds = setOf("x", "b", "c"),
+            rejectedDigests = mapOf("x" to "x", "b" to "b", "c" to "c"),
             startedAtById = mapOf(
                 "x" to xStart,
                 "a" to WatchRecordingFixtures.START_MILLIS,
@@ -468,7 +493,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
 
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
-        assertThat(calls).containsExactly("discardRejected:b")
+        assertThat(calls).containsExactly("discardRejected:b:b")
     }
 
     @Test
@@ -479,7 +504,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedIds = setOf("b", "c"),
+            rejectedDigests = mapOf("b" to "b", "c" to "c"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         val restorationTester = StateRestorationTester(composeRule)
@@ -507,7 +532,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "a", "b", "c"),
-            rejectedIds = setOf("x", "b", "c"),
+            rejectedDigests = mapOf("x" to "x", "b" to "b", "c" to "c"),
             startedAtById = mapOf(
                 "x" to xStart,
                 "a" to WatchRecordingFixtures.START_MILLIS,
@@ -518,7 +543,7 @@ class WatchRecordingScreenTest {
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
-        assertThat(calls).containsExactly("discardRejected:b")
+        assertThat(calls).containsExactly("discardRejected:b:b")
     }
 
     @Test
@@ -528,7 +553,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b"),
-            rejectedIds = setOf("b"),
+            rejectedDigests = mapOf("b" to "b"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
         )
         val restorationTester = StateRestorationTester(composeRule)
@@ -560,12 +585,12 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "a", "b"),
-            rejectedIds = setOf("x", "b"),
+            rejectedDigests = mapOf("x" to "x", "b" to "b"),
             startedAtById = mapOf("x" to xStart, "a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
         )
         composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
-        assertThat(calls).containsExactly("discardRejected:b")
+        assertThat(calls).containsExactly("discardRejected:b:b")
     }
 
     @Test
@@ -575,7 +600,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("b"),
-            rejectedIds = setOf("b"),
+            rejectedDigests = mapOf("b" to "b"),
             startedAtById = mapOf("b" to bStart)
         )
         show(WatchRecordingState.Idle())
@@ -587,7 +612,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "b"),
-            rejectedIds = setOf("x", "b"),
+            rejectedDigests = mapOf("x" to "x", "b" to "b"),
             startedAtById = mapOf("x" to xStart, "b" to bStart),
             discardFailedWalkId = "b",
             discardFailed = true
@@ -597,7 +622,7 @@ class WatchRecordingScreenTest {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
         composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
-        assertThat(calls).containsExactly("discardRejected:b", "discardRejected:b").inOrder()
+        assertThat(calls).containsExactly("discardRejected:b:b", "discardRejected:b:b").inOrder()
     }
 
     @Test
@@ -606,7 +631,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b"),
-            rejectedIds = setOf("b"),
+            rejectedDigests = mapOf("b" to "b"),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
         )
         show(WatchRecordingState.Idle())
@@ -624,7 +649,7 @@ class WatchRecordingScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("b"),
-            rejectedIds = setOf("b"),
+            rejectedDigests = mapOf("b" to "b"),
             startedAtById = mapOf("b" to WatchRecordingFixtures.START_MILLIS),
             discardFailed = true
         )

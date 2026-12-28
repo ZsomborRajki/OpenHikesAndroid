@@ -19,6 +19,6 @@ data class WatchRecordingActions(
     val onDiscard: () -> Unit = {},
     val onAcknowledge: () -> Unit = {},
     val onRetryRejected: () -> Unit = {},
-    val onDiscardRejected: (walkId: String) -> Unit = {},
+    val onDiscardRejected: (walkId: String, digest: String) -> Unit = { _, _ -> },
     val onOpenLocationSettings: () -> Unit = {}
 )

@@ -107,7 +107,11 @@ fun WatchRecordingKeptPreview() {
 fun WatchRecordingKeptRejectedPreview() {
     WatchRecordingPreview(
         state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 5_230.0)),
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"), rejectedIds = setOf("walk-1"))
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("walk-1"),
+            rejectedDigests = mapOf("walk-1" to "walk-1")
+        )
     )
 }
 

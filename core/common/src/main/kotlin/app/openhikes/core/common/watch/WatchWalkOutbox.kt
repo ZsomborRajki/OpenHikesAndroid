@@ -7,7 +7,11 @@ import app.openhikes.core.model.WatchWalkTransfer
 import java.io.IOException
 
 /** A stopped walk the watch keeps until the phone has stored it. */
-data class WaitingWalk(val walkId: String, val startedAtEpochMillis: Long)
+data class WaitingWalk(val walkId: String, val startedAtEpochMillis: Long, val byteCount: Long? = null) {
+    /** Listing hint only. Check the actual payload before marking a walk as damaged. */
+    val invalidSize: Boolean
+        get() = byteCount != null && byteCount !in 1L..WatchWalkTransfer.MAX_WALK_BYTES.toLong()
+}
 
 /** The full file's digest, with its bytes only when small enough to transfer. */
 class WatchWalkPayload(val digest: String, val bytes: ByteArray?) {

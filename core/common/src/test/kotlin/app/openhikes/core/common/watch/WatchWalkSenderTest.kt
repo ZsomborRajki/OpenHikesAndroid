@@ -240,7 +240,7 @@ class WatchWalkSenderTest {
         runCurrent()
         assertThat(sender.waiting.value.rejectedIds).containsExactly("first", "second")
 
-        sender.discardRejected("first")
+        sender.discardRejected("first", sender.waiting.value.rejectedDigests.getValue("first"))
         runCurrent()
         assertThat(fixture.outbox.walkIds).containsExactly("second")
         assertThat(sender.waiting.value.storedIds).isEmpty()
@@ -268,7 +268,7 @@ class WatchWalkSenderTest {
             points = walk.points + walk.points.last().copy(timestampEpochMillis = walk.endedAtEpochMillis + 1_000L)
         )
         fixture.outbox.put(replacement)
-        sender.discardRejected(walk.id)
+        sender.discardRejected(walk.id, sender.waiting.value.rejectedDigests.getValue(walk.id))
         runCurrent()
 
         assertThat(fixture.outbox.walk(walk.id)).isEqualTo(replacement)
@@ -283,7 +283,7 @@ class WatchWalkSenderTest {
         sender.send()
         runCurrent()
 
-        sender.discardRejected("walk-1")
+        sender.discardRejected("walk-1", WatchWalkCodec.digest(fixture.outbox.read("walk-1")!!))
         runCurrent()
 
         assertThat(fixture.outbox.walkIds).containsExactly("walk-1")

@@ -1,6 +1,7 @@
 package app.openhikes.core.common.watch
 
 import app.openhikes.core.model.WatchWalkRetrySituation
+import app.openhikes.core.model.WatchWalkTransfer
 import app.openhikes.core.testing.WatchWalkFixtures
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,6 +21,69 @@ class WatchWalkSenderDamageTest {
     }
 
     @Test
+    fun damageIsVisibleOfflineAndRetryAfterDisconnectKeepsDiscardAvailable() = runTest {
+        phone.nearby = false
+        val sender = fixture.started(this)
+        sender.reload()
+        val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        assertThat(sender.waiting.value.unsendableIds).containsExactly("damaged")
+        phone.nearby = true
+        sender.send()
+        runCurrent()
+        phone.nearby = false
+        sender.retryRejected().join()
+        runCurrent()
+
+        assertThat(sender.waiting.value.discardTarget).isEqualTo("damaged")
+        assertThat(sender.waiting.value.unsendableIds).containsExactly("damaged")
+        sender.discardRejected("damaged", digest).join()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aNewPhoneRejectionOfARepairWithTheSameIdAndStartDoesNotAuthorizeAnOldDiscard() = runTest {
+        val sender = fixture.started(this)
+        sender.reload()
+        val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val repaired = WatchWalkFixtures.walk(id = "damaged", startedAt = WatchWalkFixtures.START_MILLIS - 1L)
+        outbox.put(repaired)
+        phone.verdict = { fixture.rejected(it, 7L) }
+        sender.send()
+        runCurrent()
+
+        assertThat(sender.waiting.value.unsendableIds).isEmpty()
+        val current = sender.waiting.value.rejectedDigests.getValue("damaged")
+        assertThat(current).isNotEqualTo(digest)
+        sender.discardRejected("damaged", digest).join()
+        assertThat(outbox.walk("damaged")).isEqualTo(repaired)
+        sender.discardRejected("damaged", current).join()
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun receiptsDoNotRehashAnOversizedFileAndAnOfflineRetryRechecksItsBytes() = runTest {
+        val bytes = ByteArray(WatchWalkTransfer.MAX_WALK_BYTES + 1)
+        outbox.putRaw("damaged", 1L, bytes)
+        repeat(5) { outbox.put(WatchWalkFixtures.walk(id = "healthy-$it")) }
+        var reads = 0
+        outbox.onRead = { if (it == "damaged") reads += 1 }
+        val sender = fixture.started(this)
+        sender.send()
+        runCurrent()
+
+        assertThat(phone.stored).hasSize(6)
+        assertThat(reads).isEqualTo(1)
+        val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        bytes[bytes.lastIndex] = 1
+        phone.nearby = false
+        sender.retryRejected().join()
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedDigests.getValue("damaged")).isNotEqualTo(digest)
+        sender.discardRejected("damaged", digest).join()
+        assertThat(outbox.walkIds).containsExactly("damaged")
+    }
+
+    @Test
     fun aManualSendKeepsTheDamagedWalkForConfirmedDiscardAndDeliversTheNext() = runTest {
         val sender = fixture.started(this)
         sender.send()
@@ -35,7 +99,7 @@ class WatchWalkSenderDamageTest {
         val restarted = fixture.started(this)
         restarted.reload()
         assertThat(restarted.waiting.value.discardTarget).isEqualTo("damaged")
-        restarted.discardRejected("damaged").join()
+        restarted.discardRejected("damaged", restarted.waiting.value.rejectedDigests.getValue("damaged")).join()
         assertThat(outbox.walkIds).isEmpty()
     }
 
@@ -65,7 +129,7 @@ class WatchWalkSenderDamageTest {
 
         val repaired = WatchWalkFixtures.walk(id = "damaged")
         outbox.put(repaired)
-        sender.discardRejected("damaged").join()
+        sender.discardRejected("damaged", sender.waiting.value.rejectedDigests.getValue("damaged")).join()
         assertThat(outbox.walk("damaged")).isEqualTo(repaired)
         assertThat(sender.waiting.value.unsendableIds).isEmpty()
 

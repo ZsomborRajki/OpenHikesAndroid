@@ -12,6 +12,7 @@ import java.io.IOException
 /** [WatchWalkOutbox] in memory, oldest first. */
 class InMemoryWatchWalkOutbox : WatchWalkOutbox {
     private val walks = linkedMapOf<String, Pair<Long, ByteArray>>()
+    var onRead: (String) -> Unit = {}
     var failWrites = false
     var failRemovals = false
     var failReads = false
@@ -29,12 +30,13 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
 
     override fun waiting(): List<WaitingWalk> = synchronized(walks) {
         if (failListing) throw IOException("unreadable")
-        walks.map { (id, entry) -> WaitingWalk(id, entry.first) }
+        walks.map { (id, entry) -> WaitingWalk(id, entry.first, entry.second.size.toLong()) }
             .sortedWith(compareBy<WaitingWalk> { it.startedAtEpochMillis }.thenBy { it.walkId })
     }
 
     override fun read(walkId: String): ByteArray? = synchronized(walks) {
         if (failReads) throw IOException("unreadable")
+        onRead(walkId)
         walks[walkId]?.second
     }
 

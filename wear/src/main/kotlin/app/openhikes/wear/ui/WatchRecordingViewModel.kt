@@ -90,7 +90,7 @@ class WatchRecordingViewModel @Inject constructor(
     }
 
     /** Deletes a walk the phone rejected, once the hiker confirmed. */
-    fun discardRejected(walkId: String) {
-        sender.discardRejected(walkId)
+    fun discardRejected(walkId: String, digest: String) {
+        sender.discardRejected(walkId, digest)
     }
 }
