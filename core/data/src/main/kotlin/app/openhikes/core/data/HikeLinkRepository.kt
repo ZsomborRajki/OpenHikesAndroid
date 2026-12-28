@@ -13,6 +13,7 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.database.dao.HikeLinkDao
 import app.openhikes.core.database.entity.HikeLinkEntity
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLinkAnswer
 import app.openhikes.core.model.HikeLinkKey
@@ -206,7 +207,13 @@ internal class DefaultHikeLinkRepository(
 
             HikeLinkAnswer.GONE, HikeLinkAnswer.REFUSED -> {
                 stopAfterPublish(link, answer)
-                null
+                // Either the save or its cleanup could outlast the hike. A missing source stops
+                // the search here, before another key can put a deleted route back online.
+                if (hikes.shareableHike(HikeId(link.hikeId)) == null) {
+                    HikeLinkShare.Failed(HikeLinkFailure.UNAVAILABLE)
+                } else {
+                    null
+                }
             }
 
             else -> HikeLinkShare.Failed(failureOf(answer))
@@ -240,7 +247,7 @@ internal class DefaultHikeLinkRepository(
 
     private suspend fun published(link: HikeLinkEntity, key: HikeLinkKey, title: String): HikeLinkShare {
         // The hike may have been deleted while the site was answering, even for an existing link.
-        if (hikes.observeHike(HikeId(link.hikeId)).first() == null) {
+        if (hikes.shareableHike(HikeId(link.hikeId)) == null) {
             stopAfterPublish(link, HikeLinkAnswer.DONE)
             return HikeLinkShare.Failed(HikeLinkFailure.UNAVAILABLE)
         }
@@ -249,7 +256,7 @@ internal class DefaultHikeLinkRepository(
     }
 
     private suspend fun sourceOf(hikeId: HikeId, placeName: (TrailPoint) -> String): HikeLinkSource? {
-        val hike = hikes.observeHike(hikeId).first()?.takeIf { !it.isRecording } ?: return null
+        val hike = hikes.shareableHike(hikeId) ?: return null
         val walks = hikes.observeWalks(hikeId).first()
         return HikeLinkSource(
             title = hike.displayTitle.ifBlank(titleWords::importedHike),
@@ -331,6 +338,9 @@ internal class DefaultHikeLinkRepository(
         }
     }
 }
+
+private suspend fun HikeRepository.shareableHike(hikeId: HikeId): Hike? =
+    observeHike(hikeId).first()?.takeIf { !it.isRecording }
 
 private fun failureOf(answer: HikeLinkAnswer): HikeLinkFailure = when (answer) {
     HikeLinkAnswer.OFFLINE -> HikeLinkFailure.OFFLINE

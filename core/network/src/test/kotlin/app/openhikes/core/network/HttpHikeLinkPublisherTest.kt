@@ -83,7 +83,9 @@ class HttpHikeLinkPublisherTest {
         val answers = mapOf(
             410 to HikeLinkAnswer.GONE,
             403 to HikeLinkAnswer.REFUSED,
-            404 to HikeLinkAnswer.REFUSED,
+            404 to HikeLinkAnswer.UNAVAILABLE,
+            405 to HikeLinkAnswer.UNAVAILABLE,
+            409 to HikeLinkAnswer.UNAVAILABLE,
             204 to HikeLinkAnswer.DONE,
             408 to HikeLinkAnswer.UNAVAILABLE,
             425 to HikeLinkAnswer.UNAVAILABLE,
@@ -105,7 +107,10 @@ class HttpHikeLinkPublisherTest {
         val answers = mapOf(
             200 to HikeLinkAnswer.DONE,
             403 to HikeLinkAnswer.REFUSED,
+            404 to HikeLinkAnswer.UNAVAILABLE,
+            405 to HikeLinkAnswer.UNAVAILABLE,
             409 to HikeLinkAnswer.REFUSED,
+            411 to HikeLinkAnswer.REFUSED,
             410 to HikeLinkAnswer.GONE,
             413 to HikeLinkAnswer.REFUSED,
             422 to HikeLinkAnswer.REFUSED,
