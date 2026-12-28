@@ -164,7 +164,7 @@ object HikeArchiveReader {
         fun run(zip: ZipInputStream, stream: HikeZipStream): GpxParseResult<HikeArchiveContents> {
             var failure: GpxImportFailure? = null
             while (failure == null) {
-                val entry = zip.nextEntry ?: break
+                val entry = stream.nextEntry(zip) ?: break
                 entryCount += 1
                 val path = if (entry.isDirectory) null else ArchivePath.ofEntryOrNull(entry.name)
                 failure = when {
@@ -254,7 +254,7 @@ object HikeArchiveReader {
         private fun finish(stream: HikeZipStream): GpxParseResult<HikeArchiveContents> {
             val path = gpxPath
             val bytes = gpxBytes
-            if (path == null || bytes == null || !stream.isComplete(entryCount, buffer)) {
+            if (path == null || bytes == null || !stream.isComplete()) {
                 return GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
             }
             val gpxDirectory = path.substringBeforeLast('/', missingDelimiterValue = "")
