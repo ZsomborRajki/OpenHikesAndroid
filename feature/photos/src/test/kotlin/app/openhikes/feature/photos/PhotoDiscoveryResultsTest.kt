@@ -5,6 +5,7 @@ import android.view.View
 import android.view.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,9 +14,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
@@ -112,7 +118,7 @@ class PhotoDiscoveryResultsTest {
 
     @Test
     fun aTallImportErrorScrollsInTheDockedBarWithoutCoveringTheGrid() {
-        show(selected = true, failed = true, height = 356.dp)
+        show(selected = true, failed = true, height = { 356.dp })
         val grid = node(OpenHikesTestTags.PHOTO_DISCOVERY_GRID)
         assertThat(grid.getBoundsInRoot().height.value).isAtLeast(104f)
         node(OpenHikesTestTags.PHOTO_DISCOVERY_IMPORT_FAILED).assertIsDisplayed()
@@ -120,6 +126,24 @@ class PhotoDiscoveryResultsTest {
         node(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_ALL_BUTTON).performScrollTo()
         assertToggleReachable()
         assertLastPhotoReachable()
+    }
+
+    @Test
+    fun wholeTitleStaysOpenWhenTheHeaderMovesIntoTheScrolledGrid() {
+        val height = mutableStateOf(320.dp)
+        show(selected = true, height = { height.value })
+        node(OpenHikesTestTags.PHOTO_DISCOVERY_GRID).performScrollToKey(matches.last().id)
+        val title = "Photos de cette randonnée"
+        composeRule.onNodeWithText(title).performClick()
+        val dialogTitle = composeRule.onNode(hasText(title) and hasAnyAncestor(isDialog()))
+        dialogTitle.assertIsDisplayed()
+
+        composeRule.runOnIdle { height.value = 240.dp }
+        dialogTitle.assertIsDisplayed()
+        composeRule.runOnIdle { height.value = 320.dp }
+        dialogTitle.assertIsDisplayed()
+        composeRule.onNodeWithText("Fermer").performClick()
+        dialogTitle.assertDoesNotExist()
     }
 
     private fun assertToggleReachable() {
@@ -142,7 +166,7 @@ class PhotoDiscoveryResultsTest {
 
     private fun node(tag: String) = composeRule.onNodeWithTag(tag)
 
-    private fun show(selected: Boolean, failed: Boolean = false, height: Dp = 320.dp) {
+    private fun show(selected: Boolean, failed: Boolean = false, height: () -> Dp = { 320.dp }) {
         val results = PhotoDiscoveryPhase.Results(
             matches = matches,
             selectedIds = if (selected) matches.map { it.id }.toSet() else emptySet(),
@@ -159,7 +183,7 @@ class PhotoDiscoveryResultsTest {
                     onAction = { actions += it },
                     onDone = {},
                     onChoosePhotos = {},
-                    modifier = Modifier.size(326.dp, height)
+                    modifier = Modifier.size(326.dp, height())
                 )
             }
         }

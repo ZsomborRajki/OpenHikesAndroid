@@ -30,6 +30,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.SheetHeaderWholeTitleDialog
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -96,9 +97,16 @@ fun PhotoDiscoveryScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_SCREEN)
     ) {
+        val title = stringResource(R.string.photo_discovery_title)
+        var isWholeTitleShown by rememberSaveable(title) { mutableStateOf(false) }
+        if (isWholeTitleShown) {
+            SheetHeaderWholeTitleDialog(title = title, onDismiss = { isWholeTitleShown = false })
+        }
         val header: @Composable () -> Unit = {
             Column {
                 PhotoDiscoveryTopBar(
+                    title = title,
+                    onShowWholeTitle = { isWholeTitleShown = true },
                     phase = uiState.phase,
                     onDone = onDone,
                     onAddSelected = { onAction(PhotoDiscoveryAction.AddSelected) }
@@ -125,10 +133,17 @@ fun PhotoDiscoveryScreen(
  * leading edge, well away from *Add* at the trailing edge, as on the new-place form.
  */
 @Composable
-private fun PhotoDiscoveryTopBar(phase: PhotoDiscoveryPhase, onDone: () -> Unit, onAddSelected: () -> Unit) {
+private fun PhotoDiscoveryTopBar(
+    title: String,
+    onShowWholeTitle: () -> Unit,
+    phase: PhotoDiscoveryPhase,
+    onDone: () -> Unit,
+    onAddSelected: () -> Unit
+) {
     val results = phase as? PhotoDiscoveryPhase.Results
     SheetHeader(
-        title = stringResource(R.string.photo_discovery_title),
+        title = title,
+        onShowWholeTitle = onShowWholeTitle,
         navigation = SheetHeaderNavigation.BACK,
         onNavigate = onDone,
         navigationTestTag = OpenHikesTestTags.PHOTO_DISCOVERY_DONE_BUTTON
