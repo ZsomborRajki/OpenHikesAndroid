@@ -264,9 +264,9 @@ private data class MapChromeLayers(
                 MapNotices(walkChrome, basemapChrome, placesChrome, communityChrome, 0.dp, 0.dp)
                 PanelSearchTipSlot(tipSlot)
             },
+            scale = { MapScaleBarSlot(cameraChrome.scaleFlow, overlayState.distanceUnit) },
             activity = {
                 Column {
-                    MapScaleBarSlot(cameraChrome.scaleFlow, overlayState.distanceUnit)
                     activityChrome.visibleCapsule(isRecordingActive)?.let {
                         MapActivityCapsuleSlot(activityChrome = it, distanceUnit = overlayState.distanceUnit)
                     }

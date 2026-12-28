@@ -37,6 +37,7 @@ import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -53,6 +54,7 @@ class ShortLandscapeMapControlsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val scale = MutableStateFlow(MapScaleBarPolicy.reading(latitude = 47.0, zoom = 12.0))
     private val rotated = MutableStateFlow(false)
     private lateinit var insetsView: View
     private val activeWalk = TrailWalkSessionState(
@@ -61,6 +63,20 @@ class ShortLandscapeMapControlsTest {
         phase = TrailWalkPhase.FOLLOWING,
         isLocationConfirmed = true,
         isJunctionWarningsOffered = true
+    )
+    private val walkControls = listOf(
+        OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON,
+        OpenHikesTestTags.MAP_MY_LOCATION_BUTTON,
+        OpenHikesTestTags.RECORD_BUTTON,
+        OpenHikesTestTags.MAP_ATTRIBUTION,
+        OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS,
+        OpenHikesTestTags.ACTIVITY_CAPSULE_STOP,
+        OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE,
+        OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON,
+        OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON,
+        OpenHikesTestTags.MAP_ZOOM_IN_BUTTON,
+        OpenHikesTestTags.MAP_RESET_NORTH_BUTTON,
+        OpenHikesTestTags.MAP_MODES_BUTTON
     )
     private val taps = mutableListOf<String>()
 
@@ -155,6 +171,58 @@ class ShortLandscapeMapControlsTest {
     }
 
     @Test
+    fun twoTargetsHighStillLeavesRoomForMapGestures() {
+        checkMapGestures(height = 168)
+    }
+
+    @Test
+    fun onePixelAboveTwoTargetsStillLeavesRoomForMapGestures() {
+        checkMapGestures(height = 169)
+    }
+
+    private fun checkMapGestures(height: Int) {
+        showControls(width = 134, height = height, rtl = true, panel = 38.dp)
+        applyBars(left = 48, right = 0)
+        composeRule.onRoot().performTouchInput {
+            click(Offset(72f, 96f))
+            longClick(Offset(72f, 96f))
+            swipe(Offset(72f, 96f), Offset(72f, 35f))
+        }
+        assertThat(taps).containsExactly("map", "hold", "pan").inOrder()
+    }
+
+    @Test
+    fun zoomDuringAWalkShowsTheScaleClearOfTheControlsAndPassesTapsToTheMap() {
+        checkScaleDuringWalk(height = 200)
+    }
+
+    @Test
+    fun scaleBetweenTheWalkAndCreditsAlsoLeavesTheMapInteractive() {
+        checkScaleDuringWalk(height = 240)
+    }
+
+    private fun checkScaleDuringWalk(height: Int) {
+        showControls(fontScale = 2f, walk = activeWalk, height = height, panel = 257.dp, showSearch = true)
+        applyBars()
+        rotated.value = true
+        val controls = walkControls.associateWith { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        scale.value = MapScaleBarPolicy.reading(latitude = 47.0, zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(500)
+        val bar = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR).assertIsDisplayed()
+        val bounds = bar.fetchSemanticsNode().boundsInRoot
+        assertThat(bounds.height).isEqualTo(bar.getUnclippedBoundsInRoot().height.value)
+        assertThat(bounds.height).isAtLeast(40f)
+        assertThat(bounds.top).isAtLeast(24f)
+        assertThat(bounds.bottom).isAtMost(height - 48f)
+        controls.forEach { (tag, before) ->
+            assertThat(composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot).isEqualTo(before)
+            if (!before.isEmpty) assertThat(bounds.overlaps(before)).isFalse()
+        }
+        bar.performTouchInput { click() }
+        assertThat(taps).containsExactly("map")
+    }
+
+    @Test
     fun lastButtonWidthKeepsCreditsVisibleThroughoutAWalk() {
         checkSmallWindow(width = 134, height = 240, rtl = true, trailingBar = 48)
     }
@@ -197,20 +265,7 @@ class ShortLandscapeMapControlsTest {
         val credits = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
         val pinned = credits.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertThat(pinned.height).isAtLeast(48f)
-        val tags = listOf(
-            OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON,
-            OpenHikesTestTags.MAP_MY_LOCATION_BUTTON,
-            OpenHikesTestTags.RECORD_BUTTON,
-            OpenHikesTestTags.MAP_ATTRIBUTION,
-            OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS,
-            OpenHikesTestTags.ACTIVITY_CAPSULE_STOP,
-            OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE,
-            OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON,
-            OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON,
-            OpenHikesTestTags.MAP_ZOOM_IN_BUTTON,
-            OpenHikesTestTags.MAP_RESET_NORTH_BUTTON,
-            OpenHikesTestTags.MAP_MODES_BUTTON
-        )
+        val tags = walkControls
         tags.forEach { tag ->
             val node = composeRule.onNodeWithTag(tag)
             val clipped = node.fetchSemanticsNode().boundsInRoot
@@ -295,6 +350,7 @@ class ShortLandscapeMapControlsTest {
                         isOnHome = true,
                         cameraChrome = MapCameraChromeState(
                             isRotatedFlow = rotated,
+                            scaleFlow = scale,
                             bearingFlow = MutableStateFlow(120.0),
                             onZoomOut = { taps.add("zoom out") },
                             onZoomIn = { taps.add("zoom in") },

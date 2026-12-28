@@ -5,6 +5,8 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -129,11 +131,12 @@ internal fun MapScaleBarIndicator(bar: MapScaleBar, modifier: Modifier = Modifie
     val label = scaleLabel(bar)
     val description = stringResource(R.string.map_scale_description, label)
     val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = RoundedCornerShape(ScaleBarCorner),
-        color = MaterialTheme.colorScheme.mapControlSurface,
-        shadowElevation = 2.dp,
+    // A Material Surface intercepts touches even without an onClick. Let map gestures
+    // start right through the scale, including when it occupies the last strip of map.
+    Box(
         modifier = modifier
+            .shadow(2.dp, RoundedCornerShape(ScaleBarCorner))
+            .background(MaterialTheme.colorScheme.mapControlSurface)
             .mapMarkerObstruction()
             .testTag(OpenHikesTestTags.MAP_SCALE_BAR)
             .semantics(mergeDescendants = true) { contentDescription = description }

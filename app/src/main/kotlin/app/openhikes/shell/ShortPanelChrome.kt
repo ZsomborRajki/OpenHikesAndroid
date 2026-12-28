@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +43,7 @@ internal fun ShortPanelChrome(
     leadingWidthPx: Int,
     notices: @Composable () -> Unit,
     activity: @Composable () -> Unit,
+    scale: @Composable () -> Unit,
     credits: @Composable () -> Unit,
     toolbar: @Composable () -> Unit,
     actions: @Composable () -> Unit,
@@ -56,7 +59,7 @@ internal fun ShortPanelChrome(
         if (remainingPx < with(density) { MapActionSize.roundToPx() + PanelGap.roundToPx() }) {
             val margin = with(density) { remainingPx.toDp().coerceIn(0.dp, PanelGap) }
             LeadingPanelColumn(
-                height = height,
+                scale = scale,
                 credits = credits,
                 modifier = Modifier.padding(start = margin, top = verticalGap, bottom = verticalGap)
             ) {
@@ -73,7 +76,7 @@ internal fun ShortPanelChrome(
             horizontalArrangement = Arrangement.spacedBy(PanelGap),
             modifier = Modifier.fillMaxSize().padding(horizontal = sideGap, vertical = verticalGap)
         ) {
-            LeadingPanelColumn(height, credits, Modifier.weight(1f)) {
+            LeadingPanelColumn(scale, credits, Modifier.weight(1f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(PanelGap)) { notices() }
                 activity()
             }
@@ -99,27 +102,39 @@ internal fun ShortPanelChrome(
 }
 
 /**
- * Keep the credits pinned and a strip of map above them outside the scroll hit area. At
- * one button wide this can be the only place to tap or start a pan. Shrink the strip first,
- * scrolling the credits too only if even two full targets cannot fit.
+ * The scale floats in the map's gesture strip, outside the scrolling content. Keep a full
+ * target each for the viewport and the strip before pinning the credits. A short, wide map
+ * can put the strip beside the viewport instead, leaving the full width for the credits.
  */
 @Composable
 private fun LeadingPanelColumn(
-    height: Dp,
+    scale: @Composable () -> Unit,
     credits: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val pinCredits = height >= MapActionSize * 2
-    Column(modifier = modifier) {
-        BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            val strip = (maxHeight - MapActionSize).coerceIn(0.dp, MapActionSize)
-            PanelColumn(maxHeight - strip, Modifier.padding(bottom = strip)) {
-                content()
-                if (!pinCredits) credits()
+    BoxWithConstraints(modifier = modifier) {
+        val targetPx = with(LocalDensity.current) { MapActionSize.roundToPx() }
+        val beside = constraints.maxHeight < targetPx * 3 && maxWidth >= MinLeadingWidth + PanelGap + MapActionSize * 2
+        val pinCredits = constraints.maxHeight >= targetPx * (if (beside) 2 else 3)
+        Column {
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val stripPx = (constraints.maxHeight - targetPx).coerceIn(0, targetPx)
+                val bottom = if (beside) 0.dp else with(LocalDensity.current) { stripPx.toDp() }
+                val side = if (beside) minOf(maxWidth - MinLeadingWidth, MinLeadingWidth + PanelGap) else 0.dp
+                PanelColumn(maxHeight - bottom, Modifier.padding(end = side, bottom = bottom)) {
+                    content()
+                    if (!pinCredits) credits()
+                }
+                val placement = if (beside) {
+                    Modifier.align(Alignment.BottomEnd).width(side - PanelGap)
+                } else {
+                    Modifier.align(Alignment.BottomStart).height(bottom)
+                }
+                Box(modifier = placement) { scale() }
             }
+            if (pinCredits) credits()
         }
-        if (pinCredits) credits()
     }
 }
 
