@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -61,7 +62,7 @@ internal fun seedWalkShareRepository(
 internal fun MainDispatcherRule.createWalkShareViewModel(
     hikeId: HikeId,
     walkId: String,
-    repo: FakeHikeRepository,
+    repo: HikeRepository,
     settingsRepo: FakeUserSettingsRepository,
     exporter: WalkShareCardExporter,
     photoReader: WalkSharePhotoReader = WalkSharePhotoReader { _, _ -> null },

@@ -2,6 +2,7 @@ package app.openhikes.feature.walks
 
 import androidx.compose.ui.graphics.asAndroidBitmap
 import app.cash.turbine.test
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.WalkShareMapView
 import app.openhikes.core.testing.MainDispatcherRule
@@ -11,6 +12,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -31,17 +33,127 @@ class WalkShareMapRevisionTest {
     private val maps = FakeTrailMapPictureRenderer().apply { drawsMaps = true }
     private val exporter = FakeWalkShareExporter()
 
-    private fun editor() = mainDispatcherRule.createWalkShareViewModel(
+    private fun editor(
+        library: HikeRepository = repo,
+        reader: WalkSharePhotoReader = WalkSharePhotoReader { _, _ -> null }
+    ) = mainDispatcherRule.createWalkShareViewModel(
         hikeId,
         "walk",
-        repo,
+        library,
         FakeUserSettingsRepository(),
         exporter,
+        photoReader = reader,
         mapRenderer = maps
     )
 
     private fun moveRoute(north: Double) {
         repo.replaceRouteForTest(hikeId, sampleRoute().map { it.copy(latitude = it.latitude + north) })
+    }
+
+    @Test
+    fun aWalkDeliveredBeforeItsReplacementTrailCannotUseTheEarlierUnhighlightedMap() = runTest {
+        val walk = checkNotNull(repo.observeWalk("walk").first()).copy(routeRevision = "older")
+        repo.seedWalkForTest(walk)
+        var gate: CompletableDeferred<Unit>? = null
+        val library = object : HikeRepository by repo {
+            override fun observeHike(hikeId: HikeId) = repo.observeHike(hikeId).onEach { gate?.await() }
+        }
+        val editor = editor(library)
+        editor.uiState.test {
+            awaitItem()
+            runCurrent()
+            val before = expectMostRecentItem()
+            assertThat(before.mapTrack.walked).isEmpty()
+            val pending = CompletableDeferred<Unit>()
+            gate = pending
+            repo.seedWalkForTest(walk.copy(durationSeconds = 900.0))
+            moveRoute(1.0)
+            repo.renameHike(hikeId, "Upper Ridge")
+            runCurrent()
+            editor.onAction(WalkShareAction.ShareCard)
+            runCurrent()
+            assertThat(exporter.lastRequest).isNull()
+            assertThat(editor.uiState.value.canShare).isFalse()
+
+            pending.complete(Unit)
+            runCurrent()
+            val after = expectMostRecentItem()
+            assertThat(after.mapTrack.lines).isNotEqualTo(before.mapTrack.lines)
+            editor.onAction(WalkShareAction.ShareCard)
+            runCurrent()
+            val sent = checkNotNull(exporter.lastRequest)
+            assertThat(sent.figures.title).isEqualTo("Upper Ridge")
+            assertThat(sent.figures.activeSeconds).isEqualTo(900.0)
+            assertThat(sent.photo).isSameInstanceAs(after.picture!!.asAndroidBitmap())
+            assertThat(sent.photo).isNotSameInstanceAs(before.picture!!.asAndroidBitmap())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aTitleEditKeepsTheMapButWaitsForTheWalkFromTheSameUpdate() = runTest {
+        val walk = checkNotNull(repo.observeWalk("walk").first())
+        var gate: CompletableDeferred<Unit>? = null
+        val library = object : HikeRepository by repo {
+            override fun observeWalk(walkId: String) = repo.observeWalk(walkId).onEach { gate?.await() }
+        }
+        val editor = editor(library)
+        editor.uiState.test {
+            awaitItem()
+            runCurrent()
+            val before = expectMostRecentItem()
+            val pending = CompletableDeferred<Unit>()
+            gate = pending
+            repo.renameHike(hikeId, "New name")
+            repo.seedWalkForTest(walk.copy(durationSeconds = 600.0))
+            runCurrent()
+            editor.onAction(WalkShareAction.ShareCard)
+            runCurrent()
+            assertThat(exporter.lastRequest).isNull()
+            assertThat(editor.uiState.value.canShare).isFalse()
+
+            pending.complete(Unit)
+            runCurrent()
+            editor.onAction(WalkShareAction.ShareCard)
+            runCurrent()
+            val sent = checkNotNull(exporter.lastRequest)
+            assertThat(sent.figures.title).isEqualTo("New name")
+            assertThat(sent.figures.activeSeconds).isEqualTo(600.0)
+            assertThat(sent.photo).isSameInstanceAs(before.picture!!.asAndroidBitmap())
+            assertThat(maps.requests).hasSize(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun redrawingTheMapAfterAPhotoFailsKeepsTheErrorUntilDismissed() = runTest {
+        val pending = CompletableDeferred<Unit>()
+        val editor = editor(
+            reader = WalkSharePhotoReader { _, _ ->
+                pending.await()
+                null
+            }
+        )
+        editor.uiState.test {
+            awaitItem()
+            runCurrent()
+            val before = expectMostRecentItem()
+            editor.onAction(WalkShareAction.SelectLibraryPhoto("content://photo"))
+            runCurrent()
+            moveRoute(1.0)
+            runCurrent()
+            assertThat(maps.requests).hasSize(1)
+            pending.complete(Unit)
+            runCurrent()
+            val after = expectMostRecentItem()
+            assertThat(after.picture).isNotSameInstanceAs(before.picture)
+            assertThat(after.canShare).isTrue()
+            assertThat(after.photoLoadFailed).isTrue()
+            editor.onAction(WalkShareAction.DismissPhotoLoadError)
+            runCurrent()
+            assertThat(expectMostRecentItem().photoLoadFailed).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

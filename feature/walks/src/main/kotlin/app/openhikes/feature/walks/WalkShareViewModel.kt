@@ -56,15 +56,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -129,68 +128,36 @@ class WalkShareViewModel @AssistedInject constructor(
         if (exception is IOException) emit(UserSettings()) else throw exception
     }
 
-    private val routePreparedFlow = hikeRepository.observeHike(hikeId)
-        .map { it?.route }
-        .distinctUntilChanged()
-        .mapLatest { route ->
-            if (route.isNullOrEmpty()) {
-                null
-            } else {
-                PreparedShareRoute(
-                    profile = RouteProfile.from(route),
-                    revision = TrailWalkRecord.routeRevision(route)
-                )
-            }
-        }
-        .flowOn(defaultDispatcher)
+    /**
+     * Drive can replace both rows in one commit, but either query can answer first. Each new walk
+     * starts a fresh hike read. Conversely, check the walk again after reading the hike, so a hike
+     * delivered first cannot be drawn with the previous walk. Keep the last profile for edits that
+     * leave the line alone, and withdraw Share while either read or the new profile is pending.
+     */
+    private val libraryContent = channelFlow<DomainSnapshot> {
+        var previous: DomainSnapshot? = null
 
-    private val libraryContent = combine(
-        hikeRepository.observeHike(hikeId),
-        hikeRepository.observeWalk(walkId),
-        routePreparedFlow,
-        settingsFlow
-    ) { hike: Hike?, walk: HikeWalk?, prepared: PreparedShareRoute?, settings: UserSettings ->
-        val trailMatches = walk != null && prepared != null && walk.isAlong(prepared.revision)
-        val drawings = if (walk != null && prepared != null) {
-            withContext(defaultDispatcher) {
-                TrailDrawings(
-                    shape = WalkShareRouteShape.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches),
-                    elevation = WalkShareElevationShape.fromProfile(
-                        prepared.profile,
-                        walk,
-                        trailMatchesWalk = trailMatches
-                    ),
-                    track = WalkShareMapTrack.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches)
-                )
+        suspend fun invalidate() {
+            previous?.takeIf { it.isRouteReady }?.let {
+                val pending = it.copy(isRouteReady = false, figures = null)
+                previous = pending
+                send(pending)
             }
-        } else {
-            TrailDrawings()
         }
-        val figures = walk?.let {
-            WalkShareFigures.from(
-                walk = it,
-                title = hike?.displayTitle.orEmpty(),
-                profile = if (trailMatches) prepared.profile else null
-            )
+
+        hikeRepository.observeWalk(walkId).distinctUntilChanged().collectLatest { walk ->
+            invalidate()
+            hikeRepository.observeHike(hikeId).collectLatest read@{ hike ->
+                invalidate()
+                if (hikeRepository.observeWalk(walkId).first() != walk) return@read
+                val snapshot = withContext(defaultDispatcher) {
+                    val prepared = if (hike?.route == previous?.hike?.route) previous?.prepared else prepareRoute(hike)
+                    snapshot(hike, walk, prepared)
+                }
+                previous = snapshot
+                send(snapshot)
+            }
         }
-        val offered = if (hike != null && walk != null) {
-            WalkShareOfferedPhotos.select(
-                photos = hike.orderedPhotos,
-                walkStartedAtMillis = walk.startedAtEpochMillis,
-                walkEndedAtMillis = walk.endedAtEpochMillis
-            )
-        } else {
-            emptyList()
-        }
-        DomainSnapshot(
-            hike = hike,
-            walk = walk,
-            isRouteReady = hike != null && walk != null && prepared != null,
-            offeredPhotos = offered,
-            figures = figures,
-            drawings = drawings,
-            settings = settings
-        )
     }
 
     // A restored editor must not open a picture or report a deletion from the temporary library.
@@ -198,12 +165,16 @@ class WalkShareViewModel @AssistedInject constructor(
         if (libraryStorage.isDurable()) emitAll(libraryContent) else emit(null)
     }
 
-    val uiState: StateFlow<WalkShareUiState> = combine(domainFlow, sessionState) { domain, session ->
+    val uiState: StateFlow<WalkShareUiState> = combine(
+        domainFlow,
+        sessionState,
+        settingsFlow
+    ) { domain, session, settings ->
         if (domain == null) {
             return@combine WalkShareUiState(hikeId = hikeId, walkId = walkId, isLibraryUnavailable = true)
         }
-        val layout = session.layoutOverride ?: domain.settings.walkShareLayout
-        val subject = domain.mapSubject(layout.format)
+        val layout = session.layoutOverride ?: settings.walkShareLayout
+        val subject = domain.mapSubject(layout.format, settings)
         // Never put today's figures on an earlier line, even for the first frame of a redraw.
         val pictureMatches = session.map == null || (domain.isRouteReady && session.map == subject)
         WalkShareUiState(
@@ -211,7 +182,7 @@ class WalkShareViewModel @AssistedInject constructor(
             walkId = walkId,
             hikeTitle = domain.hike?.displayTitle.orEmpty(),
             tintHex = domain.hike?.tintHex ?: RouteTint.DEFAULT_HEX,
-            distanceUnit = domain.settings.distanceUnit,
+            distanceUnit = settings.distanceUnit,
             isRouteReady = domain.isRouteReady,
             isMissingWalk = domain.walk == null || domain.hike == null,
             offeredPhotos = domain.offeredPhotos,
@@ -225,7 +196,7 @@ class WalkShareViewModel @AssistedInject constructor(
             shape = domain.drawings.shape,
             elevation = domain.drawings.elevation,
             mapTrack = domain.drawings.track,
-            mapLook = WalkShareMapLook.forMapStyle(domain.settings.mapStyleId),
+            mapLook = WalkShareMapLook.forMapStyle(settings.mapStyleId),
             ground = session.ground,
             layout = layout,
             photoFrame = session.photoFrame,
@@ -269,7 +240,10 @@ class WalkShareViewModel @AssistedInject constructor(
 
     fun onAction(action: WalkShareAction) {
         when (action) {
-            WalkShareAction.ShowMap -> showMap(MapSubject.of(uiState.value, currentLayout.format))
+            WalkShareAction.ShowMap -> {
+                sessionState.update { it.copy(photoLoadFailed = false) }
+                showMap(MapSubject.of(uiState.value, currentLayout.format))
+            }
             is WalkShareAction.SelectHikePhoto -> showHikePhoto(action.photo, reportsFailure = true)
             is WalkShareAction.SelectLibraryPhoto -> showPicture(WalkSharePictureSource.Library) {
                 photoReader.readBitmap(action.uriString, HikePhotoStore.DISPLAY_MAX_EDGE_PX)?.let(::LoadedPicture)
@@ -294,14 +268,15 @@ class WalkShareViewModel @AssistedInject constructor(
      * meanwhile is the card's picture.
      */
     private suspend fun openOnFirstPicture() {
-        val domain = domainFlow.first { it == null || it.isRouteReady } ?: return
-        val first = domain.offeredPhotos.firstOrNull()
+        val state = uiState.first { it.isLibraryUnavailable || it.isRouteReady }
+        if (state.isLibraryUnavailable) return
+        val first = state.offeredPhotos.firstOrNull()
         if (first != null && isStillOpening) {
             showHikePhoto(first, reportsFailure = false).join()
         }
         if (isStillOpening) {
-            val format = sessionState.value.layoutOverride?.format ?: domain.settings.walkShareLayout.format
-            showMap(domain.mapSubject(format))
+            val format = sessionState.value.layoutOverride?.format ?: state.layout.format
+            showMap(MapSubject.of(state, format))
         }
     }
 
@@ -427,7 +402,7 @@ class WalkShareViewModel @AssistedInject constructor(
         val generation = ++loadGeneration
         loadJob?.cancel()
         sessionState.update {
-            it.copy(loadingSource = source, pendingMap = map, photoLoadFailed = false)
+            it.copy(loadingSource = source, pendingMap = map, photoLoadFailed = map != null && it.photoLoadFailed)
         }
         val job = viewModelScope.launch {
             var hasShownMeanwhile = false
@@ -453,7 +428,7 @@ class WalkShareViewModel @AssistedInject constructor(
                     it.copy(
                         loadingSource = null,
                         pendingMap = null,
-                        photoLoadFailed = reportsFailure && !hasShownMeanwhile
+                        photoLoadFailed = it.photoLoadFailed || (reportsFailure && !hasShownMeanwhile)
                     )
                 }
                 return@launch
@@ -503,8 +478,7 @@ class WalkShareViewModel @AssistedInject constructor(
                 // A map draws the trail, so the route box and its options go.
                 selectedWidget = current.selectedWidget.takeUnless {
                     map != null && it == WalkShareWidget.ROUTE
-                },
-                photoLoadFailed = false
+                }
             )
         }
     }
@@ -548,13 +522,13 @@ class WalkShareViewModel @AssistedInject constructor(
     private data class DomainSnapshot(
         val hike: Hike?,
         val walk: HikeWalk?,
-        val isRouteReady: Boolean,
+        val prepared: PreparedShareRoute?,
+        val isRouteReady: Boolean = hike != null && walk != null && prepared != null,
         val offeredPhotos: List<HikePhoto>,
         val figures: WalkShareFigures?,
-        val drawings: TrailDrawings,
-        val settings: UserSettings
+        val drawings: TrailDrawings
     ) {
-        fun mapSubject(format: WalkShareFormat) = MapSubject(
+        fun mapSubject(format: WalkShareFormat, settings: UserSettings) = MapSubject(
             shape = drawings.shape,
             track = drawings.track,
             tintHex = hike?.tintHex ?: RouteTint.DEFAULT_HEX,
@@ -585,6 +559,56 @@ class WalkShareViewModel @AssistedInject constructor(
 
         /** How long a real map is waited for at all; the line alone stays on the card after it. */
         const val MAP_LATE_LIMIT_MILLIS = 30_000L
+
+        private fun prepareRoute(hike: Hike?): PreparedShareRoute? {
+            val route = hike?.route
+            if (route.isNullOrEmpty()) return null
+            return PreparedShareRoute(
+                profile = RouteProfile.from(route),
+                revision = TrailWalkRecord.routeRevision(route)
+            )
+        }
+
+        private fun snapshot(hike: Hike?, walk: HikeWalk?, prepared: PreparedShareRoute?): DomainSnapshot {
+            val trailMatches = walk != null && prepared != null && walk.isAlong(prepared.revision)
+            val drawings = if (walk != null && prepared != null) {
+                TrailDrawings(
+                    shape = WalkShareRouteShape.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches),
+                    elevation = WalkShareElevationShape.fromProfile(
+                        prepared.profile,
+                        walk,
+                        trailMatchesWalk = trailMatches
+                    ),
+                    track = WalkShareMapTrack.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches)
+                )
+            } else {
+                TrailDrawings()
+            }
+            val figures = walk?.let {
+                WalkShareFigures.from(
+                    walk = it,
+                    title = hike?.displayTitle.orEmpty(),
+                    profile = if (trailMatches) prepared.profile else null
+                )
+            }
+            val offered = if (hike != null && walk != null) {
+                WalkShareOfferedPhotos.select(
+                    photos = hike.orderedPhotos,
+                    walkStartedAtMillis = walk.startedAtEpochMillis,
+                    walkEndedAtMillis = walk.endedAtEpochMillis
+                )
+            } else {
+                emptyList()
+            }
+            return DomainSnapshot(
+                hike = hike,
+                walk = walk,
+                prepared = prepared,
+                offeredPhotos = offered,
+                figures = figures,
+                drawings = drawings
+            )
+        }
     }
 }
 
