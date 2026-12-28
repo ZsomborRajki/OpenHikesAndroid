@@ -50,17 +50,17 @@ class OpenHikesDatabases private constructor(
                 localFile = File(localPath),
                 photoDirectory = File(context.noBackupFilesDir, LibraryStorage.PHOTO_DIRECTORY_NAME)
             )
-            val opening = LibraryOpening(files)
-            val recovery = LibraryRecovery(files, opening) {
-                buildOnDisk(
-                    context,
-                    MigrationPolicy.KEEP_UNMIGRATABLE,
-                    ioDispatcher,
-                    files.portable.path,
-                    files.local.path,
-                    usableBytes
-                )
-            }
+            fun stage(opening: LibraryOpening) = buildOnDisk(
+                context,
+                MigrationPolicy.KEEP_UNMIGRATABLE,
+                ioDispatcher,
+                files.portable.path,
+                files.local.path,
+                usableBytes,
+                opening
+            )
+            val opening = LibraryOpening(LibraryStartup(files, ::stage))
+            val recovery = LibraryRecovery(files, opening) { stage(LibraryOpening()) }
             return buildOnDisk(context, policy, ioDispatcher, portableName, localPath, usableBytes, opening, recovery)
         }
 
@@ -72,7 +72,7 @@ class OpenHikesDatabases private constructor(
             portableName: String,
             localPath: String,
             usableBytes: () -> Long,
-            opening: LibraryOpening = LibraryOpening(),
+            opening: LibraryOpening,
             recovery: LibraryRecovery? = null
         ): OpenHikesDatabases {
             File(localPath).parentFile?.mkdirs()

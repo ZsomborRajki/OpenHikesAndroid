@@ -148,7 +148,7 @@ internal class KeptLibraryLines(
 
     companion object {
         /** The folder in `noBackupFilesDir` production keeps the lines in. */
-        const val DIRECTORY_NAME = "library-lines"
+        const val DIRECTORY_NAME = LibraryStorage.LINE_DIRECTORY_NAME
 
         /** Raised with every change to what a file holds. */
         internal const val FORMAT_VERSION = 1

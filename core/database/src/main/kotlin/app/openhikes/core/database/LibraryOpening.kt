@@ -25,7 +25,7 @@ import java.nio.file.Files
  * a walk under way, a recording draft's owner, or a Health Connect filing against hikes that are
  * only out of reach this launch.
  */
-internal class LibraryOpening(private val liveFiles: LibraryRecoveryFiles? = null) {
+internal class LibraryOpening(private val startup: LibraryStartup? = null) {
     private val members = ArrayList<KeepingOpenHelper>(2)
 
     @Volatile
@@ -47,10 +47,11 @@ internal class LibraryOpening(private val liveFiles: LibraryRecoveryFiles? = nul
 
     private fun decide(): LibraryOpenResult {
         val outcomes = try {
-            liveFiles?.rollBackInterrupted()
-            openMembers()
+            val results = startup?.checkForLoss() ?: openMembers()
+            if (results.all { it == LibraryFileOpenResult.OPEN }) startup?.markInitialized()
+            results
         } catch (_: IOException) {
-            // Rollback or inspection failed. Opening any part could change it.
+            // Could not roll back, inspect the files or record a successful initialization.
             emptyList()
         }
         val opensOnDisk = outcomes.isNotEmpty() && outcomes.all { it == LibraryFileOpenResult.OPEN }
@@ -73,9 +74,6 @@ internal class LibraryOpening(private val liveFiles: LibraryRecoveryFiles? = nul
             outcomes += outcome
             if (outcome == LibraryFileOpenResult.UNAVAILABLE) break
         }
-        if (outcomes.firstOrNull() == LibraryFileOpenResult.ABSENT && portableWasLost(outcomes)) {
-            outcomes[0] = LibraryFileOpenResult.CORRUPT
-        }
         if (LibraryFileOpenResult.CORRUPT in outcomes || LibraryFileOpenResult.UNAVAILABLE in outcomes) return outcomes
         for (index in outcomes.indices) {
             if (outcomes[index] == LibraryFileOpenResult.ABSENT) {
@@ -86,14 +84,6 @@ internal class LibraryOpening(private val liveFiles: LibraryRecoveryFiles? = nul
         }
         return outcomes
     }
-
-    /**
-     * First creation always starts with the portable file. An interruption can leave it empty,
-     * but never beside an initialized local database. A recovery stage, on the other hand,
-     * deliberately starts with just the healthy member, so only check the live pair.
-     */
-    private fun portableWasLost(outcomes: List<LibraryFileOpenResult>): Boolean =
-        liveFiles != null && (outcomes.getOrNull(1) == LibraryFileOpenResult.OPEN || liveFiles.hasLogsOrPhotos())
 }
 
 internal data class LibraryOpenResult(

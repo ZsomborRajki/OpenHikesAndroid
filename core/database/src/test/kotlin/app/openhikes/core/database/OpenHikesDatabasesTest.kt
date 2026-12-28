@@ -15,6 +15,7 @@ import app.openhikes.core.model.RouteLinePattern
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -80,6 +81,69 @@ class OpenHikesDatabasesTest {
     }
 
     @Test
+    fun killedFirstSchemaTransactionCanFinishWithItsEmptyTruncateJournal() = runTest {
+        check(portableFile.createNewFile())
+        File(portableFile.path + "-journal").writeBytes(firstJournal())
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        closeAll()
+        assertThat(readVersion(portableFile)).isEqualTo(currentPortableVersion())
+        assertThat(readVersion(localFile)).isEqualTo(currentLocalVersion())
+    }
+
+    @Test
+    fun aJournalWithPreviousPagesIsNotAnInterruptedFirstCreation() = runTest {
+        check(portableFile.createNewFile())
+        val journal = File(portableFile.path + "-journal")
+        val previous = ByteBuffer.wrap(firstJournal()).putInt(16, 5).array()
+        journal.writeBytes(previous)
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(journal.readBytes()).isEqualTo(previous)
+    }
+
+    // Captured after PRAGMA journal_mode=TRUNCATE, BEGIN EXCLUSIVE, CREATE TABLE items(id INTEGER
+    // PRIMARY KEY), PRAGMA user_version=9 on an empty SQLite database, before COMMIT.
+    private fun firstJournal(): ByteArray = ByteBuffer.allocate(512)
+        .putInt(12, 0xbac45035.toInt())
+        .putInt(20, 512)
+        .putInt(24, 4096)
+        .array()
+
+    @Test
+    fun successfulInitializationIsRememberedEvenIfBothDatabasesVanish() = runTest {
+        val first = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+        assertThat(first.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        closeAll()
+        check(SQLiteDatabase.deleteDatabase(portableFile))
+        check(SQLiteDatabase.deleteDatabase(localFile))
+
+        val next = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(next.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(next.storage.canRecoverCorruption()).isTrue()
+        assertThat(portableFile.exists()).isFalse()
+        assertThat(localFile.exists()).isFalse()
+    }
+
+    @Test
+    fun savedLinesAloneIdentifyAnOlderLibraryBeforeMarkersExisted() = runTest {
+        val lines = File(context.noBackupFilesDir, LibraryStorage.LINE_DIRECTORY_NAME)
+        lines.mkdirs()
+        val line = lines.resolve("original.line").apply { writeText("route") }
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(line.readText()).isEqualTo("route")
+    }
+
+    @Test
     fun interruptedCreationAfterThePortableDatabaseCanStillCreateItsLocalPeer() = runTest {
         portableHelper.createDatabase(PORTABLE_NAME, OpenHikesMigrations.PORTABLE_FROZEN_VERSION).close()
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
@@ -108,12 +172,18 @@ class OpenHikesDatabasesTest {
     fun missingPortableFileBesideLocalStateIsNotRecreatedEvenOnALocalRead() = runTest {
         writeFrozenLibrary()
         check(portableFile.delete())
+        val before = localFile.readBytes()
+        val journal = File(localFile.path + "-journal").apply { writeBytes(byteArrayOf()) }
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
         assertThat(library.local.hikeLocalStateDao().getAll()).isEmpty()
         assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
         assertThat(library.storage.canRecoverCorruption()).isTrue()
         assertThat(portableFile.exists()).isFalse()
+        assertThat(localFile.readBytes()).isEqualTo(before)
+        assertThat(journal.readBytes()).isEmpty()
+        assertThat(File(localFile.path + "-wal").exists()).isFalse()
+        assertThat(File(localFile.path + "-shm").exists()).isFalse()
     }
 
     @Test

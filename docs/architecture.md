@@ -187,10 +187,14 @@ in Settings → Backup.
   open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
   and `KeepingCallback` answers SQLite's corruption report by closing the file
   rather than deleting it, so a report while opening turns the launch temporary
-  as well. A missing or zero-byte portable file beside an initialized local
-  database, surviving SQLite log, or saved photos also counts as corruption,
-  before SQLite can create an empty library. If neither file failed to open for
-  another reason, the corruption notice offers backup recovery. The existing
+  as well. After both files open on disk, a marker beside the device-local
+  database records that this installation has a library. A missing or zero-byte
+  portable file then counts as corruption. Before that marker existed, a local
+  database, saved photos, kept map lines or SQLite logs can also establish
+  prior use. An empty first-creation journal alone does not. When the portable
+  file is lost, only a staged copy of the local database is opened to check
+  compatibility. If neither file failed to open for another reason, the
+  corruption notice offers backup recovery. The existing
   importer builds a replacement pair and photo directory in isolation. If
   only the device-local database was damaged, the replacement starts with a
   copy of the healthy portable library and its photos. If only the portable
