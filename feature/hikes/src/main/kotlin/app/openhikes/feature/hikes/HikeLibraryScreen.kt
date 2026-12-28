@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -128,6 +129,7 @@ fun HikeLibraryRoute(
         headerAction = headerAction,
         onOpenHike = onOpenHike,
         onRequestDelete = viewModel::onRequestDelete,
+        onRetryLinkRemoval = viewModel::onRetryLinkRemoval,
         onConfirmDelete = viewModel::onConfirmDelete,
         onCancelDelete = viewModel::onCancelDelete,
         onDismissImportError = viewModel::onDismissImportError,
@@ -184,6 +186,7 @@ fun HikeLibraryScreen(
     onToggleHistory: () -> Unit = {},
     onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
     onRetryHistory: () -> Unit = {},
+    onRetryLinkRemoval: () -> Unit = {},
     lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
     val canReorder = remember(uiState.hikes, uiState.activeHikeId) {
@@ -207,6 +210,8 @@ fun HikeLibraryScreen(
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
             onStopImport = onStopImport,
+            linkRemoval = uiState.linkRemoval,
+            onRetryLinkRemoval = onRetryLinkRemoval,
             trailingAction = headerAction
         )
         Spacer(modifier = Modifier.height(ContentSpacing))
@@ -222,6 +227,19 @@ fun HikeLibraryScreen(
             isHistoryShown = history.isShown,
             onToggleHistory = onToggleHistory
         )
+        if (uiState.linkRemoval != HikeLibraryUiState.LinkRemoval.NONE) {
+            Spacer(modifier = Modifier.height(ContentSpacing))
+            LibraryBanner(
+                message = stringResource(R.string.hike_link_pending),
+                onAction = onRetryLinkRemoval,
+                actionLabel = stringResource(R.string.shared_hike_try_again),
+                actionEnabled = uiState.linkRemoval == HikeLibraryUiState.LinkRemoval.PENDING,
+                actionTag = OpenHikesTestTags.HIKE_LINK_RETRY_BUTTON,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                maxMessageHeight = 96.dp
+            )
+        }
         LibraryErrorBanners(
             uiState = uiState,
             onDismissImportError = onDismissImportError,
@@ -455,6 +473,8 @@ private fun LibraryActionsHeader(
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
     onStopImport: () -> Unit,
+    linkRemoval: HikeLibraryUiState.LinkRemoval,
+    onRetryLinkRemoval: () -> Unit,
     trailingAction: @Composable () -> Unit
 ) {
     Row(
@@ -485,6 +505,9 @@ private fun LibraryActionsHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        if (linkRemoval != HikeLibraryUiState.LinkRemoval.NONE) {
+            PendingLinkWarning(linkRemoval, onRetryLinkRemoval)
+        }
         if (isImporting) {
             Spacer(modifier = Modifier.width(InnerSpacing))
             // A slow cloud file, or a long batch, can be stopped; what is already imported stays.
@@ -497,6 +520,43 @@ private fun LibraryActionsHeader(
         } else {
             trailingAction()
         }
+    }
+}
+
+/** Only the header fits at peek. Keep the warning and retry reachable without raising the sheet. */
+@Composable
+private fun PendingLinkWarning(removal: HikeLibraryUiState.LinkRemoval, onRetry: () -> Unit) {
+    var showWarning by rememberSaveable { mutableStateOf(false) }
+    val message = stringResource(R.string.hike_link_pending)
+    IconButton(
+        onClick = { showWarning = true },
+        modifier = Modifier.size(TouchTargetMinSize).testTag(OpenHikesTestTags.HIKE_LINK_WARNING_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Warning),
+            contentDescription = message,
+            tint = MaterialTheme.colorScheme.error
+        )
+    }
+    if (showWarning) {
+        AlertDialog(
+            onDismissRequest = { showWarning = false },
+            text = { Text(text = message, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(
+                    onClick = onRetry,
+                    enabled = removal == HikeLibraryUiState.LinkRemoval.PENDING,
+                    modifier = Modifier.testTag(OpenHikesTestTags.HIKE_LINK_DIALOG_RETRY_BUTTON)
+                ) {
+                    Text(text = stringResource(R.string.shared_hike_try_again))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWarning = false }) {
+                    Text(text = stringResource(R.string.hikes_error_dismiss))
+                }
+            }
+        )
     }
 }
 
@@ -539,7 +599,7 @@ private fun EmptyLibraryCard(driveSyncEnabled: Boolean) {
 private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: String, occurrence: Int = 0) {
     LibraryBanner(
         message = message,
-        onDismiss = onDismiss,
+        onAction = onDismiss,
         tag = tag,
         containerColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -551,10 +611,13 @@ private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: Stri
 @Composable
 internal fun LibraryBanner(
     message: String,
-    onDismiss: () -> Unit,
-    tag: String,
+    onAction: () -> Unit,
     containerColor: Color,
     contentColor: Color,
+    tag: String? = null,
+    actionTag: String? = null,
+    actionLabel: String = stringResource(R.string.hikes_error_dismiss),
+    actionEnabled: Boolean = true,
     maxMessageHeight: Dp = Dp.Unspecified,
     occurrence: Int = 0
 ) {
@@ -571,7 +634,7 @@ internal fun LibraryBanner(
         shape = RoundedCornerShape(BannerCornerRadius),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(tag)
+            .then(if (tag == null) Modifier else Modifier.testTag(tag))
     ) {
         Row(
             modifier = Modifier
@@ -591,12 +654,15 @@ internal fun LibraryBanner(
                     .announced(occurrence)
             )
             TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)
+                onClick = onAction,
+                enabled = actionEnabled,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = TouchTargetMinSize)
+                    .then(if (actionTag == null) Modifier else Modifier.testTag(actionTag))
             ) {
                 Text(
-                    text = stringResource(R.string.hikes_error_dismiss),
-                    color = contentColor
+                    text = actionLabel,
+                    color = if (actionEnabled) contentColor else Color.Unspecified
                 )
             }
         }
@@ -616,7 +682,10 @@ internal fun DeleteHikeConfirmationDialog(
         modifier = Modifier.testTag(OpenHikesTestTags.HIKE_DELETE_DIALOG),
         title = { Text(text = stringResource(R.string.hikes_delete_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 val message = if (driveSyncEnabled) {
                     R.string.hikes_delete_synced_dialog_body
                 } else {

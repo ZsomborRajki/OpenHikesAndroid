@@ -9,14 +9,21 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -26,6 +33,7 @@ import app.openhikes.core.common.links.SharedHikeDocumentRead
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.HikeLinkAnswer
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.testing.FakeHikeLinkPublisher
 import app.openhikes.core.testing.TestFixtures
@@ -352,6 +360,58 @@ class HikeShareJourneyTest {
             val picker = awaitSavePicker(scenario)
             assertThat(picker.type).isEqualTo(GPX_MIME)
             assertThat(picker.getStringExtra(Intent.EXTRA_TITLE)).endsWith(".gpx")
+        }
+    }
+
+    @Test
+    fun reopeningOfflineShowsPendingRemovalAtPeekAndRetriesWithoutRaisingTheSheet() = retryAtPeek()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun reopeningOfflineKeepsTheWarningReachableAtDoubleTextSize() = retryAtPeek()
+
+    private fun retryAtPeek() {
+        val first = seededHikeIntent(photoCount = 0).apply { removeExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET) }
+        ActivityScenario.launch<MainActivity>(first).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SHEET_DRAG_HANDLE), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+            openSeededHike()
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_LINK_BUTTON)
+            awaitStartedActivity(scenario)
+            site.refusal = HikeLinkAnswer.OFFLINE
+            runBlocking { hikeRepository.deleteHike(hikeRepository.hikes.first().single().id).getOrThrow() }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { site.requestCount >= 2 }
+        }
+        val reopen = seededHikeIntent(photoCount = 0).apply {
+            removeExtra(LaunchConfigReader.EXTRA_IMPORT_GPX)
+            removeExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET)
+        }
+        ActivityScenario.launch<MainActivity>(reopen).use {
+            // Wait for the automatic foreground retry before restoring connectivity.
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { site.requestCount >= 3 }
+            val tag = OpenHikesTestTags.HIKE_LINK_WARNING_BUTTON
+            composeRule.waitUntilExactlyOneExists(hasTestTag(tag), WAIT_TIMEOUT_MILLIS)
+            val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET)
+            val peek = sheet.getBoundsInRoot()
+            // The sheet is laid out at full height and translated below the viewport.
+            val bottom = composeRule.onRoot().getBoundsInRoot().bottom
+            assertThat((bottom - peek.top).value).isWithin(1f).of(112f)
+            val warning = composeRule.onNodeWithTag(tag)
+            val message = context.getString(HikesR.string.hike_link_pending)
+            warning.assertIsDisplayed().assertContentDescriptionEquals(message)
+            assertThat(warning.getBoundsInRoot().height.value).isAtLeast(48f)
+            assertThat(warning.getBoundsInRoot().bottom.value).isAtMost(bottom.value)
+            warning.performClick()
+            composeRule.onNode(hasText(message) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            assertThat(site.open).hasSize(1)
+
+            site.refusal = null
+            val retry = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_DIALOG_RETRY_BUTTON)
+            retry.assertIsDisplayed().performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(tag), WAIT_TIMEOUT_MILLIS)
+            retry.assertDoesNotExist()
+            assertThat(site.open).isEmpty()
+            assertThat(sheet.getBoundsInRoot()).isEqualTo(peek)
         }
     }
 

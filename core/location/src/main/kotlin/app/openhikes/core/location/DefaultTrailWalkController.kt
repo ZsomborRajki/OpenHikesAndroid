@@ -11,6 +11,8 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.BackgroundAllowances
+import app.openhikes.core.model.BackgroundAllowancesSource
 import app.openhikes.core.model.FollowAnchor
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -26,6 +28,7 @@ import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -63,7 +66,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val junctionVoice: JunctionVoice,
     appReviewPrompt: AppReviewPrompt,
     @ApplicationScope private val applicationScope: CoroutineScope,
-    private val giveUpAlarm: ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None
+    private val giveUpAlarm: ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None,
+    private val allowancesSource: BackgroundAllowancesSource = BackgroundAllowancesSource { BackgroundAllowances.ALL }
 ) : TrailWalkController {
     private val mutex = Mutex()
     private val junctionWarningsWriteMutex = Mutex()
@@ -96,6 +100,9 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     /** Gives an arrival up when its time is out, even with no fix to notice it. Guarded by [mutex]. */
     private var arrivalGiveUpJob: Job? = null
+
+    /** Dismissal can withdraw this arrival while its first write holds [mutex]. Only a new arrival renews it. */
+    private val eligibleArrival = AtomicReference<String?>()
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
         clock = clock,
@@ -148,6 +155,9 @@ internal class DefaultTrailWalkController @Inject constructor(
     // Only opening the app releases that restriction, even after the session is cleared.
     @Volatile
     private var widgetMapsOnPhone = true
+
+    /** The held clock that dated the first departure match. Never saved across a process restart. */
+    private var departureEpochAtBootMillis: Long? = null
 
     override val sessionState: StateFlow<TrailWalkSessionState> = sessionStateFlow.asStateFlow()
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
@@ -217,7 +227,12 @@ internal class DefaultTrailWalkController @Inject constructor(
                 mutex.withLock {
                     val now = clock.now().toEpochMilli()
                     // A recording outranks following, and a walk waiting to be confirmed too.
-                    if (claim != RecordingClaim.NONE) endArrivalLocked(now)
+                    if (claim != RecordingClaim.NONE) {
+                        // Recording can take a fresh clock. Do not mix departure fixes from before it
+                        // with later ones that may now be stamped an hour earlier.
+                        runtime.pendingStart = null
+                        endArrivalLocked(now)
+                    }
                     // The claim as it came, not as it is now: held up by a slow write, this may be the
                     // turn of a recording that is over again, and the walk is over for it all the same.
                     if (claim == RecordingClaim.THERE) giveWayLocked(now) else runtime.writeOwedEnding()
@@ -362,6 +377,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             val now = clock.now().toEpochMilli()
             settleEndedWalksLocked(now)
             when {
+                !allowancesSource.current().notifications -> {
+                    endArrivalLocked(now)
+                    TrailArrivalStart.NOT_STARTED
+                }
                 runtime.arrivingHike?.id == current.id -> TrailArrivalStart.CONFIRMING
                 runtime.arrivingHike != null ||
                     !runtime.canAutoStart(current) ||
@@ -380,12 +399,21 @@ internal class DefaultTrailWalkController @Inject constructor(
      * against. Nothing is written: until the hiker sets off there is no walk to keep.
      */
     private suspend fun beginArrivalLocked(hike: Hike, now: Long): TrailArrivalStart {
+        // Let an expired departure go before this arrival takes its own hold.
+        keepClockLocked()
         val beganAtElapsed = clock.monotonicMillis()
         runtime.arrivingHike = hike
-        runtime.arrivalId = UUID.randomUUID().toString()
+        val arrivalId = UUID.randomUUID().toString()
+        runtime.arrivalId = arrivalId
+        eligibleArrival.set(arrivalId)
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
         val serviceStarted = runtime.location.tryEnsureServiceStarted()
+        // Dismissal can withdraw this arrival while Android answers, even if access is back now.
+        if (!allowancesSource.current().notifications || eligibleArrival.get() != arrivalId) {
+            endArrivalLocked(now)
+            return TrailArrivalStart.NOT_STARTED
+        }
         val profile = if (serviceStarted) RouteProfile.from(hike.route) else null
         val outcome = when {
             !serviceStarted -> TrailArrivalStart.SERVICE_REFUSED
@@ -399,12 +427,15 @@ internal class DefaultTrailWalkController @Inject constructor(
                 )
                 runtime.arrivalProfile = profile
                 runtime.arrivalConfirmation = confirmation
-                if (runtime.syncLocationFeed() is LocationRegistrationResult.Registered) {
-                    keepClockLocked()
-                    giveUpArrivalLater(confirmation)
-                    TrailArrivalStart.CONFIRMING
-                } else {
-                    TrailArrivalStart.SERVICE_REFUSED
+                when {
+                    // Building the route profile can take long enough for a dismissal too.
+                    eligibleArrival.get() != arrivalId -> TrailArrivalStart.NOT_STARTED
+                    runtime.syncLocationFeed() is LocationRegistrationResult.Registered -> {
+                        keepClockLocked()
+                        giveUpArrivalLater(confirmation)
+                        TrailArrivalStart.CONFIRMING
+                    }
+                    else -> TrailArrivalStart.SERVICE_REFUSED
                 }
             }
         }
@@ -412,8 +443,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         return outcome
     }
 
-    override suspend fun dismissArrival() = withContext(engineContext) {
-        mutex.withLock { endArrivalLocked(clock.now().toEpochMilli()) }
+    override suspend fun dismissArrival() {
+        // Do this before even dispatching to the engine. A later grant cannot revive this arrival.
+        val arrival = sessionState.value.arrivingTrail ?: return
+        eligibleArrival.compareAndSet(arrival.arrivalId, null)
+        dismissArrival(arrival.hikeId, arrival.arrivalId)
     }
 
     override suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean =
@@ -813,7 +847,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         // A fix is proof enough that Location is back on, should the word of it be late.
         if (!locationFeed.isLocationOff.value) locationCameBackLocked(clock.now().toEpochMilli())
         settleEndedWalksLocked(clock.now().toEpochMilli())
-        // Read once an abandoned walk has let go of the clock: this fix may begin the next one.
+        // Date this fix only once an abandoned walk or expired departure has let go of the clock.
         keepClockLocked()
         val now = clock.now().toEpochMilli()
         val fix = clock.placed(delivered)
@@ -893,8 +927,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         matchedAt: Long,
         now: Long
     ) {
-        val pending = runtime.pendingStart?.takeIf { it.hikeId == hike.id.value && !it.isExpired(now) }
-        val follow = FollowAnchor.advance(runtime.followAnchor.takeIf { pending != null }, profile, fix)
+        val continuing = runtime.pendingStart?.hikeId == hike.id.value
+        val follow = FollowAnchor.advance(runtime.followAnchor.takeIf { continuing }, profile, fix)
         runtime.followAnchor = follow.anchor
         val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
@@ -914,8 +948,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             profile = profile,
             distanceMeters = projection.distanceAlongRouteMeters,
             accuracyMeters = fix.horizontalAccuracyMeters,
-            matchedAt = matchedAt,
-            nowEpochMillis = now
+            matchedAt = matchedAt
         )
         val ready = confirmed != null && restoreOnceLocked() && runtime.canAutoStart(hike)
         if (ready && runtime.location.verifyFinePermission()) {
@@ -976,7 +1009,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         profile: RouteProfile,
         now: Long
     ) {
-        if (!runtime.canAutoStart(hike)) {
+        // The confirming fix may already hold the engine lock when the tracker asks to dismiss.
+        if (!runtime.canAutoStart(hike) || !allowancesSource.current().notifications) {
             endArrivalLocked(now)
             return
         }
@@ -988,7 +1022,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             startNotice = TrailWalkStartNotice(hikeId = hike.id, title = hike.displayTitle),
             byHand = false,
             now = now,
-            serviceRunning = true
+            fromArrival = true
         )
         if (activation == WalkActivation.NOT_STARTED) runtime.junctionsOnPhoneOnly = false
     }
@@ -1003,7 +1037,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      * is stored, the start is carried through whoever is still there to see it. The start is felt
      * only once the service runs; a start [byHand] that could not happen is felt as refused, while
      * an automatic one the hiker never asked for stays silent, and so does one that gave way to a
-     * recording, whose own start is felt. With [serviceRunning], the service already runs for an
+     * recording, whose own start is felt. With [fromArrival], the service already runs for an
      * arrival and is not asked for again.
      */
     private suspend fun activateFollowingWalkLocked(
@@ -1013,16 +1047,16 @@ internal class DefaultTrailWalkController @Inject constructor(
         startNotice: TrailWalkStartNotice?,
         byHand: Boolean,
         now: Long,
-        serviceRunning: Boolean = false
+        fromArrival: Boolean = false
     ): WalkActivation {
-        if (!storeFirstCheckpointLocked(record, byHand, now)) return WalkActivation.NOT_STARTED
+        if (!storeFirstCheckpointLocked(record, byHand, now, fromArrival)) return WalkActivation.NOT_STARTED
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
-        val serviceStarted = serviceRunning || runtime.location.tryEnsureServiceStarted()
+        val serviceStarted = fromArrival || runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
         val started = registration?.isTaken == true
         if (started) {
@@ -1049,9 +1083,15 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     /** Whether [record] is on disk and may begin; if not, nothing of it is left there. */
-    private suspend fun storeFirstCheckpointLocked(record: TrailWalkRecord, byHand: Boolean, now: Long): Boolean {
+    private suspend fun storeFirstCheckpointLocked(
+        record: TrailWalkRecord,
+        byHand: Boolean,
+        now: Long,
+        fromArrival: Boolean
+    ): Boolean {
         clock.hold(HikeClockUse.FOLLOWING)
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
+        val mayCommit = if (fromArrival) arrivalCommitCheck(checkNotNull(runtime.arrivalId)) else null
         val wasArriving = runtime.arrivingHike != null
         if (wasArriving) giveUpAlarm.cancel()
         arrivalGiveUpJob?.cancel()
@@ -1063,7 +1103,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         // for the next launch to follow should the process end before it is off again.
         var isStored: Boolean? = null
         try {
-            isStored = runtime.persistMilestone(record, now)
+            isStored = runtime.persistMilestone(record, now, mayCommit)
         } finally {
             if (isStored == null) withContext(NonCancellable) { takeBackLocked(record, now) }
         }
@@ -1076,6 +1116,14 @@ internal class DefaultTrailWalkController @Inject constructor(
             withContext(NonCancellable) { takeBackLocked(record, now) }
         }
         return mayBegin
+    }
+
+    /**
+     * The last decision inside the checkpoint transaction. Before this point even a crash must
+     * leave no recoverable walk. After it, notification changes belong to an already approved walk.
+     */
+    private fun arrivalCommitCheck(arrivalId: String): () -> Boolean = {
+        outings.mayWalk() && allowancesSource.current().notifications && eligibleArrival.compareAndSet(arrivalId, null)
     }
 
     /** Nothing is left of the walk [record] began, on disk or running; see [TrailWalkRuntimeState.takeBack]. */
@@ -1173,10 +1221,18 @@ internal class DefaultTrailWalkController @Inject constructor(
      * that may start: a wall clock changed meanwhile would put them out of order. Lets it go after.
      */
     private fun keepClockLocked() {
+        // Check on the held clock. Once released, a wall clock correction could revive old matches.
+        // The recorder can reanchor the clock even if opening its journal then fails, before a
+        // recording claim is published. Matches from different clock bases cannot form one walk.
+        val changedClock = departureEpochAtBootMillis?.let { it != clock.epochMillisAt(0L) } == true
+        if (changedClock || runtime.pendingStart?.isExpired(clock.nowEpochMillis()) == true) {
+            runtime.pendingStart = null
+        }
         val isWalking = runtime.activeRecord != null
         val maySetOff = !isWalking && (runtime.pendingStart != null || runtime.arrivingHike != null)
         if (isWalking) clock.hold(HikeClockUse.FOLLOWING) else clock.release(HikeClockUse.FOLLOWING)
         if (maySetOff) clock.hold(HikeClockUse.SETTING_OFF) else clock.release(HikeClockUse.SETTING_OFF)
+        departureEpochAtBootMillis = runtime.pendingStart?.let { departureEpochAtBootMillis ?: clock.epochMillisAt(0L) }
     }
 
     private fun publishFlowsLocked(nowEpochMillis: Long) {

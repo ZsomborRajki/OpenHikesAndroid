@@ -44,6 +44,7 @@ class BackgroundTrackingSwitchOffTest {
     private val hike = PausedWalkFixture(clock).hike
     private val line = RouteProfile.from(hike.route)
     private val settings = LocalFakeUserSettingsRepository(UserSettings(backgroundTrailTrackingEnabled = true))
+    private val allowances = FakeBackgroundAllowancesSource()
     private val store = SlowArmedTrailStore(FakeArmedTrailStore())
 
     /** Holds each reading of the hike until it is done. */
@@ -83,6 +84,25 @@ class BackgroundTrackingSwitchOffTest {
         runCurrent()
         assertThat(store.stored).isNull()
         assertThat(app.walk.sessionState.value.isConfirmingArrival).isFalse()
+    }
+
+    @Test
+    fun losingNotificationsEndsTheCheckEvenWhileTheArrivalIsStillBeingStored() = launched { app, tracker ->
+        val writing = CompletableDeferred<Unit>().also { store.writing = it }
+        val arrival = launch { tracker.onBackgroundFix(app.fixAtTheTrail()) }
+        runCurrent()
+        assertThat(app.walk.sessionState.value.isConfirmingArrival).isTrue()
+
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        runCurrent()
+
+        assertThat(arrival.isCompleted).isFalse()
+        assertThat(app.walk.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(app.engine.serviceBridge.isRunning).isFalse()
+        writing.complete(Unit)
+        runCurrent()
+        assertThat(tracker.arming.value.watches).isFalse()
     }
 
     @Test
@@ -148,7 +168,7 @@ class BackgroundTrackingSwitchOffTest {
         store = store,
         watch = FakeTrailArrivalWatch(),
         accessSource = FakeBackgroundLocationAccessSource(BackgroundLocationAccess.ALL_THE_TIME),
-        allowancesSource = FakeBackgroundAllowancesSource(),
+        allowancesSource = allowances,
         notifier = RecordingArrivalNotifier(),
         clock = engine.hikeClock,
         libraryStorage = LibraryStorage.Durable,

@@ -16,6 +16,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
+import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
@@ -83,11 +84,86 @@ class TrailWalkClockChangeTest {
         val process = process()
         process.controller.attachForegroundHike(hike, profile)
         process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
 
         clock.set(clock.now().minus(Duration.ofHours(1)))
         process.walkAlong(80.0, 120.0, 160.0, 200.0)
 
         assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        process.controller.endWalk()
+        assertThat(hikeRepository.savedWalks().single().startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
+    }
+
+    private suspend fun TestScope.expiredDeparture(
+        recorder: LocalFakeRecordingController = LocalFakeRecordingController()
+    ): Process {
+        val process = process(recorder)
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        process.controller.detachForegroundHike(hike.id)
+        clock.advanceBy(Duration.ofMinutes(40))
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        return process
+    }
+
+    @Test
+    fun anArrivalAfterAnExpiredDepartureHoldsTheCorrectedClock() = runTest {
+        val process = expiredDeparture()
+        val arrival = clock.now()
+        assertThat(process.controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        clock.set(clock.now().plus(Duration.ofHours(1)))
+
+        assertThat(process.hikeClock.now()).isEqualTo(arrival)
+    }
+
+    @Test
+    fun anExpiredDepartureLetsTheNextWalkStartOnTheCorrectedClock() = runTest {
+        val process = expiredDeparture()
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
+        process.walkAlong(80.0, 120.0, 160.0, 200.0)
+        process.controller.endWalk()
+
+        val walk = hikeRepository.savedWalks().single()
+        assertThat(walk.startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
+        assertThat(walk.endedAtEpochMillis).isEqualTo(clock.now().toEpochMilli())
+    }
+
+    @Test
+    fun aRecordingCannotLeaveAnExpiredDepartureInTheFuture() = runTest {
+        val recorder = LocalFakeRecordingController()
+        val process = expiredDeparture(recorder)
+        // The recording takes a new clock while no detail is attached and no fixes arrive.
+        process.hikeClock.hold(HikeClockUse.RECORDING)
+        recorder.publish(RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "short", hasRun = true))
+        process.hikeClock.release(HikeClockUse.RECORDING)
+        recorder.publish(RecordingSessionState())
+
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
+        process.walkAlong(80.0, 120.0, 160.0, 200.0)
+
+        assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        process.controller.endWalk()
+        assertThat(hikeRepository.savedWalks().single().startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
+    }
+
+    @Test
+    fun aRecordingRefusedBeforePublishingItsSessionCannotPreserveAnExpiredDeparture() = runTest {
+        val process = expiredDeparture()
+        // The journal refused the write before a recording claim could be published.
+        process.hikeClock.hold(HikeClockUse.RECORDING)
+        process.hikeClock.release(HikeClockUse.RECORDING)
+
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
+        process.walkAlong(80.0, 120.0, 160.0, 200.0)
+        assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        process.controller.endWalk()
+        assertThat(hikeRepository.savedWalks().single().startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
     }
 
     @Test
@@ -241,6 +317,41 @@ class TrailWalkClockChangeTest {
     }
 
     @Test
+    fun stalePausedWalkEndsAtItsLastMatchBeforeTheLongGap() = runTest {
+        checkStaleWalk(earlierPause = Duration.ZERO)
+    }
+
+    @Test
+    fun stalePausedWalkAlsoExcludesAnEarlierBreak() = runTest {
+        checkStaleWalk(earlierPause = Duration.ofMinutes(5))
+    }
+
+    private suspend fun TestScope.checkStaleWalk(earlierPause: Duration) {
+        val process = process()
+        process.controller.attachForegroundHike(hike, profile)
+        assertThat(process.controller.startByHand(hike.id)).isTrue()
+        process.walkAlong(0.0, 40.0, 80.0)
+        if (!earlierPause.isZero) {
+            process.controller.pause()
+            clock.advanceBy(earlierPause)
+            process.controller.resume()
+        }
+        process.walkAlong(120.0, 160.0, 200.0)
+        val lastMatch = clock.now().toEpochMilli()
+        clock.advanceBy(Duration.ofMinutes(30))
+        process.controller.pause()
+        process.scope.cancel()
+
+        clock.advanceBy(Duration.ofHours(25))
+        process().controller.restoreAtLaunch()
+
+        val walk = hikeRepository.savedWalks().single()
+        assertThat(walk.startedAtEpochMillis).isEqualTo(START.toEpochMilli())
+        assertThat(walk.endedAtEpochMillis).isEqualTo(lastMatch)
+        assertThat(walk.durationSeconds).isWithin(0.001).of(6.0 * STEP_SECONDS)
+    }
+
+    @Test
     fun aWalkRestoredByTheNextProcessGoesOnOnItsOwnClock() = runTest {
         walkAndDie()
         clock.set(clock.now().minus(Duration.ofHours(1)))
@@ -332,7 +443,9 @@ class TrailWalkClockChangeTest {
         }
     }
 
-    private fun TestScope.process(): Process {
+    private fun TestScope.process(
+        recordingController: LocalFakeRecordingController = LocalFakeRecordingController()
+    ): Process {
         val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(
             backgroundScope.coroutineContext +
@@ -341,7 +454,6 @@ class TrailWalkClockChangeTest {
         )
         val settings = LocalFakeUserSettingsRepository()
         val locationFeed = LocalFakeLocationFeed()
-        val recordingController = LocalFakeRecordingController()
         val serviceBridge = LocalFakeServiceBridge()
         val notificationPoster = LocalFakeNotificationPoster()
         val controller = DefaultTrailWalkController(
@@ -356,7 +468,9 @@ class TrailWalkClockChangeTest {
                 poster = notificationPoster,
                 clock = clock
             ),
-            outings = OutingOwner(serviceBridge),
+            outings = OutingOwner(serviceBridge).apply {
+                recorderIs(recordingController.state) { false }
+            },
             hikeReminderController = DefaultHikeReminderController(
                 notifier = LocalFakeHikeReminderNotifier(),
                 userSettingsRepository = settings,

@@ -11,12 +11,13 @@ package app.openhikes.core.testing.recomposition
  * what they dragged along.
  */
 object RecompositionTraceReport {
+    internal const val HEADER = "# Recomposition trace"
     private const val MAX_STEP_ROWS = 30
     private const val MAX_HOT_SPOTS = 100
 
     fun render(trace: RecompositionTrace, comparison: RecompositionComparison?): String = buildString {
         val hotSpots = RecompositionHotSpots.of(trace)
-        appendLine("# Recomposition trace")
+        appendLine(HEADER)
         appendLine()
         appendLine(
             "${trace.tests.size} tests · ${trace.tests.sumOf { it.steps.size }} steps that composed something · " +
@@ -125,7 +126,7 @@ object RecompositionTraceReport {
         if (count.causes.size == 1) causeText(cause) else "${causeText(cause)} ×${cause.runs}"
     }
 
-    private val LEGEND = """
+    internal val LEGEND = """
         |Which of the app's composables each statement of each test made run, and why. A composable is
         |listed when its body ran; one that Compose skipped is not.
         |

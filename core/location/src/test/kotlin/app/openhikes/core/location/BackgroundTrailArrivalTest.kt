@@ -14,7 +14,9 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,6 +48,148 @@ internal class BackgroundTrailArrivalTest : BackgroundTrailFixture() {
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
         assertThat(store.stored?.seenAway).isFalse()
         assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun aServiceReplyAfterRevocationNeverRegistersGpsEvenIfNotificationsAreBack() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        val reply = CompletableDeferred<Unit>()
+        serviceBridge.onEnsureStarted = { reply.await() }
+        val requests = mutableListOf<RecordingEnergyProfile>()
+        locationFeed.startRegistrationResult = {
+            requests.add(it)
+            LocationRegistrationResult.Registered
+        }
+        val arrival = async { controller.confirmArrival(hike) }
+        testScheduler.runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        testScheduler.runCurrent()
+        allowances.allowances = allowances.allowances.copy(notifications = true)
+        reply.complete(Unit)
+
+        assertThat(arrival.await()).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(requests).isEmpty()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(giveUpAlarm.scheduledAt).isNull()
+    }
+
+    @Test
+    fun losingNotificationsEndsTheCheckButLeavesStartingByHandAvailable() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        testScheduler.runCurrent()
+
+        assertThat(watch.isWatching).isFalse()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(giveUpAlarm.scheduledAt).isNull()
+        assertThat(store.stored?.hikeId).isEqualTo(hike.id)
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+    }
+
+    @Test
+    fun aBackgroundDeliveryCanDiscoverTheLossWhileTheAppStaysClosed() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[4]))
+
+        assertThat(watch.isWatching).isFalse()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
+    }
+
+    @Test
+    fun aConfirmingFixAheadOfTheAccessRefreshCannotStartAnInvisibleWalk() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+    }
+
+    @Test
+    fun losingNotificationsDuringTheFirstCheckpointTakesTheStartBack() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val writing = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = writing
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+
+        hikeRepository.refusesEndings = true
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        writing.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(hikeRepository.savedWalks()).isEmpty()
+
+        val (restarted, _) = createTracker()
+        restarted.restoreAtLaunch()
+        assertThat(restarted.sessionState.value.isWalkActive).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun restoringNotificationsDuringTheWriteCannotReviveTheOldArrivalButANewArrivalCanStart() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val writing = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = writing
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+
+        allowances.allowances = allowances.allowances.copy(notifications = false)
+        tracker.refreshAccess()
+        testScheduler.runCurrent()
+        allowances.allowances = allowances.allowances.copy(notifications = true)
+        writing.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+
+        val (restarted, _) = createTracker()
+        restarted.restoreAtLaunch()
+        assertThat(restarted.sessionState.value.isFollowing).isTrue()
+        assertThat(restarted.sessionState.value.activeWalkKey).isEqualTo(controller.sessionState.value.activeWalkKey)
     }
 
     @Test

@@ -1,7 +1,11 @@
 package app.openhikes.feature.hikes
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,7 +84,15 @@ private fun StopSharingLinkDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.HIKE_LINK_STOP_DIALOG),
         title = { Text(text = stringResource(R.string.hike_link_stop_title)) },
-        text = { Text(text = stringResource(R.string.hike_link_stop_body)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(text = stringResource(R.string.hike_link_stop_body))
+                Text(text = stringResource(R.string.hike_link_delete_note))
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,

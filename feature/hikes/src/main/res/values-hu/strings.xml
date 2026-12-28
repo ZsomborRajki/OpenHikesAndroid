@@ -291,12 +291,13 @@
     <string name="hike_link_creating">Link létrehozása…</string>
     <string name="hike_link_stop">Link megosztásának leállítása</string>
     <string name="hike_link_stop_title">Leállítja a link megosztását?</string>
-    <string name="hike_link_stop_body">A link mindenkinél megszűnik működni, akinél megvan.</string>
+    <string name="hike_link_stop_body">Ez a túra minden olyan változatára vonatkozik, amelyet erről a készülékről osztott meg.</string>
     <string name="hike_link_stop_confirm">Megosztás leállítása</string>
     <string name="hike_link_stopping">Link leállítása…</string>
     <string name="hike_link_stop_failed_title">Még nem minden link van leállítva.</string>
     <string name="hike_link_stop_failed_body">Az OpenHikes újra próbálkozik, amikor legközelebb megnyitja az appot.</string>
-    <string name="hike_link_delete_note">Minden hozzá tartozó megosztott link megszűnik működni.</string>
+    <string name="hike_link_delete_note">A megosztott linkek addig működhetnek, amíg az OpenHikes el nem éri a webhelyet, majd az eltávolítás után még legfeljebb öt percig.</string>
+    <string name="hike_link_pending">Egyes megosztott linkek még működhetnek. A következő megnyitáskor az OpenHikes újra megpróbálja eltávolítani őket.</string>
     <string name="hike_link_no_route_title">Ennek a túrának nincs megosztható útvonala.</string>
     <string name="hike_link_no_route_body">Előbb rögzítsen vagy importáljon egy útvonalat.</string>
     <string name="hike_link_offline_body">Ellenőrizze a kapcsolatot, és próbálja újra.</string>

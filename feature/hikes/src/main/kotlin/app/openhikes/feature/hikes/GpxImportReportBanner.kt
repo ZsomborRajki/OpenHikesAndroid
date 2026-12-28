@@ -48,7 +48,7 @@ internal fun ImportReportBanner(report: GpxImportReport, onDismiss: () -> Unit) 
     }
     LibraryBanner(
         message = (listOf(made) + leftOutSentences(report)).joinToString(separator = " "),
-        onDismiss = onDismiss,
+        onAction = onDismiss,
         tag = OpenHikesTestTags.HIKE_IMPORT_REPORT,
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -119,7 +119,7 @@ internal fun ImportSummaryBanner(summary: GpxImportBatchSummary, onDismiss: () -
     val hasFailure = summary.failures.isNotEmpty()
     LibraryBanner(
         message = batchSummaryLines(summary).joinToString(separator = "\n"),
-        onDismiss = onDismiss,
+        onAction = onDismiss,
         tag = OpenHikesTestTags.HIKE_IMPORT_SUMMARY,
         containerColor = if (hasFailure) {
             MaterialTheme.colorScheme.errorContainer

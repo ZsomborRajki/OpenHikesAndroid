@@ -45,8 +45,9 @@ enum class HikeClockUse {
  * clock stays on it to the end, one hike on one clock, rather than jump when the clock is put
  * right. With nothing under way this is the device's wall clock.
  *
- * Everything under way shares one clock, so a recording that takes over from a walk, or runs beside
- * it, agrees with it to the millisecond.
+ * On the phone the recorder may take hold before the walk releases the clock. That brief overlap
+ * keeps time continuous through the handoff even if the wall clock has changed. `OutingOwner` in
+ * `:core:location` decides which outing continues. Once the recording runs, the walk ends.
  *
  * ## Across processes and reboots
  *
@@ -98,8 +99,8 @@ class HikeClock(private val device: OpenHikesClock) : OpenHikesClock {
 
     /**
      * Keeps this clock running as it is for as long as [use] needs it, from the device's wall clock
-     * or [from] the mark of a hike being carried on. While something else already holds it, that
-     * stands: whatever is under way together is on one clock.
+     * or [from] the mark of a hike being carried on. A recording keeps the time of a walk already
+     * under way. [HikeClockUse.SETTING_OFF] alone does not set the recording's clock.
      *
      * The clock never starts behind [notBeforeEpochMillis], the last time the hike has stored.
      */

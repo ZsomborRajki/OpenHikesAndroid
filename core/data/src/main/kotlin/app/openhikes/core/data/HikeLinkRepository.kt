@@ -13,6 +13,7 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.database.dao.HikeLinkDao
 import app.openhikes.core.database.entity.HikeLinkEntity
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLinkAnswer
 import app.openhikes.core.model.HikeLinkKey
@@ -61,6 +62,9 @@ sealed interface HikeLinkShare {
 
 /** The `openhikes.app` links this device shared its hikes by. */
 interface HikeLinkRepository {
+    /** Pending removals outlive the local hike, including across launches. */
+    val pendingStops: Flow<Boolean>
+
     /** Whether [hikeId] has a link that was handed out and is not stopped yet. */
     fun observeHasLinks(hikeId: HikeId): Flow<Boolean>
 
@@ -86,7 +90,10 @@ interface HikeLinkRepository {
      *
      * @return The job doing it, for a test to wait on.
      */
-    fun onAppForegrounded(): Job
+    fun onAppForegrounded(): Job = retryPendingStops()
+
+    /** Retries the same pending removals when the hiker asks from My Hikes. */
+    fun retryPendingStops(): Job
 }
 
 /**
@@ -157,6 +164,10 @@ internal class DefaultHikeLinkRepository(
     private val turn = Mutex()
     private var hasLookedForOrphans = false
 
+    override val pendingStops: Flow<Boolean> = linkDao.observePendingStops().catch { failure ->
+        if (failure is SQLException || failure is IllegalStateException) emit(false) else throw failure
+    }
+
     override fun observeHasLinks(hikeId: HikeId): Flow<Boolean> =
         linkDao.observeHasLinks(hikeId.value).catch { failure ->
             if (failure is SQLException || failure is IllegalStateException) emit(false) else throw failure
@@ -192,12 +203,17 @@ internal class DefaultHikeLinkRepository(
     private suspend fun shareAgain(link: HikeLinkEntity, title: String, document: HikeLinkDocument): HikeLinkShare? {
         val key = HikeLinkKey.parse(link.linkKey) ?: return null
         return when (val answer = publisher.publish(key, document.bytes)) {
-            HikeLinkAnswer.DONE -> HikeLinkShare.Shared(key.linkId.url, title)
+            HikeLinkAnswer.DONE -> published(link, key, title)
 
-            // Taken down by the site's owner, and never handed out again.
             HikeLinkAnswer.GONE, HikeLinkAnswer.REFUSED -> {
-                stopInTurn(link)
-                null
+                stopAfterPublish(link, answer)
+                // Either the save or its cleanup could outlast the hike. A missing source stops
+                // the search here, before another key can put a deleted route back online.
+                if (hikes.shareableHike(HikeId(link.hikeId)) == null) {
+                    HikeLinkShare.Failed(HikeLinkFailure.UNAVAILABLE)
+                } else {
+                    null
+                }
             }
 
             else -> HikeLinkShare.Failed(failureOf(answer))
@@ -214,18 +230,33 @@ internal class DefaultHikeLinkRepository(
         )
         linkDao.insert(link)
         val answer = publisher.publish(key, document.bytes)
-        // Read again: the hike may have been deleted while its save was on the way.
-        val isStillThere = hikes.observeHike(hikeId).first() != null
-        if (answer == HikeLinkAnswer.DONE && isStillThere) {
-            linkDao.confirm(link.linkKey)
-            return HikeLinkShare.Shared(key.linkId.url, source.title)
-        }
-        stopInTurn(link)
+        if (answer == HikeLinkAnswer.DONE) return published(link, key, source.title)
+        stopAfterPublish(link, answer)
         return HikeLinkShare.Failed(failureOf(answer))
     }
 
+    /** A save can itself confirm that the link is permanently gone, without a second request. */
+    private suspend fun stopAfterPublish(link: HikeLinkEntity, answer: HikeLinkAnswer) {
+        if (answer == HikeLinkAnswer.GONE) {
+            linkDao.forget(link.linkKey)
+        } else {
+            linkDao.markStopping(link.linkKey)
+            stopInTurn(link)
+        }
+    }
+
+    private suspend fun published(link: HikeLinkEntity, key: HikeLinkKey, title: String): HikeLinkShare {
+        // The hike may have been deleted while the site was answering, even for an existing link.
+        if (hikes.shareableHike(HikeId(link.hikeId)) == null) {
+            stopAfterPublish(link, HikeLinkAnswer.DONE)
+            return HikeLinkShare.Failed(HikeLinkFailure.UNAVAILABLE)
+        }
+        if (!link.isConfirmed) linkDao.confirm(link.linkKey)
+        return HikeLinkShare.Shared(key.linkId.url, title)
+    }
+
     private suspend fun sourceOf(hikeId: HikeId, placeName: (TrailPoint) -> String): HikeLinkSource? {
-        val hike = hikes.observeHike(hikeId).first()?.takeIf { !it.isRecording } ?: return null
+        val hike = hikes.shareableHike(hikeId) ?: return null
         val walks = hikes.observeWalks(hikeId).first()
         return HikeLinkSource(
             title = hike.displayTitle.ifBlank(titleWords::importedHike),
@@ -253,7 +284,7 @@ internal class DefaultHikeLinkRepository(
 
     override fun onHikeDeleted(hikeId: HikeId): Job = applicationScope.launch { stop(hikeId) }
 
-    override fun onAppForegrounded(): Job = applicationScope.launch {
+    override fun retryPendingStops(): Job = applicationScope.launch {
         if (!libraryStorage.isDurable()) return@launch
         turn.withLock {
             storage {
@@ -269,30 +300,27 @@ internal class DefaultHikeLinkRepository(
     private suspend fun hikesGone(links: List<HikeLinkEntity>): Set<String> =
         links.map { it.hikeId }.distinct().filter { hikes.observeHike(HikeId(it)).first() == null }.toSet()
 
-    /** Stops [links] one after another, up to the first the site could not be asked about. */
+    /** A refused key stays pending but only a connection, policy or service failure pauses the batch. */
     private suspend fun stopAll(links: List<HikeLinkEntity>): HikeLinkAnswer {
         links.forEach { linkDao.markStopping(it.linkKey) }
+        var result = HikeLinkAnswer.DONE
         for (link in links) {
-            val answer = stopInTurn(link)
-            if (answer != HikeLinkAnswer.DONE) return answer
+            when (val answer = stopInTurn(link)) {
+                HikeLinkAnswer.DONE -> Unit
+                HikeLinkAnswer.REFUSED -> result = answer
+                else -> return answer
+            }
         }
-        return HikeLinkAnswer.DONE
+        return result
     }
 
     /** Asks the site to stop [link], and forgets its key once it has. */
     private suspend fun stopInTurn(link: HikeLinkEntity): HikeLinkAnswer {
-        linkDao.markStopping(link.linkKey)
         val key = HikeLinkKey.parse(link.linkKey)
         val answer = if (key == null) HikeLinkAnswer.DONE else publisher.stop(key)
-        if (answer == HikeLinkAnswer.DONE) linkDao.forget(link.linkKey)
-        return answer
-    }
-
-    private fun failureOf(answer: HikeLinkAnswer): HikeLinkFailure = when (answer) {
-        HikeLinkAnswer.OFFLINE -> HikeLinkFailure.OFFLINE
-        HikeLinkAnswer.DATA_SAVER -> HikeLinkFailure.DATA_SAVER
-        HikeLinkAnswer.BUSY -> HikeLinkFailure.BUSY
-        else -> HikeLinkFailure.UNAVAILABLE
+        if (answer != HikeLinkAnswer.DONE && answer != HikeLinkAnswer.GONE) return answer
+        linkDao.forget(link.linkKey)
+        return HikeLinkAnswer.DONE
     }
 
     /** Runs a call that needs the databases, answering `null` when they could not be used. */
@@ -309,4 +337,14 @@ internal class DefaultHikeLinkRepository(
             null
         }
     }
+}
+
+private suspend fun HikeRepository.shareableHike(hikeId: HikeId): Hike? =
+    observeHike(hikeId).first()?.takeIf { !it.isRecording }
+
+private fun failureOf(answer: HikeLinkAnswer): HikeLinkFailure = when (answer) {
+    HikeLinkAnswer.OFFLINE -> HikeLinkFailure.OFFLINE
+    HikeLinkAnswer.DATA_SAVER -> HikeLinkFailure.DATA_SAVER
+    HikeLinkAnswer.BUSY -> HikeLinkFailure.BUSY
+    else -> HikeLinkFailure.UNAVAILABLE
 }

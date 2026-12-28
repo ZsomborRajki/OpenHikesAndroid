@@ -161,12 +161,13 @@
     <string name="hike_link_creating">リンクを作成中…</string>
     <string name="hike_link_stop">リンクの共有を停止</string>
     <string name="hike_link_stop_title">リンクの共有を停止しますか?</string>
-    <string name="hike_link_stop_body">リンクを持っているすべての人に対して、リンクが機能しなくなります。</string>
+    <string name="hike_link_stop_body">このデバイスから共有したこのハイキングのすべてのバージョンが対象です。</string>
     <string name="hike_link_stop_confirm">共有を停止</string>
     <string name="hike_link_stopping">リンクを停止中…</string>
     <string name="hike_link_stop_failed_title">まだ停止されていないリンクがあります。</string>
     <string name="hike_link_stop_failed_body">次にアプリを開いたときに、OpenHikesがもう一度試します。</string>
-    <string name="hike_link_delete_note">共有したリンクも機能しなくなります。</string>
+    <string name="hike_link_delete_note">OpenHikes がサイトに接続するまでと、削除後最長 5 分間は、共有リンクが引き続き使える場合があります。</string>
+    <string name="hike_link_pending">一部の共有リンクがまだ使える可能性があります。次に OpenHikes を開くと、削除を再試行します。</string>
     <string name="hike_link_no_route_title">このハイキングには共有できるルートがありません。</string>
     <string name="hike_link_no_route_body">先にルートを記録するか読み込んでください。</string>
     <string name="hike_link_offline_body">接続を確認して、もう一度お試しください。</string>

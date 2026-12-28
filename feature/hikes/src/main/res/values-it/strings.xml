@@ -312,12 +312,13 @@
     <string name="hike_link_creating">Creazione del link…</string>
     <string name="hike_link_stop">Interrompi condivisione link</string>
     <string name="hike_link_stop_title">Interrompere la condivisione del link?</string>
-    <string name="hike_link_stop_body">Il link smetterà di funzionare per chiunque lo abbia.</string>
+    <string name="hike_link_stop_body">Vale per tutte le versioni di questa escursione condivise da questo dispositivo.</string>
     <string name="hike_link_stop_confirm">Interrompi condivisione</string>
     <string name="hike_link_stopping">Interruzione del link…</string>
     <string name="hike_link_stop_failed_title">Non tutti i link sono ancora stati interrotti.</string>
     <string name="hike_link_stop_failed_body">OpenHikes riproverà la prossima volta che apri l’app.</string>
-    <string name="hike_link_delete_note">Qualsiasi suo link condiviso smetterà di funzionare.</string>
+    <string name="hike_link_delete_note">I link condivisi potrebbero funzionare finché OpenHikes non si collega al sito e per altri cinque minuti al massimo dopo la rimozione.</string>
+    <string name="hike_link_pending">Alcuni link condivisi potrebbero ancora funzionare. OpenHikes riproverà a rimuoverli alla prossima apertura.</string>
     <string name="hike_link_no_route_title">Questa escursione non ha un percorso da condividere.</string>
     <string name="hike_link_no_route_body">Prima registra o importa un percorso.</string>
     <string name="hike_link_offline_body">Verifica la connessione e riprova.</string>

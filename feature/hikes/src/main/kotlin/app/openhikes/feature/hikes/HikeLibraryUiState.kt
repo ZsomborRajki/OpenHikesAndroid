@@ -37,12 +37,15 @@ data class HikeLibraryUiState(
     val pendingDeleteHike: HikeSummary? = null,
     /** Whether [pendingDeleteHike] has a link that deleting it stops. */
     val pendingDeleteHasLink: Boolean = false,
+    val linkRemoval: LinkRemoval = LinkRemoval.NONE,
     /** Whether the library has been read. Until then, that no hike is here says nothing about it. */
     val isLoaded: Boolean = true,
     /** This launch could not open the saved hikes, so what is not here is not gone. */
     val isLibraryUnavailable: Boolean = false,
     val driveSyncEnabled: Boolean = false
 ) {
+    enum class LinkRemoval { NONE, PENDING, RETRYING }
+
     /** How many hikes are saved, or null while that is not known or cannot be known. */
     val savedHikeCount: Int?
         get() = hikes.size.takeIf { isLoaded && !isLibraryUnavailable }

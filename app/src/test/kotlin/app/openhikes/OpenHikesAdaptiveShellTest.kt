@@ -105,6 +105,9 @@ class OpenHikesAdaptiveShellTest {
     fun panningAcrossNewGroundLeavesTheHomeSheetAndMapChromeAlone() {
         val map = trailMapRenderer as FakeTrailMapRenderer
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsDisplayed()
+        // Search appears before the library has its first rows and pending link removals.
+        // Measure the eight pans only once this empty library has finished loading.
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE), JOURNEY_WAIT_MILLIS)
         composeRule.waitForIdle()
         val start = map.lastCameraState.value
         ComposableRunWatch.open("app.openhikes.").use { watch ->

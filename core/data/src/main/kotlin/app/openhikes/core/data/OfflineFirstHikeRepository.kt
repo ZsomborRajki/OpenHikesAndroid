@@ -548,8 +548,11 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
-    override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> =
-        walkPersistenceStore.saveWalkInProgress(hikeId, record)
+    override suspend fun saveWalkInProgress(
+        hikeId: HikeId,
+        record: TrailWalkRecord?,
+        mayCommit: (() -> Boolean)?
+    ): Result<Unit> = walkPersistenceStore.saveWalkInProgress(hikeId, record, mayCommit)
 
     override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> =
         walkPersistenceStore.getOpenWalksInProgress()

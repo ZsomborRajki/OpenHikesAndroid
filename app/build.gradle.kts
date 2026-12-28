@@ -91,6 +91,26 @@ baselineProfile {
     }
 }
 
+// TranslationCatalogTest reads the raw catalogs one or two directories below the root,
+// including Wear, whose resources never enter the phone APK. BaselineProfileTest reads
+// the checked-in release profile even when the tests run against debug.
+tasks.withType<Test>().configureEach {
+    if (name.endsWith("UnitTest")) {
+        inputs.files(
+            rootProject.fileTree(".") {
+                exclude(".*/**")
+                include("*/src/main/res/values*/strings.xml", "*/*/src/main/res/values*/strings.xml")
+                include("app/src/main/AndroidManifest.xml", "app/src/main/res/xml/locales_config.xml")
+            }
+        ).withPropertyName("translationCatalogs")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+            .ignoreEmptyDirectories()
+        inputs.file("src/release/generated/baselineProfiles/baseline-prof.txt")
+            .withPropertyName("checkedInBaselineProfile")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
 androidComponents {
     // The Baseline Profile plugin points benchmarkRelease at release's manifest; put back its own,
     // which trusts the release journey's test certificate.

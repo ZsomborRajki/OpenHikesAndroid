@@ -312,12 +312,13 @@
     <string name="hike_link_creating">A criar ligação…</string>
     <string name="hike_link_stop">Deixar de partilhar ligação</string>
     <string name="hike_link_stop_title">Deixar de partilhar a ligação?</string>
-    <string name="hike_link_stop_body">A ligação deixa de funcionar para todas as pessoas que a tenham.</string>
+    <string name="hike_link_stop_body">Isto aplica-se a todas as versões desta caminhada partilhadas a partir deste dispositivo.</string>
     <string name="hike_link_stop_confirm">Deixar de partilhar</string>
     <string name="hike_link_stopping">A desativar ligação…</string>
     <string name="hike_link_stop_failed_title">Ainda nem todas as ligações foram desativadas.</string>
     <string name="hike_link_stop_failed_body">O OpenHikes volta a tentar da próxima vez que abrir a app.</string>
-    <string name="hike_link_delete_note">Qualquer ligação partilhada para ela deixa de funcionar.</string>
+    <string name="hike_link_delete_note">As ligações partilhadas podem funcionar até o OpenHikes contactar o site e durante um máximo de cinco minutos após a remoção.</string>
+    <string name="hike_link_pending">Algumas ligações partilhadas podem continuar a funcionar. O OpenHikes voltará a tentar removê-las quando reabrir a aplicação.</string>
     <string name="hike_link_no_route_title">Esta caminhada não tem percurso para partilhar.</string>
     <string name="hike_link_no_route_body">Grave ou importe primeiro um percurso.</string>
     <string name="hike_link_offline_body">Verifique a sua ligação e volte a tentar.</string>

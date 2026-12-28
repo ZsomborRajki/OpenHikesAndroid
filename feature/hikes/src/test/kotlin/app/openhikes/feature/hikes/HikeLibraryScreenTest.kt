@@ -47,6 +47,30 @@ class HikeLibraryScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun linkRemovalCanBeRetriedEvenAfterTheLastHikeIsGone() {
+        var removal by mutableStateOf(HikeLibraryUiState.LinkRemoval.PENDING)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = HikeLibraryUiState(linkRemoval = removal),
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onRetryLinkRemoval = { removal = HikeLibraryUiState.LinkRemoval.RETRYING }
+                )
+            }
+        }
+
+        val retry = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LINK_RETRY_BUTTON)
+        composeRule.onNodeWithText("Some shared links may still work.", substring = true).assertIsDisplayed()
+        retry.assertIsDisplayed().performClick()
+        retry.assertIsNotEnabled()
+        removal = HikeLibraryUiState.LinkRemoval.NONE
+        retry.assertDoesNotExist()
+    }
+
+    @Test
     fun aBatchShowsWhichFileIsReadOffersStopAndEndsInOneSummary() {
         var uiState by mutableStateOf(
             HikeLibraryUiState(isImporting = true, importProgress = GpxImportProgress(position = 2, total = 3))
@@ -190,6 +214,10 @@ class HikeLibraryScreenTest {
         state = state.copy(driveSyncEnabled = false)
         composeRule.onNodeWithText("Google Drive", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("from this device", substring = true).assertIsDisplayed()
+        val warning = composeRule.onNodeWithText("up to five minutes after removal", substring = true)
+        warning.assertDoesNotExist()
+        state = state.copy(pendingDeleteHasLink = true)
+        warning.assertExists()
     }
 
     @Test

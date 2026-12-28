@@ -312,12 +312,13 @@
     <string name="hike_link_creating">Stvaranje poveznice…</string>
     <string name="hike_link_stop">Prestani dijeliti poveznicu</string>
     <string name="hike_link_stop_title">Prestati dijeliti poveznicu?</string>
-    <string name="hike_link_stop_body">Poveznica će prestati raditi za sve koji je imaju.</string>
+    <string name="hike_link_stop_body">To se odnosi na sve verzije ove planinarske ture podijeljene s ovog uređaja.</string>
     <string name="hike_link_stop_confirm">Prestani dijeliti</string>
     <string name="hike_link_stopping">Zaustavljanje poveznice…</string>
     <string name="hike_link_stop_failed_title">Još nisu zaustavljene sve poveznice.</string>
     <string name="hike_link_stop_failed_body">OpenHikes će pokušati ponovno kad sljedeći put otvorite aplikaciju.</string>
-    <string name="hike_link_delete_note">Svaka podijeljena poveznica na nju prestat će raditi.</string>
+    <string name="hike_link_delete_note">Podijeljene poveznice mogu raditi dok se OpenHikes ne poveže s web-mjestom i još do pet minuta nakon uklanjanja.</string>
+    <string name="hike_link_pending">Neke podijeljene poveznice možda još rade. OpenHikes će ih ponovno pokušati ukloniti kad sljedeći put otvorite aplikaciju.</string>
     <string name="hike_link_no_route_title">Ova tura nema rutu za dijeljenje.</string>
     <string name="hike_link_no_route_body">Najprije snimite ili uvezite rutu.</string>
     <string name="hike_link_offline_body">Provjerite vezu i pokušajte ponovno.</string>

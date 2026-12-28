@@ -333,12 +333,13 @@
     <string name="hike_link_creating">Створення посилання…</string>
     <string name="hike_link_stop">Припинити поширення посилання</string>
     <string name="hike_link_stop_title">Припинити поширення посилання?</string>
-    <string name="hike_link_stop_body">Посилання перестане працювати для всіх, хто його має.</string>
+    <string name="hike_link_stop_body">Це стосується всіх версій цього походу, якими ви поділилися з цього пристрою.</string>
     <string name="hike_link_stop_confirm">Припинити поширення</string>
     <string name="hike_link_stopping">Припинення поширення…</string>
     <string name="hike_link_stop_failed_title">Ще не всі посилання припинено.</string>
     <string name="hike_link_stop_failed_body">OpenHikes спробує ще раз, коли ви наступного разу відкриєте застосунок.</string>
-    <string name="hike_link_delete_note">Будь-яке поширене посилання на нього перестане працювати.</string>
+    <string name="hike_link_delete_note">Посилання можуть працювати, доки OpenHikes не зв’яжеться із сайтом, і ще до п’яти хвилин після видалення.</string>
+    <string name="hike_link_pending">Деякі посилання можуть і далі працювати. Коли ви знову відкриєте OpenHikes, застосунок ще раз спробує їх видалити.</string>
     <string name="hike_link_no_route_title">У цього походу немає маршруту для поширення.</string>
     <string name="hike_link_no_route_body">Спочатку запишіть або імпортуйте маршрут.</string>
     <string name="hike_link_offline_body">Перевірте підключення й спробуйте ще раз.</string>

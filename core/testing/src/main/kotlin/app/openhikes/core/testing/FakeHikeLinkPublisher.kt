@@ -21,6 +21,10 @@ class FakeHikeLinkPublisher : HikeLinkPublisher {
     @Volatile
     var refusal: HikeLinkAnswer? = null
 
+    /** Individual stop failures while the site is otherwise reachable. */
+    @Volatile
+    var stopFailures: Map<SharedHikeLinkId, HikeLinkAnswer> = emptyMap()
+
     @Volatile
     var landsAnyway: Boolean = false
 
@@ -78,9 +82,14 @@ class FakeHikeLinkPublisher : HikeLinkPublisher {
 
     override suspend fun stop(key: HikeLinkKey): HikeLinkAnswer = synchronized(saved) {
         requestCount++
-        refusal ?: HikeLinkAnswer.DONE.also {
-            saved.remove(key.linkId)
-            stoppedIds += key.linkId
+        val id = key.linkId
+        refusal ?: stopFailures[id] ?: when (id) {
+            in stoppedIds -> HikeLinkAnswer.GONE
+            else -> {
+                saved.remove(id)
+                stoppedIds += id
+                HikeLinkAnswer.DONE
+            }
         }
     }
 }

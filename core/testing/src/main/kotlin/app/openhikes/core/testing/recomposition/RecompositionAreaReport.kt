@@ -6,8 +6,10 @@ object RecompositionAreaReport {
     private const val MAX_DRAGGED = 100
     private const val MAX_STATES = 4
 
+    internal fun header(name: String): String = "# Recomposition trace: $name"
+
     fun render(area: RecompositionArea): String = buildString {
-        appendLine("# Recomposition trace: ${area.name}")
+        appendLine(header(area.name))
         appendLine()
         append(LEGEND)
         appendStarts(area.starts)
@@ -58,7 +60,7 @@ object RecompositionAreaReport {
     private fun place(test: String, step: TracedStep): String =
         "${code(test)} at ${code(step.location.ifEmpty { "no test statement" })}"
 
-    private val LEGEND = """
+    internal val LEGEND = """
         |Every test of the run that showed this part of the app, summed.
         |
         |- **Where recompositions start** lists composables that read a state that changed. *Dragged
