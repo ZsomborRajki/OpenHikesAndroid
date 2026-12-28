@@ -38,6 +38,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
@@ -286,7 +287,7 @@ class WeatherDetailScreenTest {
                 alerts = WeatherAlerts.Active(listOf(ended, standing))
             )
         )
-        showJuneauSheet(now) { snapshot }
+        showJuneauSheet({ now }) { snapshot }
 
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertCountEquals(1)
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
@@ -322,7 +323,55 @@ class WeatherDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE).assertDoesNotExist()
     }
 
-    private fun showJuneauSheet(now: Long, snapshot: () -> WeatherSnapshot) {
+    @Test
+    fun aFreshForecastShowsTheAgeOfAStaleWarningCheckUntilRechecked() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val warning = WeatherTestFixtures.severeAlert("storm", endsAtEpochMillis = now + Duration.ofHours(1).toMillis())
+        val alerts = WeatherAlerts.Active(listOf(warning))
+        val fresh = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = null)
+        fun carried(age: Duration): WeatherSnapshot {
+            val previous = WeatherTestFixtures.snapshot(nowEpochMillis = now - age.toMillis(), alerts = alerts)
+            return fresh.keepingStandingAlertsOf(StoredWeatherReading(previous, WeatherSubject.Me(juneau)), juneau, now)
+        }
+
+        var snapshot by mutableStateOf(carried(Duration.ofMinutes(5)))
+        showJuneauSheet({ now }) { snapshot }
+        val age = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WARNING_CHECK_AGE)
+        val alert = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
+        alert.assertTextContains(warning.summary)
+        age.assertDoesNotExist()
+
+        snapshot = carried(Duration.ofHours(2))
+        age.assertIsDisplayed().assertTextContains("Warnings last checked 2 hours ago")
+        alert.assertTextContains(warning.summary)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS).assertDoesNotExist()
+
+        snapshot = fresh.withCheckedAlerts(alerts, juneau)
+        age.assertDoesNotExist()
+        alert.assertTextContains(warning.summary)
+    }
+
+    @Test
+    fun theCheckAgeDisappearsWhenTheLastStandingWarningExpires() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val end = now + Duration.ofMinutes(1).toMillis()
+        val warning = WeatherTestFixtures.severeAlert("storm", endsAtEpochMillis = end)
+        val snapshot = WeatherTestFixtures.snapshot(alerts = null).withCheckedAlerts(
+            WeatherAlerts.Active(listOf(warning)),
+            juneau,
+            checkedAtEpochMillis = now - Duration.ofHours(2).toMillis()
+        )
+        var time by mutableStateOf(now)
+        showJuneauSheet({ time }) { snapshot }
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WARNING_CHECK_AGE).assertIsDisplayed()
+
+        time = end
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_WARNING_CHECK_AGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_NOT_CHECKED).assertExists()
+    }
+
+    private fun showJuneauSheet(now: () -> Long, snapshot: () -> WeatherSnapshot) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherDetailScreen(
@@ -330,7 +379,7 @@ class WeatherDetailScreenTest {
                         badgeState = WeatherBadgeState.Reading(snapshot(), WeatherSubject.Me(juneau)),
                         forecastTimeZoneId = "America/Juneau",
                         units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
-                        nowEpochMillis = now
+                        nowEpochMillis = now()
                     ),
                     onClose = {},
                     onRetry = {},

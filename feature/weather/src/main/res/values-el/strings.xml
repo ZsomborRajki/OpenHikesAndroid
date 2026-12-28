@@ -20,6 +20,7 @@
     <string name="weather_unavailable_body">Το OpenHikes δεν μπόρεσε να συνδεθεί με το Open-Meteo. Θα δοκιμάσει ξανά αυτόματα.</string>
     <string name="weather_place_unavailable_body">Το OpenHikes δεν μπόρεσε να συνδεθεί με το Open-Meteo. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
     <string name="weather_retry_button">Νέα δοκιμή</string>
+    <string name="weather_warnings_last_checked_ago">Τελευταίος έλεγχος προειδοποιήσεων πριν από %1$s</string>
     <string name="weather_warning_issued_by">Εκδόθηκε από: %1$s</string>
     <string name="weather_warning_open_hint">Ανοίγει την πλήρη προειδοποίηση από %1$s</string>
     <string name="weather_warning_severity_extreme">Ακραίος κίνδυνος</string>

@@ -231,7 +231,11 @@ private fun WeatherDetailBody(
     val warnings = (snapshot?.standingAlertsAt(uiState.nowEpochMillis) as? WeatherAlerts.Active)?.alerts
         ?: listOfNotNull(uiState.warningWithoutForecast)
     if (warnings.isNotEmpty()) {
-        WeatherAlertsCard(alerts = WeatherAlertSummary.worstFirst(warnings), onOpenUrl = onOpenUrl)
+        WeatherAlertsCard(
+            alerts = WeatherAlertSummary.worstFirst(warnings),
+            staleCheckAgeSeconds = uiState.staleWarningCheckAgeSeconds,
+            onOpenUrl = onOpenUrl
+        )
     }
     when {
         snapshot != null -> WeatherReading(

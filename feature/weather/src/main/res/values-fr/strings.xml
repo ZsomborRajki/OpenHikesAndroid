@@ -20,6 +20,7 @@
     <string name="weather_unavailable_body">OpenHikes n’a pas pu joindre Open-Meteo. Une nouvelle tentative aura lieu automatiquement.</string>
     <string name="weather_place_unavailable_body">OpenHikes n’a pas pu joindre Open-Meteo. Vérifiez votre connexion et réessayez.</string>
     <string name="weather_retry_button">Réessayer</string>
+    <string name="weather_warnings_last_checked_ago">Dernière vérification des alertes il y a %1$s</string>
     <string name="weather_warning_issued_by">Émise par %1$s</string>
     <string name="weather_warning_open_hint">Ouvre l’alerte complète de %1$s</string>
     <string name="weather_warning_severity_extreme">Danger extrême</string>

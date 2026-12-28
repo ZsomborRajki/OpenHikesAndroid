@@ -26,6 +26,7 @@
     <string name="weather_refreshing_title">Uppdaterar prognosen…</string>
     <string name="weather_stale_title">Prognosen kan vara inaktuell</string>
     <string name="weather_last_updated_ago">Uppdaterades för %1$s sedan</string>
+    <string name="weather_warnings_last_checked_ago">Varningarna kontrollerades senast för %1$s sedan</string>
     <string name="weather_warning_issued_by">Utfärdad av %1$s</string>
     <string name="weather_warning_open_hint">Öppnar hela varningen från %1$s</string>
     <string name="weather_warning_severity_extreme">Extrem fara</string>

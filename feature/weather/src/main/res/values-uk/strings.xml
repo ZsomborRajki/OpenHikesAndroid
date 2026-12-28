@@ -20,6 +20,7 @@
     <string name="weather_unavailable_body">OpenHikes не вдалося зв’язатися з Open-Meteo. Спроба повториться автоматично.</string>
     <string name="weather_place_unavailable_body">OpenHikes не вдалося зв’язатися з Open-Meteo. Перевірте підключення й спробуйте ще раз.</string>
     <string name="weather_retry_button">Ще раз</string>
+    <string name="weather_warnings_last_checked_ago">Остання перевірка попереджень %1$s тому</string>
     <string name="weather_warning_issued_by">Джерело: %1$s</string>
     <string name="weather_warning_open_hint">Відкриває повне попередження від %1$s</string>
     <string name="weather_warning_severity_extreme">Надзвичайна небезпека</string>

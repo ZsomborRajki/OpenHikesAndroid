@@ -6,6 +6,7 @@ import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Immutable UI state rendered by [WeatherDetailScreen]. [warningWithoutForecast] is the warning the
@@ -42,6 +43,10 @@ data class WeatherDetailUiState(
 
     val isReadingStale: Boolean
         get() = snapshot?.isStale(nowEpochMillis) == true
+
+    val staleWarningCheckAgeSeconds: Long?
+        get() = snapshot?.takeIf { it.areAlertsStale(nowEpochMillis) }
+            ?.alertsCheckedAtEpochMillis?.let { (nowEpochMillis - it).milliseconds.inWholeSeconds }
 
     val showRefreshNotice: Boolean
         get() = snapshot != null &&

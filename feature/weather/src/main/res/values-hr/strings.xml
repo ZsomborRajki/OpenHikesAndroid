@@ -20,6 +20,7 @@
     <string name="weather_unavailable_body">OpenHikes nije mogao dohvatiti Open-Meteo. Automatski će pokušati ponovno.</string>
     <string name="weather_place_unavailable_body">OpenHikes nije mogao dohvatiti Open-Meteo. Provjerite vezu i pokušajte ponovno.</string>
     <string name="weather_retry_button">Pokušaj ponovno</string>
+    <string name="weather_warnings_last_checked_ago">Upozorenja su zadnji put provjerena prije %1$s</string>
     <string name="weather_warning_issued_by">Izdavatelj: %1$s</string>
     <string name="weather_warning_open_hint">Otvara cijelo upozorenje od %1$s</string>
     <string name="weather_warning_severity_extreme">Ekstremna opasnost</string>

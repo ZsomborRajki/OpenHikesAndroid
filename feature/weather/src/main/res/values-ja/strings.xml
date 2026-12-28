@@ -25,6 +25,7 @@
     <string name="weather_refreshing_title">予報を更新中…</string>
     <string name="weather_stale_title">予報が古い可能性があります</string>
     <string name="weather_last_updated_ago">最終更新：%1$s前</string>
+    <string name="weather_warnings_last_checked_ago">警報の最終確認：%1$s前</string>
     <string name="weather_warning_issued_by">発表: %1$s</string>
     <string name="weather_warning_open_hint">%1$sが発表した警報の全文を開きます</string>
     <string name="weather_warning_severity_extreme">極めて危険</string>
