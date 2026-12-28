@@ -68,6 +68,9 @@ class WrapManagedEmulatorTest(unittest.TestCase):
             seen = logs
 
     def test_utility_calls_pass_through_without_logging(self):
-        for args in [["-list-avds"], ["-version"]]:
+        for args in [
+            ["-list-avds"], ["-version"], ["@Pixel", "-snapshot-list"],
+            ["-avd", "Pixel Phone", "-webcam-list"], ["-help-memory", "@Tablet"],
+        ]:
             self.check_call(args, args)
         self.assertFalse(self.logs.exists())

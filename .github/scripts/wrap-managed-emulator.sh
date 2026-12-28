@@ -13,17 +13,22 @@ mv "$emulator" "$emulator-without-ram-override"
     printf 'log_dir=%q\n' "$log_dir"
     cat <<'SH'
 real="$0-without-ram-override"
+launch=false
 for arg in "$@"; do
     case "$arg" in
-        @*|-avd)
-            log="$log_dir/emulator-$$.log"
-            mkdir -p "$log_dir"
-            echo "emulator -memory 6144 $*" >> "$log"
-            exec > >(tee -a "$log") 2> >(tee -a "$log" >&2)
-            exec "$real" -memory 6144 "$@"
-            ;;
+        # A query such as @Pixel -snapshot-list names a device without booting it.
+        -snapshot-list|-webcam-list|-list-avds|-version|-accel-check|-help|-help-*) exec "$real" "$@" ;;
+        @*|-avd) launch=true ;;
+        -qemu) break ;;
     esac
 done
+if [[ "$launch" == true ]]; then
+    log="$log_dir/emulator-$$.log"
+    mkdir -p "$log_dir"
+    echo "emulator -memory 6144 $*" >> "$log"
+    exec > >(tee -a "$log") 2> >(tee -a "$log" >&2)
+    exec "$real" -memory 6144 "$@"
+fi
 exec "$real" "$@"
 SH
 } > "$emulator"
