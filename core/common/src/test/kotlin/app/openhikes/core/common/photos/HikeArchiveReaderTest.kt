@@ -127,6 +127,51 @@ class HikeArchiveReaderTest {
     }
 
     @Test
+    fun requiresTheWholeDirectoryAndCommentEvenWhenAllLocalEntriesArrived() {
+        val staging = temporaryFolder.newFolder("staging")
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.setComment("x".repeat(65_535))
+            // A complete personal export in iOS folder order, with no credits.
+            // An entry comment too, so the directory crosses the reader’s buffer.
+            zip.putNextEntry(ZipEntry("Hike/Photos/photo-1.jpeg").apply { comment = "c".repeat(65_400) })
+            zip.write(jpeg)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("Hike/Hike.gpx"))
+            zip.write(gpx)
+            zip.closeEntry()
+        }
+        val bytes = out.toByteArray()
+
+        assertThat(readSuccess(bytes, staging).photoFiles.keys).containsExactly("Photos/photo-1.jpeg")
+        for (missing in listOf(1, 65_535 + 1, 65_535 + ZipEntry.ENDHDR + 1)) {
+            assertThat(readFailure(bytes.copyOf(bytes.size - missing), staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        }
+    }
+
+    @Test
+    fun refusesAnEndRecordThatDisagreesWithTheEntriesOrTheDirectoryPosition() {
+        val staging = temporaryFolder.newFolder("staging")
+        val complete = zipOf("Hike.gpx" to gpx, "Photos/a.png" to png)
+        for (field in listOf(ZipEntry.ENDTOT, ZipEntry.ENDOFF, ZipEntry.ENDSIZ)) {
+            val changed = complete.copyOf()
+            changed[changed.size - ZipEntry.ENDHDR + field]++
+
+            assertThat(readFailure(changed, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        }
+    }
+
+    @Test
+    fun stopsReadingWhenTheRemainingBytesCannotBeASingleEntryDirectory() {
+        val zip = ByteArrayInputStream(zipOf("Hike.gpx" to gpx) + ByteArray(1_000_000))
+
+        val result = HikeArchiveReader.read(zip, temporaryFolder.newFolder("staging"))
+
+        assertThat(result).isEqualTo(GpxParseResult.Failure(GpxImportFailure.UNREADABLE))
+        assertThat(zip.available()).isGreaterThan(0)
+    }
+
+    @Test
     fun stopsAtEachBoundOnWhatIsActuallyDecompressed() {
         val staging = temporaryFolder.newFolder("staging")
         val twoPhotos = zipOf("Hike/Hike.gpx" to gpx, "Hike/Photos/a.jpeg" to jpeg, "Hike/Photos/b.jpeg" to jpeg)

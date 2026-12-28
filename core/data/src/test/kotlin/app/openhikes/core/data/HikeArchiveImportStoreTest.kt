@@ -177,6 +177,39 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    fun interruptedAfterEitherUnanchoredPhotoBeforeCreditsLeavesNothingBehind() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        for (seed in 1..2) {
+            source.insertCommonsPhoto(
+                hikeId = hikeId,
+                id = "commons-$seed",
+                seed = seed,
+                coordinate = null,
+                author = "Bavarian Hiker",
+                license = THUMSEE_LICENSE
+            )
+        }
+        val archive = source.exportArchive(hikeId)
+        // The builder writes GPX, both photos, then credits. Cut just before each next local header.
+        val raw = String(archive.bytes, Charsets.ISO_8859_1)
+        for (name in listOf("Photos/photo-2.jpeg", "Credits.txt")) {
+            val cut = raw.lastIndexOf("PK\u0003\u0004", raw.indexOf("/$name"))
+            check(cut > 0)
+            val interrupted = archive.copy(bytes = archive.bytes.copyOf(cut))
+            val device = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to interrupted))
+
+            val result = device.repo.importGpxUri(ARCHIVE_URI)
+
+            assertThat(result).isEqualTo(GpxImportResult.Failure(GpxImportFailure.UNREADABLE))
+            assertThat(device.repo.hikes.first()).isEmpty()
+            assertThat(device.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+            assertThat(device.stagingLeftovers()).isEmpty()
+        }
+    }
+
+    @Test
     fun commonsCreditsSurviveARestoreAndTheNextShareWhetherOrNotAPhotoIsAnchored() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newDevice(dispatcher)
