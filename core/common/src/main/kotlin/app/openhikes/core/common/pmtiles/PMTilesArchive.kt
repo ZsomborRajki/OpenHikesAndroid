@@ -66,6 +66,8 @@ class PMTilesArchive private constructor(
     val header: PMTilesHeader,
     private val rootEntries: List<PMTilesEntry>
 ) : Closeable {
+    // Opening must fail before an installer replaces a working map, even with a readable root.
+    private val decodeTile = PMTilesGzip.decoderFor(header.tileCompression)
     private val lock = Any()
     private val leafCache = LinkedHashMap<Long, List<PMTilesEntry>>()
 
@@ -75,7 +77,7 @@ class PMTilesArchive private constructor(
     fun tile(z: Int, x: Int, y: Int): ByteArray? {
         val entry = findEntry(z, x, y) ?: return null
         val raw = readEntryBytes(header.tileDataOffset, entry)
-        return PMTilesGzip.unpack(raw, header.tileCompression)
+        return decodeTile(raw)
     }
 
     /**

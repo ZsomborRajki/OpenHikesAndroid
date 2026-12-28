@@ -44,6 +44,22 @@ class PMTilesArchiveTest {
     }
 
     @Test
+    fun openingRejectsUnsupportedTileCompressionEvenWithAGzippedRoot() {
+        val bytes = PMTilesWriter.buildArchive(
+            tiles = listOf(PMTilesWriter.TileSpec(0, 0, 0, byteArrayOf(1))),
+            compressInternal = true
+        )
+        val header = PMTilesHeader.parse(bytes)
+        for (code in listOf(PMTilesCompression.BROTLI.code, PMTilesCompression.ZSTD.code, 255)) {
+            header.copy(tileCompression = code).toByteArray().copyInto(bytes)
+            val failure = assertThrows(PMTilesException.UnsupportedCompression::class.java) {
+                PMTilesArchive.open(InMemoryPMTilesByteReader(bytes))
+            }
+            assertThat(failure.rawValue).isEqualTo(code)
+        }
+    }
+
+    @Test
     fun supportsRunLengthEntriesAndRejectsTruncatedArchive() {
         val sharedPayload = "ocean-empty-tile".encodeToByteArray()
         val archiveBytes = PMTilesWriter.buildArchive(
