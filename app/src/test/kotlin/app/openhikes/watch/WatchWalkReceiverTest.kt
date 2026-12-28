@@ -23,6 +23,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.util.Random
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -355,6 +356,50 @@ class WatchWalkReceiverTest {
     }
 
     @Test
+    fun onlyADurableLaunchExpiresAbandonedChunksEvenWithoutAWatch() = runTest {
+        val long = longWalk()
+        val abandoned = transferOf(long)
+        val recent = transferOf(long.copy(id = "recent"))
+        val staging = folder.root.resolve("staging")
+        receiver().send(abandoned.chunk(0))
+        val oldFile = staging.listFiles()!!.single()
+        receiver().send(recent.chunk(0))
+        // Set the ages after the last delivery, which also prunes abandoned files.
+        assertThat(oldFile.setLastModified(startMillis - TimeUnit.DAYS.toMillis(31))).isTrue()
+        val recentFile = staging.listFiles()!!.single { it != oldFile }
+        assertThat(recentFile.setLastModified(startMillis - TimeUnit.DAYS.toMillis(29))).isTrue()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+
+        receiver(libraryStorage = { LibraryStorageState.TEMPORARY }).start()
+        runCurrent()
+        assertThat(staging.listFiles()!!.toList()).containsExactly(oldFile, recentFile)
+
+        receiver().start()
+        runCurrent()
+        assertThat(staging.listFiles()!!.toList()).containsExactly(recentFile)
+        assertThat(recentFile.readBytes()).isEqualTo(recent.chunk(0).bytes)
+    }
+
+    @Test
+    fun aLaunchAndARepeatEachClearBytesLeftBehindAfterTheNote() = runTest {
+        val transfer = transferOf(walk)
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        val stored = WatchWalkAnswer.Stored(walk.id, transfer.offer.digest)
+        assertThat(receiver().sendWhole(transfer)).isEqualTo(stored)
+        assertThat(inbox.append(transfer.chunk(0))).isTrue()
+
+        receiver().start()
+        runCurrent()
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
+        assertThat(inbox.hasStored(walk.id, transfer.offer.digest)).isTrue()
+
+        assertThat(inbox.append(transfer.chunk(0))).isTrue()
+        assertThat(receiver().offer(transfer)).isEqualTo(stored)
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
     fun aLongerVersionOfAStoredWalkIsAHikeOfItsOwnAndOnlyItsOwnVersionIsAnsweredStored() = runTest {
         val short = transferOf(walk.copy(points = walk.points.take(20), endedAtEpochMillis = startMillis + 200_000L))
         val long = transferOf(walk)
@@ -435,6 +480,7 @@ class WatchWalkReceiverTest {
         val restarted = receiver()
         restarted.start()
         runCurrent()
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
         hikes.deleteHike(WatchWalkReceiver.hikeIdOf(transfer.offer))
 
         assertThat(restarted.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
@@ -449,6 +495,7 @@ class WatchWalkReceiverTest {
 
         assertThat(receiver().sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
         assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+        assertThat(folder.root.resolve("staging").listFiles()!!).isEmpty()
         assertThat(WatchWalkInbox(folder.root) { startMillis }.hasStored(walk.id, transfer.offer.digest)).isTrue()
     }
 

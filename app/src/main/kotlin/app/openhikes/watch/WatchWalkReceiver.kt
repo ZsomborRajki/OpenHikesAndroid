@@ -127,7 +127,10 @@ class WatchWalkReceiver(
         applicationScope.launch {
             if (!libraryStorage.isDurable()) return@launch
             lock.withLock {
-                withContext(ioDispatcher) { inbox.pendingStores() }.forEach { pending -> settle(pending) }
+                withContext(ioDispatcher) {
+                    inbox.pruneStaging()
+                    inbox.pendingStores()
+                }.forEach { pending -> settle(pending) }
             }
             // Names this app's version: a walk an earlier version rejected is offered again.
             val request = WatchWalkTransferCodec.encodeWalkRequest(appVersion)
@@ -195,7 +198,10 @@ class WatchWalkReceiver(
         val unavailable = WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)
         return when {
             !libraryStorage.isDurable() -> unavailable
-            withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) } -> stored
+            withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) } -> {
+                withContext(ioDispatcher) { inbox.discard(offer) }
+                stored
+            }
             else -> when (wasStored(hikeIdOf(offer))) {
                 true -> if (withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }) {
                     stored
@@ -260,7 +266,6 @@ class WatchWalkReceiver(
                         withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) }
                 }
             }
-        if (noted) withContext(ioDispatcher) { inbox.discard(offer) }
         return if (noted) {
             WatchWalkAnswer.Stored(offer.walkId, offer.digest)
         } else {

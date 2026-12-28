@@ -55,7 +55,7 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
     /**
      * Notes that the version of [walkId] with [digest] is in the library, synced to the disk, and
-     * lets its intent go; `false` when the note could not be written, and then nothing changed.
+     * lets its staged bytes and intent go; `false` when the note could not be written, and then nothing changed.
      */
     fun markStored(walkId: String, digest: String): Boolean = try {
         val directory = File(stored, walkId)
@@ -63,6 +63,7 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
         writeSynced(File(directory, digest), ByteArray(0))
         syncDirectory(directory)
         syncDirectory(stored)
+        stagingFile(walkId, digest).delete()
         File(storing, intentName(walkId, digest)).delete()
         true
     } catch (_: IOException) {
@@ -113,7 +114,7 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
      * of any other version of the walk and of transfers long abandoned.
      */
     fun stagedChunks(offer: WatchWalkOffer): Int {
-        pruneStaging(keep = offer)
+        pruneStaging(offer)
         val file = stagingFile(offer)
         val length = file.length()
         val (chunks, wholeBytes) = if (length >= offer.byteCount) {
@@ -153,14 +154,26 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
         stagingFile(offer).delete()
     }
 
-    private fun stagingFile(offer: WatchWalkOffer) = File(staging, "${offer.walkId}-${offer.digest}.part")
+    private fun stagingFile(offer: WatchWalkOffer) = stagingFile(offer.walkId, offer.digest)
 
-    private fun pruneStaging(keep: WatchWalkOffer) {
-        val keptName = stagingFile(keep).name
+    private fun stagingFile(walkId: String, digest: String) = File(staging, "$walkId-$digest.part")
+
+    /**
+     * On launch, also clear bytes left behind after the receipt was synced but before deletion.
+     * During a transfer only the offered walk supersedes other versions of itself. Walk ids may
+     * contain hyphens, so only the last one separates the digest.
+     */
+    fun pruneStaging(offer: WatchWalkOffer? = null) {
         val staleBefore = nowEpochMillis() - TimeUnit.DAYS.toMillis(STALE_STAGING_DAYS)
         staging.listFiles()?.forEach { file ->
-            val otherVersion = file.name.startsWith("${keep.walkId}-") && file.name != keptName
-            if (file.name != keptName && (otherVersion || file.lastModified() < staleBefore)) file.delete()
+            val walkId = file.nameWithoutExtension.substringBeforeLast('-')
+            val digest = file.nameWithoutExtension.substringAfterLast('-')
+            val obsolete = if (offer == null) {
+                hasStored(walkId, digest)
+            } else {
+                walkId == offer.walkId && digest != offer.digest
+            }
+            if (obsolete || file.lastModified() <= staleBefore) file.delete()
         }
     }
 
