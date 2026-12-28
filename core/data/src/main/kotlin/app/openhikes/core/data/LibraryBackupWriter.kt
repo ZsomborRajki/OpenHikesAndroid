@@ -67,6 +67,9 @@ internal class LibraryBackupWriter(
         } catch (_: DocumentStillOpenException) {
             // Reported below as a failed write.
             isStillOpen = true
+        } catch (_: UnverifiedDocumentException) {
+            // The read view may still look empty while the write descriptor holds an older backup.
+            holdsSomething = true
         } catch (_: IOException) {
             // Reported below as a failed write, unless the outcome says why already.
         } catch (_: SQLException) {

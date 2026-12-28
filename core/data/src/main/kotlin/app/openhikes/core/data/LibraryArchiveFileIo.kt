@@ -30,9 +30,9 @@ interface LibraryArchiveFileIo {
     /**
      * Opens [uriString] for writing from the start and hands the stream to [block]. Returns once what
      * was written is stored, as far as the provider lets the app find out; what a [block] that throws
-     * has written is not stored first. A [DocumentStillOpenException] means that the document must not
-     * be deleted. Only a document [listedEmpty] by [describe] may be opened without truncation,
-     * after checking that it is still empty.
+     * has written is not stored first. A [DocumentStillOpenException] or [UnverifiedDocumentException]
+     * means the document must not be deleted. Only a document [listedEmpty] by [describe] may be
+     * opened without truncation, and its length must be verified before and after writing.
      */
     suspend fun <T> write(uriString: String, listedEmpty: Boolean = false, block: suspend (OutputStream) -> T): T
 

@@ -35,6 +35,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class DocumentStillOpenException(message: String) : IOException(message)
 
+/** The provider returned a different or unverifiable file for writing. Leave it untouched. */
+internal class UnverifiedDocumentException(cause: IOException) : IOException(cause)
+
 /**
  * Writes a document picked with CreateDocument, replacing its contents on a successful open. The one
  * place that opens, closes, and deletes such a document: an export goes through [write], and a
@@ -101,8 +104,9 @@ internal class ExportDocumentWriter(
      *
      * A provider may implement plain "w" without truncating the old contents, so that mode is tried
      * only for a backup whose provider reported zero bytes ([documentListedEmpty]). The listing
-     * may be stale by the time the backup is ready. Check for EOF while holding the document before
-     * falling back to "w", or an older ZIP directory and its hikes could survive a shorter write.
+     * and even the read before opening may be stale. Require a seekable, empty output descriptor
+     * before handing it to the writer, then check its exact length after sync. Otherwise an older
+     * ZIP directory and its hikes could survive a shorter write.
      */
     suspend fun <T> replace(
         uriString: String,
@@ -111,24 +115,28 @@ internal class ExportDocumentWriter(
     ): T = withContext(ioDispatcher) {
         val uri = uriString.toUri()
         if (!held.add(uri)) throw DocumentStillOpenException("An earlier write still holds the document")
-        val document = try {
+        val output = try {
             openToReplace(uri, documentListedEmpty)
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
             held -= uri
             throw failure
         }
         val result = try {
-            val output = ProviderOutputStream(document)
+            try {
+                output.checkLength()
+            } catch (failure: IOException) {
+                throw UnverifiedDocumentException(failure)
+            }
             block(output).also { output.flush() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
-            closing(uri, document).use { throw failure }
+            closing(uri, output.document).use { throw failure }
         }
-        storeAndClose(uri, document)
+        storeAndClose(uri, output)
         result
     }
 
     /**
-     * Waits until what was written to [document] is stored, as far as its provider lets the app find
+     * Waits until what was written to [output] is stored, as far as its provider lets the app find
      * out, and closes it. Android takes what is written to a file before it has found room for it, and
      * tells only an app that asks for a sync that there was none.
      *
@@ -137,11 +145,17 @@ internal class ExportDocumentWriter(
      * [SYNC_LIMIT] the document counts as failed, and that thread is left to come back on its own.
      * Whoever cancels waits too, as for a write: the document is closed before it is deleted.
      */
-    private suspend fun storeAndClose(uri: Uri, document: OutputStream): Unit = withContext(NonCancellable) {
+    private suspend fun storeAndClose(uri: Uri, output: ProviderOutputStream): Unit = withContext(NonCancellable) {
         withTimeoutOrNull(SYNC_LIMIT) {
             suspendCancellableCoroutine<Unit> { waiting ->
                 storing.execute {
-                    waiting.resumeWith(runCatching { closing(uri, document).use { sync(document) } })
+                    val stored = runCatching {
+                        closing(uri, output.document).use {
+                            sync(output.document)
+                            output.checkLength()
+                        }
+                    }
+                    waiting.resumeWith(stored)
                 }
             }
         } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
@@ -174,11 +188,11 @@ internal class ExportDocumentWriter(
         deleteEmptyDocument(uriString.toUri())
     }
 
-    private fun openToReplace(uri: Uri, documentListedEmpty: Boolean): OutputStream = try {
-        open(uri, "wt")
+    private fun openToReplace(uri: Uri, documentListedEmpty: Boolean): ProviderOutputStream = try {
+        ProviderOutputStream(open(uri, "wt"), verifyLength = false)
     } catch (refused: IOException) {
         if (!documentListedEmpty || !isEmptyDocument(uri)) throw refused
-        open(uri, "w")
+        ProviderOutputStream(open(uri, "w"), verifyLength = true)
     }
 
     private fun open(uri: Uri, mode: String): OutputStream =

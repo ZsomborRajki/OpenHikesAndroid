@@ -112,6 +112,38 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
+    fun aBackupThatArrivesAsPlainWriteOpensIsPreserved() = runTest {
+        writeTwoHikes()
+        val older = document.readBytes()
+        document.writeBytes(byteArrayOf())
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        provider.calls.clear()
+        provider.onCall = { mode ->
+            if (mode == "wt") throw UnsupportedOperationException()
+            if (mode == "w") document.writeBytes(older)
+        }
+
+        assertThat(launchApp().backUp()).isEqualTo(WRITE_FAILED)
+
+        assertThat(provider.calls).containsExactly("query", "wt", "r", "w").inOrder()
+        assertThat(document.readBytes()).isEqualTo(older)
+        assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
+    }
+
+    @Test
+    fun extraBytesAtSyncFailAPlainWriteAndThePartialBackupIsDeleted() = runTest {
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        val phone = launchApp(fsync = { document.appendBytes(byteArrayOf(1)) })
+
+        assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+        assertThat(document.exists()).isFalse()
+    }
+
+    @Test
     fun aTruncatingReplacementLeavesOnlyTheNewHikesEvenWhenThereAreNone() = runTest {
         writeTwoHikes()
         val phone = launchApp()

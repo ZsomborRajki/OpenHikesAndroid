@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -31,11 +32,29 @@ internal class ProviderInputStream(private val document: InputStream) : InputStr
 }
 
 /** Writes to [document], which a provider opened, and leaves it open: whoever opened it closes it. */
-internal class ProviderOutputStream(private val document: OutputStream) : OutputStream() {
-    override fun write(byte: Int) = askProvider { document.write(byte) }
+internal class ProviderOutputStream(val document: OutputStream, private val verifyLength: Boolean) : OutputStream() {
+    private var written = 0L
 
-    override fun write(bytes: ByteArray, offset: Int, length: Int) =
+    override fun write(byte: Int) {
+        askProvider { document.write(byte) }
+        written++
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
         askProvider { document.write(bytes, offset, length) }
+        written += length
+    }
+
+    /** For plain writes, check the same descriptor before the first byte and after syncing the last. */
+    fun checkLength() {
+        if (!verifyLength) return
+        askProvider {
+            val channel = (document as? FileOutputStream)?.channel
+            if (channel == null || channel.position() != written || channel.size() != written) {
+                throw IOException("Cannot verify the document length")
+            }
+        }
+    }
 
     override fun flush() = askProvider { document.flush() }
 
