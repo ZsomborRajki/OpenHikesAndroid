@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
@@ -221,12 +222,19 @@ private data class MapChromeLayers(
         val hasWarnings = !isRecordingActive && activityChrome.walkSession.junctionWarningsWalk != null
         val showsRecord = isOnHome && !isRecordingActive
         val count = 1 + (if (hasWarnings) 1 else 0) + (if (showsRecord) 1 else 0)
-        val stack = MapActionSize * count + BottomEndStackSpacing * (count - 1)
-        // Reserve the compass slot even when north is up, so a turn never moves a button under a finger.
-        val toolbar = MapActionSize * 4
+        val rotated by cameraChrome.isRotatedFlow.collectAsStateWithLifecycle()
+        val density = LocalDensity.current
+        // Match the individually rounded buttons and padding used during placement. The
+        // compass only takes a fourth toolbar slot while the map is rotated or tilted.
+        val requiredHeight = with(density) {
+            val topGap = if (topChromeInset > 0.dp) TopControlsGap else ControlsEdgePadding
+            val toolbar = MapActionSize.roundToPx() * if (rotated) 4 else 3
+            val stack = MapActionSize.roundToPx() * count + BottomEndStackSpacing.roundToPx() * (count - 1)
+            (safeTop + topGap).roundToPx() + toolbar + TopControlsGap.toPx() + stack +
+                (safeBottom + BottomActionInset).roundToPx()
+        }
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-            val safeHeight = maxHeight - safeTop - safeBottom
-            if (safeHeight <= ControlsEdgePadding + toolbar + TopControlsGap + stack + BottomActionInset) {
+            if (constraints.maxHeight < requiredHeight) {
                 CompactChrome(
                     count = count,
                     modifier = Modifier.padding(

@@ -62,6 +62,7 @@ class ShortLandscapeMapControlsTest {
     @Test
     fun blankSpaceBesideTheButtonsStillBelongsToTheMap() {
         showControls()
+        rotated.value = true
         composeRule.onRoot().performTouchInput { click(Offset(390f, 130f)) }
         assertThat(taps).containsExactly("map")
     }
@@ -69,12 +70,15 @@ class ShortLandscapeMapControlsTest {
     @Test
     fun turningTheMapKeepsLocationAndRecordReachable() {
         showControls()
-        location().assertIsDisplayed()
+        val northUp = location().assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertThat(northUp.right).isEqualTo(624.dp)
         rotated.value = true
         assertControlsFit()
         location().performTouchInput { click() }
         record().performTouchInput { click() }
         assertThat(taps).containsExactly("location", "record")
+        rotated.value = false
+        assertThat(location().getUnclippedBoundsInRoot()).isEqualTo(northUp)
     }
 
     @Test
