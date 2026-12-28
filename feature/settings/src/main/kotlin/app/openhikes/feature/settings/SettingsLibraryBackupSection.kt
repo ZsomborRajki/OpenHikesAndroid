@@ -334,6 +334,7 @@ private fun failureMessage(outcome: LibraryBackupOutcome.Failed): Int = when (ou
         LibraryBackupOperation.BACK_UP -> R.string.settings_backup_error_too_large
         LibraryBackupOperation.RESTORE -> R.string.settings_restore_error_too_large
     }
+    LibraryBackupFailure.INSUFFICIENT_SPACE -> R.string.settings_restore_error_space
     LibraryBackupFailure.UNREADABLE -> R.string.settings_restore_error_unreadable
     LibraryBackupFailure.UNREADABLE_ROUTE -> R.string.settings_backup_error_unreadable_route
     LibraryBackupFailure.SAVE_FAILED -> R.string.settings_restore_error_save

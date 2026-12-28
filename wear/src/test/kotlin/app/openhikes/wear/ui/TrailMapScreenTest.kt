@@ -13,17 +13,21 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.foundation.LocalAmbientModeManager
@@ -91,9 +95,12 @@ class TrailMapScreenTest {
         Canvas(it).drawRect(0f, 0f, 8f, 8f, Paint().apply { color = GROUND })
     }
 
-    private fun show() {
+    private fun show(fontScale: Float = 1f, onDismissCue: (Int) -> Unit = {}) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
+            CompositionLocalProvider(
+                LocalAmbientModeManager provides ambientModeManager,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale)
+            ) {
                 OpenHikesWatchTheme(useDynamicColor = false) {
                     AppScaffold(timeText = {}) {
                         TrailMapScreen(
@@ -110,7 +117,7 @@ class TrailMapScreenTest {
                             following = following.value,
                             position = position,
                             heading = heading,
-                            onDismissCue = {},
+                            onDismissCue = onDismissCue,
                             elapsedRealtimeMillis = ::elapsedRealtimeMillis,
                             camera = camera
                         )
@@ -237,6 +244,37 @@ class TrailMapScreenTest {
 
         composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE).assertIsDisplayed()
         composeRule.onNodeWithTag(WatchTestTags.MAP_STATUS).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w192dp-h192dp-round-watch-xhdpi")
+    fun aLongJunctionNoticeAndFollowLocationCanBeTappedSeparately() {
+        val cue = JunctionCue(junctionIndex = 0, JunctionManeuver.SHARP_RIGHT, 140.0)
+        following.value = reading(isOnTrail = true).copy(cue = ShownJunctionCue(id = 1, cue = cue))
+        position.value = hikerAt(46.009)
+        val dismissed = mutableListOf<Int>()
+        show(fontScale = 1.24f) { dismissed += it }
+
+        val notice = composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE)
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val action = composeRule.onNodeWithTag(WatchTestTags.MAP_ACTION)
+            .assertContentDescriptionEquals("Suivre votre position")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        action.performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertThat(camera.look).isEqualTo(TrailMapLook.CLOSE_UP)
+        assertThat(dismissed).isEmpty()
+        assertThat(notice.fetchSemanticsNode().boundsInRoot.bottom)
+            .isAtMost(action.fetchSemanticsNode().boundsInRoot.top)
+
+        val words = composeRule.onNodeWithText("tournez fortement à droite", substring = true, useUnmergedTree = true)
+        assertThat(layoutOf(words).hasVisualOverflow).isFalse()
+        notice.performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertThat(dismissed).containsExactly(1)
+        assertThat(camera.look).isEqualTo(TrailMapLook.CLOSE_UP)
     }
 
     /** With the wrist down only black, thin lines, and the hiker moving once a minute. */

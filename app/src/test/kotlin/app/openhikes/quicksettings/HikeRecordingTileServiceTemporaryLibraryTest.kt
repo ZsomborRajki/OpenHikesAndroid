@@ -107,6 +107,7 @@ class HikeRecordingTileServiceTemporaryLibraryTest {
         service.idleUntil { recordingController.stats.value.pointCount >= 2 }
         val sessionId = checkNotNull(recordingController.state.value.sessionId)
 
+        service.refreshTileFromStore()
         service.clickAndAwait()
 
         assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)

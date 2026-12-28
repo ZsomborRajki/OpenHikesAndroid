@@ -52,7 +52,7 @@ internal class TrailWalkPhaseSupport(
         val current = runtime.activeRecord
         // Back while this waited for its turn, there is nothing to wait for.
         if (current?.phase != TrailWalkPhase.FOLLOWING || !runtime.location.isLocationOff) return@withContext
-        val waiting = current.pausedAt(maxOf(sinceEpochMillis, current.lastStoredAtEpochMillis))
+        val waiting = current.pausedAt(maxOf(sinceEpochMillis, current.lastStoredAtEpochMillis), forLocation = true)
         runtime.activeRecord = waiting
         runtime.isLocationOff = true
         runtime.offTrailQuestion = null

@@ -112,8 +112,8 @@ class LibraryBackupRouteIntegrityTest {
             assertThat(source.backup.backUp(BACKUP_URI)).isEqualTo(UNREADABLE_TEST_HIKE)
             assertThat(source.backup.backUp(FIRST_BACKUP_URI)).isEqualTo(UNREADABLE_TEST_HIKE)
             assertThat(fileIo.opened).isEmpty()
-            assertThat(fileIo.deleted).containsExactly(BACKUP_URI)
-            assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+            assertThat(fileIo.deleted).isEmpty()
+            assertThat(fileIo.documents.getValue(BACKUP_URI)).isEmpty()
             assertThat(fileIo.documents.getValue(FIRST_BACKUP_URI)).isEqualTo(existingBackup)
             assertThat(source.db.hikeDao().getHikeById(hike.id)).isEqualTo(hike)
         }

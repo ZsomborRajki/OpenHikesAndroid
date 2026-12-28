@@ -63,7 +63,6 @@ class AndroidLibraryArchiveFileIoTest {
             assertIoFailure(failure) { write(URI) { error("Not opened") } }
             assertIoFailure(failure) { read(URI) { error("Not opened") } }
             fileIo().delete(URI)
-            fileIo().deleteIfEmpty(URI)
         }
     }
 
@@ -171,25 +170,41 @@ class AndroidLibraryArchiveFileIoTest {
             provider.calls.clear()
             provider.onCall = { mode -> if (mode == "wt") throw failure }
 
-            fileIo().write(URI) { it.write(BYTES) }
+            fileIo().write(URI, listedEmpty = true) { it.write(BYTES) }
 
-            assertThat(provider.calls).containsExactly("wt", "w").inOrder()
+            assertThat(provider.calls).containsExactly("wt", "r", "w", "r").inOrder()
             assertThat(document.readBytes()).isEqualTo(BYTES)
         }
     }
 
     @Test
-    fun onlyAnEmptyDocumentIsDeletedAsEmpty() = runTest {
-        val holding = temp.newFile().apply { writeBytes(BYTES) }
-        val empty = temp.newFile()
-        for (document in listOf(holding, empty)) {
-            provider.document = document
+    fun anEmptyReadCannotIdentifyAPlainWriteThatFailedBeforeItsFirstByte() = runTest {
+        provider.document = temp.newFile()
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        var cleanupAllowed = true
 
-            fileIo().deleteIfEmpty(URI)
+        val failure = failureOf {
+            write(URI, listedEmpty = true, onCleanupAllowed = { cleanupAllowed = it }) {
+                throw CancellationException("Cancelled before writing")
+            }
         }
 
-        assertThat(holding.readBytes()).isEqualTo(BYTES)
-        assertThat(empty.exists()).isFalse()
+        assertThat(failure).isInstanceOf(CancellationException::class.java)
+        assertThat(failure).hasMessageThat().isEqualTo("Cancelled before writing")
+        assertThat(cleanupAllowed).isFalse()
+    }
+
+    @Test
+    fun aZeroSizeListingAloneDoesNotAllowPlainWriteWhenTheDocumentCannotBeRead() = runTest {
+        val document = temp.newFile().apply { writeBytes(BYTES) }
+        provider.document = document
+        provider.onCall = { mode -> if (mode == "wt" || mode == "r") throw UnsupportedOperationException() }
+
+        val failure = failureOf { write(URI, listedEmpty = true) { error("Not opened") } }
+
+        assertThat(failure).isInstanceOf(IOException::class.java)
+        assertThat(provider.calls).containsExactly("wt", "r").inOrder()
+        assertThat(document.readBytes()).isEqualTo(BYTES)
     }
 
     private fun TestScope.fileIo(): LibraryArchiveFileIo {

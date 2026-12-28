@@ -54,6 +54,19 @@ class WalkPersistenceStoreTest {
     }
 
     @Test
+    fun withdrawingAuthorizationInsideTheTransactionLeavesNoRecoverableStart() = runTest {
+        val repo = createRepository(LaunchConfig(), UnconfinedTestDispatcher(testScheduler))
+        val id = HikeId("arrival")
+        val record = TrailWalkRecord(hikeId = id.value, startedAtEpochMillis = 100L, routeDistanceMeters = 500.0)
+
+        assertThat(repo.saveWalkInProgress(id, record) { false }.isFailure).isTrue()
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(repo.saveWalkInProgress(id, record) { true }.isSuccess).isTrue()
+        assertThat(repo.saveWalkInProgress(id, record.copy(startedAtEpochMillis = 200L)) { false }.isFailure).isTrue()
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).containsExactly(record)
+    }
+
+    @Test
     fun persistsOpenWalkFinishesIntoHistoryAndRollsBackOnLocalClearFailure() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(LaunchConfig(), dispatcher)
@@ -318,10 +331,14 @@ class WalkPersistenceStoreTest {
             delegate.upsert(entity)
         }
 
-        override suspend fun upsertWalkInProgress(hikeId: String, walkInProgressJson: String) {
+        override suspend fun upsertWalkInProgress(
+            hikeId: String,
+            walkInProgressJson: String,
+            mayCommit: (() -> Boolean)?
+        ) {
             if (failUpsert) throw SQLiteException("Simulated local DB refusal")
             runBeforeWrite()
-            delegate.upsertWalkInProgress(hikeId, walkInProgressJson)
+            delegate.upsertWalkInProgress(hikeId, walkInProgressJson, mayCommit)
         }
 
         override suspend fun updateWalkInProgress(hikeId: String, walkInProgressJson: String): Int {

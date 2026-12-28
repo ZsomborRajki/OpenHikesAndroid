@@ -143,7 +143,12 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     /** Documents their provider does not show. */
     val unreadable = mutableSetOf<String>()
 
-    override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
+    override suspend fun <T> write(
+        uriString: String,
+        listedEmpty: Boolean,
+        onCleanupAllowed: (Boolean) -> Unit,
+        block: suspend (OutputStream) -> T
+    ): T {
         opened.add(uriString)
         endAt(ProcessEnd.Moment.OPENING)
         if (processEnd?.moment == ProcessEnd.Moment.OPENED) documents[uriString] = ByteArray(0)
@@ -153,6 +158,7 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
             endAt(end.moment)
         }
         onWriteOpen?.invoke()
+        onCleanupAllowed(true)
         val sink = ByteArrayOutputStream()
         try {
             return block(FailingOutputStream(sink, failWritesAfterBytes))
@@ -180,10 +186,6 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     override suspend fun delete(uriString: String) {
         deleted.add(uriString)
         documents.remove(uriString)
-    }
-
-    override suspend fun deleteIfEmpty(uriString: String) {
-        if (documents[uriString]?.isEmpty() == true) delete(uriString)
     }
 
     private suspend fun endAt(moment: ProcessEnd.Moment) {

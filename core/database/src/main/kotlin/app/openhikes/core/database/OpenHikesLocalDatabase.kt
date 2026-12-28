@@ -33,7 +33,7 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
         DriveCheckpointEntity::class,
         PendingDriveCheckpoint::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class OpenHikesLocalDatabase : RoomDatabase() {
