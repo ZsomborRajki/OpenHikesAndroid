@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +61,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -128,16 +131,20 @@ internal fun RouteTrimChart(
                         .fillMaxSize()
                         .padding(horizontal = HandleVisualWidth)
                 )
-                RouteTrimRangeOverlay(
-                    rangeStateFlow = rangeStateFlow,
-                    accentColor = accentColor,
-                    distanceUnit = distanceUnit,
-                    isSelectingStretch = isSelectingStretch,
-                    enabled = enabled,
-                    onMoveHandle = onMoveHandle,
-                    onAdjustHandle = onAdjustHandle,
-                    modifier = Modifier.fillMaxSize()
-                )
+                // Distance increases to the right on the canvas. Keep the grips, including
+                // their outer corners and chevrons, on that same axis in every locale.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    RouteTrimRangeOverlay(
+                        rangeStateFlow = rangeStateFlow,
+                        accentColor = accentColor,
+                        distanceUnit = distanceUnit,
+                        isSelectingStretch = isSelectingStretch,
+                        enabled = enabled,
+                        onMoveHandle = onMoveHandle,
+                        onAdjustHandle = onAdjustHandle,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
