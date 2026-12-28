@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -389,6 +390,12 @@ class PhotoJourneyTest {
     }
 
     private fun deleteCurrentPhotoInViewer() {
+        // The new count may arrive before the first deletion has finished. The viewer keeps
+        // Delete disabled until it can accept another request.
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON) and isEnabled(),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG))
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
