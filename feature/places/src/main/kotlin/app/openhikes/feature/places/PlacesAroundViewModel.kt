@@ -517,7 +517,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             }
             askingReachMeters = null
             askingSymbols = emptySet()
-            mergeFoundRows(outcome.rows, area = null, outage = outcome.outage)
+            mergeFoundRows(outcome.rows, area = null, outage = outcome.outage) { it.id !in outcome.cachedIds }
             if (outcome.outage == null) {
                 searchedReachMeters = askedReach
                 searchedSymbols = symbols
@@ -525,39 +525,26 @@ class PlacesAroundViewModel @AssistedInject constructor(
         }
     }
 
-    private fun mergeFoundRows(incoming: List<TrailPlaceRow>, area: PlaceSearchArea?, outage: PlaceSearchOutage?) {
+    private fun mergeFoundRows(
+        incoming: List<TrailPlaceRow>,
+        area: PlaceSearchArea?,
+        outage: PlaceSearchOutage?,
+        isLive: (TrailPlaceRow) -> Boolean = { outage == null }
+    ) {
         searchState.update { current ->
-            val merged = ArrayList(current.found)
-            val existingById = current.found.associateBy { it.id }.toMutableMap()
-            val existingByOsm = current.found.mapNotNull { row ->
-                row.place.osm?.elementKey?.let { it to row.id }
-            }.toMap().toMutableMap()
-            val askedIds = current.askedAbout.toMutableSet()
-
-            for (row in incoming) {
-                val osmKey = row.place.osm?.elementKey
-                val matchedId = existingById[row.id]?.id ?: osmKey?.let { existingByOsm[it] }
-                if (matchedId == null) {
-                    merged.add(row)
-                    existingById[row.id] = row
-                    if (osmKey != null) existingByOsm[osmKey] = row.id
-                    if (area != null) askedIds.add(row.id)
-                } else if (area != null) {
-                    askedIds.add(matchedId)
-                }
-            }
+            val merged = mergePlaceSearch(current.found, incoming, isLive)
             val nextPhase = when {
                 // An area's answer, with the trail itself still to be asked about.
                 askingReachMeters != null -> PlacesAroundPhase.SEARCHING
-                outage != null && merged.isEmpty() -> PlacesAroundPhase.FAILED
+                outage != null && merged.rows.isEmpty() -> PlacesAroundPhase.FAILED
                 else -> PlacesAroundPhase.FOUND
             }
             current.copy(
                 phase = nextPhase,
                 outage = outage,
                 failedArea = area.takeIf { nextPhase == PlacesAroundPhase.FAILED },
-                found = merged,
-                askedAbout = askedIds
+                found = merged.rows,
+                askedAbout = if (area != null) current.askedAbout + merged.answeredIds else current.askedAbout
             )
         }
     }

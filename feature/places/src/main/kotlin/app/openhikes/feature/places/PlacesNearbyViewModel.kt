@@ -427,23 +427,12 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     private fun mergeFound(incoming: List<TrailPoint>, outage: PlaceSearchOutage?) {
         searchState.update { current ->
-            val merged = ArrayList(current.found)
-            val seenOsm = current.found.mapNotNull { it.place.osm?.elementKey }.toMutableSet()
-            val seenIds = current.found.map { it.id }.toMutableSet()
-            for (place in incoming) {
-                val osmKey = place.osm?.elementKey
-                val alreadyHave = place.id in seenIds || (osmKey != null && osmKey in seenOsm)
-                if (!alreadyHave) {
-                    merged.add(TrailPlaceRow(place = place))
-                    seenIds.add(place.id)
-                    if (osmKey != null) seenOsm.add(osmKey)
-                }
-            }
+            val merged = mergePlaceSearch(current.found, incoming.map(::TrailPlaceRow)) { outage == null }
             current.copy(
                 isSearching = false,
                 outage = outage,
                 hasAnswered = true,
-                found = merged
+                found = merged.rows
             )
         }
     }

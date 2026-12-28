@@ -43,6 +43,41 @@ class PlacesAroundViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun liveAreaRefreshesTheSelectedElementAndItsProjectionUnderTheOriginalId() = runTest {
+        val fresh = FakeTrailPointSource.SEEDED_THUMSEE_PLACES.last()
+        val old = fresh.copy(id = "cached", name = "Valley Summit", coordinate = THUMSEE_LOOP.first().coordinate)
+        val source = FakeTrailPointSource(listOf(fresh), listOf(old), nextOutage = PlaceSearchOutage.OFFLINE)
+        val camera = MapCameraTracker().apply { update(MapCameraState(center = old.coordinate, zoom = 14.0)) }
+        val viewModel = createViewModel(source, cameraTracker = camera)
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().listing.onTrail.single().row.place).isEqualTo(old)
+            viewModel.onSelectPlace(old.id)
+            source.nextOutage = null
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val refreshed = expectMostRecentItem()
+            assertThat(refreshed.outage).isNull()
+            assertThat(refreshed.listing.onTrail).isEmpty()
+            val row = refreshed.listing.nearby.single().row
+            assertThat(row.place).isEqualTo(fresh.copy(id = old.id))
+            assertThat(refreshed.selectedCard?.row).isEqualTo(row)
+
+            // An explicit area match stays visible outside the selected corridor reach.
+            viewModel.onSelectReach(TrailPlaceReach.ON_TRAIL)
+            source.nextOutage = PlaceSearchOutage.OFFLINE
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().listing.nearby.single().row).isEqualTo(row)
+            viewModel.onAddPlace(old.id)
+            advanceUntilIdle()
+            val saved = checkNotNull(expectMostRecentItem().selectedCard)
+            assertThat(saved.isOnHike).isTrue()
+            assertThat(saved.row.place.name).isEqualTo(fresh.name)
+        }
+    }
+
+    @Test
     fun restoresTheCardUnderAPhotoOnlyWhileTheHikeStillHasThatPlace() = runTest {
         val place = heldOsmPlace(HikeId("h-thumsee"), id = "peak", name = "Peak", wikidata = "Q101")
         val saved = SavedStateHandle()
