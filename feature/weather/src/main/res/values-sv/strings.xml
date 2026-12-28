@@ -18,6 +18,7 @@
     <string name="weather_unavailable_title_here">Ingen prognos tillgänglig</string>
     <string name="weather_unavailable_title_place">Ingen prognos för %1$s</string>
     <string name="weather_unavailable_body">OpenHikes kunde inte nå Open-Meteo. Appen försöker igen automatiskt.</string>
+    <string name="weather_place_unavailable_body">OpenHikes kunde inte nå Open-Meteo. Kontrollera anslutningen och försök igen.</string>
     <string name="weather_retry_button">Försök igen</string>
     <string name="weather_refresh_button">Uppdatera</string>
     <string name="weather_refreshing_button">Uppdaterar…</string>

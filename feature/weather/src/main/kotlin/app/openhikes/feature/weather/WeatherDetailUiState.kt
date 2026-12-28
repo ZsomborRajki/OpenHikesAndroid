@@ -9,7 +9,8 @@ import app.openhikes.core.model.WeatherSnapshot
 
 /**
  * Immutable UI state rendered by [WeatherDetailScreen]. [warningWithoutForecast] is the warning the
- * sheet was opened for while there is no reading to show it in.
+ * sheet was opened for while there is no reading to show it in. Only the live badge schedules
+ * retries. Both it and the one-shot place sheet can show the same place.
  */
 @Immutable
 data class WeatherDetailUiState(
@@ -20,6 +21,7 @@ data class WeatherDetailUiState(
     val nowEpochMillis: Long = 0L,
     val refreshStatus: WeatherRefreshStatus = WeatherRefreshStatus.IDLE,
     val hasRefreshFailure: Boolean = refreshStatus == WeatherRefreshStatus.FAILED,
+    val retriesAutomatically: Boolean = false,
     val warningWithoutForecast: WeatherAlertSummary? = null
 ) {
     val snapshot: WeatherSnapshot?

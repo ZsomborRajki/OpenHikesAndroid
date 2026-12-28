@@ -250,7 +250,11 @@ private fun WeatherDetailBody(
                 CircularProgressIndicator()
             }
         }
-        else -> WeatherUnavailableNotice(placeName = uiState.displayPlaceName, onRetry = onRetry)
+        else -> WeatherUnavailableNotice(
+            placeName = uiState.displayPlaceName,
+            retriesAutomatically = uiState.retriesAutomatically,
+            onRetry = onRetry
+        )
     }
 }
 

@@ -18,6 +18,7 @@
     <string name="weather_unavailable_title_here">Nenhuma previsão disponível</string>
     <string name="weather_unavailable_title_place">Nenhuma previsão para %1$s</string>
     <string name="weather_unavailable_body">O OpenHikes não conseguiu acessar o Open-Meteo. Ele tentará novamente automaticamente.</string>
+    <string name="weather_place_unavailable_body">O OpenHikes não conseguiu acessar o Open-Meteo. Verifique sua conexão e tente novamente.</string>
     <string name="weather_retry_button">Tentar Novamente</string>
     <string name="weather_warning_issued_by">Emitido por %1$s</string>
     <string name="weather_warning_open_hint">Abre o alerta completo de %1$s</string>

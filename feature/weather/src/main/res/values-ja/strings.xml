@@ -17,6 +17,7 @@
     <string name="weather_unavailable_title_here">予報はありません</string>
     <string name="weather_unavailable_title_place">%1$sの予報はありません</string>
     <string name="weather_unavailable_body">Open-Meteoに接続できませんでした。自動的に再試行します。</string>
+    <string name="weather_place_unavailable_body">Open-Meteoに接続できませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="weather_retry_button">やり直す</string>
     <string name="weather_refresh_button">更新</string>
     <string name="weather_refreshing_button">更新中…</string>

@@ -18,6 +18,7 @@
     <string name="weather_unavailable_title_here">Прогноз недоступний</string>
     <string name="weather_unavailable_title_place">Немає прогнозу: %1$s</string>
     <string name="weather_unavailable_body">OpenHikes не вдалося зв’язатися з Open-Meteo. Спроба повториться автоматично.</string>
+    <string name="weather_place_unavailable_body">OpenHikes не вдалося зв’язатися з Open-Meteo. Перевірте підключення й спробуйте ще раз.</string>
     <string name="weather_retry_button">Ще раз</string>
     <string name="weather_warning_issued_by">Джерело: %1$s</string>
     <string name="weather_warning_open_hint">Відкриває повне попередження від %1$s</string>

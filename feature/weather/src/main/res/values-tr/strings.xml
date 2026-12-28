@@ -18,6 +18,7 @@
     <string name="weather_unavailable_title_here">Hava tahmini yok</string>
     <string name="weather_unavailable_title_place">Hava tahmini yok: %1$s</string>
     <string name="weather_unavailable_body">OpenHikes, Open-Meteo’ya ulaşamadı. Otomatik olarak yeniden denenecek.</string>
+    <string name="weather_place_unavailable_body">OpenHikes, Open-Meteo’ya ulaşamadı. Bağlantınızı denetleyip yeniden deneyin.</string>
     <string name="weather_retry_button">Yeniden Dene</string>
     <string name="weather_warning_issued_by">Yayımlayan: %1$s</string>
     <string name="weather_warning_open_hint">%1$s kaynağının tam uyarısını açar</string>

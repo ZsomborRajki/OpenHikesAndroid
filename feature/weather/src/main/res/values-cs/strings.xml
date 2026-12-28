@@ -18,6 +18,7 @@
     <string name="weather_unavailable_title_here">Předpověď není k dispozici</string>
     <string name="weather_unavailable_title_place">Žádná předpověď: %1$s</string>
     <string name="weather_unavailable_body">OpenHikes se nepodařilo spojit s Open-Meteo. Pokusí se o to znovu automaticky.</string>
+    <string name="weather_place_unavailable_body">OpenHikes se nepodařilo spojit s Open-Meteo. Zkontrolujte připojení a zkuste to znovu.</string>
     <string name="weather_retry_button">Zkusit znovu</string>
     <string name="weather_warning_issued_by">Vydavatel: %1$s</string>
     <string name="weather_warning_open_hint">Otevře celé varování od %1$s</string>

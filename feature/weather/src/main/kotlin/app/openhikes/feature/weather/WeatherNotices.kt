@@ -54,7 +54,12 @@ private val AlertSeverityLabels: Map<WeatherAlertSeverity, Int> = mapOf(
 )
 
 @Composable
-internal fun WeatherUnavailableNotice(placeName: String?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WeatherUnavailableNotice(
+    placeName: String?,
+    retriesAutomatically: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val heading = if (placeName != null) {
         stringResource(R.string.weather_unavailable_title_place, placeName)
     } else {
@@ -82,7 +87,11 @@ internal fun WeatherUnavailableNotice(placeName: String?, onRetry: () -> Unit, m
             modifier = Modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE)
         )
         Text(
-            text = stringResource(R.string.weather_unavailable_body),
+            text = if (retriesAutomatically) {
+                stringResource(R.string.weather_unavailable_body)
+            } else {
+                stringResource(R.string.weather_place_unavailable_body)
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

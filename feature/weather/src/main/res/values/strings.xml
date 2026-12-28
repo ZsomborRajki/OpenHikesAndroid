@@ -24,6 +24,7 @@
     <string name="weather_unavailable_title_here">No forecast available</string>
     <string name="weather_unavailable_title_place">No forecast for %1$s</string>
     <string name="weather_unavailable_body">OpenHikes couldn’t reach Open-Meteo. It will try again automatically.</string>
+    <string name="weather_place_unavailable_body">OpenHikes couldn’t reach Open-Meteo. Check your connection and try again.</string>
     <string name="weather_retry_button">Try Again</string>
     <string name="weather_refresh_button">Refresh</string>
     <string name="weather_refreshing_button">Refreshing…</string>

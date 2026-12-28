@@ -18,6 +18,7 @@
     <string name="weather_unavailable_title_here">Geen weersverwachting beschikbaar</string>
     <string name="weather_unavailable_title_place">Geen weersverwachting voor %1$s</string>
     <string name="weather_unavailable_body">OpenHikes kon Open-Meteo niet bereiken. Er wordt automatisch opnieuw geprobeerd.</string>
+    <string name="weather_place_unavailable_body">OpenHikes kon Open-Meteo niet bereiken. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="weather_retry_button">Probeer opnieuw</string>
     <string name="weather_warning_issued_by">Uitgegeven door %1$s</string>
     <string name="weather_warning_open_hint">Opent volledige waarschuwing van %1$s</string>
