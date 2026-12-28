@@ -11,10 +11,18 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkShareLayout
 import java.io.IOException
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
+
+private val initialRetryDelay = 1.seconds
+private val maximumRetryDelay = 30.seconds
 
 /**
  * Typed Proto DataStore backing for OpenHikes user settings.
@@ -29,16 +37,23 @@ class OpenHikesPreferencesDataSource @Inject constructor(
         .map { it.toUserSettings() }
         .distinctUntilChanged() // A new Drive sync time alone changes no setting.
 
-    val userSettings: Flow<UserSettings> = trackingSettings
-        .catch { exception ->
-            if (exception is IOException) {
-                // Defaults stand in for what could not be read, except a consent that sends the
-                // hiker's line away: an unreadable store never grants what it cannot confirm.
-                emit(UserPreferencesSerializer.unreadableRecoveryValue(clock).toUserSettings())
-            } else {
-                throw exception
+    val userSettings: Flow<UserSettings> = flow {
+        var retryDelay = initialRetryDelay
+        val settings = trackingSettings
+            .onEach { retryDelay = initialRetryDelay }
+            .retryWhen { cause, _ ->
+                if (cause !is IOException) return@retryWhen false
+                // Emit once per outage. Never grant Commons consent or move the tracking cutoff
+                // forward on every failed attempt while this observer waits for storage to recover.
+                if (retryDelay == initialRetryDelay) {
+                    emit(UserPreferencesSerializer.unreadableRecoveryValue(clock).toUserSettings())
+                }
+                delay(retryDelay)
+                retryDelay = (retryDelay * 2).coerceAtMost(maximumRetryDelay)
+                true
             }
-        }
+        emitAll(settings)
+    }
 
     suspend fun setShowsHikingRoutes(enabled: Boolean) {
         userPreferences.updateData { prefs ->

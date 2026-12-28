@@ -47,6 +47,8 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.commitBack
+import app.openhikes.core.ui.navigation.withRouteBackHandlers
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -258,12 +260,12 @@ class TrailMakerRecreationTest {
                 }
                 NavDisplay(
                     backStack = backStack,
-                    onBack = { navigator.pop() },
+                    onBack = { navigator.commitBack() },
                     entryDecorators = listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator()
                     ),
-                    entryProvider = entryProvider {
+                    entryProvider = entryProvider<NavKey> {
                         entry<MapHomeRoute> { Text("Home") }
                         entry<RecordingRoute> { Text("Recording") }
                         entry<HikeDetailRoute> { Text("Hike") }
@@ -277,7 +279,7 @@ class TrailMakerRecreationTest {
                                 viewModel = viewModel { createViewModel() }
                             )
                         }
-                    }
+                    }.withRouteBackHandlers(navigator)
                 )
             }
         }

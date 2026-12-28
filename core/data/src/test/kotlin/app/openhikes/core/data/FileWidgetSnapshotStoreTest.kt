@@ -57,6 +57,27 @@ class FileWidgetSnapshotStoreTest {
     }
 
     @Test
+    fun pruningThePreviousSelectionBeforeOrAfterAWriteKeepsTheNewTrailOnDisk() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = FileWidgetSnapshotStore(tempDir, dispatcher)
+        val previous = trailSnapshot(HikeId("a"), "Previous")
+        val next = trailSnapshot(HikeId("b"), "Next")
+
+        store.saveSelectedTrail(previous)
+        assertThat(store.clearSelectedTrail(previous.hikeId)).isTrue()
+        assertThat(store.loadSelectedTrail()).isNull()
+        store.saveSelectedTrail(next)
+        assertThat(FileWidgetSnapshotStore(tempDir, dispatcher).loadSelectedTrail()).isEqualTo(next)
+
+        store.saveSelectedTrail(previous)
+        store.updateSelectedTrail { next }
+        val version = store.snapshotVersion.value
+        assertThat(store.clearSelectedTrail(previous.hikeId)).isFalse()
+        assertThat(store.snapshotVersion.value).isEqualTo(version)
+        assertThat(FileWidgetSnapshotStore(tempDir, dispatcher).loadSelectedTrail()).isEqualTo(next)
+    }
+
+    @Test
     fun anUpdateOfAHikeWithNoPinnedSnapshotIsToldSoAndDecidesWhetherItGetsOne() = runTest {
         val store = FileWidgetSnapshotStore(rootDir = tempDir, ioDispatcher = StandardTestDispatcher(testScheduler))
         val snapshot = trailSnapshot(HikeId("hike-1"), "Restored Trail")

@@ -89,10 +89,10 @@ internal class GpxImportStore(
     suspend fun parseTracks(
         bytes: ByteArray,
         limits: GpxImportLimits = GpxImportLimits()
-    ): GpxParseResult<List<GpxTrack>> {
-        val parsed = withContext(defaultDispatcher) { GpxParser.parseAll(bytes, limits, clock.nowEpochMillis()) }
-        val tracks = (parsed as? GpxParseResult.Success)?.value?.filter { it.route.size >= MINIMUM_ROUTE_POINTS }
-        return when {
+    ): GpxParseResult<List<GpxTrack>> = withContext(defaultDispatcher) {
+        val parsed = GpxParser.parseAll(bytes, limits, clock.nowEpochMillis())
+        val tracks = (parsed as? GpxParseResult.Success)?.value?.filter(GpxTrack::hasLine)
+        when {
             parsed is GpxParseResult.Failure -> parsed
             tracks.isNullOrEmpty() -> GpxParseResult.Failure(GpxImportFailure.TOO_SHORT)
             else -> GpxParseResult.Success(tracks)
@@ -439,10 +439,6 @@ internal class GpxImportStore(
         val photos: List<HikePhotoEntity>,
         val localState: HikeLocalStateEntity
     )
-
-    private companion object {
-        const val MINIMUM_ROUTE_POINTS = 2
-    }
 }
 
 /** What [save] answers, or [GpxImportFailure.NOT_SAVED] when the database refuses its one transaction. */

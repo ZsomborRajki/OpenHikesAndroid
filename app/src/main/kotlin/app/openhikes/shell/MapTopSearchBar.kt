@@ -12,11 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,14 +29,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -61,6 +52,8 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.components.SearchBarTouchTarget
+import app.openhikes.core.ui.components.TypedText
+import app.openhikes.core.ui.components.rememberTypedText
 import app.openhikes.core.ui.components.searchPillTextStyle
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.launch
@@ -91,7 +84,7 @@ data class ShellTopSearchContent(
     val onExpandedChange: (expanded: Boolean, scope: ShellHomeScope) -> Unit = { _, _ -> },
     val onSubmit: (ShellHomeScope) -> Unit = {},
     val onClear: (ShellHomeScope) -> Unit = { scope -> scope.onClearSearch() },
-    val results: @Composable ColumnScope.(ShellHomeScope) -> Unit = {}
+    val results: @Composable ColumnScope.(ShellHomeScope, onSubmit: () -> Unit) -> Unit = { _, _ -> }
 )
 
 /**
@@ -120,6 +113,7 @@ internal fun MapTopSearchBar(
     currentQuery: () -> String,
     content: ShellTopSearchContent,
     modifier: Modifier = Modifier,
+    query: TypedText = rememberHomeSearchQuery(scope, currentQuery),
     isCoveredByRoute: () -> Boolean = { true },
     onExtentChanged: (Dp) -> Unit = {}
 ) {
@@ -128,30 +122,30 @@ internal fun MapTopSearchBar(
     val searchBarState = rememberSearchBarState(
         initialValue = if (opensExpanded) SearchBarValue.Expanded else SearchBarValue.Collapsed
     )
-    val textFieldState = rememberTextFieldState(initialText = currentQuery())
     val coroutineScope = rememberCoroutineScope()
     val session = remember { TopSearchSession() }
     val collapse: () -> Unit = { coroutineScope.launch { searchBarState.animateToCollapsed() } }
     // Remembered, so the bar opening or closing does not rebuild every callback the fields and
     // the results hold.
-    val expandedScope = remember(scope, collapse) {
-        scope.collapsingOnNavigation {
+    val expandedScope = remember(scope, query, collapse) {
+        scope.collapsingOnNavigation(query) {
             session.keepsQueryOnClose = true
             collapse()
         }
     }
     val fields = TopSearchFields(
-        textFieldState = textFieldState,
+        query = query,
         searchBarState = searchBarState,
-        hasQuery = remember(textFieldState) {
-            derivedStateOf(structuralEqualityPolicy()) { textFieldState.text.isNotEmpty() }
+        onSubmit = {
+            query.settle()
+            content.onSubmit(expandedScope)
         },
-        queryPush = remember(scope.onSearchQueryChange) { QueryPushTransformation(scope.onSearchQueryChange) },
-        onSubmit = { content.onSubmit(expandedScope) },
-        onClear = { content.onClear(scope) }
+        onClear = {
+            query.clear()
+            content.onClear(scope)
+        }
     )
 
-    SyncShellQueryIntoField(textFieldState, scope, currentQuery)
     ReportTopSearchExpansion(searchBarState, session, scope, content, isCoveredByRoute)
     // The shell can leave search on its own (system Back at the activity, a deep link). Follow it
     // so the full-screen search never stays open over a shell that has already moved on.
@@ -186,51 +180,32 @@ internal fun MapTopSearchBar(
             colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
             inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
         ) {
-            content.results(this, expandedScope)
+            content.results(this, expandedScope, fields.onSubmit)
         }
     }
 }
 
-/**
- * Everything both input fields share. The collapsed pill and the expanded full-screen field are
- * two text fields over one [TextFieldState], as the Material search bar requires.
- *
- * [hasQuery] changes only when the field empties or stops being empty. Each Clear button reads it
- * in its trailing slot, and only the expanded field reads it when search is open.
- */
-@Immutable
-private data class TopSearchFields(
-    val textFieldState: TextFieldState,
-    val searchBarState: SearchBarState,
-    val hasQuery: State<Boolean>,
-    val queryPush: InputTransformation,
-    val onSubmit: () -> Unit,
-    val onClear: () -> Unit
+/** Observe the shell's collected state for changes, but always read its latest query. */
+@Composable
+internal fun rememberHomeSearchQuery(
+    scope: ShellHomeScope,
+    currentQuery: () -> String = scope.currentSearchQuery
+): TypedText = rememberTypedText(
+    ownerText = { scope.searchQueryState.value.let { currentQuery() } },
+    onTextChange = scope.onSearchQueryChange
 )
 
 /**
- * Pushes every edit the hiker makes to the shell in the same call that changes the field, so the
- * shell's query and the field can only differ when the shell changed it (a clear, or a selected
- * place's name).
+ * Everything both input fields share. The collapsed pill and the expanded full-screen field are
+ * two text fields over one [TypedText]. Only the visible Clear slot reads [TypedText.isEmpty].
  */
-private class QueryPushTransformation(private val onQueryChange: (String) -> Unit) : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        onQueryChange(asCharSequence().toString())
-    }
-}
-
-@Composable
-private fun SyncShellQueryIntoField(textFieldState: TextFieldState, scope: ShellHomeScope, currentQuery: () -> String) {
-    val latestCurrentQuery by rememberUpdatedState(currentQuery)
-    LaunchedEffect(textFieldState, scope.searchQueryState) {
-        snapshotFlow { scope.searchQueryState.value }.collect {
-            val query = latestCurrentQuery()
-            if (query != textFieldState.text.toString()) {
-                textFieldState.setTextAndPlaceCursorAtEnd(query)
-            }
-        }
-    }
-}
+@Immutable
+private data class TopSearchFields(
+    val query: TypedText,
+    val searchBarState: SearchBarState,
+    val onSubmit: () -> Unit,
+    val onClear: () -> Unit
+)
 
 /**
  * Whether closing the full-screen search should keep the query. Choosing a place, a hike, or a
@@ -283,7 +258,8 @@ private fun ReportTopSearchExpansion(
  * Closes the full-screen search before any result takes the hiker somewhere else, so the
  * destination (a hike, a preview, or a place) is what they see next.
  */
-private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHomeScope = copy(
+private fun ShellHomeScope.collapsingOnNavigation(query: TypedText, collapse: () -> Unit): ShellHomeScope = copy(
+    onSearchQueryChange = query::replace,
     onOpenHike = { hikeId ->
         collapse()
         onOpenHike(hikeId)
@@ -306,7 +282,7 @@ private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHo
 private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> Unit) {
     val isExpanded = fields.searchBarState.currentValue == SearchBarValue.Expanded
     SearchBarDefaults.InputField(
-        textFieldState = fields.textFieldState,
+        textFieldState = fields.query.state,
         searchBarState = fields.searchBarState,
         onSearch = { fields.onSubmit() },
         // While the full-screen search is open its own field answers to these tags.
@@ -320,12 +296,12 @@ private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> 
         leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
         trailingIcon = {
             HomeSearchActions(
-                showClear = !isExpanded && fields.hasQuery.value,
+                showClear = !isExpanded && !fields.query.isEmpty,
                 onClear = fields.onClear,
                 onOpenSettings = onOpenSettings
             )
         },
-        inputTransformation = fields.queryPush,
+        inputTransformation = fields.query.report,
         keyboardOptions = SearchKeyboardOptions
     )
 }
@@ -348,7 +324,7 @@ internal fun Modifier.compactSearchField(): Modifier = heightIn(min = SearchBarT
 @Composable
 private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit) {
     SearchBarDefaults.InputField(
-        textFieldState = fields.textFieldState,
+        textFieldState = fields.query.state,
         searchBarState = fields.searchBarState,
         onSearch = { fields.onSubmit() },
         modifier = Modifier.testTag(OpenHikesTestTags.MAP_SEARCH).compactSearchField(),
@@ -367,11 +343,11 @@ private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit)
             }
         },
         trailingIcon = {
-            if (fields.hasQuery.value) {
+            if (!fields.query.isEmpty) {
                 ClearSearchButton(onClear = fields.onClear)
             }
         },
-        inputTransformation = fields.queryPush,
+        inputTransformation = fields.query.report,
         keyboardOptions = SearchKeyboardOptions
     )
 }

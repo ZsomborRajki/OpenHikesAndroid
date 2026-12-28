@@ -337,13 +337,11 @@ object OfflineStoreProvidesModule {
         @ApplicationContext context: Context,
         launchConfigHolder: LaunchConfigHolder
     ): OfflineCountryStore {
-        val config = launchConfigHolder.current.value
-        val directory = if (config.isUiTesting && config.offlineCountriesScenarioName != null) {
-            File(context.cacheDir, "ui_test_offline_${UUID.randomUUID()}")
-        } else {
-            File(context.noBackupFilesDir, OfflineCountryStore.DIRECTORY_NAME)
-        }
-        return OfflineCountryStore(directory)
+        val regular = File(context.noBackupFilesDir, OfflineCountryStore.DIRECTORY_NAME)
+        val isolated by lazy { File(context.cacheDir, "ui_test_offline_${UUID.randomUUID()}") }
+        return OfflineCountryStore(regular, directoryForLaunch = {
+            if (launchConfigHolder.current.value.isUiTesting) isolated else regular
+        })
     }
 
     /**

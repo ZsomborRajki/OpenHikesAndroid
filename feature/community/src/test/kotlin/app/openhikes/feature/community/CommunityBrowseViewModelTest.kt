@@ -8,10 +8,14 @@ import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapVisibleRegion
 import app.openhikes.core.model.CommunityMapRegion
+import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
+import app.openhikes.core.model.CuratedTrailQuery
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.MapSearchFailureReason
@@ -315,6 +319,42 @@ class CommunityBrowseViewModelTest {
             .inOrder()
         assertThat(viewModel.uiState.value.phase).isEqualTo(CommunityBrowsePhase.LOADED)
         collector.cancel()
+    }
+
+    @Test
+    fun trailsNearbyUsesTheProjectedSpanButOnlyViewportSearchUsesTheProjectedBounds() = runTest {
+        val viewport = MapVisibleRegion(
+            center = GeoCoordinate(48.0, 11.5),
+            bounds = GeoBoundingBox(47.875, 11.0, 48.375, 12.0),
+            latitudeDelta = 0.5,
+            longitudeDelta = 1.0
+        )
+        val camera = MapCameraTracker().apply { updateVisibleRegion(viewport) }
+        val source = FakeCuratedTrailSource(CuratedTrailOutcome.Trails(emptyList()))
+        val store = createSessionStore(
+            ApplicationProvider.getApplicationContext(),
+            source,
+            FakeCommonsPhotoSource(),
+            camera,
+            TestScope(mainDispatcherRule.testDispatcher)
+        )
+
+        store.searchAround(GeoCoordinate(45.0, 13.0))
+        runCurrent()
+        store.searchAround(GeoCoordinate(45.0, 179.75))
+        runCurrent()
+        store.searchCurrentRegion()
+        runCurrent()
+
+        val (place, dateLine, visible) = source.requestedAreas
+        assertThat(CuratedTrailQuery.searchBoxes(place))
+            .containsExactly(CuratedTrailBoundingBox(44.75, 12.5, 45.25, 13.5))
+        assertThat(CuratedTrailQuery.searchBoxes(dateLine)).containsExactly(
+            CuratedTrailBoundingBox(44.75, 179.25, 45.25, 180.0),
+            CuratedTrailBoundingBox(44.75, -180.0, 45.25, -179.75)
+        )
+        assertThat(CuratedTrailQuery.searchBoxes(visible))
+            .containsExactly(CuratedTrailBoundingBox(47.875, 11.0, 48.375, 12.0))
     }
 
     @Test

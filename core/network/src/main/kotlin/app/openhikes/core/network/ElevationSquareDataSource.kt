@@ -155,7 +155,9 @@ internal class HttpElevationSquareDataSource @Inject constructor(
      */
     private suspend fun fetchAndKeepSquare(square: ElevationSquare): SquareAnswer<Ground> {
         val onDisk = diskCache.readSquares(listOf(square))
-        if (square in onDisk) return SquareAnswer.Found(onDisk[square]?.let(Ground::Land) ?: Ground.Sea)
+        if (square in onDisk) {
+            return SquareAnswer.Found(onDisk[square]?.let(Ground::Land) ?: Ground.Sea, fromCache = true)
+        }
         val format = SquareFormat(
             empty = Ground.Sea,
             decode = { bytes -> decodeValidated(bytes, square)?.let(Ground::Land) }

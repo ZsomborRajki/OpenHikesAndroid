@@ -13,10 +13,6 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailPlaceOsm
 
 internal object GpxTrackAssembler {
-    private const val CREDIT_AUTHOR_PREFIX = "Photo by "
-    private const val CREDIT_LICENSE_PREFIX = "Photo · "
-    private const val CREDIT_SEPARATOR = " · "
-
     fun buildSingleTrack(
         document: ParsedGpxDocument,
         words: ContainerWords,
@@ -131,35 +127,16 @@ internal object GpxTrackAssembler {
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
         if (!GpxWaypointKind.isPhotograph(raw) || !raw.isTimed) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
+            val (author, license) = GpxPhotoCredit.read(raw)
             GpxPhotoWaypoint(
                 coordinate = point.coordinate,
                 capturedAtEpochMillis = raw.timestampEpochMillis,
-                authorName = extractPhotoAuthor(raw.note),
+                authorName = BoundedText.bounded(author, TextBound.CREDIT),
                 sourceUrl = raw.firstHttpsLinkHref,
-                licenseName = extractPhotoLicense(raw.note),
+                licenseName = BoundedText.bounded(license, TextBound.CREDIT),
                 archiveHref = raw.firstRelativeLinkHref
             )
         }
-    }
-
-    private fun extractPhotoAuthor(note: String?): String? {
-        val trimmed = note?.trim()?.takeIf { it.startsWith(CREDIT_AUTHOR_PREFIX) }
-        return trimmed?.let {
-            BoundedText.bounded(
-                it.removePrefix(CREDIT_AUTHOR_PREFIX).substringBefore(CREDIT_SEPARATOR).trim(),
-                TextBound.CREDIT
-            )
-        }
-    }
-
-    /** The license a credit line (`Photo by <author> · <license>` or `Photo · <license>`) names, if any. */
-    private fun extractPhotoLicense(note: String?): String? {
-        val trimmed = note?.trim()?.takeIf { credit ->
-            val isCredit = credit.startsWith(CREDIT_AUTHOR_PREFIX) ||
-                credit.startsWith(CREDIT_LICENSE_PREFIX)
-            isCredit && credit.contains(CREDIT_SEPARATOR)
-        }
-        return trimmed?.let { BoundedText.bounded(it.substringAfterLast(CREDIT_SEPARATOR).trim(), TextBound.CREDIT) }
     }
 
     private fun buildRoute(segments: List<List<ValidatedGpxPoint>>): List<RouteCoordinate> {

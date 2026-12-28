@@ -13,13 +13,10 @@ import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
-import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
-import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -30,15 +27,12 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.OrderedHikePhotos
-import app.openhikes.core.model.PhotoMapPin
-import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WikidataPlace
-import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.hapticsOnChange
@@ -145,6 +139,20 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     internal val pinHaptics = pendingOpenPlaceIdState.hapticsOnChange(InteractionHaptic.TARGET_HIT)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
+
+    private val photosInteractionHandler = object : TrailPhotosMapInteractionHandler {
+        override fun onTapPhotoPin(pinId: String) {
+            trailPhotosOverlayState.togglePin(routeKey, pinId)
+        }
+
+        override fun onTapPhotoCallout(photoId: String) {
+            trailPhotosOverlayState.closeCallout(routeKey)
+            pendingOpenPhotoIdState.value = photoId
+        }
+
+        override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
+            hikeRepository.readPhotoThumbnailBytes(photo)
+    }
 
     /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */
     private val clockPreferenceState = MutableStateFlow(photoPinWords.is24HourClock())
@@ -465,52 +473,18 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                 hikeRepository.observeHike(hikeId)
                     .map { hike -> hike?.let { it.photosOfPlace(placeId) to it.tintHex } }
                     .distinctUntilChanged(),
-                clockPreferenceState
-            ) { pair, is24Hour -> pair?.let { Triple(it.first, it.second, is24Hour) } }
-                .collect { pair ->
-                    if (pair == null || pair.first.isEmpty()) {
-                        trailPhotosOverlayState.clearClaim(routeKey)
-                    } else {
-                        val tint = pair.second.ifBlank { RouteTint.DEFAULT_HEX }
-                        val is24Hour = pair.third
-                        val pins = PhotoMapPin.pinsFor(pair.first).map { pin ->
-                            MapPhotoPinItem(
-                                pin = pin,
-                                tintHex = tint,
-                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(
-                                    pin,
-                                    photoPinWords,
-                                    is24Hour = is24Hour
-                                ),
-                                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
-                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
-                                    pin,
-                                    photoPinWords,
-                                    is24Hour = is24Hour
-                                )
-                            )
-                        }
-                        trailPhotosOverlayState.setClaim(
-                            TrailPhotosClaim(
-                                routeKey = routeKey,
-                                overlay = MapTrailPhotosOverlay(pins = pins),
-                                handler = object : TrailPhotosMapInteractionHandler {
-                                    override fun onTapPhotoPin(pinId: String) {
-                                        trailPhotosOverlayState.togglePin(routeKey, pinId)
-                                    }
-
-                                    override fun onTapPhotoCallout(photoId: String) {
-                                        trailPhotosOverlayState.closeCallout(routeKey)
-                                        pendingOpenPhotoIdState.value = photoId
-                                    }
-
-                                    override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
-                                        hikeRepository.readPhotoThumbnailBytes(photo)
-                                }
-                            )
-                        )
-                    }
-                }
+                clockPreferenceState,
+                ::Pair
+            ).collect { (source, is24Hour) ->
+                trailPhotosOverlayState.setHikePhotos(
+                    routeKey = routeKey,
+                    photos = source?.first.orEmpty(),
+                    tintHex = source?.second.orEmpty(),
+                    words = photoPinWords,
+                    is24Hour = is24Hour,
+                    handler = photosInteractionHandler
+                )
+            }
         }
     }
 

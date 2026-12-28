@@ -1,14 +1,25 @@
 package app.openhikes.core.database.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Relation
+import androidx.room.Transaction
+import app.openhikes.core.database.entity.HikeEntity
+import app.openhikes.core.database.entity.HikePhotoEntity
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
+import app.openhikes.core.database.entity.TrailPointEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface HikeWalkDao {
+    @Transaction
+    @Query("SELECT * FROM hike_walks WHERE id = :walkId AND hike_id = :hikeId")
+    fun observeWalkWithHike(hikeId: String, walkId: String): Flow<WalkWithHikeRow?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(walk: HikeWalkEntity)
 
@@ -39,3 +50,15 @@ interface HikeWalkDao {
     @Query("DELETE FROM hike_walks WHERE hike_id = :hikeId")
     suspend fun deleteByHikeId(hikeId: String): Int
 }
+
+data class WalkWithHikeRow(
+    @Embedded val walk: HikeWalkEntity,
+    @Relation(parentColumn = "hike_id", entityColumn = "id")
+    val hike: HikeEntity,
+    @Relation(parentColumn = "hike_id", entityColumn = "hike_id")
+    val routeChunks: List<HikeRouteChunkEntity>,
+    @Relation(parentColumn = "hike_id", entityColumn = "hike_id")
+    val places: List<TrailPointEntity>,
+    @Relation(parentColumn = "hike_id", entityColumn = "hike_id")
+    val photos: List<HikePhotoEntity>
+)

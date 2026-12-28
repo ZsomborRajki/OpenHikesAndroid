@@ -19,7 +19,7 @@ class TrailDraftEngine {
     private var _drag: TrailWaypointDrag? = null
     private var _places: List<TrailPoint> = emptyList()
     private val memo = TrailLegMemo()
-    private val choices = LinkedHashMap<TrailLegEnds, TrailLegChoice>()
+    private val choices = LinkedHashMap<TrailLegVisit, TrailLegChoice>()
     private val heldLines = TrailHeldLines()
     private val heldWays get() = heldLines.waiting
 
@@ -72,7 +72,7 @@ class TrailDraftEngine {
         get() = _places
 
     val chosenLegs: List<TrailLegChoice>
-        get() = _legs.mapNotNull { heldWays[it.id]?.way ?: choices[it.ends] }
+        get() = _legs.mapNotNull { heldWays[it.id]?.way ?: choices[it.visit] }
 
     val distanceMeters: Double
         get() = waypointDistances.lastOrNull() ?: 0.0
@@ -155,7 +155,7 @@ class TrailDraftEngine {
         // Ways chosen in a mode the drawing no longer has were offered for that mode, so they go
         // with it, as on a change of mode.
         if (_travelMode == stored.travelMode) {
-            for (choice in stored.chosenLegs) choices[choice.ends] = choice
+            choices.putAll(stored.choicesByVisit())
         }
         _legs = emptyList()
         _snapsToPaths = stored.snapsToPaths
@@ -184,8 +184,9 @@ class TrailDraftEngine {
     }
 
     private fun choose(way: TrailLegChoice) {
-        choices[way.ends] = way
-        memo.remember(way.asLeg(""))
+        val leg = way.asLeg(checkNotNull(way.arrivingAtId))
+        choices[leg.visit] = way
+        memo.remember(leg, chosen = true)
     }
 
     /**
@@ -495,12 +496,12 @@ class TrailDraftEngine {
     fun chooseAlternative(legIndex: Int, alternativeIndex: Int): Boolean {
         val chosen = _legs.getOrNull(legIndex)?.choosing(alternativeIndex)
         if (chosen != null) {
-            choices[chosen.ends] = TrailLegChoice.fromLeg(chosen)
+            choices[chosen.visit] = TrailLegChoice.fromLeg(chosen)
             val updated = _legs.toMutableList()
             updated[legIndex] = chosen
             publish(updated)
             // Another leg may have the part of a drawn line that this one leaves.
-            if (heldLines.leave(chosen.ends)) rebuildLegs()
+            if (heldLines.leave(chosen.visit)) rebuildLegs()
         }
         return chosen != null
     }
@@ -527,9 +528,9 @@ class TrailDraftEngine {
     }
 
     fun applyRoute(ends: TrailLegEnds, route: TrailLegRoute) {
-        val chosen = choices[ends]
         publish(
             _legs.map { leg ->
+                val chosen = choices[leg.visit]
                 when {
                     leg.ends != ends || !leg.snap.isRouting || leg.id in heldWays -> leg
                     chosen == null -> leg.along(route)
@@ -539,7 +540,7 @@ class TrailDraftEngine {
                     else -> {
                         val offered = leg.along(route)
                         val applied = if (route.snap.offersWays) offered.taking(chosen) else chosen.asLeg(leg.id)
-                        choices[ends] = TrailLegChoice.fromLeg(applied)
+                        choices[leg.visit] = TrailLegChoice.fromLeg(applied)
                         applied
                     }
                 }
@@ -593,7 +594,7 @@ class TrailDraftEngine {
         memo.forget { it.snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) }
     }
 
-    private fun TrailLeg.isDrawnWithoutGraph(): Boolean = !choices.containsKey(ends) &&
+    private fun TrailLeg.isDrawnWithoutGraph(): Boolean = !choices.containsKey(visit) &&
         (snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) || snap is TrailLegSnap.Refused)
 
     fun abandonRouting(ends: TrailLegEnds) {
@@ -666,24 +667,24 @@ class TrailDraftEngine {
      */
     private fun rebuildLegs() {
         if (_returnsToStart && _waypoints.size < FEWEST_POINTS_IN_A_LOOP) _returnsToStart = false
-        val outward = _waypoints.zipWithNext()
-        val pairs = if (_returnsToStart) outward + (_waypoints.last() to _waypoints.first()) else outward
+        val pairs = _waypoints.legPairs(_returnsToStart)
         // What a leg was while its line waited, or before it got or lost its part of one, is no answer now.
         val before = _legs.filterNot { it.id in heldWays }
         val changed = heldLines.follow(pairs, choices, memo)
-        val resolved = before.filterNot { it.ends in changed }.associateBy { it.ends }
+        val resolved = before.filterNot { it.visit in changed }.associateBy { it.visit }
         val rebuilt = ArrayList<TrailLeg>(pairs.size)
         for ((prev, next) in pairs) {
-            val ends = TrailLegEnds.between(prev, next)
-            val existing = resolved[ends]
+            val visit = TrailLegVisit.between(prev, next)
+            val ends = visit.ends
+            val existing = resolved[visit]
             val remembered = if (_snapsToPaths) memo.leg(ends, arrivingAtId = next.id) else null
             val held = heldWays[next.id]
-            val chosen = choices[ends].takeIf { _snapsToPaths }
+            val chosen = choices[visit].takeIf { _snapsToPaths }
             rebuilt.add(
                 when {
                     held != null -> held.way.asLeg(next.id).copy(snap = TrailLegSnap.Routing)
                     remembered != null && chosen != null && remembered.coordinates == chosen.coordinates -> remembered
-                    existing != null -> existing.copy(id = next.id)
+                    existing != null -> existing
                     // On restore show the chosen geometry while asking for alternatives.
                     chosen != null -> chosen.asLeg(next.id).copy(snap = TrailLegSnap.Freehand)
                     remembered != null -> remembered
@@ -711,7 +712,7 @@ class TrailDraftEngine {
     }
 
     private fun publish(rebuilt: List<TrailLeg>) {
-        memo.rememberAll(rebuilt)
+        for (leg in rebuilt) memo.remember(leg, chosen = leg.visit in choices)
         _legs = rebuilt
         waypointDistances = computeDistances(rebuilt, _waypoints.size)
     }
@@ -737,5 +738,20 @@ class TrailDraftEngine {
          * at which the line is said to pass the place, as on iOS.
          */
         const val PLACE_ON_LINE_METERS = TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS
+    }
+}
+
+private fun List<TrailWaypoint>.legPairs(loop: Boolean): List<Pair<TrailWaypoint, TrailWaypoint>> {
+    val outward = zipWithNext()
+    return if (loop && size >= TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP) outward + (last() to first()) else outward
+}
+
+/** Expand a legacy endpoint preference only onto the visits present when the drawing was saved. */
+private fun StoredTrailDraft.choicesByVisit(): Map<TrailLegVisit, TrailLegChoice> = buildMap {
+    val byVisit = chosenLegs.associateBy { TrailLegVisit(it.ends, it.arrivingAtId) }
+    for ((from, to) in waypoints.legPairs(returnsToStart)) {
+        val visit = TrailLegVisit.between(from, to)
+        val choice = byVisit[visit] ?: byVisit[TrailLegVisit(visit.ends, null)] ?: continue
+        put(visit, choice.copy(arrivingAtId = to.id))
     }
 }

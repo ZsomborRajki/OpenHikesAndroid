@@ -165,7 +165,7 @@ internal class MapHttpResources @Inject constructor(
                 MapHttpLoad.Failed(MapHttpLoad.Reason.RATE_LIMIT, "Rate limited", response.retryAfter)
 
             in MapHttpResponse.HTTP_SERVER_ERRORS ->
-                MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}")
+                MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}", response.retryAfter)
 
             else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
         }
@@ -204,21 +204,22 @@ internal class MapHttpResources @Inject constructor(
     }
 
     /**
-     * How long to wait before asking again after [failures] failed tries in a row, exactly as
+     * How long to wait before asking again after [failures] failed tries in a row, based on
      * MapLibre Native's `http::errorRetryTimeout`: a server error after a second three times, then
-     * after 2, 4, 8 … seconds; a lost connection after 1, 2, 4 … seconds; a rate limit when the
+     * after 2, 4, 8 … seconds, always waiting longer if `Retry-After` asks for it. A lost connection
+     * retries after 1, 2, 4 … seconds; a rate limit when the
      * server's `Retry-After` (or `x-rate-limit-reset`) says, however long that is, else after
      * [DEFAULT_RATE_LIMIT_WAIT]. `null` when the answer stands: every answer to a tile, and any
      * other answer than those three failures.
      */
     private fun retryWait(request: MapHttpRequest, load: MapHttpLoad, failures: Int): Duration? {
         if (request.kind == MapResourceKind.Tile || load !is MapHttpLoad.Failed) return null
+        val serverWait = load.retryAfter?.let { (it - fetcher.now()).coerceAtLeast(Duration.ZERO) }
         return when (load.reason) {
             MapHttpLoad.Reason.SERVER ->
-                if (failures <= SERVER_QUICK_RETRIES) 1.seconds else doubling(failures - SERVER_QUICK_RETRIES)
+                maxOf(doubling(failures - SERVER_QUICK_RETRIES), serverWait ?: Duration.ZERO)
             MapHttpLoad.Reason.CONNECTION -> doubling(failures - 1)
-            MapHttpLoad.Reason.RATE_LIMIT ->
-                load.retryAfter?.let { (it - fetcher.now()).coerceAtLeast(Duration.ZERO) } ?: DEFAULT_RATE_LIMIT_WAIT
+            MapHttpLoad.Reason.RATE_LIMIT -> serverWait ?: DEFAULT_RATE_LIMIT_WAIT
             MapHttpLoad.Reason.NOT_FOUND, MapHttpLoad.Reason.OTHER -> null
         }
     }

@@ -36,15 +36,19 @@ sealed interface OfflineStoreList<out T> {
  */
 @Suppress("TooManyFunctions") // A reader and a writer for each list, and one per step of an archive.
 class OfflineCountryStore(
-    val directory: File,
+    directory: File,
     private val syncFile: (File) -> Unit = ::syncToDisk,
     private val syncDirectory: (File) -> Unit = ::syncDirectory,
-    private val usableBytes: (File) -> Long = File::getUsableSpace
+    private val usableBytes: (File) -> Long = File::getUsableSpace,
+    private val directoryForLaunch: () -> File = { directory }
 ) {
-    val stagingDirectory: File = File(directory, STAGING_DIR_NAME)
-    val indexFile: File = File(directory, INDEX_FILE_NAME)
-    val pendingFile: File = File(directory, PENDING_FILE_NAME)
-    val manifestFile: File = File(directory, MANIFEST_FILE_NAME)
+    // The application can construct the store before the activity supplies the launch overrides.
+    // Choose once at first use. Never switch directories during an archive installation.
+    val directory: File by lazy(directoryForLaunch)
+    val stagingDirectory: File by lazy { File(this.directory, STAGING_DIR_NAME) }
+    val indexFile: File by lazy { File(this.directory, INDEX_FILE_NAME) }
+    val pendingFile: File by lazy { File(this.directory, PENDING_FILE_NAME) }
+    val manifestFile: File by lazy { File(this.directory, MANIFEST_FILE_NAME) }
 
     fun prepare() {
         ensureDirectory(directory)
@@ -86,6 +90,8 @@ class OfflineCountryStore(
     }
 
     fun writeCachedManifest(manifest: OfflineCountryManifest) {
+        // An already active store must never cache a catalog fetched for another launch mode.
+        if (directory != directoryForLaunch()) throw IOException("Offline catalog belongs to another launch")
         prepare()
         writeAtomically(manifestFile, OfflineCountryManifestParser.encodeManifest(manifest))
     }

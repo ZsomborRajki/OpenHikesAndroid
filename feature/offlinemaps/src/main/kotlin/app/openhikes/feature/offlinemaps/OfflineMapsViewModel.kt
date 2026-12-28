@@ -115,8 +115,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
     private val expandedGroupsState = MutableStateFlow<Set<String>>(emptySet())
     private val scrollRevealState = MutableStateFlow<Pair<String?, Long>>(null to 0L)
     internal val countryHaptics = scrollRevealState.hapticsOnChange(InteractionHaptic.TARGET_HIT)
-    private val retryingHoldingsState = MutableStateFlow(false)
-    private val retryingCatalogState = MutableStateFlow(false)
+    private val retryState = MutableStateFlow(RetryPhase.IDLE)
 
     private val optionSaves = ControlSaves(
         scope = applicationScope,
@@ -138,29 +137,20 @@ class OfflineMapsViewModel @AssistedInject constructor(
         UnsavedChanges(failedOptions, shownOptions, failedRemovals)
     }
 
-    private val retryState = combine(retryingHoldingsState, retryingCatalogState) { holdings, catalog ->
-        holdings to catalog
-    }
-    private val revealAndRetryState = combine(scrollRevealState, retryState) { reveal, retry ->
-        Triple(reveal.first, reveal.second, retry)
-    }
-
     private val controlsState = combine(
         sortState,
         searchQueryState,
         selectedCountryIdState,
         expandedGroupsState,
-        revealAndRetryState
-    ) { sort, query, selectedId, expanded, revealAndRetry ->
+        scrollRevealState
+    ) { sort, query, selectedId, expanded, reveal ->
         OfflineControlsSnapshot(
             sort = sort,
             searchQuery = query,
             selectedCountryId = selectedId,
             expandedGroups = expanded,
-            scrollRevealCountryId = revealAndRetry.first,
-            scrollRevealTick = revealAndRetry.second,
-            isRetryingHoldingsRead = revealAndRetry.third.first,
-            isRetryingCatalogRefresh = revealAndRetry.third.second
+            scrollRevealCountryId = reveal.first,
+            scrollRevealTick = reveal.second
         )
     }
 
@@ -193,6 +183,15 @@ class OfflineMapsViewModel @AssistedInject constructor(
         )
     }
         .flowOn(defaultDispatcher)
+        // The directory can still show unreadable holdings when the catalog refresh begins.
+        // Publish the retry phase on Main so Try Again follows the same guard as onRefresh.
+        .combine(retryState) { state, phase ->
+            when (phase) {
+                RetryPhase.IDLE -> state
+                RetryPhase.HOLDINGS -> state.copy(isRetryingHoldingsRead = true)
+                RetryPhase.CATALOG -> state.copy(isRetryingCatalogRefresh = true)
+            }
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -335,31 +334,19 @@ class OfflineMapsViewModel @AssistedInject constructor(
     }
 
     fun onRefresh() {
-        if (retryingHoldingsState.value || retryingCatalogState.value) return
+        if (retryState.value != RetryPhase.IDLE) return
         val wasUnreadable = offlineCountryRepository.state.value.holdings == OfflineHoldingsState.UNREADABLE
-        if (wasUnreadable) {
-            retryingHoldingsState.value = true
-        } else {
-            retryingCatalogState.value = true
-        }
+        retryState.value = if (wasUnreadable) RetryPhase.HOLDINGS else RetryPhase.CATALOG
         viewModelScope.launch {
             try {
                 if (wasUnreadable) {
-                    try {
-                        offlineCountryRepository.start()
-                    } finally {
-                        retryingHoldingsState.value = false
-                    }
-                    if (offlineCountryRepository.state.value.holdings == OfflineHoldingsState.READY) {
-                        retryingCatalogState.value = true
-                        offlineCountryRepository.refreshCatalog()
-                    }
-                } else {
-                    offlineCountryRepository.refreshCatalog()
+                    offlineCountryRepository.start()
+                    if (offlineCountryRepository.state.value.holdings != OfflineHoldingsState.READY) return@launch
+                    retryState.value = RetryPhase.CATALOG
                 }
+                offlineCountryRepository.refreshCatalog()
             } finally {
-                retryingHoldingsState.value = false
-                retryingCatalogState.value = false
+                retryState.value = RetryPhase.IDLE
             }
         }
     }
@@ -509,15 +496,19 @@ private fun OfflineCountriesState.noticeFor(removal: OfflineRemoval): OfflineRem
     )
 }
 
+private enum class RetryPhase {
+    IDLE,
+    HOLDINGS,
+    CATALOG
+}
+
 private data class OfflineControlsSnapshot(
     val sort: OfflineCountrySort,
     val searchQuery: String,
     val selectedCountryId: String?,
     val expandedGroups: Set<String>,
     val scrollRevealCountryId: String?,
-    val scrollRevealTick: Long,
-    val isRetryingHoldingsRead: Boolean,
-    val isRetryingCatalogRefresh: Boolean
+    val scrollRevealTick: Long
 )
 
 private fun buildOfflineMapsUiState(
@@ -554,8 +545,6 @@ private fun buildOfflineMapsUiState(
         isPrepared = repoState.isPrepared,
         holdings = repoState.holdings,
         listPhase = repoState.listPhase,
-        isRetryingHoldingsRead = controls.isRetryingHoldingsRead,
-        isRetryingCatalogRefresh = controls.isRetryingCatalogRefresh,
         sort = controls.sort,
         availableSorts = availableSorts,
         searchQuery = controls.searchQuery,

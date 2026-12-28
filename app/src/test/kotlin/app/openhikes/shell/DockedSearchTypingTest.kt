@@ -1,10 +1,13 @@
 package app.openhikes.shell
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -37,6 +40,42 @@ class DockedSearchTypingTest {
     /** What the shell's view model holds. */
     private val query = MutableStateFlow("")
     private var submitted: String? = null
+    private lateinit var fieldState: TextFieldState
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun submittingImmediatelyAfterUndoAndRedoUsesTheVisibleText() {
+        showSearch()
+        searchField().performTextInput("ridge")
+        val submit = searchField().fetchSemanticsNode().config[SemanticsActions.OnImeAction]
+
+        composeRule.runOnIdle {
+            fieldState.undoState.undo()
+            submit.action?.invoke()
+            assertThat(submitted).isEmpty()
+        }
+        composeRule.runOnIdle {
+            fieldState.undoState.redo()
+            submit.action?.invoke()
+            assertThat(submitted).isEqualTo("ridge")
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aNewerOwnerChangeWinsOverUndoAtSubmission() {
+        showSearch()
+        searchField().performTextInput("ridge")
+        val submit = searchField().fetchSemanticsNode().config[SemanticsActions.OnImeAction]
+
+        composeRule.runOnIdle {
+            fieldState.undoState.undo()
+            query.value = "Lake"
+            submit.action?.invoke()
+            assertThat(submitted).isEqualTo("Lake")
+        }
+        assertSearchShows("Lake")
+    }
 
     @Test
     fun aSearchTypedFasterThanTheQueryComesBackKeepsEveryLetter() {
@@ -105,7 +144,10 @@ class DockedSearchTypingTest {
                 currentSearchQuery = { query.value }
             )
             OpenHikesTheme(dynamicColor = false) {
+                val typed = rememberHomeSearchQuery(scope)
+                fieldState = typed.state
                 HomeDockedHeader(
+                    typed = typed,
                     scope = scope,
                     showChips = false,
                     tipsStateFlow = MutableStateFlow(FirstRunTipsState()),

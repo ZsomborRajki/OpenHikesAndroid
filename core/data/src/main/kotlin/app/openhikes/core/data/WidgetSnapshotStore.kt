@@ -35,7 +35,8 @@ interface WidgetSnapshotStore {
 
     suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot)
 
-    suspend fun clearSelectedTrail()
+    /** Checks [expectedHikeId] under the write lock and returns whether a snapshot was removed. */
+    suspend fun clearSelectedTrail(expectedHikeId: HikeId? = null): Boolean
 
     /**
      * Reads the selected trail and writes [transform]'s answer in one step under the store's lock,
@@ -128,10 +129,15 @@ internal class FileWidgetSnapshotStore(
             }
         }
 
-    override suspend fun clearSelectedTrail() = withContext(ioDispatcher) {
+    override suspend fun clearSelectedTrail(expectedHikeId: HikeId?): Boolean = withContext(ioDispatcher) {
         ioMutex.withLock {
-            selectedTrailFile.delete()
-            bumpVersion()
+            if (expectedHikeId != null) {
+                val current = readTextOrNull(selectedTrailFile)?.let(WidgetSnapshotCodec::decodeTrail)
+                if (current?.hikeId != expectedHikeId) return@withLock false
+            }
+            val deleted = selectedTrailFile.delete()
+            if (deleted) bumpVersion()
+            deleted
         }
     }
 

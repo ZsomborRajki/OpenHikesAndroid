@@ -26,8 +26,11 @@ import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.Executor
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -412,6 +415,66 @@ class OfflineMapsViewModelTest {
     }
 
     @Test
+    fun tryAgainStaysDisabledThroughCatalogRefreshEvenWhenTheCountryListCannotRebuild() = runTest {
+        val repo = FakeOfflineCountryRepository(
+            OfflineCountriesState(isAvailable = false, isPrepared = false, holdings = OfflineHoldingsState.UNREADABLE)
+        )
+        val listWork = ArrayDeque<Runnable>()
+        val dispatcher = Executor { listWork.addLast(it) }.asCoroutineDispatcher()
+        val gatedRepo = GatedRefreshRepository(repo)
+        val viewModel = createViewModel(overMap = false, repo = gatedRepo, defaultDispatcher = dispatcher)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            while (listWork.isNotEmpty()) listWork.removeFirst().run()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+
+            // Leave the list dispatcher busy. Until this read finishes, another tap would be ignored.
+            val read = CompletableDeferred<Unit>()
+            repo.startGate = read
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            assertThat(repo.startCount).isEqualTo(2)
+            assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isTrue()
+
+            read.complete(Unit)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isFalse()
+            assertThat(viewModel.uiState.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+
+            val recovery = CompletableDeferred<Unit>()
+            val refresh = CompletableDeferred<Unit>()
+            repo.startGate = recovery
+            gatedRepo.nextRefreshGate = refresh
+            repo.failHoldingsRead = false
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            assertThat(repo.startCount).isEqualTo(3)
+            assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isTrue()
+
+            recovery.complete(Unit)
+            advanceUntilIdle()
+            assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+            assertThat(viewModel.uiState.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            assertThat(viewModel.uiState.value.isRetryingHoldingsRead).isFalse()
+            assertThat(viewModel.uiState.value.isRetryingCatalogRefresh).isTrue()
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            assertThat(repo.refreshCount).isEqualTo(0)
+
+            refresh.complete(Unit)
+            advanceUntilIdle()
+            assertThat(repo.refreshCount).isEqualTo(1)
+            assertThat(viewModel.uiState.value.isRetryingCatalogRefresh).isFalse()
+            while (listWork.isNotEmpty()) listWork.removeFirst().run()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun unreadableHoldingsRetryPreventsDuplicateTapsWhileStartInFlightAndLoadsCatalogWhenOnline() = runTest {
         val repo = FakeOfflineCountryRepository(
             OfflineCountriesState(
@@ -469,7 +532,8 @@ class OfflineMapsViewModelTest {
         tipsRepo: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
         coordinator: MapClaimCoordinator = MapClaimCoordinator(),
         settingsRepo: FakeUserSettingsRepository = FakeUserSettingsRepository(),
-        locationFeed: FakeLocationFeed = FakeLocationFeed()
+        locationFeed: FakeLocationFeed = FakeLocationFeed(),
+        defaultDispatcher: CoroutineDispatcher = mainDispatcherRule.testDispatcher
     ): OfflineMapsViewModel = OfflineMapsViewModel(
         overMap = overMap,
         offlineCountryRepository = repo,
@@ -478,7 +542,7 @@ class OfflineMapsViewModelTest {
         mapClaimCoordinator = coordinator,
         locationFeed = locationFeed,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        defaultDispatcher = defaultDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher)
     )
 

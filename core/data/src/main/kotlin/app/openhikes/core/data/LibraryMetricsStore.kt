@@ -231,9 +231,9 @@ internal class LibraryMetricsStore(
             }
             val route = (parsed as? app.openhikes.core.common.gpx.GpxParseResult.Success)
                 ?.value
-                ?.firstOrNull()
+                ?.firstOrNull { it.hasLine() }
                 ?.route
-            if (route != null && route.size >= 2) return route
+            if (route != null) return route
         }
         return FALLBACK_SEED_ROUTE
     }

@@ -98,7 +98,7 @@ internal class MapHttpResponse(
          * Reads [response]'s headers as MapLibre Native's own loader does (`http::CacheControl::parse`,
          * `http::parseRetryHeaders`): the expiry from `max-age`, else from `Expires`; `must-revalidate`;
          * and when to ask again from `Retry-After` (seconds to wait, or the date to wait until), else
-         * from `x-rate-limit-reset` (the second since the epoch to wait until). For OpenStreetMap
+         * for a 429 from `x-rate-limit-reset` (the second since the epoch to wait until). For OpenStreetMap
          * tiles, [openStreetMapSentAt] lets us count the time a response has already aged.
          */
         fun of(response: Response, now: Instant, openStreetMapSentAt: Instant?): MapHttpResponse {
@@ -113,8 +113,10 @@ internal class MapHttpResponse(
             val retryAfter = if (retryAfterHeader != null) {
                 retryAfterHeader.toLongOrNull()?.let { now + it.seconds }
                     ?: response.headers.getDate("Retry-After")?.toTimeInstant()
-            } else {
+            } else if (response.code == HTTP_TOO_MANY_REQUESTS) {
                 response.header("x-rate-limit-reset")?.trim()?.toLongOrNull()?.let(Instant::fromEpochSeconds)
+            } else {
+                null
             }
             val hasBody = response.code == HTTP_OK || response.code == HTTP_PARTIAL
             return MapHttpResponse(
