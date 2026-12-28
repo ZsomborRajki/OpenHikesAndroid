@@ -3,6 +3,7 @@ package app.openhikes.widget
 import android.appwidget.AppWidgetManager
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -18,6 +19,7 @@ import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -238,6 +240,38 @@ class TrailWidgetConfiguratorTest {
         harness.repository.restoreHikeForTest(restored)
         runCurrent()
         assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo(restored.title)
+    }
+
+    @Test
+    fun pinWaitsForTheLibraryListAtStartupAndAgainAfterAnImport() = runTest {
+        val firstList = CompletableDeferred<Unit>()
+        val importedList = CompletableDeferred<Unit>()
+        val repository = FakeHikeRepository(listOf(previousHike))
+        val harness = createWidgetHarness(
+            repository = repository,
+            installedWidgetPins = { emptySet() },
+            snapshotStore = snapshotStore,
+            coordinatorRepository = object : HikeRepository by repository {
+                override val hikes = repository.hikes.onEach { summaries ->
+                    if (summaries.any { it.id == chosenHike.id }) importedList.await() else firstList.await()
+                }
+            }
+        )
+        val configurator = TrailWidgetConfigurator(harness.coordinator, pins, StandardTestDispatcher(testScheduler))
+        harness.coordinator.start()
+        val atStart = async { configurator.apply(WIDGET_ID, previousHike.id) }
+        runCurrent()
+        assertThat(atStart.isCompleted).isFalse()
+        firstList.complete(Unit)
+        assertThat(atStart.await()).isTrue()
+
+        repository.restoreHikeForTest(chosenHike)
+        val afterImport = async { configurator.apply(WIDGET_ID, chosenHike.id) }
+        runCurrent()
+        assertThat(afterImport.isCompleted).isFalse()
+        importedList.complete(Unit)
+        assertThat(afterImport.await()).isTrue()
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo(chosenHike.title)
     }
 
     @Test

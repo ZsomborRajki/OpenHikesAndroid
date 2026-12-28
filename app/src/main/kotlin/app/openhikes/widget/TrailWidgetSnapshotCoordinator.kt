@@ -197,7 +197,15 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
      * membership as the observers under the store lock, even when the prune found no file.
      */
     internal suspend fun preparePin(hikeId: HikeId): Boolean {
-        val hike = hikeRepository.observeHike(hikeId).first()?.takeUnless { it.isRecording } ?: return false
+        val hike = if (libraryStorage.isDurable()) {
+            // At launch or just after an import, the route can arrive before the list. Keep watching
+            // both until the list catches up or the route disappears while we wait.
+            combine(hikeRepository.observeHike(hikeId), libraryHikeIds) { route, ids ->
+                route?.takeUnless { it.isRecording } to (hikeId in ids)
+            }.first { (route, listed) -> route == null || listed }.first
+        } else {
+            null
+        } ?: return false
         val snapshot = SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = clock.nowEpochMillis())
         // Every widget pinned to this hike shares the file, even if saving this widget’s pin fails.
         return snapshotStore.updatePinnedTrail(hikeId) { current ->
