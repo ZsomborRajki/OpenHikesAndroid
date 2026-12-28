@@ -12,6 +12,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -58,6 +59,41 @@ class TrailWalkAbandonmentTest {
     }
 
     @Test
+    fun aRestartCannotReopenAWalkWhoseAbandonmentWasRefusedBeforeTheDayWasUp() = runTest {
+        val lastMatch = clock.now().toEpochMilli()
+        val walk = TrailWalkRecord(
+            hikeId = hike.id.value,
+            startedAtEpochMillis = lastMatch - 600_000L,
+            lastMatchedAtEpochMillis = lastMatch,
+            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(200.0),
+            routeDistanceMeters = hike.distanceMeters
+        )
+        hikeRepository.seedOpenWalk(walk)
+        inProcess { app ->
+            app.walk.restoreAtLaunch()
+            assertThat(app.isFollowing).isTrue()
+            hikeRepository.refusesEndings = true
+            app.emitCoordinate(checkNotNull(profile.coordinateAt(280.0)), stepMillis = Duration.ofHours(7).toMillis())
+            assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+            assertThat(hikeRepository.savedWalks()).isEmpty()
+            assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single().durableWalkId)
+                .isEqualTo(walk.durableWalkId)
+        }
+
+        hikeRepository.refusesEndings = false
+        inProcess { app ->
+            app.walk.restoreAtLaunch()
+            assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+            assertThat(app.engine.serviceBridge.isRunning).isFalse()
+            assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+            val saved = hikeRepository.savedWalks().single()
+            assertThat(saved.id).isEqualTo(walk.durableWalkId)
+            assertThat(saved.endReason).isEqualTo(TrailWalkEndReason.ABANDONED)
+            assertThat(saved.endedAtEpochMillis).isEqualTo(lastMatch)
+        }
+    }
+
+    @Test
     fun aStalePausedWalkStaysClosedUntilItsAbandonmentCanBeStored() = inApp { app ->
         val lastMatch = clock.now().toEpochMilli() - TrailWalkPolicy.STALE_AT_LAUNCH_AFTER_MILLIS - 1
         val stale = TrailWalkRecord(
@@ -85,7 +121,9 @@ class TrailWalkAbandonmentTest {
         assertThat(controller.startByHand(hike.id)).isTrue()
     }
 
-    private fun inApp(test: suspend (HikeReminderLaunch) -> Unit) = runTest {
+    private fun inApp(test: suspend (HikeReminderLaunch) -> Unit) = runTest { inProcess(test) }
+
+    private suspend fun TestScope.inProcess(test: suspend (HikeReminderLaunch) -> Unit) {
         val app = HikeReminderLaunch(
             dispatcher = UnconfinedTestDispatcher(testScheduler),
             journalDir = tempFolder.newFolder(),

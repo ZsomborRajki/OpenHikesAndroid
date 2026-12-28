@@ -454,7 +454,11 @@ data class TrailWalkRecord(
     fun isAbandoned(nowEpochMillis: Long): Boolean = phase == TrailWalkPhase.FOLLOWING &&
         (nowEpochMillis - lastActivityAtEpochMillis) > TrailWalkPolicy.ABANDON_AFTER_MILLIS
 
-    fun isStaleAtLaunch(nowEpochMillis: Long): Boolean =
+    /**
+     * A following walk may already have ended while its last write was refused. Apply the same
+     * abandonment rule before restoring any service. A hiker's deliberate pause keeps its full day.
+     */
+    fun isStaleAtLaunch(nowEpochMillis: Long): Boolean = isAbandoned(nowEpochMillis) ||
         (nowEpochMillis - lastActivityAtEpochMillis) > TrailWalkPolicy.STALE_AT_LAUNCH_AFTER_MILLIS
 
     fun isAlong(route: List<RouteCoordinate>): Boolean = routeRevision == null || isAlongRevision(routeRevision(route))

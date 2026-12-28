@@ -123,7 +123,11 @@ class TrailWalkModelsTest {
         )
         assertThat(record.activeSeconds(t0 + 60_000L)).isWithin(0.01).of(60.0)
 
+        val cutoff = t0 + TrailWalkPolicy.ABANDON_AFTER_MILLIS
+        assertThat(record.isStaleAtLaunch(cutoff)).isFalse()
+        assertThat(record.isStaleAtLaunch(cutoff + 1L)).isTrue()
         record = record.pausedAt(t0 + 60_000L)
+        assertThat(record.isStaleAtLaunch(cutoff + 1L)).isFalse()
         assertThat(record.phase).isEqualTo(TrailWalkPhase.PAUSED)
         assertThat(record.activeSeconds(t0 + 300_000L)).isWithin(0.01).of(60.0)
         // Paused walks are never abandoned during active session (stale-at-launch handles >24h).
