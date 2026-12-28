@@ -9,6 +9,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingDistanceAccumulator
@@ -31,10 +32,13 @@ import java.time.Instant
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -550,6 +554,50 @@ class DefaultTrailWalkControllerTest {
             )
         }
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+    }
+
+    @Test
+    fun updatingPhotosKeepsTheVisitMarkerAndActiveWalk() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        emitCoordinate(TestFixtures.TRAIL_POINTS.first(), stepMillis = 2_000L)
+        val marker = checkNotNull(controller.progressState.value.followMarkerDistanceMeters)
+        val key = checkNotNull(controller.sessionState.value.activeWalkKey)
+        val visit = checkNotNull(controller.openedTrail.value).visit
+
+        val photo = HikePhoto(id = "summit", hikeId = hike.id, capturedAtEpochMillis = START_TIME_MILLIS)
+        controller.attachForegroundHike(hike.copy(photos = listOf(photo)), profile)
+        assertThat(controller.openedTrail.value?.visit).isEqualTo(visit)
+        assertThat(controller.progressState.value.followMarkerDistanceMeters).isEqualTo(marker)
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+    }
+
+    @Test
+    fun startAfterAnEditUsesTheSavedLineBeforeTheDetailCanAttachItsNewProfile() = runTest {
+        val busy = HoldingDispatcher(StandardTestDispatcher(testScheduler))
+        val controller = createController(busy)
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(hike)
+
+        // Editing leaves the detail attached. Start reaches the engine before the edit callback
+        // runs there, and the detail is still waiting for its read and profile.
+        val edited = hike.copy(route = hike.route.dropLast(1))
+        hikeRepository.replaceHikes(listOf(edited))
+        busy.isHolding = true
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        busy.isHolding = false
+        val started = async { controller.startByHand(hike.id) }
+        runCurrent()
+        assertThat(started.await()).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(edited.route)).isTrue()
+        val key = checkNotNull(controller.sessionState.value.activeWalkKey)
+        busy.release()
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+        assertThat(hikeRepository.savedWalks()).isEmpty()
     }
 
     @Test

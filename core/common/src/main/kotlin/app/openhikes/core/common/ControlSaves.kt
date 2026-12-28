@@ -177,17 +177,18 @@ class ControlSaves<C : Any>(
     private fun finish(control: C, token: Long, enabled: Boolean, outcome: ControlSaveOutcome) {
         state.update { current ->
             val request = current.requests[control]
-            if (request?.token != token) return@update current
+            // A newer tap still owns the switch and any failure, but a completed write has
+            // changed the store and engine even if the next write will try to undo it.
+            if (request?.token != token && outcome != ControlSaveOutcome.SAVED) return@update current
             when (outcome) {
                 ControlSaveOutcome.SAVED -> {
-                    val caughtUp = current.stored[control] == enabled
                     current.copy(
                         stored = current.stored + (control to enabled),
                         lastSave = current.lastSave + (control to token),
-                        requests = if (caughtUp) {
-                            current.requests - control
-                        } else {
-                            current.requests + (control to request.copy(saved = true))
+                        requests = when {
+                            request?.token != token -> current.requests
+                            current.stored[control] == enabled -> current.requests - control
+                            else -> current.requests + (control to request.copy(saved = true))
                         }
                     )
                 }

@@ -123,6 +123,38 @@ class ControlSavesTest {
     }
 
     @Test
+    fun aFailedUndoFallsBackToTheOvertakenSaveBeforeItsFreshReadArrives() = runTest {
+        val readBack = CompletableDeferred<Boolean>()
+        val undo = CompletableDeferred<ControlSaveOutcome>()
+        val saves = ControlSaves(
+            scope = backgroundScope,
+            writers = mapOf<Control, suspend (Boolean) -> ControlSaveOutcome>(
+                Control.FOLLOW to { enabled -> if (enabled) write.await() else undo.await() }
+            )
+        )
+        var reads = 0
+        val values = flow { emit(if (++reads == 1) false else readBack.await()) }
+        backgroundScope.launch { saves.observeStored(Control.FOLLOW, values) }
+        runCurrent()
+        saves.save(Control.FOLLOW, true)
+        runCurrent()
+        saves.save(Control.FOLLOW, false)
+        write.complete(ControlSaveOutcome.SAVED)
+        runCurrent()
+        assertThat(reads).isEqualTo(2)
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isTrue()
+        assertThat(saves.shownValues.first()).containsEntry(Control.FOLLOW, false)
+
+        undo.complete(ControlSaveOutcome.FAILED)
+        runCurrent()
+        assertThat(saves.shownValues.first()).containsEntry(Control.FOLLOW, true)
+        assertThat(saves.failedControls.first()).containsExactly(Control.FOLLOW)
+        readBack.complete(true)
+        runCurrent()
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isTrue()
+    }
+
+    @Test
     fun aFreshReadCanAlreadyHoldAnotherScreensChangeWhenTheWriterFinishes() = runTest {
         val saves = controlSaves()
         val shown = recordShown(saves)

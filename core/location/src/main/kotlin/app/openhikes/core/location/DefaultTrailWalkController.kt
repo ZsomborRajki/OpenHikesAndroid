@@ -272,22 +272,20 @@ internal class DefaultTrailWalkController @Inject constructor(
      * for; see [pendingForegroundChanges].
      */
     private fun applyForegroundChanges() {
-        applicationScope.launch {
-            mutex.withLock {
-                var applied = false
-                while (true) {
-                    when (val change = pendingForegroundChanges.poll() ?: break) {
-                        is ForegroundChange.Attach -> attachLocked(choices.applyTo(change.hike), change.profile)
-                        is ForegroundChange.Detach -> detachLocked(change.hikeId)
-                    }
-                    applied = true
-                }
-                if (applied) {
-                    runtime.syncLocationFeed()
-                    publishFlowsLocked(clock.now().toEpochMilli())
-                }
+        applicationScope.launch { mutex.withLock { applyForegroundChangesLocked() } }
+    }
+
+    private suspend fun applyForegroundChangesLocked() {
+        if (pendingForegroundChanges.isEmpty()) return
+        while (true) {
+            when (val change = pendingForegroundChanges.poll() ?: break) {
+                is ForegroundChange.Attach -> attachLocked(choices.applyTo(change.hike), change.profile)
+                is ForegroundChange.Detach -> detachLocked(change.hikeId)
+                is ForegroundChange.Edited -> routeChangedLocked(change.hikeId, change.route)
             }
         }
+        runtime.syncLocationFeed()
+        publishFlowsLocked(clock.now().toEpochMilli())
     }
 
     private suspend fun attachLocked(hike: Hike, profile: RouteProfile) {
@@ -331,6 +329,9 @@ internal class DefaultTrailWalkController @Inject constructor(
                 publishFlowsLocked(now)
                 return@withLock false
             }
+            // Start may win the lock after the editor closes. A cancelled Start still owes
+            // the foreground changes it took from the application queue.
+            withContext(NonCancellable) { applyForegroundChangesLocked() }
             val hike = resolveHikeLocked(hikeId)
             val profile = hike?.let { resolveProfileLocked(it) }
             val ready = hike != null && profile != null && runtime.canStartByHand(hike)
@@ -678,18 +679,22 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) {
-        applicationScope.launch {
-            mutex.withLock {
-                val now = clock.now().toEpochMilli()
-                if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
-                if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(now)
-                val active = runtime.activeRecord
-                if (active != null && active.hikeId == hikeId.value && !active.isAlong(newRoute)) {
-                    runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
-                    junctionSupport.cancelLocked()
-                }
-                publishFlowsLocked(now)
-            }
+        pendingForegroundChanges.add(ForegroundChange.Edited(hikeId, newRoute))
+        applyForegroundChanges()
+    }
+
+    private suspend fun routeChangedLocked(hikeId: HikeId, newRoute: List<RouteCoordinate>) {
+        // The editor leaves the same detail in the foreground. Until it has measured the saved
+        // line, Start must read from the library. Keep an already updated attachment intact.
+        val foreground = runtime.foregroundHike
+        if (foreground?.id == hikeId && foreground.route != newRoute) detachLocked(hikeId)
+        val now = clock.now().toEpochMilli()
+        if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
+        if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(now)
+        val active = runtime.activeRecord
+        if (active != null && active.hikeId == hikeId.value && !active.isAlong(newRoute)) {
+            runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
+            junctionSupport.cancelLocked()
         }
     }
 
@@ -1202,11 +1207,13 @@ private suspend fun UserSettingsRepository.trySetJunctionWarningsEnabled(enabled
     false
 }
 
-/** A hike screen opening or closing; see `DefaultTrailWalkController.pendingForegroundChanges`. */
+/** A hike screen opening, closing or saving an edit; see `DefaultTrailWalkController.pendingForegroundChanges`. */
 private sealed interface ForegroundChange {
     data class Attach(val hike: Hike, val profile: RouteProfile) : ForegroundChange
 
     data class Detach(val hikeId: HikeId) : ForegroundChange
+
+    data class Edited(val hikeId: HikeId, val route: List<RouteCoordinate>) : ForegroundChange
 }
 
 /** How [DefaultTrailWalkController]'s start of a walk ended. */
