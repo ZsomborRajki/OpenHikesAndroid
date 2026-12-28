@@ -2,6 +2,7 @@ package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Test
@@ -135,6 +136,68 @@ class WalkRecordingSeedTest {
         assertThat(outAndBackSeed.points.all { !it.hasFlag(RecordingPointFlags.RESUMED) }).isTrue()
         val walkedMeters = profile.distances[10] + (profile.distances[10] - profile.distances[4])
         assertThat(replayed(outAndBackSeed.points).distanceMeters).isWithin(1.0).of(walkedMeters)
+    }
+
+    private val splitTrail = RouteProfile.from(
+        listOf(
+            RouteCoordinate(47.000, 12.0),
+            RouteCoordinate(47.002, 12.0),
+            RouteCoordinate(47.020, 12.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(47.026, 12.0)
+        )
+    )
+
+    private fun seedOnSplitTrail(coverage: TrailWalkCoverage): RecordingSeed {
+        val record = TrailWalkRecord(
+            hikeId = "split",
+            startedAtEpochMillis = startMillis,
+            coverage = coverage,
+            lastMatchedAtEpochMillis = startMillis + 420_000L,
+            routeDistanceMeters = splitTrail.totalDistanceMeters
+        )
+        return checkNotNull(RecordingSeed.carrying(record, along = splitTrail))
+    }
+
+    @Test
+    fun nearbyMatchesOnOppositeSidesOfPauseStaySeparateInBothDirections() {
+        val pause = splitTrail.distances[1]
+        val matches = listOf(
+            listOf(0.0, pause - 0.25, pause + 0.25, pause + 150.0),
+            listOf(0.0, pause, pause + 0.25, pause + 150.0),
+            listOf(0.0, pause - 0.25, pause, pause + 150.0)
+        )
+        for (distances in matches + matches.map { it.reversed() }) {
+            val coverage = TrailWalkCoverage()
+                .withRecordedMatch(distances[0])
+                .withRecordedMatch(distances[1])
+                .withBrokenContinuity()
+                .withRecordedMatch(distances[2])
+                .withRecordedMatch(distances[3])
+            val seed = seedOnSplitTrail(coverage)
+            val resumed = seed.points.single { it.hasFlag(RecordingPointFlags.RESUMED) }
+            val pauseEndpoint = if (distances.first() == 0.0) splitTrail.coordinates[2] else splitTrail.coordinates[1]
+            val offset = RouteGeometry.distanceMeters(resumed.coordinate, pauseEndpoint)
+            assertThat(offset).isWithin(0.01).of(abs(distances[2] - pause))
+            assertThat(replayed(seed.points).distanceMeters).isWithin(0.01).of(coverage.walkedMeters)
+
+            val saved = RecordingPreparation.prepare(seed.points, startMillis) as RecordingPreparationResult.Success
+            assertThat(saved.prepared.route.count { it.boundary == RouteBoundary.PAUSED }).isEqualTo(1)
+            assertThat(saved.prepared.routeLengthMeters).isWithin(0.01).of(coverage.walkedMeters)
+        }
+    }
+
+    @Test
+    fun turningAtAPauseOnTheSameSegmentKeepsTheRecordingContinuous() {
+        val pause = splitTrail.distances[1]
+        for (start in listOf(0.0, pause + 200.0)) {
+            val coverage = TrailWalkCoverage()
+                .withRecordedMatch(start)
+                .withRecordedMatch(pause)
+                .withRecordedMatch(start)
+            val seed = seedOnSplitTrail(coverage)
+            assertThat(seed.points.none { it.hasFlag(RecordingPointFlags.RESUMED) }).isTrue()
+            assertThat(replayed(seed.points).distanceMeters).isWithin(0.01).of(coverage.walkedMeters)
+        }
     }
 
     @Test
