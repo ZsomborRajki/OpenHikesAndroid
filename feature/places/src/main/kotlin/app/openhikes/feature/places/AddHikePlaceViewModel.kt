@@ -39,8 +39,10 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -176,7 +178,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      * is over. A hand on the map ends the move as well.
      */
     private val isPinProtected: Boolean
-        get() = gestureAtRecovery == mapCameraTracker.gestureRevision ||
+        get() = mapClaimCoordinator.activeClaim.value?.routeKey != routeKey ||
+            gestureAtRecovery == mapCameraTracker.gestureRevision ||
             !hasSentOpeningMove ||
             (restoredDraft != null && mapClaimCoordinator.pendingCameraCommand.value?.id == openingMoveId)
 
@@ -184,7 +187,12 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         override fun onPlacementCoordinateChanged(coordinate: GeoCoordinate) {
             if (!uiStateFlow.value.canEdit) return
             hasProjectedCoordinate = true
-            if (!isPinProtected) coordinateFlow.value = coordinate
+            if (isPinProtected) return
+            coordinateFlow.value = coordinate
+            if (gestureAtRecovery != null) {
+                gestureAtRecovery = null
+                publishPlacementOverlay()
+            }
         }
     }
 
@@ -240,18 +248,32 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     private fun moveMapToPin() {
         viewModelScope.launch {
-            mapClaimCoordinator.activeClaim.first { it?.routeKey == routeKey }
-            mapClaimCoordinator.requestCameraCommand(
-                routeKey = routeKey,
-                command = MapCameraCommand.MoveTo(
-                    id = openingMoveId,
-                    center = coordinateFlow.value,
-                    // The map restores how far the hiker had zoomed in by itself.
-                    zoom = PLACEMENT_ZOOM.takeIf { restoredDraft == null }
-                )
-            )
-            hasSentOpeningMove = true
+            mapClaimCoordinator.activeClaim
+                .map { it?.routeKey == routeKey }
+                .distinctUntilChanged()
+                .collect { ownsMap ->
+                    if (ownsMap && (!hasSentOpeningMove || gestureAtRecovery != null)) {
+                        requestPinMove()
+                    }
+                }
         }
+    }
+
+    private fun requestPinMove() {
+        // A shared hike may have covered the form during attachment or interrupted its return.
+        // Ignore gestures on that screen and wait for the form to own the camera again.
+        if (mapClaimCoordinator.activeClaim.value?.routeKey != routeKey) return
+        val recovering = gestureAtRecovery != null
+        if (recovering) gestureAtRecovery = mapCameraTracker.gestureRevision
+        mapClaimCoordinator.requestCameraCommand(
+            routeKey = routeKey,
+            command = MapCameraCommand.MoveTo(
+                id = if (recovering) mapClaimCoordinator.nextCommandId() else openingMoveId,
+                center = coordinateFlow.value,
+                zoom = PLACEMENT_ZOOM.takeIf { !recovering && restoredDraft == null }
+            )
+        )
+        hasSentOpeningMove = true
     }
 
     /**
@@ -480,10 +502,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             if (uiStateFlow.value.canEdit) {
                 // Even with the same camera, the sheet or window may have resized under the hidden pin.
                 gestureAtRecovery = mapCameraTracker.gestureRevision
-                mapClaimCoordinator.requestCameraCommand(
-                    routeKey,
-                    MapCameraCommand.MoveTo(id = mapClaimCoordinator.nextCommandId(), center = targetPlace.coordinate)
-                )
+                requestPinMove()
                 publishPlacementOverlay()
             }
         }
@@ -641,7 +660,9 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private fun observeMapCenter() {
         viewModelScope.launch {
             mapCameraTracker.cameraState.drop(1).collect { camera ->
-                if (!hasProjectedCoordinate && !isPinProtected && uiStateFlow.value.canEdit) {
+                // During recovery only a projected gesture can switch the anchored pin back to center.
+                val needsCenter = !hasProjectedCoordinate && gestureAtRecovery == null
+                if (needsCenter && !isPinProtected && uiStateFlow.value.canEdit) {
                     coordinateFlow.value = camera.center
                 }
             }
@@ -649,12 +670,15 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     }
 
     private fun publishPlacementOverlay() {
+        val editable = uiStateFlow.value.canEdit
+        val recovering = gestureAtRecovery != null
         trailPlacesOverlayState.setClaim(
             TrailPlacesClaim(
                 routeKey = routeKey,
                 overlay = MapTrailPlacesOverlay(
                     pins = latestHikePins,
-                    showCenterPlacementPin = uiStateFlow.value.canEdit,
+                    showCenterPlacementPin = editable && !recovering,
+                    placementCoordinate = coordinateFlow.value.takeIf { editable && recovering },
                     placementSymbol = uiStateFlow.value.symbol
                 ),
                 handler = placementInteractionHandler

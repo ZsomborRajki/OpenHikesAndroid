@@ -217,6 +217,58 @@ class AddHikePlaceRestorationTest {
     }
 
     @Test
+    fun locationTrackingAfterRefusalCannotShowACenterPinOverADifferentSpot() = runTest {
+        app.finishCameraMove()
+        hikes.nextPlaceSaveFailure = IOException("Disk full")
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        app.form.onDismissSaveRefusal()
+        app.finishCameraMove()
+
+        // My Location and the zoom buttons animate without a gesture. A panel offsets the projection.
+        app.camera.update(MapCameraState(center = HIKER, zoom = 15.0))
+        advanceUntilIdle()
+        app.panTo(HIKER)
+        app.camera.update(MapCameraState(center = HIKER, zoom = 16.0))
+        advanceUntilIdle()
+        app.panTo(PANNED)
+        assertThat(app.placement.showCenterPlacementPin).isFalse()
+        assertThat(app.placement.placementCoordinate).isEqualTo(INITIAL)
+        assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+
+        app.camera.onUserCameraGesture()
+        app.panTo(HIKER)
+        assertThat(app.placement.showCenterPlacementPin).isTrue()
+        assertThat(app.placement.placementCoordinate).isNull()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().places.single().coordinate).isEqualTo(HIKER)
+    }
+
+    @Test
+    fun attachmentFailureUnderSharedHikeRestoresThePinOnlyWhenBackReturnsToTheForm() = runTest {
+        app.finishCameraMove()
+        app.form.onStageCameraPhoto(CAMERA_JPEG, capturedAtEpochMillis = 30_000L)
+        advanceUntilIdle()
+        hikes.nextPhotoSaveFailure = IOException("Disk full")
+        app.form.onConfirmAdd()
+        app.claims.registerClaim(MapClaim(routeKey = COVERING_SCREEN, depth = 9))
+        advanceUntilIdle()
+        assertThat(app.form.uiState.value.photoAttachFailureCount).isEqualTo(1)
+        assertThat(app.claims.pendingCameraCommand.value).isNull()
+
+        app.camera.onUserCameraGesture()
+        app.panTo(HIKER)
+        app.claims.releaseClaim(COVERING_SCREEN)
+        advanceUntilIdle()
+        val recovery = app.claims.pendingCameraCommand.value as? MapCameraCommand.MoveTo
+        assertThat(recovery?.center).isEqualTo(INITIAL)
+        app.panTo(PANNED)
+        assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+        assertThat(app.placement.placementCoordinate).isEqualTo(INITIAL)
+    }
+
+    @Test
     fun aFormUnderAnotherScreenMovesTheMapOnceThatScreenCloses() = runTest {
         app.finishCameraMove()
         app.panTo(PANNED)
@@ -477,6 +529,7 @@ class AddHikePlaceRestorationTest {
         val camera = MapCameraTracker()
         val photos = PhotoCaptureController()
         private val overlays = TrailPlacesOverlayState()
+        val placement get() = overlays.claims.value.values.single().overlay
         val form = AddHikePlaceViewModel(
             rawHikeId = HIKE_ID.value,
             initialLatitude = INITIAL.latitude,

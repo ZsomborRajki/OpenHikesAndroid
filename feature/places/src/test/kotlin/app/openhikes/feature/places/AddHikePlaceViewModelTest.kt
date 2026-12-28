@@ -233,7 +233,7 @@ class AddHikePlaceViewModelTest {
         assertThat(form.noteDraft.value).isEqualTo("Exposed")
         assertThat(form.coordinate.value).isEqualTo(initial)
         assertThat((coordinator.pendingCameraCommand.value as MapCameraCommand.MoveTo).center).isEqualTo(initial)
-        assertThat(overlay.claims.value.values.single().overlay.showCenterPlacementPin).isTrue()
+        assertThat(overlay.claims.value.values.single().overlay.placementCoordinate).isEqualTo(initial)
 
         // The camera fallback and the projection both report frames during the return.
         form.onDismissSaveRefusal()

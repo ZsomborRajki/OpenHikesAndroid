@@ -721,7 +721,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                         .testTag(OpenHikesTestTags.HIKE_PLACE_PIN)
                 )
             }
-            if (overlay.showCenterPlacementPin) {
+            if (overlay.hasPlacementPin) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
