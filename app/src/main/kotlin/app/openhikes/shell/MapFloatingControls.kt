@@ -20,9 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -398,10 +401,9 @@ private fun BoxScope.MapTopLeadingOverlays(
  * Where the bottom chrome rests: just above the bottom sheet's moving top edge on compact windows,
  * or along the window's bottom edge beside the side panel.
  *
- * [toolbarBottomProvider] reports the secondary toolbar's measured bottom edge, which the trailing
- * buttons must stay below, or `NaN` before it is first placed. Like the sheet offset it is read
- * only while placing, so the toolbar growing (the compass appearing, a larger font in the search
- * bar above it) moves the buttons without recomposing map chrome.
+ * [toolbarBottomProvider] reports the secondary toolbar's measured bottom edge, or `NaN` before
+ * it is first placed. Like the sheet offset it is read during placement and by [wrappedActionCount]
+ * so only a change in wrapping recomposes the bottom chrome.
  */
 @Immutable
 private data class MapBottomDock(
@@ -417,25 +419,47 @@ private data class MapBottomDock(
 
     val isAboveSheet: Boolean
         get() = shellLayout == ShellLayout.BOTTOM_SHEET
+
+    val bottomPadding: Dp
+        get() = if (isAboveSheet) 0.dp else safePadding.calculateBottomPadding() + BottomActionInset
 }
 
-/** Reserve a second column beside the credits only when the walk controls need to wrap. */
+/**
+ * Beside a panel, spill every button that cannot fit below the toolbar into a second column
+ * alongside it. Even Record can need that column with both system bars and the compass showing.
+ * Above a moving sheet only Warnings wraps, and only while a full row is still visible.
+ */
 @Composable
-private fun shouldWrapWarnings(dock: MapBottomDock, hasWarnings: Boolean, isOnHome: Boolean): Boolean {
+private fun wrappedActionCount(
+    dock: MapBottomDock,
+    hasWarnings: Boolean,
+    showsRecord: Boolean,
+    panelFloor: IntState
+): Int {
     val density = LocalDensity.current
-    val wrapWarnings by remember(dock, density, hasWarnings, isOnHome) {
+    if (dock.isAboveSheet && !hasWarnings) return 0
+    val count by remember(dock, density, hasWarnings, showsRecord, panelFloor) {
         derivedStateOf {
-            if (!hasWarnings || !dock.isAboveSheet) return@derivedStateOf false
             with(density) {
-                val floor = (dock.sheetTopOffsetProvider() - BottomDockSheetGap.toPx()).roundToInt()
+                val floor = if (dock.isAboveSheet) {
+                    (dock.sheetTopOffsetProvider() - BottomDockSheetGap.toPx()).roundToInt()
+                } else {
+                    panelFloor.intValue
+                }
                 val available = floor - dock.toolbarBottomProvider() - TopControlsGap.toPx()
-                val step = MapActionSize.roundToPx() + BottomEndStackSpacing.roundToPx()
-                val stack = MapActionSize.roundToPx() + if (isOnHome) 2 * step else step
-                available >= MapActionSize.roundToPx() && available < stack
+                val spacing = BottomEndStackSpacing.roundToPx()
+                val capacity = ((available + spacing) / (MapActionSize.roundToPx() + spacing)).toInt()
+                val actions = 1 + (if (hasWarnings) 1 else 0) + (if (showsRecord) 1 else 0)
+                when {
+                    available.isNaN() -> 0
+                    !dock.isAboveSheet -> actions - capacity.coerceIn(0, actions)
+                    capacity in 1 until actions -> 1
+                    else -> 0
+                }
             }
         }
     }
-    return wrapWarnings
+    return count
 }
 
 /**
@@ -472,8 +496,9 @@ private fun BoxScope.MapBottomChrome(
     val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + BottomActionInset
 
     val hasWarnings = !isRecordingActive && activityChrome.walkSession.junctionWarningsWalk != null
-    val wrapWarnings = shouldWrapWarnings(dock, hasWarnings, isOnHome)
-    val extraClearance = if (wrapWarnings) MapActionSize + BottomEndStackSpacing else 0.dp
+    val panelFloor = remember { mutableIntStateOf(0) }
+    val wrappedCount = wrappedActionCount(dock, hasWarnings, isOnHome && !isRecordingActive, panelFloor)
+    val extraClearance = if (wrappedCount > 0) MapActionSize + BottomEndStackSpacing else 0.dp
     MapBottomDockBox(
         dock = dock,
         startPadding = dock.startPadding,
@@ -495,11 +520,6 @@ private fun BoxScope.MapBottomChrome(
             )
         }
     }
-    val trailingBottomPadding = if (dock.isAboveSheet) {
-        0.dp
-    } else {
-        dock.safePadding.calculateBottomPadding() + BottomActionInset
-    }
     AnimatedVisibility(
         visible = !isChromeHidden,
         enter = fadeIn(),
@@ -507,7 +527,7 @@ private fun BoxScope.MapBottomChrome(
         modifier = Modifier.matchParentSize()
     ) {
         MapTrailingActions(
-            wrapWarnings = wrapWarnings,
+            wrappedCount = wrappedCount,
             dock = dock,
             isOnHome = isOnHome,
             isRecordingActive = isRecordingActive,
@@ -516,7 +536,8 @@ private fun BoxScope.MapBottomChrome(
             onOpenRecording = onOpenRecording,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(end = endPadding, bottom = trailingBottomPadding)
+                .padding(end = endPadding, bottom = dock.bottomPadding)
+                .onSizeChanged { panelFloor.intValue = it.height }
         )
     }
 }
@@ -582,13 +603,12 @@ private fun MapJunctionWarnings(activityChrome: MapActivityChromeState, isRecord
 }
 
 /**
- * Fill the trailing edge from the bottom up, leaving the top buttons out as the gap between
- * the sheet and toolbar shrinks. Reading the moving edges during placement keeps a sheet drag
- * from recomposing the map controls.
+ * Stack [wrappedCount] actions beside the toolbar and the rest below it, both from the bottom
+ * up. As the sheet rises, leave out any buttons below the toolbar that it covers.
  */
 @Composable
 private fun MapTrailingActions(
-    wrapWarnings: Boolean,
+    wrappedCount: Int,
     dock: MapBottomDock,
     isOnHome: Boolean,
     isRecordingActive: Boolean,
@@ -626,14 +646,17 @@ private fun MapTrailingActions(
             val toolbarBottomPx = dock.toolbarBottomProvider()
             val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + toolbarGapPx
             var bottomPx = floorPx.roundToInt()
-            if (wrapWarnings) {
-                val warnings = buttons.last()
-                warnings.placeRelative(
-                    x = constraints.maxWidth - buttons.first().width - spacingPx - warnings.width,
-                    y = bottomPx - warnings.height
+            val stackSize = buttons.size - wrappedCount
+            var wrappedBottomPx = bottomPx
+            for (index in stackSize until buttons.size) {
+                val button = buttons[index]
+                wrappedBottomPx -= button.height
+                button.placeRelative(
+                    x = constraints.maxWidth - buttons.first().width - spacingPx - button.width,
+                    y = wrappedBottomPx
                 )
+                wrappedBottomPx -= spacingPx
             }
-            val stackSize = if (wrapWarnings) buttons.lastIndex else buttons.size
             for (index in 0 until stackSize) {
                 val button = buttons[index]
                 bottomPx -= button.height
@@ -670,7 +693,7 @@ private fun MapBottomDockBox(
             modifier = modifier.padding(
                 start = startPadding,
                 end = endPadding,
-                bottom = dock.safePadding.calculateBottomPadding() + BottomActionInset
+                bottom = dock.bottomPadding
             )
         ) { content() }
     }
