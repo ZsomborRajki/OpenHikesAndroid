@@ -92,7 +92,12 @@ class HealthConnectJourneyTest {
             recordAndSaveHike()
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { healthConnect.sessions.value.size == 1 }
             val stored = healthConnect.sessions.value.values.single()
-            assertThat(stored.types).containsExactlyElementsIn(HealthConnectDataType.entries)
+            // Both fixes are at the same height, so the session has no standalone climb.
+            assertThat(stored.types).containsExactly(
+                HealthConnectDataType.EXERCISE,
+                HealthConnectDataType.EXERCISE_ROUTE,
+                HealthConnectDataType.DISTANCE
+            )
             assertThat(stored.session.route).hasSize(2)
             assertThat(stored.session.distanceMeters).isGreaterThan(0.0)
 

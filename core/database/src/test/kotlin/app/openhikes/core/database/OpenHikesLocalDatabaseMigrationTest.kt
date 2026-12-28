@@ -173,6 +173,38 @@ class OpenHikesLocalDatabaseMigrationTest {
         migrated.close()
     }
 
+    @Test
+    fun legacyFilingsKeepPossibleCleanupTargetsWithoutSchedulingSettledHikes() {
+        val name = "health-filings.db"
+        helper.createDatabase(name, OpenHikesMigrations.LOCAL_PENDING_CHECKPOINTS_VERSION).apply {
+            execSQL("INSERT INTO health_connect_export VALUES ('asked', 1, 1, 1), ('new', 2, 1, 0), ('done', 3, 0, 1)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.local.toTypedArray()
+        )
+        migrated.query(
+            "SELECT possible_records, pending_records, is_owed, confirmed_records " +
+                "FROM health_connect_export ORDER BY version"
+        ).use {
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getInt(0)).isEqualTo(15)
+            assertThat(it.isNull(1)).isTrue()
+            assertThat(it.getInt(2)).isEqualTo(1)
+            assertThat(it.getInt(3)).isEqualTo(0)
+            assertThat(it.moveToNext()).isTrue()
+            assertThat(it.getInt(0)).isEqualTo(0)
+            assertThat(it.isNull(1)).isTrue()
+            assertThat(it.moveToNext()).isTrue()
+            assertThat(it.getInt(0)).isEqualTo(15)
+            assertThat(it.getInt(2)).isEqualTo(0)
+        }
+        migrated.close()
+    }
+
     /** The version and identity hash Room writes into a database this build creates. */
     private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build()
@@ -196,7 +228,8 @@ class OpenHikesLocalDatabaseMigrationTest {
             4 to "eb75a437ae0b0135c16e1e377623a933",
             5 to "f1e7a84707bbb429aa2cc2d79dbf6c59",
             6 to "c9e7e783ec9823671f54d66c73111e31",
-            7 to "6c12a7b5838239d99b6f6b958a96e223"
+            7 to "6c12a7b5838239d99b6f6b958a96e223",
+            8 to "666e6106976ba1ab40138b7b3dc8282a"
         )
     }
 }

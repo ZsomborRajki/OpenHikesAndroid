@@ -84,6 +84,23 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
 
         settleColdRecoveryIfNeeded()
+        // Retry Save only opens the failed session the tile showed, even after an unlock.
+        if (presentedControlState == HikeRecordingControlState.SAVE_FAILED) {
+            val recording = recordingController.state.value
+            return if (presentedSessionId != null && recording.needsSaveRetry(presentedSessionId)) {
+                QuickSettingsToggleOutcome.NeedsSaveRetry(presentedSessionId)
+            } else {
+                QuickSettingsToggleOutcome.RecordingChanged
+            }
+        }
+        return toggleStartOrStop(presentedControlState, tapPresentedAsStop, stopTarget)
+    }
+
+    private suspend fun toggleStartOrStop(
+        presentedControlState: HikeRecordingControlState?,
+        tapPresentedAsStop: Boolean,
+        stopTarget: String?
+    ): QuickSettingsToggleOutcome {
         val state = recordingController.state.value
         // A Start drawn before unlock or recovery cannot authorize stopping a newly live session.
         if (presentedControlState == HikeRecordingControlState.IDLE && state.sessionId != null) {
@@ -141,7 +158,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
                 stopActiveRecording(expectedSessionId = sessionId)
             }
             sessionId == null -> handleInactiveToggle(tapPresentedAsStop, presentedSessionId, state)
-            else -> QuickSettingsToggleOutcome.NeedsSaveRetry
+            else -> QuickSettingsToggleOutcome.NeedsSaveRetry(sessionId)
         }
     }
 
@@ -242,11 +259,12 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.NeedsDiscardRetry
             is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
                 RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
-                RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+                RecordingStopStep.CONFIRM_DISCARD ->
+                    QuickSettingsToggleOutcome.NeedsDiscardConfirmation(decision.sessionId)
                 RecordingStopStep.END_EMPTY -> QuickSettingsToggleOutcome.BusyFinishing
             }
         }
-        RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+        RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation(decision.sessionId)
     }
 
     /**
@@ -263,14 +281,10 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         onFailure = { error ->
             when {
                 error is RecordingKeptException -> QuickSettingsToggleOutcome.StoppedKept
-                needsSaveRetry(sessionId) -> QuickSettingsToggleOutcome.NeedsSaveRetry
+                recordingController.state.value.needsSaveRetry(sessionId) ->
+                    QuickSettingsToggleOutcome.NeedsSaveRetry(sessionId)
                 else -> QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
             }
         }
     )
-
-    private fun needsSaveRetry(sessionId: String): Boolean {
-        val state = recordingController.state.value
-        return state.phase == RecordingPhase.FAILED && state.canRetrySave && state.sessionId == sessionId
-    }
 }

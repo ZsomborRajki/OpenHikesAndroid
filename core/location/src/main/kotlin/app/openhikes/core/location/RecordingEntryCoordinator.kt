@@ -16,20 +16,18 @@ import kotlinx.coroutines.flow.asStateFlow
  * screen does; otherwise they start the recorder themselves. Whoever leaves one whose screen may never
  * come takes it back ([withdrawAutoStart]), or a link that opens the screen later would start it.
  *
- * Two kinds of Stop arrive here. [requestStopPrompt] comes from a trusted surface (the Quick
- * Settings tile) and behaves exactly like the screen's own Stop button, ending a recording with
- * nothing in it at once. [requestStopQuestion] comes from an exported `openhikes://` link that any
- * app can send, so it only ever puts Stop's question on screen: a recording with nothing to ask
- * about is left running for the hiker to stop by hand.
+ * Both Stop requests only ask a question. The tile's [requestStopPrompt] names the recording
+ * that needed confirmation, even if another starts before the screen opens. An exported
+ * `openhikes://` link's [requestStopQuestion] asks about the current recording.
  */
 @Singleton
 class RecordingEntryCoordinator @Inject constructor() {
     private val pendingAutoStartState = MutableStateFlow(false)
-    private val pendingStopPromptState = MutableStateFlow(false)
+    private val pendingStopPromptState = MutableStateFlow<String?>(null)
     private val pendingStopQuestionState = MutableStateFlow(false)
 
     val pendingAutoStart: StateFlow<Boolean> = pendingAutoStartState.asStateFlow()
-    val pendingStopPrompt: StateFlow<Boolean> = pendingStopPromptState.asStateFlow()
+    val pendingStopPrompt: StateFlow<String?> = pendingStopPromptState.asStateFlow()
     val pendingStopQuestion: StateFlow<Boolean> = pendingStopQuestionState.asStateFlow()
 
     @Volatile
@@ -55,17 +53,11 @@ class RecordingEntryCoordinator @Inject constructor() {
         if (pendingAutoStartRequest === request) consumeAutoStartRequest()
     }
 
-    fun requestStopPrompt() {
-        pendingStopPromptState.value = true
+    fun requestStopPrompt(sessionId: String) {
+        pendingStopPromptState.value = sessionId
     }
 
-    fun consumeStopPrompt(): Boolean {
-        val current = pendingStopPromptState.value
-        if (current) {
-            pendingStopPromptState.value = false
-        }
-        return current
-    }
+    fun consumeStopPrompt(sessionId: String): Boolean = pendingStopPromptState.compareAndSet(sessionId, null)
 
     fun requestStopQuestion() {
         pendingStopQuestionState.value = true

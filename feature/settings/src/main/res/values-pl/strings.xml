@@ -165,13 +165,14 @@
         <item quantity="other">%d zdjęcia w tej kopii zapasowej nie było prawidłowym obrazem.</item>
     </plurals>
     <string name="settings_restore_photos_incomplete_guidance">Szczegóły wędrówek i miejsca zdjęć zostały zapisane bez tych plików obrazów. Zanim wymienisz stary telefon, skopiuj z niego brakujące lub nieczytelne zdjęcia — ponowne przywracanie pomija wędrówki już obecne na tym telefonie, dopóki ich najpierw nie usuniesz.</string>
-    <string name="settings_backup_error_write">Nie udało się zapisać kopii zapasowej. Upewnij się, że w wybranym miejscu jest wolne miejsce, i spróbuj ponownie.</string>
+    <string name="settings_backup_error_write">Nie udało się zapisać kopii zapasowej. Upewnij się, że jest wystarczająco dużo miejsca, i spróbuj zapisać kopię w nowym pliku.</string>
     <string name="settings_backup_error_too_large">Twoja biblioteka jest za duża, aby utworzyć kopię zapasową w jednym pliku. Zapisz pojedyncze wędrówki z ich stron lub usuń niepotrzebne i spróbuj ponownie.</string>
     <string name="settings_backup_error_unreadable_route">Nie udało się utworzyć kopii zapasowej biblioteki, ponieważ jedna z zapisanych wędrówek, „%1$s”, ma uszkodzoną trasę. Zapisane wędrówki pozostały nietknięte. Zapisz sprawne wędrówki z ich stron lub usuń uszkodzoną wędrówkę i spróbuj ponownie.</string>
     <string name="settings_backup_error_no_file_picker">Nie udało się otworzyć selektora plików. Może być wyłączony na tym telefonie. Nie utworzono kopii zapasowej.</string>
     <string name="settings_restore_error_not_backup">Ten plik nie jest kopią zapasową biblioteki OpenHikes.</string>
     <string name="settings_restore_error_newer">Ta kopia pochodzi z nowszej wersji OpenHikes. Zaktualizuj aplikację i spróbuj ponownie.</string>
-    <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>
+    <string name="settings_restore_error_too_large">Ta kopia zapasowa przekracza limity przywracania w aplikacji OpenHikes. Zachowaj oryginalny plik i spróbuj użyć mniejszej, zgodnej kopii zapasowej.</string>
+    <string name="settings_restore_error_space">W telefonie jest za mało miejsca, aby przywrócić kopię zapasową. Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
     <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
     <string name="settings_restore_error_no_file_picker">Nie udało się otworzyć selektora plików. Może być wyłączony na tym telefonie. Nic nie zostało przywrócone.</string>

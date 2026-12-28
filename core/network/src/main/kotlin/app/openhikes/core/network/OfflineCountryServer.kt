@@ -314,9 +314,9 @@ private fun InputStream.readOrConnectionError(buffer: ByteArray, length: Int): I
 }
 
 /**
- * Delegates offline country requests to deterministic bundled fixtures when a debug launch
- * specifies an [OfflineCountriesLaunchScenarios] name (refusing the catalog under `"refused"` and
- * `"no_signal"`), and to [HttpOfflineCountryServer] in production.
+ * UI tests get the bundled catalog even when they open Offline Maps without naming a scenario.
+ * The catalog has its own HTTP client, so simulating offline tiles alone would still reach the server.
+ * Explicit [OfflineCountriesLaunchScenarios] take precedence. Production uses [HttpOfflineCountryServer].
  */
 @Singleton
 internal class LaunchAwareOfflineCountryServer @Inject constructor(
@@ -327,7 +327,8 @@ internal class LaunchAwareOfflineCountryServer @Inject constructor(
     override suspend fun fetchManifest(): OfflineCountryManifest = when (currentScenario()) {
         SCENARIO_SEEDED, SCENARIO_DOWNLOADED -> withContext(ioDispatcher) { loadSeededManifest() }
         SCENARIO_REFUSED, SCENARIO_NO_SIGNAL -> throw IOException("Simulated refused offline country catalog")
-        else -> httpServer.fetchManifest()
+        null -> httpServer.fetchManifest()
+        else -> throw IOException("Unknown offline country scenario")
     }
 
     override fun fileUrl(file: OfflineCountryFile): String {
@@ -360,7 +361,10 @@ internal class LaunchAwareOfflineCountryServer @Inject constructor(
         )
     }
 
-    private fun currentScenario(): String? = launchConfigHolder.current.value.offlineCountriesScenarioName
+    private fun currentScenario(): String? {
+        val config = launchConfigHolder.current.value
+        return config.offlineCountriesScenarioName ?: SCENARIO_SEEDED.takeIf { config.isUiTesting }
+    }
 
     private fun loadSeededManifest(): OfflineCountryManifest {
         val stream = LaunchAwareOfflineCountryServer::class.java

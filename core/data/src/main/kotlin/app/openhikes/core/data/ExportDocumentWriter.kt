@@ -35,6 +35,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class DocumentStillOpenException(message: String) : IOException(message)
 
+/** The provider may have replaced the document before or during a write. Leave it untouched. */
+internal class UnverifiedDocumentException(cause: IOException) : IOException(cause)
+
 /**
  * Writes a document picked with CreateDocument, replacing its contents on a successful open. The one
  * place that opens, closes, and deletes such a document: an export goes through [write], and a
@@ -100,58 +103,72 @@ internal class ExportDocumentWriter(
      * earlier write holds the document, and once this one's provider takes too long.
      *
      * A provider may implement plain "w" without truncating the old contents, so that mode is tried
-     * only when [orWithoutTruncating] allows it, after the provider refused the other.
+     * only for a backup whose provider reported zero bytes ([documentListedEmpty]). The listing
+     * and even the read before opening may be stale. Require a seekable, empty output descriptor
+     * before handing it to the writer, then check its exact length after sync. Otherwise an older
+     * ZIP directory and its hikes could survive a shorter write.
      */
     suspend fun <T> replace(
         uriString: String,
-        orWithoutTruncating: Boolean = false,
+        documentListedEmpty: Boolean = false,
+        onCleanupAllowed: (Boolean) -> Unit = {},
         block: suspend (OutputStream) -> T
     ): T = withContext(ioDispatcher) {
         val uri = uriString.toUri()
         if (!held.add(uri)) throw DocumentStillOpenException("An earlier write still holds the document")
-        val document = try {
-            openToReplace(uri, orWithoutTruncating)
+        val output = try {
+            // A listing and a read may both come from a stale empty view. If the provider refuses
+            // to open the destination we have no evidence that the file at the URI is ours.
+            onCleanupAllowed(false)
+            openToReplace(uri, documentListedEmpty)
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
             held -= uri
             throw failure
         }
         val result = try {
-            val output = ProviderOutputStream(document)
+            output.checkLength()
+            // A plain provider may return our own bytes from its cache after the URI was
+            // replaced. Reading them back checks a successful write, never ownership for deletion.
+            if (!output.verifyContents) onCleanupAllowed(true)
             block(output).also { output.flush() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
-            closing(uri, document).use { throw failure }
+            releasing(uri).use { closing(output).use { throw failure } }
         }
-        storeAndClose(uri, document)
+        finish(uri, output)
         result
     }
 
     /**
-     * Waits until what was written to [document] is stored, as far as its provider lets the app find
-     * out, and closes it. Android takes what is written to a file before it has found room for it, and
-     * tells only an app that asks for a sync that there was none.
+     * Syncs and closes [output] and verifies successful plain writes at the URI.
+     * Android takes what is written to a file before it has found room for it, and tells only
+     * an app that asks for a sync that there was none.
      *
      * A provider may never answer, and nothing ends a thread that waits for it. So the sync has one
      * of its own, which also closes the document, since closing waits for a sync under way. After
      * [SYNC_LIMIT] the document counts as failed, and that thread is left to come back on its own.
      * Whoever cancels waits too, as for a write: the document is closed before it is deleted.
      */
-    private suspend fun storeAndClose(uri: Uri, document: OutputStream): Unit = withContext(NonCancellable) {
+    private suspend fun finish(uri: Uri, output: ProviderOutputStream) = withContext(NonCancellable) {
         withTimeoutOrNull(SYNC_LIMIT) {
             suspendCancellableCoroutine<Unit> { waiting ->
                 storing.execute {
-                    waiting.resumeWith(runCatching { closing(uri, document).use { sync(document) } })
+                    waiting.resumeWith(runCatching { store(uri, output) })
                 }
             }
         } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
     }
 
-    private fun closing(uri: Uri, document: OutputStream) = Closeable {
-        try {
-            askProvider { document.close() }
-        } finally {
-            held -= uri
+    private fun store(uri: Uri, output: ProviderOutputStream) = releasing(uri).use {
+        closing(output).use {
+            sync(output.document)
+            output.checkLength()
         }
+        output.checkPublished { context.contentResolver.openInputStream(uri) }
     }
+
+    private fun releasing(uri: Uri) = Closeable { held -= uri }
+
+    private fun closing(output: ProviderOutputStream) = Closeable(output::closeDocument)
 
     /** `Os.fsync` and not `FileDescriptor.sync`, whose exception does not say what went wrong. */
     private fun sync(document: OutputStream) {
@@ -172,10 +189,11 @@ internal class ExportDocumentWriter(
         deleteEmptyDocument(uriString.toUri())
     }
 
-    private fun openToReplace(uri: Uri, orWithoutTruncating: Boolean): OutputStream = try {
-        open(uri, "wt")
+    private fun openToReplace(uri: Uri, documentListedEmpty: Boolean): ProviderOutputStream = try {
+        ProviderOutputStream(open(uri, "wt"), verifyContents = false)
     } catch (refused: IOException) {
-        if (orWithoutTruncating) open(uri, "w") else throw refused
+        if (!documentListedEmpty || !isEmptyDocument(uri)) throw refused
+        ProviderOutputStream(open(uri, "w"), verifyContents = true)
     }
 
     private fun open(uri: Uri, mode: String): OutputStream =
@@ -183,11 +201,11 @@ internal class ExportDocumentWriter(
             ?: throw IOException("Unable to open the document for writing")
 
     private fun deleteEmptyDocument(uri: Uri) {
-        if (uri in held) return
-        val empty = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.read() == -1 }
-        }.getOrNull() == true
-        if (empty) delete(uri)
+        if (uri !in held && runCatching { isEmptyDocument(uri) }.getOrDefault(false)) delete(uri)
+    }
+
+    private fun isEmptyDocument(uri: Uri): Boolean = askProvider {
+        context.contentResolver.openInputStream(uri)?.use { it.read() == -1 } == true
     }
 
     private fun delete(uri: Uri) {

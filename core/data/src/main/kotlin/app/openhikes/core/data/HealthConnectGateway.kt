@@ -48,6 +48,7 @@ interface HealthConnectGateway {
     /**
      * Writes [session] as one hiking session, with whichever of its route, distance, and climb
      * [types] allows, replacing whatever an older [version] of the same hike wrote.
+     * Without exercise in [types], replace only metrics of an already written session.
      */
     suspend fun writeHikeSession(
         session: HikeHealthSession,
@@ -55,6 +56,10 @@ interface HealthConnectGateway {
         types: Set<HealthConnectDataType>
     ): HealthConnectOutcome
 
-    /** Removes every record a write for [hikeId] saved, of the kinds [types] allows. */
-    suspend fun deleteHikeSession(hikeId: HikeId, types: Set<HealthConnectDataType>): HealthConnectOutcome
+    /** Reports each successful removal even if another record in the same request fails. */
+    suspend fun deleteHikeSession(
+        hikeId: HikeId,
+        types: Set<HealthConnectDataType>,
+        onRemoved: suspend (HealthConnectDataType) -> Unit = {}
+    ): HealthConnectOutcome
 }
