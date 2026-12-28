@@ -90,6 +90,7 @@ class GpxExporterTest {
             coordinate = GeoCoordinate(47.7185, 12.8318),
             importedAuthorName = byline
         )
+        val custom = HikePhotoLicense(name = "Club license · License: Members only", sourceUrl = "")
         val photos = listOf(
             photo,
             photo.copy(id = "licensed", capturedAtEpochMillis = sample.dateEpochMillis + 1_000L, license = license),
@@ -98,15 +99,17 @@ class GpxExporterTest {
                 capturedAtEpochMillis = sample.dateEpochMillis + 2_000L,
                 importedAuthorName = null,
                 license = license
-            )
+            ),
+            photo.copy(id = "custom", capturedAtEpochMillis = sample.dateEpochMillis + 3_000L, license = custom)
         )
         val xml = GpxExporter.exportXml(sample.copy(photos = photos))
         val track = (GpxParser.parseSingle(xml.encodeToByteArray()) as GpxParseResult.Success).value
 
         assertThat(track.photos.map { it.authorName to it.licenseName })
-            .containsExactly(byline to null, byline to license.name, null to license.name).inOrder()
+            .containsExactly(byline to null, byline to license.name, null to license.name, byline to custom.name)
+            .inOrder()
         assertThat(track.photos.map { it.sourceUrl })
-            .containsExactly(null, license.sourceUrl, license.sourceUrl).inOrder()
+            .containsExactly(null, license.sourceUrl, license.sourceUrl, null).inOrder()
     }
 
     @Test
@@ -115,6 +118,9 @@ class GpxExporterTest {
         val authors = listOf(
             "Ridge Club · CC BY Policy Team",
             "Ridge Club · CC0",
+            "Ridge Club · GFDL 1.3",
+            "Ridge Club · License: Policy Team",
+            "Ridge Club · CC BY-NC-SA 3.0 IGO",
             "Ridge Club · CC BY-SA 4.0",
             "Ridge Club · All rights reserved"
         )
@@ -137,7 +143,7 @@ class GpxExporterTest {
     @Test
     fun legacyBylinesNeedACompleteLicenseOrACommonsFilePage() {
         val unrelated = "https://example.org/wiki/File:Team.jpg"
-        for (suffix in listOf("Photo Team", "CC BY Policy Team", "Public domain group", "CC0 Club")) {
+        for (suffix in listOf("Photo Team", "CC BY Policy Team", "Public domain group", "CC0 Club", "GFDL Team")) {
             val author = "Ridge Club · $suffix"
             val photo = legacyPhoto(author, unrelated)
             assertThat(photo.authorName).isEqualTo(author)
@@ -155,7 +161,21 @@ class GpxExporterTest {
 
     @Test
     fun legacyRestrictionsWithoutSourceLinksStillPreventUncreditedRestore() {
-        for (label in listOf("CC BY-NC 4.0", "CC BY-ND 3.0", "CC BY-NC-ND 4.0", "All rights reserved")) {
+        val restricted = listOf(
+            "CC BY-NC-SA 3.0 IGO",
+            "CC BY-NC 4.0",
+            "CC BY-ND 3.0",
+            "CC BY-NC-ND 4.0",
+            "CC BY-NC 2.5 AU",
+            "CC BY-NC-ND 2.1 JP",
+            "CC BY-NC-SA 2.0 Scotland",
+            "GFDL",
+            "GFDL 1.2",
+            "GFDL 1.3 or later",
+            "GFDL-1.2-only",
+            "All rights reserved"
+        )
+        for (label in restricted) {
             val photo = legacyPhoto("Ridge Club · Photo Team · $label")
             assertThat(photo.authorName).isEqualTo("Ridge Club · Photo Team")
             assertThat(photo.licenseName).isEqualTo(label)

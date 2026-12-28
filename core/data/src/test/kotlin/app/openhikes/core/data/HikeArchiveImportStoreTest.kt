@@ -525,17 +525,19 @@ class HikeArchiveImportStoreTest {
     fun aRestrictedLegacyWaypointKeepsItsMarkerWithoutRestoringThePhotoAsPersonal() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
-        val restricted = rewriteGpx(archive.bytes) { gpx ->
-            val description = "<desc>Photo by Ridge Club · All rights reserved</desc>"
-            gpx.replace("<name>Photo</name>", "<name>Photo</name>$description")
+        for (label in listOf("CC BY-NC-SA 3.0 IGO", "GFDL", "GFDL 1.2", "All rights reserved")) {
+            val restricted = rewriteGpx(archive.bytes) { gpx ->
+                val description = "<desc>Photo by Ridge Club · $label</desc>"
+                gpx.replace("<name>Photo</name>", "<name>Photo</name>$description")
+            }
+            val target = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = restricted)))
+            val result = target.repo.importGpxUri(ARCHIVE_URI)
+            val marker = target.singleRestoredHike(result).photos.single()
+            assertThat((result as GpxImportResult.Success).photosLeftOut).isEqualTo(1)
+            assertThat(marker.isPlaceOnly).isTrue()
+            assertThat(marker.importedAuthorName).isEqualTo("Ridge Club")
+            assertThat(target.repo.readPhotoBytes(marker)).isNull()
         }
-        val target = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = restricted)))
-        val result = target.repo.importGpxUri(ARCHIVE_URI)
-        val marker = target.singleRestoredHike(result).photos.single()
-        assertThat((result as GpxImportResult.Success).photosLeftOut).isEqualTo(1)
-        assertThat(marker.isPlaceOnly).isTrue()
-        assertThat(marker.importedAuthorName).isEqualTo("Ridge Club")
-        assertThat(target.repo.readPhotoBytes(marker)).isNull()
     }
 
     @Test
