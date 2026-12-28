@@ -33,3 +33,11 @@ class CheckMediaPermissionsTest(unittest.TestCase):
         self.assertEqual(len(report.failures), 1)
         self.assertIn(broad, report.failures[0])
         self.assertIn(selected, report.failures[0])
+
+    def test_audio_or_media_management_alone_fails_from_either_manifest_tag(self):
+        for permission in ("android.permission.READ_MEDIA_AUDIO", "android.permission.MANAGE_MEDIA"):
+            for tag in ("uses-permission", "uses-permission-sdk-23"):
+                with self.subTest(permission=permission, tag=tag):
+                    report = self.check(f'<{tag} android:name="{permission}" />')
+                    self.assertEqual(len(report.failures), 1)
+                    self.assertIn(permission, report.failures[0])

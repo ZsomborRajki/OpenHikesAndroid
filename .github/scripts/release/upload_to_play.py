@@ -91,6 +91,28 @@ class Failed(Exception):
         self.state = state
 
 
+def _reject_constant(_value):
+    # Python otherwise accepts NaN and infinities as JSON numbers.
+    raise ValueError("Invalid JSON constant")
+
+
+def _unique_object(pairs):
+    # A second releases field must never hide an earlier one from the rollback check.
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return result
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    # A redirected commit can become a GET of the uncommitted edit, with the same id.
+    # Let urllib report the original status without interpreting its Location.
+    def http_error_302(self, req, fp, code, msg, headers):
+        raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 class Play:
     def __init__(self, root, token, package, retry_base_seconds=2.0, sleep=time.sleep):
         self.root = root.rstrip("/")
@@ -98,6 +120,7 @@ class Play:
         self.package = package
         self.retry_base_seconds = retry_base_seconds
         self.sleep = sleep
+        self.opener = urllib.request.build_opener(_NoRedirects)
 
     def scrub(self, text):
         return text.replace(self.token, "***") if self.token else text
@@ -139,7 +162,7 @@ class Play:
         call = f"{method} {path}"
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with self.opener.open(request, timeout=timeout) as response:
                 status = response.status
                 content_type = response.headers.get("Content-Type", "")
                 payload = response.read()
@@ -154,16 +177,19 @@ class Play:
         finally:
             if handle is not None:
                 handle.close()
-        if not payload.strip():
+        # A pending operation (202) can already carry the right track or edit id.
+        if (method in ("GET", "PUT") or path.endswith(":commit")) and status != 200:
+            raise PlayError(f"{call} answered {status} instead of 200.")
+        if method == "DELETE" and not payload:
             return {}
-        if "json" not in content_type.lower():
+        if content_type.partition(";")[0].strip().lower() != "application/json":
             raise PlayError(
-                f"{call} answered {status} with {content_type or 'no content type'} ({len(payload)} bytes), "
+                f"{call} answered {status} with {self.scrub(content_type) or 'no content type'} ({len(payload)} bytes), "
                 "not the JSON Play's API returns, so it was likely not Play that answered."
             )
         try:
-            answer = json.loads(payload)
-        except ValueError:
+            answer = json.loads(payload, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
+        except (ValueError, RecursionError):
             raise PlayError(f"{call} answered {status} with a body that is not valid JSON ({len(payload)} bytes).") from None
         if not isinstance(answer, dict):
             raise PlayError(f"{call} answered {status} with JSON that is not an object.")
@@ -182,7 +208,7 @@ class Play:
                 detail = str(problem.get("message", ""))
                 reason = ",".join(str(item.get("reason", "")) for item in problem.get("errors", []) if item.get("reason"))
                 reason = reason or str(problem.get("status", ""))
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, TypeError, RecursionError):
                 detail = ""
         if not detail:
             detail = f"{content_type or 'no content type'}, {len(raw)} bytes"
@@ -194,7 +220,7 @@ class Play:
 
     def open_edit(self):
         edit = self._request("POST", "/edits", body={}).get("id")
-        if not isinstance(edit, str) or not edit:
+        if not isinstance(edit, str) or not edit.strip():
             raise PlayError("POST /edits answered without an edit id.")
         return edit
 
@@ -214,19 +240,27 @@ class Play:
         )
 
     def track(self, edit, track):
-        return self._request("GET", f"/edits/{edit}/tracks/{urllib.parse.quote(track, safe='')}")
+        return self._track_request("GET", edit, track)
 
     def update_track(self, edit, track, releases):
-        self._request(
-            "PUT",
-            f"/edits/{edit}/tracks/{urllib.parse.quote(track, safe='')}",
-            body={"track": track, "releases": releases},
-        )
+        body = {"track": track, "releases": releases}
+        answer = self._track_request("PUT", edit, track, body)
+        if version_codes(answer) != version_codes(body):
+            raise PlayError(f"Play did not confirm the requested version codes for track {track}.")
+
+    def _track_request(self, method, edit, track, body=None):
+        path = f"/edits/{edit}/tracks/{urllib.parse.quote(track, safe='')}"
+        answer = self._request(method, path, body=body)
+        if answer.get("track") != track:
+            raise PlayError(f"{method} {path} answered without the requested track identity.")
+        return answer
 
     def commit(self, edit, changes_not_sent_for_review=False):
         query = {"changesNotSentForReview": "true"} if changes_not_sent_for_review else None
         # Never repeated: a commit whose answer is lost may have landed.
-        self._request("POST", f"/edits/{edit}:commit", query=query, retry=False)
+        answer = self._request("POST", f"/edits/{edit}:commit", query=query, retry=False)
+        if answer.get("id") != edit:
+            raise PlayError(f"POST /edits/{edit}:commit did not confirm this edit's id.")
 
     def delete(self, edit):
         self._request("DELETE", f"/edits/{edit}")
@@ -247,7 +281,20 @@ def _retry_after(headers):
 
 
 def version_codes(track):
-    return {int(code) for release in track.get("releases", []) for code in release.get("versionCodes", [])}
+    # Play may omit an empty repeated field. A malformed field must never look empty.
+    releases = track.get("releases", [])
+    if not isinstance(releases, list):
+        raise PlayError(f"Track {track['track']} has an invalid list of releases.")
+    codes = set()
+    for release in releases:
+        versions = release.get("versionCodes") if isinstance(release, dict) else None
+        if not isinstance(versions, list) or not versions:
+            raise PlayError(f"Track {track['track']} has a release without a list of version codes.")
+        for code in versions:
+            if not isinstance(code, (str, int)) or not str(code).isascii() or not str(code).isdigit():
+                raise PlayError(f"Track {track['track']} has an invalid version code.")
+            codes.add(int(code))
+    return codes
 
 
 def hint(error):
