@@ -3,6 +3,7 @@ package app.openhikes.wear.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
@@ -33,6 +35,7 @@ import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -542,16 +545,24 @@ internal val WatchFollowStatus.label: Int
 
 /** A junction warning, over the figures or the map, until it is tapped or [TrailFollowController] ends it. */
 @Composable
-internal fun JunctionCueCard(shown: ShownJunctionCue, distanceUnit: DistanceUnit, onDismissCue: (Int) -> Unit) {
+internal fun JunctionCueCard(
+    shown: ShownJunctionCue,
+    distanceUnit: DistanceUnit,
+    onDismissCue: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = CardDefaults.ContentPadding,
+    textStyle: TextStyle = MaterialTheme.typography.titleSmall
+) {
     val text = WatchFigureFormatter.junctionCue(LocalResources.current, shown.cue, distanceUnit)
     Card(
         onClick = { onDismissCue(shown.id) },
-        modifier = Modifier
+        contentPadding = contentPadding,
+        modifier = modifier
             .fillMaxWidth()
             .testTag(WatchTestTags.JUNCTION_CUE)
             .semantics { liveRegion = LiveRegionMode.Assertive }
     ) {
-        Text(text = text, style = MaterialTheme.typography.titleSmall)
+        Text(text = text, style = textStyle)
     }
 }
 
