@@ -20,20 +20,46 @@ TESTS = f"{APP}.baselineprofile"
 SHELL = r'''
 getprop() { echo 1; }
 am() { [ "$*" = "get-current-user" ] && echo 10; }
-settings() { [ "$1 $2" = "get global" ] && cat "$3"; }
+settings() {
+    case "$*" in
+        "get global wifi_on")
+            cat wifi_on
+            # Wi-Fi reacts to airplane mode later than the global switch.
+            if [ -f pending ]; then
+                mv pending tracker
+                case "$(cat tracker):$(cat wifi_on)" in
+                    1:1) if [ "$(cat wifi_apm_state)" = 1 ]; then echo 2; else echo 3; fi > wifi_on ;;
+                    0:2|0:3) echo 1 > wifi_on ;;
+                esac
+            fi ;;
+        "get global airplane_mode_on") cat airplane_mode_on ;;
+        "--user 10 get secure wifi_apm_state") cat wifi_apm_state ;;
+        "--user 10 delete secure wifi_apm_state") echo null > wifi_apm_state ;;
+        "--user 10 put secure wifi_apm_state "*) echo "$6" > wifi_apm_state ;;
+        *) exit 1 ;;
+    esac
+}
 cmd() {
     case "$*" in
         "location is-location-enabled --user 10") cat location ;;
         "location set-location-enabled "*" --user 10") echo "$3" > location ;;
-        "connectivity airplane-mode enable") echo 1 > airplane_mode_on ;;
-        "connectivity airplane-mode disable") echo 0 > airplane_mode_on ;;
+        "connectivity airplane-mode enable") echo 1 > airplane_mode_on; cp airplane_mode_on pending ;;
+        "connectivity airplane-mode disable") echo 0 > airplane_mode_on; cp airplane_mode_on pending ;;
         *) exit 1 ;;
     esac
 }
 svc() {
     case "$*" in
-        "wifi enable") echo 1 > wifi_on ;;
-        "wifi disable") echo 0 > wifi_on ;;
+        "wifi enable")
+            if [ "$(cat tracker)" = 1 ]; then
+                echo 2 > wifi_on
+                echo 1 > wifi_apm_state
+            else
+                echo 1 > wifi_on
+            fi ;;
+        "wifi disable")
+            echo 0 > wifi_on
+            if [ "$(cat tracker)" = 1 ]; then echo 0 > wifi_apm_state; fi ;;
         *) exit 1 ;;
     esac
 }
@@ -200,8 +226,9 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.assertFalse((self.root / TESTS).exists())
         self.assertNotIn("instrument", (self.root / "log").read_text())
 
-    def switches(self, airplane, wifi, location):
-        for key, value in zip(("airplane_mode_on", "wifi_on", "location"), (airplane, wifi, location)):
+    def switches(self, airplane, wifi, location, preference="null"):
+        for key, value in zip(("airplane_mode_on", "tracker", "wifi_on", "location", "wifi_apm_state"),
+                              (airplane, airplane, wifi, location, preference)):
             (self.root / key).write_text(value + "\n")
 
     def compare_rounds(self, count, *results):
@@ -276,7 +303,7 @@ class ComparisonDeviceTest(unittest.TestCase):
                 with device.installed(TESTS, self.runner):
                     with patch.object(device, "instrument", side_effect=interrupt):
                         device.measure(self.apk)
-            self.assertEqual(("10", False, True, "false"), device.settings())
+            self.assertEqual(("10", False, "1", "null", "false"), device.settings())
         self.assertFalse((self.root / APP).exists())
         self.assertFalse((self.root / TESTS).exists())
 
@@ -297,8 +324,29 @@ class ComparisonDeviceTest(unittest.TestCase):
                 with device.installed(TESTS, self.runner):
                     self.switches("0", "1", "true")
                     (self.root / TESTS).write_text("foreign")
-            self.assertEqual(("10", True, False, "false"), device.settings())
+            self.assertEqual(("10", True, "3", "null", "false"), device.settings())
         self.assertEqual("foreign", (self.root / TESTS).read_text())
+
+    def test_interruption_restores_override_and_learned_preference(self):
+        for mode, wifi, preference in (("0", "1", "1"), ("1", "2", "1"), ("1", "2", "null"), ("1", "2", "0")):
+            self.switches(mode, wifi, "true", preference)
+            device = compare.Device(None)
+            with device.session():
+                before = device.settings()
+                with self.assertRaises(KeyboardInterrupt), device.preserve_settings():
+                    self.switches("1", "0", "true", "0")
+                    raise KeyboardInterrupt
+                self.assertEqual(before, device.settings())
+
+    def test_suspended_wifi_resumes_without_learning_airplane_mode_override(self):
+        self.switches("0", "1", "true")
+        device = compare.Device(None)
+        with device.session():
+            before = device.settings()
+            with device.preserve_settings():
+                self.switches("1", "3", "true")
+            self.assertEqual(before, device.settings())
+        self.assertFalse(any("svc wifi" in args[-1] for args in self.transport.commands))
 
     def test_recovery_never_touches_a_replacement_device(self):
         self.switches("0", "1", "false")

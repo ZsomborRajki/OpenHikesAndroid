@@ -1,23 +1,33 @@
 package app.openhikes.releasetest
 
 /**
- * Save every switch before changing any. Airplane mode cuts cellular service without touching
- * the user's mobile-data preference (which may differ per SIM). Turn off Wi-Fi before entering
- * airplane mode so the journey doesn't teach Android a new Wi-Fi preference for airplane mode.
- * Restore airplane mode first of the radios, since changing it can itself switch Wi-Fi.
+ * Airplane mode cuts cellular service without touching the user's mobile-data preference.
+ * Android's WifiSettingsStore responds asynchronously. From enabled (1), Wi-Fi either
+ * suspends (3) or stays on (2). Let Android undo suspension itself. Only toggle an override
+ * (2), and undo that toggle while still in airplane mode. A toggle just after leaving it
+ * can race Wi-Fi's mode tracker and teach Android to keep Wi-Fi on next time.
  */
-class JourneySettings(private val shell: (String) -> String) : AutoCloseable {
+class JourneySettings(private val shell: (String) -> String, private val await: (() -> Boolean) -> Unit) :
+    AutoCloseable {
     private var original: Switches? = null
+    private var overrideDisabled = false
 
     fun start(): Map<String, String> {
         val before = read()
         original = before
-        val commands = buildList {
-            if (before.wifi) add("svc wifi disable")
-            if (!before.airplane) add("cmd connectivity airplane-mode enable")
-            if (!before.location) add("cmd location set-location-enabled true --user ${before.user}")
+        val replies = mutableMapOf<String, String>()
+        fun run(command: String) {
+            replies[command] = shell(command)
         }
-        return commands.associateWith(shell)
+        if (!before.airplane) run("cmd connectivity airplane-mode enable")
+        if (before.wifi == "1") await { wifi() in listOf("2", "3") }
+        if (wifi() == "2") {
+            overrideDisabled = true
+            run("svc wifi disable")
+            await { wifi() == "0" }
+        }
+        if (!before.location) run("cmd location set-location-enabled true --user ${before.user}")
+        return replies
     }
 
     override fun close() {
@@ -26,35 +36,57 @@ class JourneySettings(private val shell: (String) -> String) : AutoCloseable {
             if (!before.location) shell("cmd location set-location-enabled false --user ${before.user}")
         } finally {
             try {
-                if (!before.airplane) shell("cmd connectivity airplane-mode disable")
+                if (overrideDisabled) restoreOverride(before)
             } finally {
-                if (before.wifi) shell("svc wifi enable")
+                if (!before.airplane) shell("cmd connectivity airplane-mode disable")
+            }
+        }
+    }
+
+    private fun restoreOverride(before: Switches) {
+        try {
+            shell("svc wifi enable")
+            await { wifi() == "2" }
+        } finally {
+            if (preference(before.user) != before.preference) {
+                val change = if (before.preference == "null") {
+                    "delete secure wifi_apm_state"
+                } else {
+                    "put secure wifi_apm_state ${before.preference}"
+                }
+                shell("settings --user ${before.user} $change")
             }
         }
     }
 
     fun restored(): Boolean = original?.let { it == read() } ?: true
 
+    private fun wifi() = shell("settings get global wifi_on").also { check(it in listOf("0", "1", "2", "3")) }
+
+    private fun preference(user: UInt) = shell("settings --user $user get secure wifi_apm_state").also {
+        check(it in listOf("0", "1", "null"))
+    }
+
     private fun read(): Switches {
         val user = shell("am get-current-user").toUInt()
         return Switches(
             user,
-            airplane = shell("settings get global airplane_mode_on").toSwitch(),
-            // Android also stores enabled in airplane mode (2) and disabled by airplane mode (3).
-            wifi = when (val value = shell("settings get global wifi_on")) {
-                "2" -> true
-                "3" -> false
-                else -> value.toSwitch()
+            airplane = when (val value = shell("settings get global airplane_mode_on")) {
+                "0" -> false
+                "1" -> true
+                else -> error("Cannot read airplane mode: $value")
             },
+            wifi = wifi(),
+            preference = preference(user),
             location = shell("cmd location is-location-enabled --user $user").toBooleanStrict()
         )
     }
 
-    private fun String.toSwitch() = when (this) {
-        "0" -> false
-        "1" -> true
-        else -> error("Cannot read device setting: $this")
-    }
-
-    private data class Switches(val user: UInt, val airplane: Boolean, val wifi: Boolean, val location: Boolean)
+    private data class Switches(
+        val user: UInt,
+        val airplane: Boolean,
+        val wifi: String,
+        val preference: String,
+        val location: Boolean
+    )
 }

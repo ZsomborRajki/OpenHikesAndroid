@@ -13,7 +13,7 @@ It uses dedicated package IDs and stops if OpenHikes is already installed. It tu
 and replaces GPS while it runs, puts both back, and removes the comparison packages at the end.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import hashlib
 import json
 import math
@@ -194,41 +194,62 @@ class Device:
         # Match JourneySettings. Mobile data stays untouched, even on multi-SIM phones.
         reply = self.device_shell(
             'user=$(am get-current-user) && echo "$user" && settings get global airplane_mode_on && '
-            'settings get global wifi_on && cmd location is-location-enabled --user "$user"')
-        match = re.fullmatch(r"([0-9]+)\n([01])\n([0-3])\n(true|false)", reply)
+            'settings get global wifi_on && settings --user "$user" get secure wifi_apm_state && '
+            'cmd location is-location-enabled --user "$user"')
+        match = re.fullmatch(r"([0-9]+)\n([01])\n([0-3])\n(null|0|1)\n(true|false)", reply)
         if not match:
             sys.exit("Could not read airplane mode, Wi-Fi and location.")
-        user, airplane, wifi, location = match.groups()
-        return user, airplane == "1", wifi in ("1", "2"), location
+        user, airplane, wifi, preference, location = match.groups()
+        return user, airplane == "1", wifi, preference, location
 
     @contextmanager
     def preserve_settings(self):
         before = self.settings()
-        user, airplane, wifi, location = before
+        user, airplane, wifi, preference, location = before
         try:
             yield
         finally:
             # Run after runner cleanup, even on Ctrl-C. Its own finally might
             # never have run. Only the original device may receive these commands.
             try:
-                current_user, current_mode, current_wifi, current_location = self.settings()
-                commands = []
-                if current_user != user or current_location != location:
-                    commands.append(f"cmd location set-location-enabled {location} --user {user}")
-                if current_mode != airplane:
-                    commands.append("cmd connectivity airplane-mode " + ("enable" if airplane else "disable"))
-                if current_mode != airplane or current_wifi != wifi:
-                    commands.append("svc wifi " + ("enable" if wifi else "disable"))
-                if commands:
-                    self.device_shell("; ".join(commands))
-                    deadline = time.monotonic() + 15
-                    while self.settings() != before:
-                        if time.monotonic() >= deadline:
-                            sys.exit("Could not restore device settings.")
+                self.restore_settings(before)
             except (SystemExit, KeyboardInterrupt, OSError):
                 print(f"Check {self.serial} manually: user {user}, location {location}, "
-                      f"airplane mode {airplane}, Wi-Fi {wifi}.", file=sys.stderr)
+                      f"airplane mode {airplane}, wifi_on {wifi}, wifi_apm_state {preference}.", file=sys.stderr)
                 raise
+
+    def restore_settings(self, before):
+        user, airplane, wifi, preference, location = before
+        current_user, current_mode, current_wifi, _, current_location = self.settings()
+        if current_user != user or current_location != location:
+            self.device_shell(f"cmd location set-location-enabled {location} --user {user}")
+        if current_user != user:
+            sys.exit("Android user changed during profiling.")
+
+        # Restore the learned preference even if a toggle fails, then exit airplane
+        # mode last. Android automatically resumes suspended Wi-Fi (3), which is
+        # distinct from user-off (0). Only an override (2) was explicitly disabled.
+        with ExitStack() as cleanup:
+            if current_mode != airplane:
+                mode = "enable" if airplane else "disable"
+                cleanup.callback(self.device_shell, f"cmd connectivity airplane-mode {mode}")
+            cleanup.callback(self.restore_wifi_preference, user, preference)
+            if current_mode and current_wifi == "0" and wifi in ("1", "2"):
+                self.device_shell("svc wifi enable")
+                self.await_settings(lambda state: state[2] == "2")
+        self.await_settings(lambda state: state == before)
+
+    def restore_wifi_preference(self, user, preference):
+        if self.settings()[3] != preference:
+            change = ("delete secure wifi_apm_state" if preference == "null"
+                      else f"put secure wifi_apm_state {preference}")
+            self.device_shell(f"settings --user {user} {change}")
+
+    def await_settings(self, restored):
+        deadline = time.monotonic() + 15
+        while not restored(self.settings()):
+            if time.monotonic() >= deadline:
+                sys.exit("Could not restore device settings.")
 
     def measure(self, apk):
         """One run of both tests on a fresh install of `apk`: every value by metric, or None if it failed."""

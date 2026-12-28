@@ -19,7 +19,14 @@ import androidx.test.uiautomator.UiDevice
  */
 class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
     private val device = UiDevice.getInstance(instrumentation)
-    private val settings = JourneySettings { device.executeShellCommand(it).trim() }
+    private val settings = JourneySettings(
+        shell = { device.executeShellCommand(it).trim() },
+        await = { ready ->
+            check(device.wait(Condition<UiDevice, Boolean> { ready() }, TIMEOUT_MILLIS) == true) {
+                "Wi-Fi did not finish changing modes"
+            }
+        }
+    )
     private val connectivity = instrumentation.targetContext.getSystemService(ConnectivityManager::class.java)
 
     fun start() {
