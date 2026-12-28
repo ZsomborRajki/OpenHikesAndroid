@@ -72,8 +72,8 @@ internal class WarningNotifications(
     /**
      * Takes the notification down and forgets the warning once that is over: a later check of the
      * place it warns of no longer lists it, or only below the grade that interrupts, or it has ended.
-     * While such a check lists an update of it, a notification not opened yet becomes that update's,
-     * which may end sooner or later.
+     * An unread notification follows the update. An opened warning follows same-grade revisions
+     * silently, so a restart uses the revised end without treating an upgrade as already read.
      */
     fun onChecked(reading: StoredWeatherReading, watches: Collection<WeatherAlertWatch>) {
         val last = posted ?: return
@@ -89,6 +89,10 @@ internal class WarningNotifications(
             withdraw()
         } else if (!last.isRead) {
             follow(current)
+        } else if (current.severity == last.warning.severity && last.warning.id in current.issueIds) {
+            keep(last.copy(warning = current))
+            // A later issue may name only this replacement, even between hikes.
+            if (current.id != last.warning.id) remember(current, watches)
         }
     }
 
