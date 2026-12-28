@@ -1,5 +1,6 @@
 package app.openhikes.wear.trail
 
+import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchMapPicture
 import app.openhikes.core.common.watch.WatchMapRequest
@@ -251,6 +252,53 @@ class WatchTrailMapRepositoryTest {
         runCurrent()
 
         assertThat(phone.requests).hasSize(1)
+    }
+
+    @Test
+    fun aRefreshElsewhereLeavesTheFollowedMapReadableOfflineUntilStop() = runTest {
+        val edited = refreshWhileFollowing(longitude = 9.0)
+        assertThat(edited.intersect(squares)).isEmpty()
+        phone.link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, emptyList())
+
+        squares.forEach { assertThat(maps.read(it)).isEqualTo(byteArrayOf(it.x.toByte())) }
+        assertThat(maps.held.value).containsExactlyElementsIn(squares + edited)
+
+        trails.stopFollowing()
+        runCurrent()
+        assertThat(store.pictures.keys).containsExactlyElementsIn(edited)
+        assertThat(maps.held.value).containsExactlyElementsIn(edited)
+    }
+
+    @Test
+    fun anOverlappingRefreshReusesSharedSquaresAndStopDropsOnlyTheOldOnes() = runTest {
+        val edited = refreshWhileFollowing(longitude = 8.006)
+        assertThat(edited.intersect(squares)).isNotEmpty()
+        assertThat(squares - edited).isNotEmpty()
+        assertThat(phone.requests.flatMap { it.block.squares }).containsExactlyElementsIn(edited - squares.toSet())
+        assertThat(store.pictures.keys).containsExactlyElementsIn(edited + squares)
+
+        trails.stopFollowing()
+        runCurrent()
+        assertThat(store.pictures.keys).containsExactlyElementsIn(edited)
+        assertThat(maps.held.value).containsExactlyElementsIn(edited)
+    }
+
+    private fun TestScope.refreshWhileFollowing(longitude: Double): Set<TileAddress> {
+        start()
+        fetch()
+        val original = watchTrail()
+        assertThat(trails.startFollowing(original.hikeId)).isEqualTo(original)
+        phone.requests.clear()
+        val edited = original.copy(
+            points = original.points.map { it.copy(longitude = longitude) },
+            sentAtEpochMillis = original.sentAtEpochMillis + 1
+        )
+        val payload = checkNotNull(WatchLinkCodec.encodeTrail(edited, isRefresh = true))
+        TrailLinkReceiver(trails, maps, backgroundScope).receive(WearableMessage(PHONE, WatchLinkPaths.TRAIL, payload))
+        runCurrent()
+        assertThat(trails.shelf.value?.trail(original.hikeId)).isEqualTo(edited)
+        assertThat(trails.followingHikeId).isEqualTo(original.hikeId)
+        return WatchTrailMap(edited).squares.toSet()
     }
 
     @Test

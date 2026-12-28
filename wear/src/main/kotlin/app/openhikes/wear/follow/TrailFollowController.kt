@@ -68,7 +68,6 @@ class TrailFollowController @Inject constructor(
     private val lock = Any()
     private val mutableState = MutableStateFlow<TrailFollowState?>(null)
     private val mutablePosition = MutableStateFlow<WatchFollowPosition?>(null)
-    private val mutableTrail = MutableStateFlow<WatchTrail?>(null)
     private val mutableServiceRefusedHikeId = MutableStateFlow<String?>(null)
     private val mutableLocationLostHikeId = MutableStateFlow<String?>(null)
     private val watchingShelf = AtomicBoolean(false)
@@ -109,7 +108,7 @@ class TrailFollowController @Inject constructor(
      * junctions warned of along it, also once the phone has sent a newer copy to the shelf. `null` with
      * no follow.
      */
-    val trail: StateFlow<WatchTrail?> = mutableTrail.asStateFlow()
+    val trail: StateFlow<WatchTrail?> = trails.followedTrail
 
     /** The trail whose last follow start Android refused, until the next follow or stop. */
     val serviceRefusedHikeId: StateFlow<String?> = mutableServiceRefusedHikeId.asStateFlow()
@@ -159,7 +158,6 @@ class TrailFollowController @Inject constructor(
             val follower = WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli())
             val started = Session(sessionId, follower)
             session = started
-            mutableTrail.value = trail
             mutableState.value = TrailFollowState(trail.hikeId, trail.title, started.follower.reading)
             started.fixes = scope.launch {
                 launch { junctionWarnings.isOn().collect { isOn -> onJunctionWarningsTurned(started, isOn) } }
@@ -235,7 +233,6 @@ class TrailFollowController @Inject constructor(
         session = null
         mutableState.value = null
         mutablePosition.value = null
-        mutableTrail.value = null
         trails.stopFollowing()
     }
 
