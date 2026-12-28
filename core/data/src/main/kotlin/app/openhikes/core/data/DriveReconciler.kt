@@ -221,7 +221,7 @@ internal class RoomDriveReconciler @Inject constructor(
                 history.needsVerifiedPull(staleCheckpoint, remote) -> {
                     // A backup is not a concurrent writer. An old place, note or walk might
                     // have been removed deliberately. Pull only if no local value is lost.
-                    history.verifyPull(hike, token, remote.singleOrNull()?.hike)
+                    history.verifyPull(hike, token, remote)
                     null
                 }
                 remote.any { it.hike == hike } -> null
@@ -358,7 +358,12 @@ internal class RoomDriveReconciler @Inject constructor(
         fun needsVerifiedPull(staleCheckpoint: Boolean, remote: Collection<DriveHike>) =
             remote.isNotEmpty() && agreed == null && (staleCheckpoint || recovered != null)
 
-        fun verifyPull(local: ArchivedHike, token: String, live: ArchivedHike?) {
+        fun verifyPull(local: ArchivedHike, token: String, remote: Collection<DriveHike>) {
+            // Different app versions can encode the same compaction twice. Let merge verify
+            // those encodings, but never combine independent writers to justify a recovery.
+            val clock = remote.first().version.clock
+            if (remote.any { it.version.clock != clock }) throw DriveHikeBusy()
+            val live = DriveHike.merge(remote.toList()).hike
             if (local == live) return
             // A missing value may be an offline deletion. Only a recovery marker matching
             // this revision proves the restored copy has not been edited since the import.

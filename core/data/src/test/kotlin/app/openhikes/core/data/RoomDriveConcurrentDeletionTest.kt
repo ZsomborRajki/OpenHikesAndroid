@@ -27,11 +27,7 @@ internal class RoomDriveConcurrentDeletionTest : RoomDriveFixture() {
         val (first, second) = overlappingChanges()
         first.sync()
         val joined = remote()
-        // A phone still running the earlier format finished the same merge independently.
-        val legacy = joined.copy(
-            version = joined.version.copy(retired = emptySet(), branchDigest = null, branches = emptyList())
-        )
-        files.records[DriveFile("earlier", "hill")] = codec.encode(legacy)
+        addLegacyCompaction(joined)
         val uploads = files.uploads
         val fresh = phone()
         fresh.sync()
@@ -43,6 +39,60 @@ internal class RoomDriveConcurrentDeletionTest : RoomDriveFixture() {
         assertDeleted(first, second)
         fresh.sync()
         assertThat(fresh.read()).isNull()
+    }
+
+    @Test
+    fun aRecoveredCopyCanRecognizeTheSameMergeWrittenByTwoAppVersions() = runTest {
+        verifyRecoveryOfMixedCompaction(subset = false)
+    }
+
+    @Test
+    fun aRecoveredCopyCanPullAnAdditionFromTwoEncodingsOfTheSameMerge() = runTest {
+        verifyRecoveryOfMixedCompaction(subset = true)
+    }
+
+    @Test
+    fun aRecoveredCopyCannotTreatTwoIndependentWritersAsOneEvenIfTheirHikesMatch() = runTest {
+        val (first, _) = paired()
+        val content = checkNotNull(first.read())
+        val other = DriveHike.changed("hill", content, null, "other")
+        files.records[DriveFile("other", "hill")] = codec.encode(other)
+        val restored = phone()
+        restored.seed(content)
+        restored.db.portable.hikeRevisionDao().markArchiveImport("hill", recovering = true)
+
+        restored.expectRetry()
+        assertThat(files.records).hasSize(2)
+        assertThat(files.uploads).isEqualTo(1)
+        assertThat(restored.read()).isEqualTo(content)
+    }
+
+    private suspend fun TestScope.verifyRecoveryOfMixedCompaction(subset: Boolean) {
+        val (first, second) = overlappingChanges()
+        first.sync()
+        val joined = remote()
+        val content = checkNotNull(joined.hike)
+        addLegacyCompaction(joined, if (subset) "later" else "earlier")
+        val uploads = files.uploads
+        val restored = phone()
+        restored.seed(if (subset) content.copy(walks = emptyList()) else content)
+        restored.db.portable.hikeRevisionDao().markArchiveImport("hill", recovering = true)
+
+        restored.sync()
+        assertThat(remote()).isEqualTo(joined)
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(restored.read()).isEqualTo(content)
+        second.sync()
+        restored.sync()
+        assertThat(restored.read()).isNull()
+    }
+
+    private fun addLegacyCompaction(joined: DriveHike, fileId: String = "earlier") {
+        // A phone still running the earlier format finished the same merge independently.
+        val legacy = joined.copy(
+            version = joined.version.copy(retired = emptySet(), branchDigest = null, branches = emptyList())
+        )
+        files.records[DriveFile(fileId, "hill")] = codec.encode(legacy)
     }
 
     @Test
