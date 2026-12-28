@@ -138,10 +138,13 @@ internal class OfflineCountryReconciler @Inject constructor(
     }
 
     suspend fun deleteStagedFiles(files: List<OfflineCountryFile>) = withContext(ioDispatcher) {
-        files.forEach { file ->
-            store.stagedFileFor(file).delete()
-            store.partialFileFor(file).delete()
+        var cleared = true
+        for (file in files) {
+            for (path in listOf(store.stagedFileFor(file), store.partialFileFor(file))) {
+                if (!path.delete() && path.exists()) cleared = false
+            }
         }
+        cleared
     }
 
     suspend fun measureStagedBytes(files: List<OfflineCountryFile>): Long = withContext(ioDispatcher) {

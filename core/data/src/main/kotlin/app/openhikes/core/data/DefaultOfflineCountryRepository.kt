@@ -557,7 +557,10 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
             latestOffered != null && latestOffered.build > failed.country.build ->
                 retryAgainstNewerBuildLocked(current, countryId, failed, latestOffered)
 
-            else -> retrySameBuildLocked(current, countryId, failed)
+            else -> {
+                val listed = latestOffered?.takeIf { it.build == failed.country.build } ?: failed.country
+                retrySameBuildLocked(current, failed, listed)
+            }
         }
     }
 
@@ -583,30 +586,33 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
 
     private suspend fun retrySameBuildLocked(
         current: OfflineCountriesState,
-        countryId: String,
-        failed: OfflineCountryDownload
+        failed: OfflineCountryDownload,
+        listed: OfflineCountry
     ): OfflineCountryDownload? {
-        val retryFiles = current.filesToRetry(failed)
+        val countryId = listed.id
+        val retryFiles = current.filesToRetry(failed.copy(country = listed))
         if (retryFiles.isEmpty()) {
             cancelDownloadLocked(countryId)
             return null
         }
         val persistedFiles = reconciler.pendingFilesFor(countryId)
-        val previousFiles = (failed.files + persistedFiles).distinctBy { it.fileName }
-        val keptRoles = retryFiles.map { it.role }
-        val keptNames = retryFiles.map { it.fileName }.toSet()
-        val droppedFiles = previousFiles.filter { it.fileName !in keptNames }
-        val keptStaged = failed.stagedRoles.filter { it in keptRoles }.toSet()
-        val keptWritten = reconciler.measureStagedBytes(retryFiles)
-        if (droppedFiles.isNotEmpty()) {
-            work.cancel(countryId)
+        val previousFiles = (persistedFiles + failed.files).distinctBy { it.fileName }
+        val retryByName = retryFiles.associateBy { it.fileName }
+        val (retained, droppedFiles) = previousFiles.partition { it.fileName in retryByName }
+        val (reusable, changed) = retained.partition { it.sameArchiveAs(retryByName.getValue(it.fileName)) }
+        if (droppedFiles.isNotEmpty() || changed.isNotEmpty()) work.cancel(countryId)
+        // The staging paths are shared across same-day rebuilds. Clear incompatible bytes before
+        // pending.json can name the new digest, even if the process dies between those operations.
+        if (changed.isNotEmpty() && !reconciler.deleteStagedFiles(changed)) {
+            failAttemptLocked(countryId, failed.attemptId, OfflineDownloadFailure.SPACE, null, null)
+            return null
         }
         val started = startDownloadLocked(
             attemptId = failed.attemptId,
-            country = failed.country,
-            roles = keptRoles,
-            existingStaged = keptStaged,
-            existingWrittenBytes = keptWritten
+            country = current.retryCountry(listed, retryFiles),
+            roles = retryFiles.map { it.role },
+            existingStaged = failed.stagedRoles.intersect(reusable.map { it.role }.toSet()),
+            existingWrittenBytes = reconciler.measureStagedBytes(reusable)
         )
         if (started != null && droppedFiles.isNotEmpty()) {
             reconciler.deleteStagedFiles(droppedFiles)
@@ -970,4 +976,17 @@ private class RepositoryExecutorCallbacks(
             }
         }
     }
+}
+
+private fun OfflineCountryFile.sameArchiveAs(other: OfflineCountryFile): Boolean =
+    role == other.role && fileName == other.fileName && byteCount == other.byteCount && sha256 == other.sha256
+
+/** Installing a repair or addition must not relabel or remove archives it never downloaded. */
+private fun OfflineCountriesState.retryCountry(
+    listed: OfflineCountry,
+    retryFiles: List<OfflineCountryFile>
+): OfflineCountry {
+    val previous = installed[listed.id]?.takeIf { it.country.build == listed.build } ?: return listed
+    val files = (retryFiles + previous.files).distinctBy { it.role }
+    return listed.copy(files = files)
 }
