@@ -1,5 +1,7 @@
 package app.openhikes.shell
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
@@ -36,6 +39,30 @@ class MapTopSearchBarRecompositionTest {
     // Held in a flow, as the shell's ViewModel holds it: reading it is not a read of Compose state.
     private val query = MutableStateFlow("")
     private val isSearchActive = mutableStateOf(false)
+
+    private lateinit var fieldState: TextFieldState
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun undoAndRedoUpdateResultsAndTheClearButton() {
+        showSearchBar()
+        openSearch()
+        val field = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+        field.performTextInput("ridge")
+        composeRule.onNodeWithText("Results for ridge").assertIsDisplayed()
+
+        composeRule.runOnIdle { fieldState.undoState.undo() }
+
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        composeRule.onNodeWithText("Results for ").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
+
+        composeRule.runOnIdle { fieldState.undoState.redo() }
+
+        field.assertTextContains("ridge")
+        composeRule.onNodeWithText("Results for ridge").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertIsDisplayed()
+    }
 
     @Test
     fun replacingSelectedTextPreservesTheCursorAndSkipsBothFields() {
@@ -111,10 +138,13 @@ class MapTopSearchBarRecompositionTest {
         val content = ShellTopSearchContent(results = { ResultsProbe(it) })
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
+                val typed = rememberTopSearchQuery(scope) { query.value }
+                fieldState = typed.state
                 MapTopSearchBar(
                     scope = scope,
                     isSearchActive = isSearchActive.value,
                     currentQuery = { query.value },
+                    query = typed,
                     content = content
                 )
             }
