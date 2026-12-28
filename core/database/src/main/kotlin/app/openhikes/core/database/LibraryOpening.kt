@@ -25,7 +25,7 @@ import java.nio.file.Files
  * a walk under way, a recording draft's owner, or a Health Connect filing against hikes that are
  * only out of reach this launch.
  */
-internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
+internal class LibraryOpening(private val liveFiles: LibraryRecoveryFiles? = null) {
     private val members = ArrayList<KeepingOpenHelper>(2)
 
     @Volatile
@@ -47,10 +47,10 @@ internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
 
     private fun decide(): LibraryOpenResult {
         val outcomes = try {
-            beforeOpening()
+            liveFiles?.rollBackInterrupted()
             openMembers()
         } catch (_: IOException) {
-            // An interrupted restore could not be rolled back. Opening any part could change it.
+            // Rollback or inspection failed. Opening any part could change it.
             emptyList()
         }
         val opensOnDisk = outcomes.isNotEmpty() && outcomes.all { it == LibraryFileOpenResult.OPEN }
@@ -73,6 +73,9 @@ internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
             outcomes += outcome
             if (outcome == LibraryFileOpenResult.UNAVAILABLE) break
         }
+        if (outcomes.firstOrNull() == LibraryFileOpenResult.ABSENT && portableWasLost(outcomes)) {
+            outcomes[0] = LibraryFileOpenResult.CORRUPT
+        }
         if (LibraryFileOpenResult.CORRUPT in outcomes || LibraryFileOpenResult.UNAVAILABLE in outcomes) return outcomes
         for (index in outcomes.indices) {
             if (outcomes[index] == LibraryFileOpenResult.ABSENT) {
@@ -83,6 +86,14 @@ internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
         }
         return outcomes
     }
+
+    /**
+     * First creation always starts with the portable file. An interruption can leave it empty,
+     * but never beside an initialized local database. A recovery stage, on the other hand,
+     * deliberately starts with just the healthy member, so only check the live pair.
+     */
+    private fun portableWasLost(outcomes: List<LibraryFileOpenResult>): Boolean =
+        liveFiles != null && (outcomes.getOrNull(1) == LibraryFileOpenResult.OPEN || liveFiles.hasLogsOrPhotos())
 }
 
 internal data class LibraryOpenResult(
@@ -134,7 +145,8 @@ internal class KeepingOpenHelperFactory(
             }
         }
         return KeepingOpenHelper(onDisk, keeping, temporary, opening) {
-            file != null && Files.notExists(file.toPath())
+            // SQLite silently initializes a zero-byte file. Defer that just like creation.
+            file != null && (Files.notExists(file.toPath()) || Files.size(file.toPath()) == 0L)
         }.also(opening::register)
     }
 }

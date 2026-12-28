@@ -187,8 +187,10 @@ in Settings → Backup.
   open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
   and `KeepingCallback` answers SQLite's corruption report by closing the file
   rather than deleting it, so a report while opening turns the launch temporary
-  as well. If SQLite confirms corruption and neither file failed to open for
-  another reason, the launch notice offers backup recovery. The existing
+  as well. A missing or zero-byte portable file beside an initialized local
+  database, surviving SQLite log, or saved photos also counts as corruption,
+  before SQLite can create an empty library. If neither file failed to open for
+  another reason, the corruption notice offers backup recovery. The existing
   importer builds a replacement pair and photo directory in isolation. If
   only the device-local database was damaged, the replacement starts with a
   copy of the healthy portable library and its photos. If only the portable

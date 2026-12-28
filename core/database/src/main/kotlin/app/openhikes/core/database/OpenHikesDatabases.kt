@@ -50,7 +50,7 @@ class OpenHikesDatabases private constructor(
                 localFile = File(localPath),
                 photoDirectory = File(context.noBackupFilesDir, LibraryStorage.PHOTO_DIRECTORY_NAME)
             )
-            val opening = LibraryOpening(files::rollBackInterrupted)
+            val opening = LibraryOpening(files)
             val recovery = LibraryRecovery(files, opening) {
                 buildOnDisk(
                     context,

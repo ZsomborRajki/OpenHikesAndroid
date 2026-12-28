@@ -102,7 +102,7 @@ fun interface LibraryStorage {
      */
     suspend fun open(): LibraryStorageState
 
-    /** Whether SQLite reported corruption and recovery from a verified backup is available. */
+    /** Whether corruption or loss was confirmed and recovery from a verified backup is available. */
     suspend fun canRecoverCorruption(): Boolean = false
 
     /**

@@ -40,6 +40,20 @@ internal class LibraryRecoveryFiles(
         databaseEntries(localFile, "local", local) +
         Entry(photoDirectory, File(originals, photoDirectory.name), photos)
 
+    /** Evidence of a previous library even when both main database files are gone. */
+    fun hasLogsOrPhotos(): Boolean {
+        if (!Files.notExists(photoDirectory.toPath())) {
+            val entries = photoDirectory.listFiles() ?: throw IOException("Unable to inspect the library photos")
+            if (entries.any { it.isFile }) return true
+        }
+        return hasLog(portableFile) || hasLog(localFile)
+    }
+
+    private fun hasLog(database: File): Boolean = listOf("-wal", "-journal").any { suffix ->
+        val path = File(database.path + suffix).toPath()
+        !Files.notExists(path) && Files.size(path) > 0L
+    }
+
     fun prepare(keepPortable: Boolean, keepLocal: Boolean) {
         rollBackInterrupted()
         createDirectory(originals)

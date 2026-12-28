@@ -8,6 +8,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.cash.turbine.test
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.model.RouteLinePattern
@@ -54,6 +55,89 @@ class OpenHikesDatabasesTest {
     @After
     fun closeLibraries() {
         closeAll()
+    }
+
+    @Test
+    fun firstLaunchCreatesBothDatabasesEvenWhenLocalIsAskedFirst() = runTest {
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.local.hikeLocalStateDao().getAll()).isEmpty()
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        closeAll()
+        assertThat(readVersion(portableFile)).isEqualTo(currentPortableVersion())
+        assertThat(readVersion(localFile)).isEqualTo(currentLocalVersion())
+    }
+
+    @Test
+    fun interruptedFirstCreationCanFinishWithOnlyAZeroBytePortableFile() = runTest {
+        check(portableFile.createNewFile())
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        closeAll()
+        assertThat(readVersion(portableFile)).isEqualTo(currentPortableVersion())
+        assertThat(readVersion(localFile)).isEqualTo(currentLocalVersion())
+    }
+
+    @Test
+    fun interruptedCreationAfterThePortableDatabaseCanStillCreateItsLocalPeer() = runTest {
+        portableHelper.createDatabase(PORTABLE_NAME, OpenHikesMigrations.PORTABLE_FROZEN_VERSION).close()
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        closeAll()
+        assertThat(readVersion(localFile)).isEqualTo(currentLocalVersion())
+    }
+
+    @Test
+    fun survivingWriteAheadLogIsKeptWhenBothMainFilesAreEmpty() = runTest {
+        check(portableFile.createNewFile())
+        check(localFile.createNewFile())
+        val log = File(portableFile.path + "-wal")
+        log.writeText("remaining pages")
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(log.readText()).isEqualTo("remaining pages")
+        assertThat(portableFile.readBytes()).isEmpty()
+        assertThat(localFile.readBytes()).isEmpty()
+    }
+
+    @Test
+    fun missingPortableFileBesideLocalStateIsNotRecreatedEvenOnALocalRead() = runTest {
+        writeFrozenLibrary()
+        check(portableFile.delete())
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.local.hikeLocalStateDao().getAll()).isEmpty()
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(portableFile.exists()).isFalse()
+    }
+
+    @Test
+    fun photosAloneAreEvidenceEvenWhenBothDatabaseFilesAreGone() = runTest {
+        val photos = File(context.noBackupFilesDir, LibraryStorage.PHOTO_DIRECTORY_NAME)
+        photos.mkdirs()
+        photos.resolve("original.jpeg").writeBytes(byteArrayOf(1))
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(portableFile.exists()).isFalse()
+        assertThat(localFile.exists()).isFalse()
+    }
+
+    @Test
+    fun zeroBytePortableFileCannotAuthorizeRecoveryOverANewerLocalDatabase() = runTest {
+        writeFrozenLibrary(localVersionOnDisk = currentLocalVersion() + 1)
+        portableFile.writeBytes(byteArrayOf())
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isFalse()
+        assertThat(portableFile.readBytes()).isEmpty()
     }
 
     @Test
