@@ -172,7 +172,7 @@ internal class DriveLibrary @Inject constructor(
         }
         if (before?.rawRoute != incoming.rawRoute) hikes.replaceRawRouteChunks(id, rows.rawRouteChunks)
         if (before?.places != incoming.places) replacePlaces(rows)
-        if (before?.walks != incoming.walks) saveWalks(rows)
+        if (before?.walks != incoming.walks) replaceWalks(rows)
         revisions.track(id)
     }
 
@@ -188,12 +188,16 @@ internal class DriveLibrary @Inject constructor(
         places.insertAll(rows.places)
     }
 
-    private suspend fun saveWalks(rows: RestoredHikeRows) {
+    private suspend fun replaceWalks(rows: RestoredHikeRows) {
+        // The merge already included concurrent walks. A delete followed by a restore can
+        // supersede others, even if this phone never saw the deletion itself.
+        val remaining = walks.getByHikeId(rows.hike.id).associateByTo(mutableMapOf()) { it.id }
         for (walk in rows.walks) {
-            val existing = walks.getById(walk.id)
-            require(existing == null || existing.hikeId == rows.hike.id)
+            val existing = remaining.remove(walk.id)
+            if (existing == null) require(walks.getById(walk.id) == null)
             if (existing != walk) walks.insert(walk)
         }
+        for (id in remaining.keys) walks.deleteById(id)
     }
 }
 
