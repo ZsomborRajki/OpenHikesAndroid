@@ -892,6 +892,8 @@ class DefaultTrailWalkControllerTest {
             walksFlow.value.filter { it.hikeId == hikeId }
         )
 
+        override fun observeWalkWithHike(hikeId: HikeId, walkId: String) = error("Unused")
+
         override fun observeWalk(walkId: String) = kotlinx.coroutines.flow.flow {
             nextHistoryReadFailure?.also { nextHistoryReadFailure = null }?.let { throw it }
             emit(walksFlow.value.firstOrNull { it.id == walkId })

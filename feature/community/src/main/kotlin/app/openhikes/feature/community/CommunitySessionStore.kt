@@ -329,7 +329,8 @@ class CommunitySessionStore @Inject constructor(
      * back to the 25–50 km circle a typed trail search uses.
      */
     fun searchAround(center: GeoCoordinate) {
-        val region = mapCameraTracker.currentCommunityRegion().copy(center = center)
+        // Keep the viewport span, but its projected bounds would override the selected place.
+        val region = mapCameraTracker.currentCommunityRegion().copy(center = center, bounds = null)
         fetchArea(CommunityQueryPolicy.searchArea(region) ?: CommunityQueryPolicy.titleSearchArea(region))
     }
 

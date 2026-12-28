@@ -6,6 +6,9 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MAP_METERS_PER_DEGREE
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.model.RouteTint
+import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import java.util.concurrent.atomic.AtomicLong
@@ -106,6 +109,32 @@ class TrailPhotosOverlayState @Inject constructor() {
         }
     }
 
+    /** Publishes the photos belonging to this screen, even if none of them has a coordinate yet. */
+    fun setHikePhotos(
+        routeKey: Any,
+        photos: List<HikePhoto>,
+        tintHex: String,
+        words: PhotoPinWords,
+        is24Hour: Boolean?,
+        handler: TrailPhotosMapInteractionHandler
+    ) {
+        if (photos.isEmpty()) {
+            clearClaim(routeKey)
+            return
+        }
+        val tint = tintHex.ifBlank { RouteTint.DEFAULT_HEX }
+        val pins = PhotoMapPin.pinsFor(photos).map { pin ->
+            MapPhotoPinItem(
+                pin = pin,
+                tintHex = tint,
+                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, words, is24Hour = is24Hour),
+                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, words),
+                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, words, is24Hour = is24Hour)
+            )
+        }
+        setPins(routeKey, pins, handler)
+    }
+
     /** Keeps an open callout if its photo is still present, even when the group's ID changes. */
     fun setPins(routeKey: Any, pins: List<MapPhotoPinItem>, handler: TrailPhotosMapInteractionHandler) {
         synchronized(lock) {
@@ -160,8 +189,9 @@ class TrailPhotosOverlayState @Inject constructor() {
         open != null
     }
 
-    private fun selectPin(claim: TrailPhotosClaim, pinId: String?) {
+    private fun selectPin(claim: TrailPhotosClaim, pinId: String?, pins: List<MapPhotoPinItem> = claim.overlay.pins) {
         val overlay = claim.overlay.copy(
+            pins = pins,
             selectedPinId = pinId,
             selectionToken = tokenGenerator.incrementAndGet()
         )
@@ -172,26 +202,23 @@ class TrailPhotosOverlayState @Inject constructor() {
      * Opens the pin of [photoId] on the map of [routeKey], the screen a full-screen photo closes onto
      * when the hiker asks where it was taken. Returns whether a pin opened.
      *
-     * A screen whose pins leave that photo out, such as a place that pins only its own photos while
-     * its gallery turns through the whole hike's, shows [pin] beside its own until it publishes its
-     * pins again. A screen with no pins on the map opens nothing, so the request never outlives it.
+     * If a place leaves that photo out, borrow the gallery's complete [pin] until the place next
+     * publishes its pins. Replace the group at that coordinate in place, keeping the gallery's order
+     * and labels together. The first photo (the pin ID) can differ between the two groups.
      */
     fun openPhotoPin(routeKey: Any, photoId: String, pin: MapPhotoPinItem?): Boolean = synchronized(lock) {
-        val current = claimsByRoute[routeKey]
-        val pins = current?.overlay?.pins.orEmpty()
-        val shown = pins.firstOrNull { it.contains(photoId) }
-            ?: pin?.takeIf { it.contains(photoId) }?.let { added -> pins.firstOrNull { it.id == added.id } ?: added }
-        if (current != null && shown != null) {
-            claimsByRoute[routeKey] = current.copy(
-                overlay = current.overlay.copy(
-                    pins = if (pins.any { it.id == shown.id }) pins else pins + shown,
-                    selectedPinId = shown.id,
-                    selectionToken = tokenGenerator.incrementAndGet()
-                )
-            )
-            claimsFlow.value = HashMap(claimsByRoute)
+        val current = claimsByRoute[routeKey] ?: return@synchronized false
+        val pins = current.overlay.pins
+        val existing = pins.firstOrNull { it.contains(photoId) }
+        if (existing != null) {
+            selectPin(current, existing.id)
+        } else {
+            val borrowed = pin?.takeIf { it.contains(photoId) } ?: return@synchronized false
+            val index = pins.indexOfFirst { it.coordinate == borrowed.coordinate }
+            val updated = if (index < 0) pins + borrowed else pins.toMutableList().apply { set(index, borrowed) }
+            selectPin(current, borrowed.id, updated)
         }
-        current != null && shown != null
+        true
     }
 
     companion object {

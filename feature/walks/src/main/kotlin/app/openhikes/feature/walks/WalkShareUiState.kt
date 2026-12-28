@@ -51,6 +51,7 @@ data class WalkShareUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val isRouteReady: Boolean = false,
     val isMissingWalk: Boolean = false,
+    val isLibraryUnavailable: Boolean = false,
     val offeredPhotos: List<HikePhoto> = emptyList(),
     val picture: ImageBitmap? = null,
     val pictureSize: WalkShareSize = WalkShareSize.Zero,

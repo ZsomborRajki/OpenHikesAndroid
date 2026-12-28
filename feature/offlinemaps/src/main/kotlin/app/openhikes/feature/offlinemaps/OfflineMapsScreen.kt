@@ -287,7 +287,7 @@ private fun OfflineCountriesLazyList(
     Column(modifier = modifier.fillMaxSize()) {
         if (uiState.showCatalogRefreshFailure) {
             OfflineMapsRefreshFailureBanner(
-                isRetrying = uiState.isRetryingCatalogRefresh,
+                isRetrying = uiState.isRetrying,
                 onRetry = onRefresh,
                 modifier = Modifier.padding(start = HorizontalPadding, end = HorizontalPadding, bottom = ItemSpacing)
             )

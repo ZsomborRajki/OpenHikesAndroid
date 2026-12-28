@@ -137,6 +137,15 @@ internal object RouteStepTransforms {
         RouteGeometry.distanceMeters(one.coordinate, other.coordinate) <= RouteSteps.JOIN_METERS
 }
 
+/**
+ * Route between the same vertices that [RouteStep.Replace] will join when replayed. A snapped cut
+ * can retain a pause on either side, putting its join far from the unsnapped handle on the map.
+ */
+fun RouteTrimLine.replacementEndpoints(startMeters: Double, endMeters: Double): Pair<GeoCoordinate, GeoCoordinate>? {
+    val sides = RouteStepSides.split(route, startMeters, endMeters, distances) ?: return null
+    return sides.head.last().coordinate to sides.tail.first().coordinate
+}
+
 private object RouteStepSides {
     data class Sides(
         val head: MutableList<RouteCoordinate>,
@@ -145,8 +154,12 @@ private object RouteStepSides {
         val reachesEnd: Boolean
     )
 
-    fun split(line: List<RouteCoordinate>, startMeters: Double, endMeters: Double): Sides? {
-        val distances = RouteTrim.distances(line)
+    fun split(
+        line: List<RouteCoordinate>,
+        startMeters: Double,
+        endMeters: Double,
+        distances: List<Double> = RouteTrim.distances(line)
+    ): Sides? {
         val total = distances.lastOrNull()
         val lower = max(startMeters, 0.0)
         val upper = if (total != null) min(endMeters, total) else 0.0

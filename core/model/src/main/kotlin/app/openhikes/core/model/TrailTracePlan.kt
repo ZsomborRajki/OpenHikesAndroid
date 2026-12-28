@@ -42,7 +42,6 @@ internal class TrailTracePlan(
         for ((i, stop) in stops.withIndex()) {
             val last = i == stops.lastIndex
             val point = pin(stop, i == 0, last, loop, first)
-            if (stop.way.isNotEmpty()) ways.add(trailWay(from, stop.way, point))
             val joined = when {
                 last && (arrives || loop) -> before.firstOrNull() ?: spots.first().stop
                 !last && i == 0 && extends -> before.last()
@@ -50,6 +49,9 @@ internal class TrailTracePlan(
             }
             meters += RouteGeometry.lengthMeters(stop.way)
             spots.add(TrailLineSpot(joined ?: waypoint(point, stop.name, i, stops.lastIndex, previous), meters))
+            if (stop.way.isNotEmpty()) {
+                ways.add(trailWay(from, stop.way, point).copy(arrivingAtId = spots.last().stop.id))
+            }
             from = point
         }
         return TrailAddition(

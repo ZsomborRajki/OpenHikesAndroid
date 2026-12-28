@@ -383,9 +383,16 @@ object TrailGraphLegRouter {
         val weight = index.edgeWeights[start.edgeIndex]
         val directCost = abs(end.offsetMeters - start.offsetMeters) * weight
         val betterOffRoad = if (weight > 1.0) {
-            findCheapestPath(
+            // Only the two outward approaches can beat the direct stretch. Charge both,
+            // banning the shared edge only between the junctions.
+            val forward = start.offsetMeters < end.offsetMeters
+            val startEnds = endpoints(start, index)
+            val endEnds = endpoints(end, index)
+            evaluateEndpointPair(
                 start = start,
                 end = end,
+                from = if (forward) startEnds.first() else startEnds.last(),
+                to = if (forward) endEnds.last() else endEnds.first(),
                 index = index,
                 ceiling = min(budget(ends), directCost),
                 bannedEdges = setOf(start.edgeIndex)

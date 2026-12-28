@@ -532,6 +532,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { it[hikeId] }
     override fun observeWalks(hikeId: HikeId): Flow<List<app.openhikes.core.model.HikeWalk>> =
         MutableStateFlow(emptyList())
+    override fun observeWalkWithHike(hikeId: HikeId, walkId: String) = error("Unused")
+
     override fun observeWalk(walkId: String): Flow<app.openhikes.core.model.HikeWalk?> = MutableStateFlow(null)
     override suspend fun importGpxBytes(
         bytes: ByteArray,

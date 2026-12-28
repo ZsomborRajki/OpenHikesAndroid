@@ -131,7 +131,8 @@ object HikeArchiveReader {
         stagingDir: File,
         limits: HikeArchiveLimits = HikeArchiveLimits()
     ): GpxParseResult<HikeArchiveContents> = try {
-        ZipInputStream(input).use { zip -> ArchiveScan(stagingDir, limits).run(zip) }
+        val stream = HikeZipStream(input)
+        ZipInputStream(stream).use { zip -> ArchiveScan(stagingDir, limits).run(zip, stream) }
     } catch (_: StagingException) {
         GpxParseResult.Failure(GpxImportFailure.NOT_SAVED)
     } catch (_: IOException) {
@@ -160,10 +161,10 @@ object HikeArchiveReader {
         private var entryCount = 0
         private var totalBytes = 0L
 
-        fun run(zip: ZipInputStream): GpxParseResult<HikeArchiveContents> {
+        fun run(zip: ZipInputStream, stream: HikeZipStream): GpxParseResult<HikeArchiveContents> {
             var failure: GpxImportFailure? = null
             while (failure == null) {
-                val entry = zip.nextEntry ?: break
+                val entry = stream.nextEntry(zip) ?: break
                 entryCount += 1
                 val path = if (entry.isDirectory) null else ArchivePath.ofEntryOrNull(entry.name)
                 failure = when {
@@ -174,7 +175,7 @@ object HikeArchiveReader {
                     else -> drain(zip)
                 }
             }
-            return failure?.let { GpxParseResult.Failure(it) } ?: finish()
+            return failure?.let { GpxParseResult.Failure(it) } ?: finish(stream)
         }
 
         private fun readGpx(zip: ZipInputStream, path: String): GpxImportFailure? {
@@ -250,10 +251,12 @@ object HikeArchiveReader {
             return false
         }
 
-        private fun finish(): GpxParseResult<HikeArchiveContents> {
+        private fun finish(stream: HikeZipStream): GpxParseResult<HikeArchiveContents> {
             val path = gpxPath
             val bytes = gpxBytes
-            if (path == null || bytes == null) return GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
+            if (path == null || bytes == null || !stream.isComplete()) {
+                return GpxParseResult.Failure(GpxImportFailure.UNREADABLE)
+            }
             val gpxDirectory = path.substringBeforeLast('/', missingDelimiterValue = "")
             val photoDirectory = if (gpxDirectory.isEmpty()) "" else "$gpxDirectory/"
             fun besideGpx(photoPath: String): String? = photoPath.removePrefix(photoDirectory).takeIf { relative ->

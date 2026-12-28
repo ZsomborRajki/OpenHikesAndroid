@@ -94,7 +94,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikePhotoDao: HikePhotoDao,
-    hikeWalkDao: HikeWalkDao,
+    private val hikeWalkDao: HikeWalkDao,
     private val hikeLocalStateDao: HikeLocalStateDao,
     private val photoStore: HikePhotoStore,
     photoLibraryMirror: PhotoLibraryMirror,
@@ -330,6 +330,18 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override fun observeWalks(hikeId: HikeId): Flow<List<HikeWalk>> = walkPersistenceStore.observeWalks(hikeId)
 
     override fun observeWalk(walkId: String): Flow<HikeWalk?> = walkPersistenceStore.observeWalk(walkId)
+
+    override fun observeWalkWithHike(hikeId: HikeId, walkId: String): Flow<WalkWithHike?> =
+        hikeWalkDao.observeWalkWithHike(hikeId.value, walkId)
+            // Room has released the transaction here. Ignore unrelated writes before decoding the line.
+            .distinctUntilChanged()
+            .map { row ->
+                row ?: return@map null
+                val places = row.places.sortedWith(compareBy({ it.sortOrder }, { it.createdAtEpochMillis }))
+                val photos = row.photos.sortedWith(compareBy({ it.capturedAtEpochMillis }, { it.id }))
+                WalkWithHike(row.hike.toDomain(row.routeChunks, places, photos), row.walk.toDomain())
+            }
+            .flowOn(defaultDispatcher)
 
     override fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int> =
         hikePhotoDao.observePendingCommonsPhotoCount(hikeId.value)

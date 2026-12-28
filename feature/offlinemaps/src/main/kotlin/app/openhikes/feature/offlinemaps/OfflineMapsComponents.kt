@@ -459,7 +459,7 @@ internal fun OfflineMapsEmptyStatusBody(
             testTag = OpenHikesTestTags.OFFLINE_MAPS_HOLDINGS_ERROR,
             actionLabel = stringResource(R.string.offline_maps_try_again),
             actionTag = OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN,
-            actionEnabled = !uiState.isRetryingHoldingsRead,
+            actionEnabled = !uiState.isRetrying,
             onAction = onRefresh,
             modifier = modifier
         )
@@ -479,6 +479,7 @@ internal fun OfflineMapsEmptyStatusBody(
             testTag = OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR,
             actionLabel = stringResource(R.string.offline_maps_try_again),
             actionTag = OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN,
+            actionEnabled = !uiState.isRetrying,
             onAction = onRefresh,
             modifier = modifier
         )

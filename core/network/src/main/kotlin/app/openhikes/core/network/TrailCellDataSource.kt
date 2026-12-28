@@ -160,7 +160,7 @@ internal class HttpTrailCellDataSource(
      * through a temporary file renamed into place, so no reader ever opens half a cell.
      */
     private suspend fun fetchAndKeepCell(cell: TrailCell): SquareAnswer<TrailCellFile> =
-        readCachedCell(cell)?.let { SquareAnswer.Found(it) } ?: server.square(
+        readCachedCell(cell)?.let { SquareAnswer.Found(it, fromCache = true) } ?: server.square(
             format = FORMAT,
             purpose = TileNetworkPurpose.INTERACTIVE,
             keep = { bytes -> keep(TrailCellGrid.recordName(cell), bytes) }

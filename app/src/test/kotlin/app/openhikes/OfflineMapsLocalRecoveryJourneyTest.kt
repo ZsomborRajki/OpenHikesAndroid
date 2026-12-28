@@ -162,8 +162,7 @@ class OfflineMapsLocalRecoveryJourneyTest {
     }
 
     private fun recoverAndVerifyInstalledCountriesAndTiles() {
-        // The retry before this one can still be reading: the button shows enabled until the list
-        // built on the default dispatcher says otherwise. A disabled Try Again cannot be tapped.
+        // The failed read leaves holdings unchanged. Try Again must accept a new tap.
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN) and isEnabled(),
             timeoutMillis = WAIT_MILLIS

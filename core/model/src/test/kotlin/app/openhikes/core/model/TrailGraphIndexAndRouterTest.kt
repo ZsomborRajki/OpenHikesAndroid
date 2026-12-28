@@ -56,24 +56,37 @@ class TrailGraphIndexAndRouterTest {
         val n1 = TrailGraphNode(1, 47.7180, 12.8300)
         val n2 = TrailGraphNode(2, 47.7190, 12.8300)
         val nTrailMid = TrailGraphNode(3, 47.7185, 12.8306)
-        val roadDist = RouteGeometry.distanceMeters(n1.coordinate, n2.coordinate)
-        val trail1 = RouteGeometry.distanceMeters(n1.coordinate, nTrailMid.coordinate)
-        val trail2 = RouteGeometry.distanceMeters(nTrailMid.coordinate, n2.coordinate)
-        val graph = TrailGraph(
-            nodes = listOf(n1, n2, nTrailMid),
-            edges = listOf(
-                TrailGraphEdge(TrailGraphEdgeId(1, 0), 1, 2, roadDist, highway = "primary"),
-                TrailGraphEdge(TrailGraphEdgeId(2, 0), 1, 3, trail1, highway = "path"),
-                TrailGraphEdge(TrailGraphEdgeId(2, 1), 3, 2, trail2, highway = "path")
-            )
+        val index = TrailGraphIndex(
+            TrailGraph(
+                nodes = listOf(n1, n2, nTrailMid),
+                edges = listOf(
+                    edge(1, 0, n1, n2).copy(highway = "primary"),
+                    edge(2, 0, n1, nTrailMid),
+                    edge(2, 1, nTrailMid, n2)
+                )
+            ),
+            TrailGraphIndex.Network.WALKING
         )
-        val index = TrailGraphIndex(graph, TrailGraphIndex.Network.WALKING)
-        val ends = TrailLegEnds(n1.coordinate, n2.coordinate)
 
-        val route = TrailGraphLegRouter.route(ends, index)
-
+        val junctions = TrailLegEnds(n1.coordinate, n2.coordinate)
+        val route = TrailGraphLegRouter.route(junctions, index)
         assertThat(route.snap).isEqualTo(TrailLegSnap.Snapped)
-        assertThat(route.coordinates).contains(nTrailMid.coordinate)
+        assertThat(route.coordinates).containsExactly(n1.coordinate, nTrailMid.coordinate, n2.coordinate).inOrder()
+
+        // Five percent in from either end, the trail still wins, in either direction.
+        val south = GeoCoordinate(47.71805, 12.8300)
+        val north = GeoCoordinate(47.71895, 12.8300)
+        val expected = listOf(south, n1.coordinate, nTrailMid.coordinate, n2.coordinate, north)
+        val forward = TrailGraphLegRouter.route(TrailLegEnds(south, north), index)
+        val reverse = TrailGraphLegRouter.route(TrailLegEnds(north, south), index)
+        assertThat(forward.coordinates).containsExactlyElementsIn(expected).inOrder()
+        assertThat(reverse.coordinates).containsExactlyElementsIn(expected.reversed()).inOrder()
+
+        // At twenty percent, the trail would win only if either weighted approach were omitted.
+        val closer = TrailLegEnds(GeoCoordinate(47.7182, 12.8300), GeoCoordinate(47.7188, 12.8300))
+        val direct = TrailGraphLegRouter.route(closer, index)
+        assertThat(direct.snap).isEqualTo(TrailLegSnap.Snapped)
+        assertThat(direct.coordinates).containsExactly(closer.start, closer.end).inOrder()
     }
 
     @Test

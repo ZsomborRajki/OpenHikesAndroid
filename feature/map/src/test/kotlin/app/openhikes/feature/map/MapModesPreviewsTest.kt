@@ -59,6 +59,70 @@ class MapModesPreviewsTest {
     }
 
     @Test
+    fun returningInAnotherTownDropsEveryPictureThatCannotBeRedrawn() = runTest {
+        val viewModel = leaveWithAllPictures(GRINDELWALD)
+        location.lastKnownCoordinateOverride = LAST_WEEK
+        previews.previewsByStyleId = mapOf(MapStyleId.OPENHIKES to picture())
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(previews.requests.last().second).isEqualTo(TilePreviewFrame.around(LAST_WEEK))
+        assertThat(viewModel.previews.value).isEqualTo(previews.previewsByStyleId)
+    }
+
+    @Test
+    fun returningWithoutAPositionDropsEvenTheRasterPictureFromAnotherTown() = runTest {
+        val viewModel = leaveWithAllPictures(GRINDELWALD)
+        location.lastKnownCoordinateOverride = null
+        previews.previewsByStyleId = emptyMap()
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(previews.requests.last()).isEqualTo(MapStyleId.OSM_RASTER to TilePreviewFrame.around(null))
+        assertThat(viewModel.previews.value).isEmpty()
+    }
+
+    @Test
+    fun returningWithoutLocationDropsVectorPicturesEvenInTheFallbackValley() = runTest {
+        val viewModel = leaveWithAllPictures(TilePreviewFrame.FALLBACK_COORDINATE)
+        val raster = viewModel.previews.value.getValue(MapStyleId.OSM_RASTER)
+        location.setPermission(LocationPermissionStatus.DENIED)
+        previews.previewsByStyleId = emptyMap()
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(viewModel.previews.value).containsExactly(MapStyleId.OSM_RASTER, raster)
+    }
+
+    @Test
+    fun returningWithinTheSameFrameKeepsPicturesWhenDrawingFails() = runTest {
+        val viewModel = leaveWithAllPictures(GRINDELWALD)
+        val pictures = viewModel.previews.value
+        location.lastKnownCoordinateOverride = TilePreviewFrame.around(GRINDELWALD).center
+        previews.previewsByStyleId = emptyMap()
+
+        show(viewModel)
+        runCurrent()
+
+        assertThat(viewModel.previews.value).isEqualTo(pictures)
+    }
+
+    private fun TestScope.leaveWithAllPictures(position: GeoCoordinate): MapModesViewModel {
+        location.lastKnownCoordinateOverride = position
+        previews.previewsByStyleId = MapStyleCatalog.all.associate { it.id to picture() }
+        val viewModel = mapModes()
+        val screen = show(viewModel)
+        runCurrent()
+        assertThat(viewModel.previews.value).isEqualTo(previews.previewsByStyleId)
+        screen.cancel()
+        runCurrent()
+        return viewModel
+    }
+
+    @Test
     fun whileTheAppMayNotReadLocationTheCardsStayAsTheyWere() = runTest {
         location.lastKnownCoordinateOverride = GRINDELWALD
         location.setPermission(LocationPermissionStatus.DENIED)
@@ -95,6 +159,76 @@ class MapModesPreviewsTest {
         openMapModes()
 
         assertThat(previews.requests.map { it.second }.toSet()).containsExactly(TilePreviewFrame.around(LAST_WEEK))
+    }
+
+    @Test
+    fun lastKnownPositionLoadsOnlyAfterTheViewerReturns() = runTest {
+        location.lastKnownCoordinateOverride = LAST_WEEK
+        location.lastKnownIsFresh = false
+
+        leaveDuringLookupAndReturn()
+
+        val frame = TilePreviewFrame.around(LAST_WEEK)
+        assertThat(previews.requests).containsExactlyElementsIn(MapStyleCatalog.all.map { it.id to frame })
+    }
+
+    @Test
+    fun fallbackValleyLoadsOnlyAfterTheViewerReturns() = runTest {
+        leaveDuringLookupAndReturn()
+
+        val valley = TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE)
+        assertThat(previews.requests).containsExactly(MapStyleId.OSM_RASTER to valley)
+    }
+
+    @Test
+    fun cardsQueuedByAFreshFixAreSkippedWhenTheViewerLeavesBeforeTheyRun() = runTest {
+        val fix = CompletableDeferred<GeoCoordinate?>()
+        location.currentCoordinateProvider = { fix.await() }
+        val screen = show(mapModes())
+        runCurrent()
+
+        fix.complete(GRINDELWALD)
+        screen.cancel()
+        runCurrent()
+
+        assertThat(previews.requests).isEmpty()
+    }
+
+    @Test
+    fun leavingOneOfTwoViewersKeepsTheSharedLookupRunning() = runTest {
+        val fix = CompletableDeferred<GeoCoordinate?>()
+        location.currentCoordinateProvider = { fix.await() }
+        val viewModel = mapModes()
+        val first = show(viewModel)
+        show(viewModel)
+        runCurrent()
+
+        first.cancel()
+        fix.complete(GRINDELWALD)
+        runCurrent()
+
+        assertThat(location.currentCoordinateRequestCount).isEqualTo(1)
+        val frame = TilePreviewFrame.around(GRINDELWALD)
+        assertThat(previews.requests).containsExactlyElementsIn(MapStyleCatalog.all.map { it.id to frame })
+    }
+
+    private fun TestScope.leaveDuringLookupAndReturn() {
+        val fix = CompletableDeferred<GeoCoordinate?>()
+        location.currentCoordinateProvider = { fix.await() }
+        val viewModel = mapModes()
+        val screen = show(viewModel)
+        runCurrent()
+        assertThat(location.currentCoordinateRequestCount).isEqualTo(1)
+
+        screen.cancel()
+        // The fix can arrive before the dispatcher has processed the last viewer leaving.
+        fix.complete(null)
+        runCurrent()
+        assertThat(previews.requests).isEmpty()
+
+        show(viewModel)
+        runCurrent()
+        assertThat(location.currentCoordinateRequestCount).isEqualTo(2)
     }
 
     /** The cards are drawn one after another, so most of them wait for their turn for a while. */

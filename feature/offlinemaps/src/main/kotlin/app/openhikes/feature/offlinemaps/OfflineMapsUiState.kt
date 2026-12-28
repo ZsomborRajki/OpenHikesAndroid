@@ -83,6 +83,9 @@ data class OfflineMapsUiState(
     val failedRemovals: List<OfflineRemovalNotice> = emptyList(),
     val downloadWrittenBytes: Map<String, StateFlow<Long>> = emptyMap()
 ) {
+    val isRetrying: Boolean
+        get() = isRetryingHoldingsRead || isRetryingCatalogRefresh
+
     val isSearching: Boolean
         get() = searchQuery.trim().isNotEmpty()
 

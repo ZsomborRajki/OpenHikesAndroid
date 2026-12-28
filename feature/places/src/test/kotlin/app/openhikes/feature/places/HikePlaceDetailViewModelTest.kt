@@ -124,7 +124,7 @@ class HikePlaceDetailViewModelTest {
     }
 
     @Test
-    fun aSecondTapOnAPhotoPinClosesItsPreview() = runTest {
+    fun photoPreviewStaysOpenAcrossClockChangesUntilTheSecondTap() = runTest {
         val hikeId = HikeId("h1")
         val ownPlace = sampleOwnPlace(hikeId)
         val photo = HikePhoto(
@@ -135,19 +135,29 @@ class HikePlaceDetailViewModelTest {
             placeId = ownPlace.id
         )
         val photosOverlayState = TrailPhotosOverlayState()
-        createViewModel(
+        val viewModel = createViewModel(
             hikeId = hikeId,
             placeId = ownPlace.id,
             places = listOf(ownPlace),
-            photos = listOf(photo),
+            photos = listOf(photo, photo.copy(id = "unfiled", placeId = null)),
             photosOverlayState = photosOverlayState
         )
+        viewModel.onClockPreferenceChanged(false)
         advanceUntilIdle()
         val claim = requireNotNull(photosOverlayState.claimFor(HikePlaceDetailRoute(hikeId, ownPlace.id)))
         val handler = requireNotNull(claim.handler)
 
         handler.onTapPhotoPin(photo.id)
-        assertThat(photosOverlayState.claimFor(claim.routeKey)?.overlay?.selectedPin?.id).isEqualTo(photo.id)
+        val opened = requireNotNull(photosOverlayState.claimFor(claim.routeKey)).overlay
+        assertThat(opened.selectedPin?.id).isEqualTo(photo.id)
+
+        viewModel.onClockPreferenceChanged(true)
+        advanceUntilIdle()
+        val refreshed = requireNotNull(photosOverlayState.claimFor(claim.routeKey)).overlay
+        assertThat(refreshed.selectedPin?.id).isEqualTo(photo.id)
+        assertThat(refreshed.pins.single().count).isEqualTo(1)
+        assertThat(refreshed.selectionToken).isEqualTo(opened.selectionToken)
+        assertThat(refreshed.selectedPin?.spokenLabel).isNotEqualTo(opened.selectedPin?.spokenLabel)
 
         handler.onTapPhotoPin(photo.id)
         assertThat(photosOverlayState.claimFor(claim.routeKey)?.overlay?.selectedPin).isNull()
