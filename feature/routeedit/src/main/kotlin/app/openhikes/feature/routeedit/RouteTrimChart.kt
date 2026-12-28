@@ -2,7 +2,10 @@ package app.openhikes.feature.routeedit
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalPointerSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +33,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -196,7 +202,7 @@ private fun RouteTrimRangeOverlay(
             isSelectingStretch = isSelectingStretch,
             accentColor = accentColor,
             hitWidthPx = hitWidthPx,
-            onMove = { meters -> onMoveHandle(true, meters) },
+            onMove = onMoveHandle,
             onAdjust = { dir -> onAdjustHandle(true, dir) }
         )
         TrimmerHandle(
@@ -206,7 +212,7 @@ private fun RouteTrimRangeOverlay(
             isSelectingStretch = isSelectingStretch,
             accentColor = accentColor,
             hitWidthPx = hitWidthPx,
-            onMove = { meters -> onMoveHandle(false, meters) },
+            onMove = onMoveHandle,
             onAdjust = { dir -> onAdjustHandle(false, dir) }
         )
     }
@@ -229,7 +235,10 @@ private class RouteTrimPlacement(
 
     fun positionMeters(isStart: Boolean): Double = if (isStart) range.value.startMeters else range.value.endMeters
 
-    fun handleCenterX(isStart: Boolean): Float =
+    fun handleLeft(isStart: Boolean, hitWidthPx: Float): Int =
+        (handleCenterX(isStart) - hitWidthPx / HALF_DIVISOR).roundToInt()
+
+    private fun handleCenterX(isStart: Boolean): Float =
         if (isStart) startX - handleWidthPx / HALF_DIVISOR else endX + handleWidthPx / HALF_DIVISOR
 
     private fun xOf(meters: Double): Float =
@@ -275,11 +284,11 @@ private fun TrimmerHandle(
     isSelectingStretch: Boolean,
     accentColor: Color,
     hitWidthPx: Float,
-    onMove: (Double) -> Unit,
+    onMove: (Boolean, Double) -> Unit,
     onAdjust: (Int) -> Unit
 ) {
-    val latestPlacement by rememberUpdatedState(placement)
-    val latestOnMove by rememberUpdatedState(onMove)
+    val latestPlacement = rememberUpdatedState(placement)
+    val latestOnMove = rememberUpdatedState(onMove)
     val latestOnAdjust by rememberUpdatedState(onAdjust)
     val feedback = LocalHapticFeedback.current
     val label = trimmerHandleLabel(isStart, isSelectingStretch)
@@ -290,27 +299,11 @@ private fun TrimmerHandle(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .offset {
-                val left = placement.handleCenterX(isStart) - hitWidthPx / HALF_DIVISOR
-                IntOffset(x = left.roundToInt(), y = 0)
-            }
+            .offset { IntOffset(x = placement.handleLeft(isStart, hitWidthPx), y = 0) }
             .width(HandleHitWidth)
             .height(TrimmerHeight)
-            .pointerInput(isStart, feedback) {
-                var dragOriginMeters = 0.0
-                var accumulatedPx = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        feedback.performHapticFeedback(InteractionHaptic.TARGET_HIT.type)
-                        dragOriginMeters = latestPlacement.positionMeters(isStart)
-                        accumulatedPx = 0f
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        accumulatedPx += dragAmount
-                        latestOnMove(dragOriginMeters + accumulatedPx * latestPlacement.metersPerPx)
-                    }
-                )
+            .pointerInput(isStart, feedback, hitWidthPx) {
+                dragTrimHandle(isStart, hitWidthPx, latestPlacement, feedback, latestOnMove)
             }
             .semantics {
                 contentDescription = label
@@ -329,6 +322,36 @@ private fun TrimmerHandle(
             .testTag(tag)
     ) {
         TrimmerHandleGrip(isStart = isStart, accentColor = accentColor)
+    }
+}
+
+private suspend fun PointerInputScope.dragTrimHandle(
+    isStart: Boolean,
+    hitWidthPx: Float,
+    placement: State<RouteTrimPlacement>,
+    feedback: HapticFeedback,
+    onMove: State<(Boolean, Double) -> Unit>
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        // The topmost target can cover both grips. Pick once, before crossing touch slop.
+        val downX = placement.value.handleLeft(isStart, hitWidthPx) + down.position.x
+        val midpoint = (placement.value.startX + placement.value.endX) / HALF_DIVISOR
+        val moveStart = downX < midpoint
+        var accumulatedPx = 0f
+        val drag = awaitHorizontalPointerSlopOrCancellation(down.id, down.type) { change, over ->
+            change.consume()
+            accumulatedPx = over
+        } ?: return@awaitEachGesture
+        feedback.performHapticFeedback(InteractionHaptic.TARGET_HIT.type)
+        val origin = placement.value.positionMeters(moveStart)
+        fun move() = onMove.value(moveStart, origin + accumulatedPx * placement.value.metersPerPx)
+        move()
+        horizontalDrag(drag.id) { change ->
+            accumulatedPx += change.positionChange().x
+            change.consume()
+            move()
+        }
     }
 }
 
