@@ -92,9 +92,12 @@ internal class HealthRecordProgress(
 
     suspend fun remove(types: Set<HealthConnectDataType>) {
         if (types.isEmpty()) return
+        // A removal can land without answering. A newer edit must not treat a record
+        // about to be removed as proof that a standalone metric can be sent.
+        confirmed -= types
+        if (!track()) return
         gateway.deleteHikeSession(HikeId(filing.hikeId), types) { type ->
             possible -= type
-            confirmed -= type
             pending -= type
             track()
         }

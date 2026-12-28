@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.HikeId
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -200,5 +201,39 @@ internal class HikeHealthExportPermissionsTest : HikeHealthExportFixture() {
 
         assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
         assertThat(gateway.deleteCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aRevertFiledDuringRemovalCannotSendMetricsForADeletedSession() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        val dao = exportDao()
+        dao.fileOwed(HIKE.value, clock.nowEpochMillis())
+        val removal = object : HealthConnectGateway by gateway {
+            override suspend fun deleteHikeSession(
+                hikeId: HikeId,
+                types: Set<HealthConnectDataType>,
+                onRemoved: suspend (HealthConnectDataType) -> Unit
+            ): HealthConnectOutcome {
+                // Revert has restored the original hike before Reverse's removal is acknowledged.
+                dao.fileOwed(hikeId.value, clock.nowEpochMillis())
+                return gateway.deleteHikeSession(hikeId, types, onRemoved)
+            }
+        }
+        val progress = HealthRecordProgress(checkNotNull(dao.getByHikeId(HIKE.value)), dao, removal)
+        progress.remove(progress.possible)
+        assertThat(gateway.sessions.value).isEmpty()
+
+        gateway.grantedTypes = setOf(HealthConnectDataType.DISTANCE)
+        export.onAppForegrounded().join()
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(dao.getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
+        export.onAppForegrounded().join()
+        assertThat(gateway.sessions.value.getValue(HIKE).types).isEqualTo(gateway.grantedTypes)
+        assertThat(dao.getByHikeId(HIKE.value)!!.isOwed).isFalse()
     }
 }
