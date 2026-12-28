@@ -603,17 +603,18 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         if (droppedFiles.isNotEmpty() || changed.isNotEmpty()) work.cancel(countryId)
         // The staging paths are shared across same-day rebuilds. Clear incompatible bytes before
         // pending.json can name the new digest, even if the process dies between those operations.
-        if (changed.isNotEmpty() && !reconciler.deleteStagedFiles(changed)) {
+        val started = if (changed.isNotEmpty() && !reconciler.deleteStagedFiles(changed)) {
             failAttemptLocked(countryId, failed.attemptId, OfflineDownloadFailure.SPACE, null, null)
-            return null
+            null
+        } else {
+            startDownloadLocked(
+                attemptId = failed.attemptId,
+                country = current.retryCountry(listed, retryFiles),
+                roles = retryFiles.map { it.role },
+                existingStaged = failed.stagedRoles.intersect(reusable.map { it.role }.toSet()),
+                existingWrittenBytes = reconciler.measureStagedBytes(reusable)
+            )
         }
-        val started = startDownloadLocked(
-            attemptId = failed.attemptId,
-            country = current.retryCountry(listed, retryFiles),
-            roles = retryFiles.map { it.role },
-            existingStaged = failed.stagedRoles.intersect(reusable.map { it.role }.toSet()),
-            existingWrittenBytes = reconciler.measureStagedBytes(reusable)
-        )
         if (started != null && droppedFiles.isNotEmpty()) {
             reconciler.deleteStagedFiles(droppedFiles)
         }
