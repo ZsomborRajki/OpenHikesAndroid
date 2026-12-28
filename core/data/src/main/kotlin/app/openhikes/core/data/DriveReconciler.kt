@@ -129,7 +129,11 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
-            val here = if (recovering) convert { before.recover(history, there.values, entry.saved != null) } else known
+            val here = if (recovering) {
+                convert { before.recover(history, there.values, entry.saved != null) }
+            } else {
+                known?.completeCopy()
+            }
             val all = there.values + listOfNotNull(here)
             if (all.isEmpty()) return
             val joined = convert { DriveHike.merge(all.distinctBy { it.version }) }
@@ -147,7 +151,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     joined.id,
                     token,
                     keep.id,
-                    joined.version.encode()
+                    joined.version.checkpoint()
                 )
                 checkpoints.prepare(PendingDriveCheckpoint(pending))
                 val normal = history.update(receipt(token, joined))
@@ -239,18 +243,23 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
+        // An unchanged join's checkpoint holds only a digest of its live writes.
+        // Fetch the original or its successor before considering any new siblings.
+        private fun DriveHike.completeCopy() = takeUnless { version.needsBranches }
+
         private suspend fun readVersions(
             entry: Entry,
-            local: DriveHike?,
+            known: DriveHike?,
             recovery: Receipt?
         ): Map<DriveFile, DriveHike> {
             require(entry.remote.size <= MAX_CONCURRENT_FILES)
+            val local = known?.completeCopy()
             val versions = linkedMapOf<DriveFile, DriveHike>()
             val reader = codec.Reader(entry.id, local) { recovery?.observe(it) }
             for (file in entry.remote.sortedBy { it.id }) {
                 if (local != null && file.id == entry.saved?.fileId) {
                     // This immutable file is either our copy, or an ancestor of a local change.
-                    if (local.version.encode() == entry.saved.versionJson) versions[file] = local
+                    if (local.version.checkpoint() == entry.saved.versionJson) versions[file] = local
                 } else {
                     val bytes = files.read(access, file)
                     convert { reader.add(file, bytes) }
@@ -261,6 +270,9 @@ internal class RoomDriveReconciler @Inject constructor(
                 convert { reader.restore(file, bytes) }
             }
             versions.putAll(reader.records())
+            if (known != null && local == null && versions.values.none { it.version.covers(known.version) }) {
+                throw DriveHikeBusy()
+            }
             return versions
         }
 
@@ -297,7 +309,7 @@ internal class RoomDriveReconciler @Inject constructor(
 
         private suspend fun save(hike: DriveHike, revision: String, fileId: String) {
             checkpoints.save(
-                DriveCheckpointEntity(connection.account.id, hike.id, revision, fileId, hike.version.encode())
+                DriveCheckpointEntity(connection.account.id, hike.id, revision, fileId, hike.version.checkpoint())
             )
         }
     }

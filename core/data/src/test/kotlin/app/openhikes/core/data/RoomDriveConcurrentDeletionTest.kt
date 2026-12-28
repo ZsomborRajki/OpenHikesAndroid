@@ -1,5 +1,7 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveHike
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -52,6 +54,64 @@ internal class RoomDriveConcurrentDeletionTest : RoomDriveFixture() {
         assertThat(remote().hike?.customName).isEqualTo("New trail")
         assertThat(first.read()).isEqualTo(remote().hike)
         assertThat(second.read()).isEqualTo(first.read())
+    }
+
+    @Test
+    fun deletingOneOfTwoCompactedEditsRemovesOnlyItsNamePlaceAndWalk() = runTest {
+        val (first, second) = paired()
+        val reader = phone()
+        reader.sync()
+        first.hikes.updateCustomName("hill", "Summit")
+        first.walks.insert(walk("morning"))
+        first.places.insert(checkNotNull(first.places.getById("spring")).copy(id = "shelter", sortOrder = 1))
+        second.hikes.updateAutoFollowEnabled("hill", false)
+        second.walks.insert(walk("evening"))
+        second.places.insert(checkNotNull(second.places.getById("spring")).copy(id = "bench", sortOrder = 1))
+        val expected = second.read()
+        files.beforeCreate = {
+            files.beforeCreate = {}
+            second.sync()
+        }
+        first.sync()
+        reader.sync()
+        assertThat(remote().hike?.walks).hasSize(3)
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        assertThat(remote().hike).isEqualTo(expected)
+        reader.sync()
+        second.sync()
+        assertThat(reader.read()).isEqualTo(expected)
+        assertThat(second.read()).isEqualTo(expected)
+        assertThat(first.read()).isEqualTo(expected)
+    }
+
+    @Test
+    fun unchangedReaderReopensTheJoinBeforeApplyingALateSiblingEvenAfterCheckpointLoss() = runTest {
+        val (first, second) = paired()
+        first.hikes.updateCustomName("hill", "Summit")
+        second.hikes.updateAutoFollowEnabled("hill", false)
+        val expected = second.read()
+        first.sync()
+        val renamed = remote()
+        second.sync()
+        val checkpoint = second.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+        assertThat(checkpoint.versionJson).doesNotContain("Summit")
+        assertThat(checkpoint.versionJson).doesNotContain("route")
+        val fresh = phone()
+        fresh.sync()
+        fresh.loseCheckpoints()
+        val joined = files.records.toMap()
+        val deletion = DriveHike.changed("hill", null, renamed.version, "late")
+        files.records[DriveFile("late", "hill")] = codec.encode(deletion)
+        // Without the hidden edits the displayed copy cannot stand in for the join.
+        files.records.keys.removeAll(joined.keys)
+        second.expectRetry()
+        assertThat(second.read()?.customName).isEqualTo("Summit")
+        files.records.putAll(joined)
+        second.sync()
+        assertThat(remote().hike).isEqualTo(expected)
+        fresh.sync()
+        assertThat(fresh.read()).isEqualTo(expected)
     }
 
     private suspend fun TestScope.overlappingChanges(): Pair<Phone, Phone> {

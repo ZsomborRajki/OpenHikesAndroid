@@ -55,7 +55,9 @@ class DriveHikeDeletionTest {
         val version = DriveVersion.decode(json)
         assertThat(version.encode()).isEqualTo(json)
         assertThat(version.fingerprint()).isEqualTo("d85b0d843b7fa54f0a895cab934d5372194a2ba71d45bfd0d46013c487556062")
-        val legacy = mixed.copy(version = mixed.version.copy(retired = emptySet()))
+        val legacy = mixed.copy(
+            version = mixed.version.copy(retired = emptySet(), branchDigest = null, branches = emptyList())
+        )
         assertThat(DriveHike.merge(listOf(legacy, deleted)).hike).isEqualTo(renamed.hike)
         assertThat(legacy.version.fingerprint()).isNotEqualTo(mixed.version.fingerprint())
     }
