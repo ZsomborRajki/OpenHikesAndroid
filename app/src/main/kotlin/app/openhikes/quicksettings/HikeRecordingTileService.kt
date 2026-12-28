@@ -38,6 +38,7 @@ class HikeRecordingTileService : TileService() {
     private var serviceScope: CoroutineScope? = null
     private var listeningJob: Job? = null
     private var lastAppliedPresentation: HikeRecordingTilePresentation? = null
+    private var refreshGeneration = 0L
     internal var lastClickJob: Job? = null
         private set
 
@@ -78,26 +79,33 @@ class HikeRecordingTileService : TileService() {
         // What the hiker tapped is what was drawn now: the tile may redraw while the device waits
         // to be unlocked, and a Stop must never act as the Start drawn after it.
         val presented = lastAppliedPresentation
-        if (isLocked) {
+        if (presented == null) {
+            // SystemUI can still show the previous service's tile. A refresh cannot tell us
+            // which action was tapped, so redraw without queuing a command behind unlock.
+            lastClickJob = serviceScope?.launch { refreshTileFromStore() }
+        } else if (isLocked) {
             unlockAndRun { performToggleClick(presented) }
         } else {
             performToggleClick(presented)
         }
     }
 
-    private fun performToggleClick(presented: HikeRecordingTilePresentation?) {
+    private fun performToggleClick(presented: HikeRecordingTilePresentation) {
         lastClickJob = serviceScope?.launch {
             handleToggleOutcome(
                 entryPoint.quickSettingsCoordinator().toggleRecording(
-                    presentedControlState = presented?.controlState,
-                    presentedSessionId = presented?.sessionId
+                    presentedControlState = presented.controlState,
+                    presentedSessionId = presented.sessionId
                 )
             )
         }
     }
 
-    internal suspend fun refreshTileFromStore() {
-        val stored = entryPoint.widgetSnapshotStore().loadRecording()
+    internal suspend fun refreshTileFromStore(store: WidgetSnapshotStore = entryPoint.widgetSnapshotStore()) {
+        // A click and the listener can read concurrently. Never redraw from an older read.
+        val generation = ++refreshGeneration
+        val stored = store.loadRecording()
+        if (generation != refreshGeneration) return
         applyPresentation(entryPoint.quickSettingsCoordinator().currentPresentation(stored))
     }
 
@@ -106,7 +114,6 @@ class HikeRecordingTileService : TileService() {
     }
 
     internal fun applyPresentation(presentation: HikeRecordingTilePresentation) {
-        lastAppliedPresentation = presentation
         val controlState = presentation.controlState
         val tile = qsTile ?: return
         when (controlState) {
@@ -147,6 +154,7 @@ class HikeRecordingTileService : TileService() {
             }
         }
         tile.updateTile()
+        lastAppliedPresentation = presentation
     }
 
     internal suspend fun handleToggleOutcome(outcome: QuickSettingsToggleOutcome) {
