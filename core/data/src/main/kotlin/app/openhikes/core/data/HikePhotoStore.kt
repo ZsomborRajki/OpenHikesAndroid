@@ -42,7 +42,10 @@ interface HikePhotoStore {
 
     suspend fun totalStorageBytes(): Long
 
-    /** Protects a hike's archive originals until their rows commit or the import cleans up. */
+    /**
+     * Serializes archive writes through commit or rollback with hike deletion through file cleanup.
+     * Acquire before reading photo IDs and outside Room transactions.
+     */
     suspend fun <T> withArchiveWrites(block: suspend () -> T): T
 
     /** Reads the rows and sweeps in one pass, skipping it if an archive is being written. */

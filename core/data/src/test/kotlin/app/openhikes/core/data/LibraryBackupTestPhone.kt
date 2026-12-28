@@ -58,7 +58,8 @@ internal class BackupTestPhone(
     fileIo: LibraryArchiveFileIo,
     applicationScope: CoroutineScope,
     libraryStorage: LibraryStorage,
-    clock: TestClock = TestClock(1_780_000_000_000L)
+    clock: TestClock = TestClock(1_780_000_000_000L),
+    wrapPhotoStore: (HikePhotoStore) -> HikePhotoStore = { it }
 ) {
     val db: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
         .allowMainThreadQueries()
@@ -72,7 +73,7 @@ internal class BackupTestPhone(
     init {
         val (dir, store) = createTestPhotoStore(dispatcher, context)
         photosDir = dir
-        photoStore = store
+        photoStore = wrapPhotoStore(store)
     }
 
     val repository = OfflineFirstHikeRepository(
