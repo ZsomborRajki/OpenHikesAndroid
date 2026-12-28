@@ -63,6 +63,9 @@ class TrailWidgetConfigActivityTest {
     @Inject
     lateinit var pins: FakeTrailWidgetPins
 
+    @Inject
+    lateinit var snapshotCoordinator: TrailWidgetSnapshotCoordinator
+
     private var importedHikeId: HikeId? = null
     private val hikeId: HikeId get() = checkNotNull(importedHikeId)
     private val selectedHike
@@ -71,6 +74,9 @@ class TrailWidgetConfigActivityTest {
     @Before
     fun setUp() {
         hiltRule.inject()
+        // JourneyApplication replaces OpenHikesApplication. Start the same library observer
+        // that checks whether the chosen hike still exists when its snapshot is written.
+        snapshotCoordinator.start()
         val imported = runBlocking { hikeRepository.importGpxBytes(TestFixtures.thumseeLoopFastGpxBytes()) }
         importedHikeId = (imported as GpxImportResult.Success).importedHikes.single().id
     }
