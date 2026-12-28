@@ -4,11 +4,14 @@ import android.appwidget.AppWidgetManager
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -31,6 +34,42 @@ class TrailWidgetConfiguratorTest {
         assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)?.title).isEqualTo("Chosen Lake Loop")
         assertThat(pins.pinnedHikeId(WIDGET_ID)).isEqualTo(chosenHike.id)
         assertThat(pins.redrawnWidgetIds()).containsExactly(WIDGET_ID)
+    }
+
+    @Test
+    fun aSecondPinKeepsThePausedWalkAndItsOriginalTimes() = runTest {
+        val configurator = configurator()
+        val paused = configurator.pinAndPause()
+
+        assertThat(configurator.apply(SECOND_WIDGET_ID, chosenHike.id)).isTrue()
+
+        assertThat(pins.pinnedHikeId(SECOND_WIDGET_ID)).isEqualTo(chosenHike.id)
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isEqualTo(paused)
+    }
+
+    @Test
+    fun reconfiguringTheSameWidgetRefreshesTheTitleWithoutLosingProgress() = runTest {
+        val configurator = configurator()
+        val paused = configurator.pinAndPause()
+        snapshotStore.savePinnedTrail(paused.copy(title = "Earlier name"))
+
+        assertThat(configurator.apply(WIDGET_ID, chosenHike.id)).isTrue()
+
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isEqualTo(paused)
+    }
+
+    @Test
+    fun failedSecondPinKeepsTheFirstWidgetsPausedWalk() = runTest {
+        val configurator = configurator()
+        val paused = configurator.pinAndPause()
+        pins.savePinnedHikeId(SECOND_WIDGET_ID, previousHike.id)
+        pins.failSaves = true
+
+        assertThat(configurator.apply(SECOND_WIDGET_ID, chosenHike.id)).isFalse()
+
+        assertThat(pins.pinnedHikeId(SECOND_WIDGET_ID)).isEqualTo(previousHike.id)
+        assertThat(pins.redrawnWidgetIds()).containsExactly(WIDGET_ID)
+        assertThat(snapshotStore.loadPinnedTrail(chosenHike.id)).isEqualTo(paused)
     }
 
     @Test
@@ -150,6 +189,26 @@ class TrailWidgetConfiguratorTest {
         assertThat(pins.redrawnWidgetIds()).isEmpty()
     }
 
+    private suspend fun TrailWidgetConfigurator.pinAndPause(): SharedTrailSnapshot {
+        assertThat(apply(WIDGET_ID, chosenHike.id)).isTrue()
+        val now = clock.nowEpochMillis()
+        val paused = SharedTrailSnapshot.fromHike(
+            hike = chosenHike,
+            updatedAtEpochMillis = now,
+            liveFix = SharedTrailSnapshot.LiveFix(chosenHike.route.first().coordinate, 0.0, 0.0, now - 1_000L),
+            walk = SharedTrailSnapshot.Walk(
+                state = SharedTrailSnapshot.Walk.State.PAUSED,
+                coveredFraction = 0.4,
+                activeSeconds = 600.0,
+                startedAtEpochMillis = now - 600_000L,
+                direction = TrailWalkDirection.TOWARDS_END
+            )
+        )
+        snapshotStore.savePinnedTrail(paused)
+        clock.advanceBy(Duration.ofMinutes(5))
+        return paused
+    }
+
     private fun TestScope.configurator() = TrailWidgetConfigurator(
         hikeRepository = FakeHikeRepository(initialHikes = listOf(previousHike, chosenHike)),
         snapshotStore = snapshotStore,
@@ -172,5 +231,6 @@ class TrailWidgetConfiguratorTest {
 
     private companion object {
         const val WIDGET_ID = 42
+        const val SECOND_WIDGET_ID = 43
     }
 }

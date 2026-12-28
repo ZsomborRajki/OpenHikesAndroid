@@ -312,7 +312,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     }
 }
 
-private fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
+internal fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
     val sameLine = routeRevision != null && routeRevision == current.routeRevision
     return copy(
         liveFix = current.liveFix,

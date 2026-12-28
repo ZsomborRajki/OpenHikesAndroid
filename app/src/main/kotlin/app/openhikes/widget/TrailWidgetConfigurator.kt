@@ -71,6 +71,9 @@ class TrailWidgetConfigurator @Inject constructor(
     private suspend fun savePinnedSnapshot(hikeId: HikeId): Boolean {
         val hike = hikeRepository.observeHike(hikeId).first() ?: return false
         val snapshot = SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = clock.nowEpochMillis())
-        return snapshotStore.savePinnedTrail(snapshot).isSuccess
+        // Every widget pinned to this hike shares the file, even if saving this widget’s pin fails.
+        return snapshotStore.updatePinnedTrail(hikeId) { current ->
+            if (current == null) snapshot else snapshot.retainingProgressOf(current)
+        }
     }
 }

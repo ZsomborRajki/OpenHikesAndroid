@@ -32,7 +32,7 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
 
     var failWeatherWrites: Boolean = false
 
-    /** Makes [savePinnedTrail] fail the way a full or unwritable disk does, keeping earlier snapshots. */
+    /** Simulates a full disk for both [savePinnedTrail] and [updatePinnedTrail], keeping earlier snapshots. */
     var failPinnedTrailWrites: Boolean = false
 
     override suspend fun loadSelectedTrail(): SharedTrailSnapshot? = mutex.withLock { selectedTrail }
@@ -71,6 +71,7 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?
     ): Boolean = mutex.withLock {
         val next = transform(pinnedTrails[hikeId])?.takeIf { it.hikeId == hikeId } ?: return@withLock false
+        if (failPinnedTrailWrites) return@withLock false
         pinnedTrails[hikeId] = next
         snapshotVersionState.update { it + 1L }
         true
