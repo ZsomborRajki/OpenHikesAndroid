@@ -430,40 +430,33 @@ internal class OfflineFirstHikeRepository @Inject constructor(
                 return@withContext Result.failure(IOException("Simulated elevation fill save failure"))
             }
             runCatching {
-                val prepared = prepareElevationFill(hikeId, samples) ?: return@runCatching false
+                val existing = hikeDao.getHikeById(hikeId.value) ?: return@runCatching false
+                if (existing.isRecording) return@runCatching false
+                val prepared = prepareElevationFill(existing, hikeDao.getRouteChunks(existing.id), samples)
+                    ?: return@runCatching false
                 currentCoroutineContext().ensureActive()
                 commitElevationFill(hikeId, samples, prepared)
             }
         }
 
-    private suspend fun prepareElevationFill(hikeId: HikeId, samples: RouteHeightSamples): PreparedElevationFill? {
-        val existing = hikeDao.getHikeById(hikeId.value)
-        if (existing == null || existing.isRecording) return null
-        val currentRoute = RouteBlobCodec.decodeChunksOrEmpty(
-            hikeDao.getRouteChunks(hikeId.value).sortedBy { it.chunkIndex }.map { it.chunkBlob }
-        )
-        return if (!HikeElevationFill.needsHeights(currentRoute) || !samples.describes(currentRoute)) {
-            null
-        } else {
-            withContext(defaultDispatcher) {
-                val filledRoute = samples.interpolating(currentRoute)
-                if (HikeElevationFill.needsHeights(filledRoute)) {
-                    null
-                } else {
-                    val stats = HikeRouteStatistics.from(existing.distanceMeters, filledRoute)
-                    val filledElevationRevision = RouteElevationRevision.of(filledRoute)
-                    val newChunks = RouteBlobCodec.encodeChunked(filledRoute).mapIndexed { index, blob ->
-                        HikeRouteChunkEntity(hikeId = existing.id, chunkIndex = index, chunkBlob = blob)
-                    }
-                    PreparedElevationFill(
-                        expectedRouteRevision = samples.routeRevision,
-                        stats = stats,
-                        filledElevationRevision = filledElevationRevision,
-                        newChunks = newChunks
-                    )
-                }
+    private suspend fun prepareElevationFill(
+        existing: HikeEntity,
+        chunks: List<HikeRouteChunkEntity>,
+        samples: RouteHeightSamples
+    ): PreparedElevationFill? = withContext(defaultDispatcher) {
+        val route = RouteBlobCodec.decodeChunksOrEmpty(chunks.map { it.chunkBlob })
+        if (!HikeElevationFill.needsHeights(route)) return@withContext null
+        // Interpolation leaves the line untouched if any coordinate or pause boundary changed.
+        val filledRoute = samples.interpolating(route)
+        if (HikeElevationFill.needsHeights(filledRoute)) return@withContext null
+        PreparedElevationFill(
+            sourceChunks = chunks,
+            stats = HikeRouteStatistics.from(existing.distanceMeters, filledRoute),
+            filledElevationRevision = RouteElevationRevision.of(filledRoute),
+            newChunks = RouteBlobCodec.encodeChunked(filledRoute).mapIndexed { index, blob ->
+                HikeRouteChunkEntity(hikeId = existing.id, chunkIndex = index, chunkBlob = blob)
             }
-        }
+        )
     }
 
     private suspend fun commitElevationFill(
@@ -472,25 +465,21 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         prepared: PreparedElevationFill
     ): Boolean = withContext(NonCancellable + ioDispatcher) {
         val committed = database.withTransaction {
-            val existing = hikeDao.getHikeById(hikeId.value) ?: return@withTransaction false
-            if (existing.isRecording) return@withTransaction false
-            val currentRoute = RouteBlobCodec.decodeChunksOrEmpty(
-                hikeDao.getRouteChunks(hikeId.value).sortedBy { it.chunkIndex }.map { it.chunkBlob }
-            )
-            val matches = HikeElevationFill.needsHeights(currentRoute) &&
-                TrailWalkRecord.routeRevision(currentRoute) == prepared.expectedRouteRevision &&
-                samples.describes(currentRoute)
-            if (matches) {
-                hikeDao.updateExistingHikeWithRoute(existing, prepared.newChunks)
+            val existing = hikeDao.getHikeById(hikeId.value) ?: return@withTransaction null
+            if (existing.isRecording) return@withTransaction null
+            val chunks = hikeDao.getRouteChunks(existing.id)
+            // A symmetric reversal can change times and provenance without changing the geometry revision.
+            // Rebuild from the edited points under the write lock only when the original chunks changed.
+            val fill = if (sameRouteChunks(prepared.sourceChunks, chunks)) {
+                prepared
             } else {
-                false
+                prepareElevationFill(existing, chunks, samples) ?: return@withTransaction null
             }
-        }
-        if (committed) {
-            totalsRevisionCounter.incrementAndGet()
-            syncFilledElevationCacheIfUnchanged(hikeId, prepared)
-        }
-        committed
+            if (hikeDao.updateExistingHikeWithRoute(existing, fill.newChunks)) fill else null
+        } ?: return@withContext false
+        totalsRevisionCounter.incrementAndGet()
+        syncFilledElevationCacheIfUnchanged(hikeId, committed)
+        true
     }
 
     private suspend fun syncFilledElevationCacheIfUnchanged(hikeId: HikeId, prepared: PreparedElevationFill) {
@@ -524,7 +513,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             }
 
     private data class PreparedElevationFill(
-        val expectedRouteRevision: String,
+        val sourceChunks: List<HikeRouteChunkEntity>,
         val stats: HikeRouteStatistics,
         val filledElevationRevision: String,
         val newChunks: List<HikeRouteChunkEntity>

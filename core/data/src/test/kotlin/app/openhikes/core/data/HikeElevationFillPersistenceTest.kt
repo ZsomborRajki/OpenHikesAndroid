@@ -9,12 +9,19 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteHeightSamples
+import app.openhikes.core.model.RouteProvenance
+import app.openhikes.core.model.RouteStep
+import app.openhikes.core.model.RouteSteps
+import app.openhikes.core.model.RouteTrim
+import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkCoverage
@@ -37,6 +44,7 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -174,6 +182,88 @@ class HikeElevationFillPersistenceTest {
             .getOrThrow()
         replaceRouteChunks(recordingId, longRoute)
         assertThat(repo.fillHikeElevation(recordingId, samples).getOrThrow()).isFalse()
+    }
+
+    @Test
+    fun fillsOnlyHeightsWhenReverseChangedPointMetadataDuringPreparation() = runTest {
+        checkReverseDuringFill(symmetric = true)
+    }
+
+    @Test
+    fun skipsHeightsWhenReverseChangedGeometryDuringPreparation() = runTest {
+        checkReverseDuringFill(symmetric = false)
+    }
+
+    private suspend fun TestScope.checkReverseDuringFill(symmetric: Boolean) {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val holder = LaunchConfigHolder(LaunchConfig.Production)
+        val repo = createRepository(holder, dispatcher)
+        val start = RouteCoordinate(47.7100, 12.8300, timestampEpochMillis = 10_000L)
+        val route = listOf(
+            start,
+            RouteCoordinate(47.7120, 12.8300, timestampEpochMillis = 70_000L, provenance = RouteProvenance.INFERRED),
+            start.copy(latitude = if (symmetric) start.latitude else 47.7140, timestampEpochMillis = 130_000L)
+        )
+        val id = repo.saveDrawnTrail("Out and back", 445.0, route, 10_000L).getOrThrow().id
+        val samples = RouteHeightSamples(
+            routePointCount = route.size,
+            indexes = route.indices.toList(),
+            coordinates = route,
+            heights = listOf(500.0, 700.0, 500.0),
+            routeRevision = TrailWalkRecord.routeRevision(route)
+        )
+
+        // Hold the fill's first computation after it has read the line. The editor keeps its own dispatcher.
+        val held = CompletableDeferred<Runnable>()
+        val holdingDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (!held.complete(block)) block.run()
+            }
+        }
+        val filling = createRepository(holder, dispatcher, holdingDispatcher)
+        val fill = async { filling.fillHikeElevation(id, samples).getOrThrow() }
+        fill.invokeOnCompletion { held.completeExceptionally(AssertionError("Fill never reached preparation")) }
+        val preparation = held.await()
+        val reversed = reverse(route)
+        try {
+            assertThat(repo.applyRouteEdit(id, route, reversed)).isEqualTo(RouteEditOutcome.Saved(reversed.route))
+        } finally {
+            preparation.run()
+        }
+
+        assertThat(fill.await()).isEqualTo(symmetric)
+        val saved = requireNotNull(repo.observeHike(id).first())
+        assertThat(saved.routeEdit?.steps).containsExactly(RouteStep.Reverse)
+        assertThat(saved.route.map { it.copy(elevationMeters = null) }).isEqualTo(reversed.route)
+        assertThat(saved.route.all { it.timestampEpochMillis == null }).isTrue()
+        assertThat(saved.route.last().provenance).isEqualTo(RouteProvenance.INFERRED)
+        val heights = saved.route.map { it.elevationMeters }
+        if (symmetric) {
+            assertThat(heights).isEqualTo(samples.heights)
+            val state = requireNotNull(repo.observeLocalState(id).first())
+            assertThat(state.elevationRouteRevision).isEqualTo(RouteElevationRevision.of(saved.route))
+        } else {
+            assertThat(heights.all { it == null }).isTrue()
+        }
+    }
+
+    private fun reverse(route: List<RouteCoordinate>): EditedLine {
+        val steps = listOf(RouteStep.Reverse)
+        val applied = RouteSteps.applying(steps, route)
+        return requireNotNull(
+            EditedLine.build(
+                whole = applied.route,
+                distances = RouteTrim.distances(applied.route),
+                cuts = EditedLine.Cuts(),
+                replacing = route,
+                steps = EditedLine.Steps(
+                    made = steps,
+                    moving = setOf(RouteTrimHandle.START, RouteTrimHandle.END),
+                    recordedSeconds = applied.recordedSeconds,
+                    clockedRoute = applied.clockedRoute
+                )
+            )
+        )
     }
 
     @Test
