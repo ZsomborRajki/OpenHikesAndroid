@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory Health Connect that keeps one session per hike the way the real store keeps one record
- * per client record ID: a write with a lower version than the one held is ignored. The permission
+ * per client record ID: only a strictly newer exercise can replace the session and its route. The permission
  * request answers at once, without launching anything, with [grantOnRequest].
  */
 @Singleton
@@ -119,31 +119,40 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
         if (outcome == HealthConnectOutcome.DONE) {
             sessionsState.update { held ->
                 val existing = held[session.hikeId]
-                if (existing != null && existing.version > version) {
+                val exercise = HealthConnectDataType.EXERCISE in types
+                if (existing != null && (existing.version > version || (exercise && existing.version == version))) {
                     held
                 } else {
-                    val retained = existing?.types.orEmpty() - if (HealthConnectDataType.EXERCISE in types) {
-                        setOf(HealthConnectDataType.EXERCISE_ROUTE)
-                    } else {
-                        emptySet()
-                    }
-                    val updated = session.copy(
-                        distanceMeters = if (HealthConnectDataType.DISTANCE in types) {
-                            session.distanceMeters
-                        } else {
-                            existing?.session?.distanceMeters ?: 0.0
-                        },
-                        elevationGainMeters = if (HealthConnectDataType.ELEVATION_GAINED in types) {
-                            session.elevationGainMeters
-                        } else {
-                            existing?.session?.elevationGainMeters
-                        }
-                    )
-                    held + (session.hikeId to StoredSession(updated, version, retained + types))
+                    val updated = mergeRecords(session, types, existing?.session)
+                    val exerciseVersion = if (exercise) version else checkNotNull(existing).version
+                    val stored = StoredSession(updated, exerciseVersion, existing?.types.orEmpty() + types)
+                    held + (session.hikeId to stored)
                 }
             }
         }
         return outcome
+    }
+
+    /** Without route permission the platform preserves the old GPS line even on a newer session. */
+    private fun mergeRecords(
+        session: HikeHealthSession,
+        types: Set<HealthConnectDataType>,
+        previous: HikeHealthSession?
+    ): HikeHealthSession {
+        val exercise = if (HealthConnectDataType.EXERCISE in types) session else checkNotNull(previous)
+        return exercise.copy(
+            route = if (HealthConnectDataType.EXERCISE_ROUTE in types) session.route else previous?.route.orEmpty(),
+            distanceMeters = if (HealthConnectDataType.DISTANCE in types) {
+                session.distanceMeters
+            } else {
+                previous?.distanceMeters ?: 0.0
+            },
+            elevationGainMeters = if (HealthConnectDataType.ELEVATION_GAINED in types) {
+                session.elevationGainMeters
+            } else {
+                previous?.elevationGainMeters
+            }
+        )
     }
 
     override suspend fun deleteHikeSession(

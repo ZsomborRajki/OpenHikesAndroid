@@ -10,7 +10,8 @@ import app.openhikes.core.model.HikeId
 private val recordBits = mapOf(
     HealthConnectDataType.EXERCISE to 1,
     HealthConnectDataType.DISTANCE to 2,
-    HealthConnectDataType.ELEVATION_GAINED to 4
+    HealthConnectDataType.ELEVATION_GAINED to 4,
+    HealthConnectDataType.EXERCISE_ROUTE to 8
 )
 
 private fun Set<HealthConnectDataType>.recordMask(): Int = sumOf { recordBits.getValue(it) }
@@ -27,6 +28,9 @@ internal class HealthRecordProgress(
     private val dao: HealthConnectExportDao,
     private val gateway: HealthConnectGateway
 ) {
+    var version = filing.version
+        private set
+
     var possible = filing.possibleRecords.recordTypes()
         private set
 
@@ -50,6 +54,8 @@ internal class HealthRecordProgress(
         }
         return when {
             exercise in candidates -> candidates
+            exercise in grants && HealthConnectDataType.EXERCISE_ROUTE in pending.intersect(grants) ->
+                candidates + exercise
             exercise !in confirmed -> emptySet()
             exercise in grants && !confirmed.containsAll(candidates) -> candidates + exercise
             else -> candidates.intersect(confirmed)
@@ -76,36 +82,50 @@ internal class HealthRecordProgress(
         types: Set<HealthConnectDataType>,
         grants: Set<HealthConnectDataType>
     ): HealthConnectOutcome {
-        possible += types
-        pending += types
-        if (!track()) return HealthConnectOutcome.FAILED
         val withRoute = HealthConnectDataType.EXERCISE in types && HealthConnectDataType.EXERCISE_ROUTE in grants
+        // An exercise write without route access preserves the old GPS line. It may have landed
+        // even if its answer was lost. Health Connect ignores a replacement at the same version.
+        val needsVersion = withRoute && filing.pendingRecords != null
         val request = if (withRoute) types + HealthConnectDataType.EXERCISE_ROUTE else types
-        val outcome = gateway.writeHikeSession(session, filing.version, request)
+        possible += request
+        pending += request
+        if ((needsVersion && !advanceVersion()) || !track()) return HealthConnectOutcome.FAILED
+        val outcome = gateway.writeHikeSession(session, version, request)
         if (outcome == HealthConnectOutcome.DONE) {
-            confirmed += types
-            pending -= types
+            confirmed += request
+            pending -= request
             track()
         }
         return outcome
     }
 
+    private suspend fun advanceVersion(): Boolean {
+        if (dao.advanceVersion(filing.hikeId, version) != 1) return false
+        version++
+        return true
+    }
+
     suspend fun remove(types: Set<HealthConnectDataType>) {
-        if (types.isEmpty()) return
+        val targets = types - HealthConnectDataType.EXERCISE_ROUTE
+        if (targets.isEmpty()) return
         // A removal can land without answering. A newer edit must not treat a record
         // about to be removed as proof that a standalone metric can be sent.
-        confirmed -= types
+        confirmed -= includingRoute(targets)
         if (!track()) return
-        gateway.deleteHikeSession(HikeId(filing.hikeId), types) { type ->
-            possible -= type
-            pending -= type
+        gateway.deleteHikeSession(HikeId(filing.hikeId), targets) { type ->
+            val removed = includingRoute(setOf(type))
+            possible -= removed
+            pending -= removed
             track()
         }
     }
 
+    private fun includingRoute(types: Set<HealthConnectDataType>): Set<HealthConnectDataType> =
+        if (HealthConnectDataType.EXERCISE in types) types + HealthConnectDataType.EXERCISE_ROUTE else types
+
     private suspend fun track(): Boolean = dao.track(
         filing.hikeId,
-        filing.version,
+        version,
         possible.recordMask(),
         confirmed.recordMask(),
         pending.recordMask()

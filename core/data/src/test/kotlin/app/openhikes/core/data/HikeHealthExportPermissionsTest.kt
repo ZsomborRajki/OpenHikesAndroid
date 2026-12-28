@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.HikeHealthSession
 import app.openhikes.core.model.HikeId
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +39,98 @@ internal class HikeHealthExportPermissionsTest : HikeHealthExportFixture() {
     }
 
     @Test
+    fun aTrimWithRouteWithheldReplacesTheOldGpsLineAtANewerVersionAfterRestart() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        val original = gateway.sessions.value.getValue(HIKE)
+        gateway.grantedTypes -= HealthConnectDataType.EXERCISE_ROUTE
+        val edit = trimmedEdit(route)
+        repository.applyRouteEdit(HIKE, route, edit)
+        awaitHealthConnect()
+        val partial = gateway.sessions.value.getValue(HIKE)
+        assertThat(partial.session.distanceMeters).isWithin(1.0).of(edit.lengthMeters)
+        assertThat(partial.session.route).isEqualTo(original.session.route)
+        assertThat(partial.version).isGreaterThan(original.version)
+        export.onAppForegrounded().join()
+        assertThat(gateway.writeCount).isEqualTo(2)
+
+        val (_, restarted) = createRepository()
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE_ROUTE)
+        restarted.onAppForegrounded().join()
+        assertThat(gateway.deleteCount).isEqualTo(0)
+        assertThat(gateway.writeCount).isEqualTo(2)
+        gateway.grantedTypes += HealthConnectDataType.EXERCISE
+        restarted.onAppForegrounded().join()
+        val updated = gateway.sessions.value.getValue(HIKE)
+        assertThat(updated.version).isGreaterThan(partial.version)
+        assertThat(updated.session.route.map { it.epochMillis }).isEqualTo(edit.route.map { it.timestampEpochMillis })
+        assertThat(gateway.lastWriteTypes).isEqualTo(gateway.grantedTypes)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+    }
+
+    @Test
+    fun aLostExerciseAnswerStillRequiresANewerRouteAndCannotAdvanceAnotherEdit() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        val dao = exportDao()
+        val original = gateway.sessions.value.getValue(HIKE).session
+        val changed = original.copy(route = original.route.dropLast(1))
+        val lostAnswer = object : HealthConnectGateway by gateway {
+            override suspend fun writeHikeSession(
+                session: HikeHealthSession,
+                version: Long,
+                types: Set<HealthConnectDataType>
+            ): HealthConnectOutcome {
+                gateway.writeHikeSession(session, version, types)
+                return HealthConnectOutcome.FAILED
+            }
+        }
+        dao.fileOwed(HIKE.value, clock.nowEpochMillis())
+        val progress = HealthRecordProgress(checkNotNull(dao.getByHikeId(HIKE.value)), dao, lostAnswer)
+        progress.write(changed, gateway.grantedTypes - HealthConnectDataType.EXERCISE_ROUTE)
+        val partial = gateway.sessions.value.getValue(HIKE)
+        val owed = checkNotNull(dao.getByHikeId(HIKE.value))
+        val retry = HealthRecordProgress(owed, dao, gateway)
+        assertThat(retry.write(changed, gateway.grantedTypes)).isEqualTo(HealthConnectOutcome.DONE)
+        val updated = gateway.sessions.value.getValue(HIKE)
+        assertThat(updated.version).isGreaterThan(partial.version)
+        assertThat(updated.session.route).isEqualTo(changed.route)
+
+        val next = dao.fileOwed(HIKE.value, clock.nowEpochMillis())
+        val stale = HealthRecordProgress(owed, dao, gateway)
+        assertThat(stale.write(changed, gateway.grantedTypes)).isEqualTo(HealthConnectOutcome.FAILED)
+        assertThat(dao.getByHikeId(HIKE.value)!!.version).isEqualTo(next)
+        export.onAppForegrounded().join()
+        assertThat(gateway.sessions.value.getValue(HIKE).session.route).isEqualTo(original.route)
+    }
+
+    @Test
+    fun aRefusedFirstInsertLeavesAnEligibleHikeForTheNextEdit() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        gateway.failNextWrites(HealthConnectOutcome.REFUSED)
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.grantedTypes -= HealthConnectDataType.DISTANCE
+        export.onAppForegrounded().join()
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.possibleRecords).isEqualTo(0)
+
+        gateway.grantedTypes += HealthConnectDataType.DISTANCE
+        val edit = trimmedEdit(route)
+        repository.applyRouteEdit(HIKE, route, edit)
+        awaitHealthConnect()
+        assertThat(gateway.sessions.value.getValue(HIKE).session.distanceMeters).isWithin(1.0).of(edit.lengthMeters)
+        assertThat(gateway.permissionRequestCount).isEqualTo(0)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+    }
+
+    @Test
     fun aTrimCatchesUpOnlyPreviouslyExportedMetricsAsTheirGrantsReturn() = runTest {
         val (repository, export) = createRepository()
         switchOn(grant = HealthConnectDataType.entries.toSet())
@@ -64,7 +157,11 @@ internal class HikeHealthExportPermissionsTest : HikeHealthExportFixture() {
 
         gateway.grantedTypes = HealthConnectDataType.entries.toSet()
         restarted.onAppForegrounded().join()
-        assertThat(gateway.lastWriteTypes).containsExactly(HealthConnectDataType.ELEVATION_GAINED)
+        assertThat(gateway.lastWriteTypes).containsExactly(
+            HealthConnectDataType.EXERCISE,
+            HealthConnectDataType.EXERCISE_ROUTE,
+            HealthConnectDataType.ELEVATION_GAINED
+        )
         assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
         assertThat(gateway.permissionRequestCount).isEqualTo(0)
     }
@@ -89,6 +186,9 @@ internal class HikeHealthExportPermissionsTest : HikeHealthExportFixture() {
         assertThat(gateway.lastWriteTypes).containsExactly(HealthConnectDataType.EXERCISE)
         assertThat(gateway.writeCount).isEqualTo(3)
         assertThat(gateway.deleteCount).isEqualTo(1)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+        gateway.grantedTypes += HealthConnectDataType.EXERCISE_ROUTE
+        export.onAppForegrounded().join()
         assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
     }
 
@@ -173,6 +273,7 @@ internal class HikeHealthExportPermissionsTest : HikeHealthExportFixture() {
         switchOn(grant = HealthConnectDataType.entries.toSet() - HealthConnectDataType.EXERCISE_ROUTE)
         recordHike(repository, HIKE)
         awaitHealthConnect()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
 
         repository.deleteHike(HIKE).getOrThrow()
         awaitHealthConnect()

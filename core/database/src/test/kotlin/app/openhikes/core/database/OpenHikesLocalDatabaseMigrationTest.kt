@@ -191,7 +191,7 @@ class OpenHikesLocalDatabaseMigrationTest {
                 "FROM health_connect_export ORDER BY version"
         ).use {
             assertThat(it.moveToFirst()).isTrue()
-            assertThat(it.getInt(0)).isEqualTo(7)
+            assertThat(it.getInt(0)).isEqualTo(15)
             assertThat(it.isNull(1)).isTrue()
             assertThat(it.getInt(2)).isEqualTo(1)
             assertThat(it.getInt(3)).isEqualTo(0)
@@ -199,7 +199,7 @@ class OpenHikesLocalDatabaseMigrationTest {
             assertThat(it.getInt(0)).isEqualTo(0)
             assertThat(it.isNull(1)).isTrue()
             assertThat(it.moveToNext()).isTrue()
-            assertThat(it.getInt(0)).isEqualTo(7)
+            assertThat(it.getInt(0)).isEqualTo(15)
             assertThat(it.getInt(2)).isEqualTo(0)
         }
         migrated.close()

@@ -235,8 +235,10 @@ internal class HealthConnectHikeExport @Inject constructor(
         if (HealthConnectDataType.EXERCISE !in grants && !filing.wasAsked) return forget(filing)
         val progress = HealthRecordProgress(filing, exportDao, gateway)
         when (storage { progress.write(session, grants) }) {
-            HealthConnectOutcome.DONE -> storage { exportDao.settle(filing.hikeId, filing.version) }
-            HealthConnectOutcome.REFUSED -> if (!filing.wasAsked) forget(filing)
+            HealthConnectOutcome.DONE -> storage { exportDao.settle(filing.hikeId, progress.version) }
+            HealthConnectOutcome.REFUSED -> if (!filing.wasAsked) {
+                storage { exportDao.settleFirstRefusal(filing.hikeId, progress.version) }
+            }
             HealthConnectOutcome.FAILED, null -> Unit
         }
     }

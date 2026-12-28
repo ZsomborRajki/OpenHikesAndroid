@@ -65,7 +65,7 @@ internal object LocalMigration7To8 : Migration(
         db.execSQL("ALTER TABLE health_connect_export ADD COLUMN possible_records INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE health_connect_export ADD COLUMN confirmed_records INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE health_connect_export ADD COLUMN pending_records INTEGER")
-        db.execSQL("UPDATE health_connect_export SET possible_records = 7 WHERE was_asked = 1")
+        db.execSQL("UPDATE health_connect_export SET possible_records = 15 WHERE was_asked = 1")
     }
 }
 

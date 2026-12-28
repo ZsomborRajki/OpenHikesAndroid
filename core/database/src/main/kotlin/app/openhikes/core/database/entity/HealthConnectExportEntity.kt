@@ -20,7 +20,7 @@ data class HealthConnectExportEntity(
     @ColumnInfo(name = "is_owed") val isOwed: Boolean,
     /** Health Connect was asked to write this hike, so it may hold a session to replace or remove. */
     @ColumnInfo(name = "was_asked") val wasAsked: Boolean,
-    /** Records a write may have left behind. Stable bits: exercise 1, distance 2, elevation gained 4. */
+    /** Records a write may have left behind. Stable bits: exercise 1, distance 2, gain 4, embedded route 8. */
     @ColumnInfo(name = "possible_records", defaultValue = "0") val possibleRecords: Int = 0,
     /** Only acknowledged writes can authorize a replacement ahead of the session. */
     @ColumnInfo(name = "confirmed_records", defaultValue = "0") val confirmedRecords: Int = 0,

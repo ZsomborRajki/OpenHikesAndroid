@@ -25,6 +25,20 @@ interface HealthConnectExportDao {
     )
     suspend fun track(hikeId: String, version: Long, possible: Int, confirmed: Int, pending: Int): Int
 
+    /** Reserve a newer client record version without discarding this revision’s partial progress. */
+    @Query(
+        "UPDATE health_connect_export SET version = version + 1 " +
+            "WHERE hike_id = :hikeId AND version = :version AND is_owed = 1"
+    )
+    suspend fun advanceVersion(hikeId: String, version: Long): Int
+
+    /** A refused initial insert left no records. Retain the link for future edits without retrying at launch. */
+    @Query(
+        "UPDATE health_connect_export SET is_owed = 0, possible_records = 0, pending_records = 0 " +
+            "WHERE hike_id = :hikeId AND version = :version"
+    )
+    suspend fun settleFirstRefusal(hikeId: String, version: Long): Int
+
     /** Settles the filing [version] only, so a newer filing made meanwhile stays owed. */
     @Query("UPDATE health_connect_export SET is_owed = 0 WHERE hike_id = :hikeId AND version = :version")
     suspend fun settle(hikeId: String, version: Long): Int
