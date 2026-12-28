@@ -14,9 +14,13 @@ rather than delete its hikes. It turns the radios off and replaces GPS while it 
 and uninstalls the app at the end.
 """
 import argparse
+from contextlib import contextmanager
+import hashlib
 import json
 import os
 import pathlib
+import re
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -48,30 +52,105 @@ class Device:
     def __init__(self, serial):
         sdk = os.environ.get("ANDROID_HOME")
         adb = str(pathlib.Path(sdk, "platform-tools", "adb")) if sdk else "adb"
-        self.adb = [adb] + (["-s", serial] if serial else [])
-        self.is_emulator = self.shell("getprop ro.boot.qemu") == "1"
+        serial = serial or os.environ.get("ANDROID_SERIAL")
+        self.adb = [adb]
+        devices = [line.split() for line in self.run("devices", "-l").splitlines()[1:] if line.strip()]
+        matches = [row for row in devices if not serial or row[0] == serial]
+        if len(matches) != 1 or matches[0][1:2] != ["device"]:
+            sys.exit("Select one connected, authorized device with --serial.")
+        transport = [field.split(":")[1] for field in matches[0] if re.fullmatch(r"transport_id:[0-9]+", field)]
+        if len(transport) != 1:
+            sys.exit("adb did not identify a unique transport.")
+        # A reconnection, even with the same serial, gets a different transport.
+        self.adb += ["-t", transport[0]]
+        self.serial = matches[0][0]
+        if self.run("get-serialno") != self.serial:
+            sys.exit("The selected device changed.")
+        self.installs = {}
 
-    def run(self, *args, check=True):
-        done = subprocess.run(self.adb + list(args), capture_output=True, text=True)
-        if check and done.returncode:
+    def run(self, *args, stdin=None):
+        done = subprocess.run(self.adb + list(args), capture_output=True, text=True, stdin=stdin)
+        if done.returncode:
             sys.exit(f"adb {' '.join(args)}: {done.stdout}{done.stderr}")
         return done.stdout.strip()
 
-    def shell(self, command, check=True):
-        return self.run("shell", command, check=check)
+    @contextmanager
+    def session(self):
+        # Even a restarted adb server can reuse a transport ID. Require this run's
+        # directory in the same remote shell as each action.
+        marker = self.run("shell", "mktemp -d /data/local/tmp/openhikes.XXXXXXXXXXXX")
+        if not re.fullmatch(r"/data/local/tmp/openhikes\.[A-Za-z0-9]+", marker):
+            sys.exit("Could not mark the selected device.")
+        self.marker = marker
+        try:
+            if self.run("get-serialno") != self.serial:
+                sys.exit("The selected device changed.")
+            self.is_emulator = self.shell("getprop ro.boot.qemu") == "1"
+            self.require_absent(APP, TESTS)
+            yield
+        finally:
+            self.shell(f"rmdir {marker}")
 
-    def has(self, package):
-        return f"package:{package}" in self.shell(f"pm list packages {package}").splitlines()
+    def device_shell(self, command, stdin=None):
+        return self.run("shell", "-T", f"[ -d {self.marker} ] || exit 1; {command}", stdin=stdin)
+
+    def shell(self, command, stdin=None):
+        guards = []
+        # Android assigns a new randomized APK path on each install, including
+        # an update with the very same APK. Never act on its replacement.
+        for package, path in self.installs.items():
+            guards.append(f'[ "$(pm path {package} </dev/null)" = {shlex.quote(path)} ] || exit 1')
+        return self.device_shell("; ".join([*guards, command]), stdin=stdin)
+
+    def require_absent(self, *packages):
+        # Include retained data and packages installed for other users.
+        for line in self.shell(f"pm list packages -u {APP}").splitlines():
+            if not line.startswith("package:"):
+                sys.exit(f"Unexpected package listing: {line}")
+            if line[8:] in packages:
+                sys.exit(f"{line[8:]} already exists. Use a device without OpenHikes or its data.")
+
+    @contextmanager
+    def installed(self, package, apk):
+        # -R closes the race between the check and Android accepting the install.
+        # Stream the APK and capture its path in that same device shell.
+        flags = "-R -t" if package == TESTS else "-R"
+        with apk.open("rb") as source:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+            source.seek(0)
+            self.require_absent(package)
+            size = os.fstat(source.fileno()).st_size
+            reply = self.shell(f"pm install {flags} -S {size} && installed=$(pm path {package}) && "
+                               'echo "$installed" && sha256sum "${installed#package:}"', stdin=source)
+        lines = reply.splitlines()
+        if len(lines) != 3 or lines[0] != "Success" or not lines[1].startswith("package:/"):
+            sys.exit(f"Could not verify installation of {package}: {reply}")
+        path = lines[1]
+        if lines[2].split()[:1] != [digest.hexdigest()]:
+            sys.exit(f"Installed APK differs from {apk}.")
+        self.installs[package] = path
+        try:
+            yield
+        finally:
+            # Check this package independently so a lost app never prevents
+            # cleanup of our own test runner (or vice versa).
+            del self.installs[package]
+            if self.device_shell(f'[ "$(pm path {package} </dev/null)" = {shlex.quote(path)} ] && pm uninstall {package}') != "Success":
+                sys.exit(f"Could not safely remove {package}.")
 
     def measure(self, apk):
         """One run of both tests on a fresh install of `apk`: every value by metric, or None if it failed."""
-        self.run("uninstall", APP, check=False)
-        self.run("install", str(apk))
-        self.shell(f"rm -rf {RESULTS}")
+        with self.installed(APP, apk):
+            return self.instrument()
+
+    def instrument(self):
+        self.shell(f"rm -f {RESULTS}/{TESTS}-benchmarkData.json")
         # Benchmark refuses an emulator, whose times are no phone's, unless told to go on.
         suppress = "-e androidx.benchmark.suppressErrors EMULATOR" if self.is_emulator else ""
         said = self.shell(f"am instrument -w -e class {TESTS}.FirstMinutesBenchmark {suppress} "
-                          f"{TESTS}/androidx.test.runner.AndroidJUnitRunner", check=False)
+                          f"{TESTS}/androidx.test.runner.AndroidJUnitRunner || :")
         if "OK (2 tests)" not in said:
             print(said[-3000:], file=sys.stderr)
             return None
@@ -99,31 +178,30 @@ def main():
     options = parser.parse_args()
 
     device = Device(options.serial)
-    if device.has(APP):
-        sys.exit(f"{APP} is installed on the device, and measuring would delete its hikes. Uninstall it first.")
-    if not options.no_build:
-        build()
+    with device.session():
+        if not options.no_build:
+            build()
+        device.require_absent(APP, TESTS)
+        with device.installed(TESTS, ROOT / TESTS_APK):
+            compare(device, options.rounds)
 
+
+def compare(device, count):
     rounds = []
-    device.run("install", "-r", "-t", str(ROOT / TESTS_APK))
-    try:
-        for number in range(1, options.rounds + 1):
-            order = [WITHOUT, WITH] if number % 2 else [WITH, WITHOUT]
-            measured = {}
-            for name in order:
-                load = os.getloadavg()[0]
-                measured[name] = device.measure(APKS[name])
-                shown = "failed" if measured[name] is None else ", ".join(
-                    f"{metric} {statistics.median(values):.1f}" for metric, values in measured[name].items())
-                print(f"round {number}, {name}, load {load:.0f} to {os.getloadavg()[0]:.0f}: {shown}", flush=True)
-            if None not in measured.values():
-                rounds.append(measured)
-                (BUILDS / "rounds.json").write_text(json.dumps(rounds))
-    finally:
-        device.run("uninstall", APP, check=False)
-        device.run("uninstall", TESTS, check=False)
+    for number in range(1, count + 1):
+        order = [WITHOUT, WITH] if number % 2 else [WITH, WITHOUT]
+        measured = {}
+        for name in order:
+            load = os.getloadavg()[0]
+            measured[name] = device.measure(APKS[name])
+            shown = "failed" if measured[name] is None else ", ".join(
+                f"{metric} {statistics.median(values):.1f}" for metric, values in measured[name].items())
+            print(f"round {number}, {name}, load {load:.0f} to {os.getloadavg()[0]:.0f}: {shown}", flush=True)
+        if None not in measured.values():
+            rounds.append(measured)
+            (BUILDS / "rounds.json").write_text(json.dumps(rounds))
 
-    print(f"\n{len(rounds)} of {options.rounds} rounds measured both builds, in milliseconds:")
+    print(f"\n{len(rounds)} of {count} rounds measured both builds, in milliseconds:")
     for metric in rounds[0][WITH] if rounds else []:
         print(metric)
         for name in APKS:

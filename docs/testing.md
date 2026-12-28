@@ -251,9 +251,12 @@ minutes.
   libraries' rules are in both) and runs `FirstMinutesBenchmark`, a cold start and
   the first drag of the home sheet, on the two by turns, ten rounds unless `--rounds`
   says otherwise. Its KDoc records the emulator results and how host load affected
-  them. Use a phone to measure what a hiker experiences. The script stops when
-  OpenHikes is installed on the device, as measuring
-  would delete its hikes.
+  them. Use a phone to measure what a hiker experiences. Use a dedicated device
+  without OpenHikes, its retained data or the benchmark runner. The script pins
+  the adb connection, refuses to replace either package and checks its install
+  path before removal. If the device disconnects or an install changes, the
+  script can leave a benchmark APK behind. Check the device before removing
+  anything, as uninstalling OpenHikes deletes its hikes.
 - **Managed devices only**, like `:releasetest` and for the same reasons, unless
   `-Popenhikes.releasetest.connectedDevices=true` is passed; `compare.py` is the
   deliberate exception.
