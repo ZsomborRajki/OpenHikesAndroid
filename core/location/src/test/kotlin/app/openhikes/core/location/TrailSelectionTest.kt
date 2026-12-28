@@ -4,6 +4,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -120,6 +121,89 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
         runCurrent()
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
         assertThat(hikeRepository.openWalk(hike.id)).isNull()
+    }
+
+    @Test
+    fun aRearmedArrivalUsesTheNewLineBeforeItsEditCallback() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val old = checkNotNull(controller.sessionState.value.arrivingTrail)
+        val deadline = checkNotNull(giveUpAlarm.scheduledAt)
+        walkAlong(300.0, 400.0)
+        val edited = hike.copy(route = hike.route.dropLast(1))
+        hikeRepository.commitRoute(edited)
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
+        assertThat(store.stored?.seenAway).isTrue()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(store.stored?.seenAway).isFalse()
+        val current = checkNotNull(controller.sessionState.value.arrivingTrail)
+        assertThat(current.arrivalId).isNotEqualTo(old.arrivalId)
+        assertThat(checkNotNull(giveUpAlarm.scheduledAt)).isGreaterThan(deadline)
+        assertThat(controller.dismissArrival(hike.id, old.arrivalId)).isFalse()
+        assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(controller.confirmArrival(edited)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(current)
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        walkAlong(500.0, 600.0)
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+        walkAlong(700.0, 800.0)
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(edited.route)).isTrue()
+    }
+
+    @Test
+    fun aCommittedLineCanConfirmAfterLeavingAnUnverifiedDetail() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        val edited = hike.copy(route = hike.route.reversed())
+        hikeRepository.commitRoute(edited)
+        controller.onHikeRouteChanged(hike.id, edited.route)
+        controller.onAppForegrounded()
+        hikeRepository.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(hikeRepository.nextHikeReadFailure).isNull()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(store.stored?.seenAway).isTrue()
+        controller.onAppBackgrounded()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(store.stored?.seenAway).isFalse()
+    }
+
+    @Test
+    fun aHeldDetailVerificationKeepsTheMatchingArrivalThatBeganOffScreen() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        val edited = hike.copy(route = hike.route.reversed())
+        hikeRepository.commitRoute(edited)
+        controller.onAppForegrounded()
+        val gate = CompletableDeferred<Unit>()
+        hikeRepository.nextHikeReadGate = gate
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(hikeRepository.nextHikeReadGate).isNull()
+        controller.onAppBackgrounded()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val current = checkNotNull(controller.sessionState.value.arrivingTrail)
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(edited)
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(current)
+    }
+
+    @Test
+    fun aPreviousEditCallbackDoesNotBlockTheNextCommittedArrival() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        hikeRepository.commitRoute(hike)
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val old = checkNotNull(controller.sessionState.value.arrivingTrail)
+        hikeRepository.commitRoute(hike.copy(route = hike.route.reversed()))
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(store.stored?.seenAway).isFalse()
+        assertThat(checkNotNull(controller.sessionState.value.arrivingTrail).arrivalId).isNotEqualTo(old.arrivalId)
     }
 
     @Test

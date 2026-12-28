@@ -61,6 +61,8 @@ internal class TrailRouteCommits @Inject constructor() {
         }.getOrThrow()
     }
 
+    fun matches(id: HikeId, revision: String): Boolean = latest[id]?.revision == revision
+
     fun superseded(id: HikeId, revision: String): Boolean = latest[id]?.rejects(revision) == true
 
     /** The local checkpoint's last veto, including the gap between a commit and its callback. */

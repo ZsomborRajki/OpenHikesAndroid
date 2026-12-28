@@ -907,6 +907,8 @@ class DefaultTrailWalkControllerTest {
             replaceHikes(listOf(hike))
         }
 
+        override fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = committedLines[hikeId] == revision
+
         override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
             committedLines[hikeId]?.let { it != revision } == true
 

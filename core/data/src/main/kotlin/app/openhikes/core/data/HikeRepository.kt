@@ -90,6 +90,9 @@ interface HikeRepository {
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
 
+    /** Positive evidence of the current line. False also when this process has observed no commit. */
+    fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = false
+
     /** True when a more recent, committed route makes a delayed edit notification obsolete. */
     fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean = false
 

@@ -311,6 +311,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         totalsRevisionCounter.incrementAndGet()
     }
 
+    override fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = routeCommits.matches(hikeId, revision)
+
     override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
         routeCommits.superseded(hikeId, revision)
 

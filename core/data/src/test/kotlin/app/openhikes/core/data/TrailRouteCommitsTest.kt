@@ -21,6 +21,16 @@ class TrailRouteCommitsTest {
     private val commits = TrailRouteCommits()
 
     @Test
+    fun onlyTheLatestPublishedLineCanConfirmAnArrival() = runTest {
+        assertThat(commits.matches(id, revision)).isFalse()
+        commits.write(id, route = { line }) { true }
+        assertThat(commits.matches(id, revision)).isTrue()
+        assertThat(commits.matches(id, reversed)).isFalse()
+        commits.write(id, removed = { it }) { true }
+        assertThat(commits.matches(id, revision)).isFalse()
+    }
+
+    @Test
     fun cancellingAQueuedEditDoesNotStartItWhenTheWriterBecomesAvailable() = runTest {
         val finish = CompletableDeferred<Unit>()
         val first = launch(start = CoroutineStart.UNDISPATCHED) {
