@@ -247,7 +247,7 @@ data class TrailMakerUiState(
     /** Start New Trail could not clear the unreadable drawing, which was left as it was. */
     val startFreshFailed: Boolean = false,
     val isTemporaryStorage: Boolean = false,
-    /** Storage refused the latest change to the drawing, so leaving has to write it first. */
+    /** The latest change, even a clear, is waiting for storage or was refused. */
     val isDrawingUnstored: Boolean = false,
     val isSaving: Boolean = false,
     val isClosing: Boolean = false,

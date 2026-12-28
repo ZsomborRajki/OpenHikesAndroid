@@ -168,9 +168,9 @@ class TrailMakerViewModel @Inject constructor(
     private var claimedPlanDestination: PendingTrailPlanDestination? = null
     private var isTemporaryStorage: Boolean = false
 
-    /** The latest write of the drawing was refused: what is stored is older than what is on screen. */
+    /** The latest change, including removing the last stop, is pending or was refused. */
     private var isDrawingUnstored: Boolean = false
-    private var latestDraftWrite: Deferred<Result<Unit>>? = null
+    private var pendingDraftWrite: Deferred<Result<Unit>>? = null
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
@@ -561,15 +561,14 @@ class TrailMakerViewModel @Inject constructor(
     /**
      * Back from the header arrow, the system, or a request that goes back past Trail Maker. A kept
      * drawing leaves as it always has. One on temporary storage would be gone without a word, so it
-     * asks the same question as Close, and one whose last change was refused by storage leaves as
-     * Keep for Later does, once it is written. While a save or a close is under way, the one this
-     * begins included, Back is not answered yet, and returns false; see [TrailMakerUiState.holdsBack].
+     * asks the same question as Close. Back waits for a pending change or retries a refused one.
+     * While a save or close is under way, Back returns false; see [TrailMakerUiState.holdsBack].
      *
      * [onBack] is called before this returns or not at all: a close that takes longer ends in
      * [TrailMakerUiState.closeCompleted], since the activity may be another one by then.
      */
     fun onBackRequested(onBack: () -> Unit): Boolean {
-        val isStored = engine.isEmpty || !(isTemporaryStorage || isDrawingUnstored)
+        val isStored = if (isTemporaryStorage) engine.isEmpty else !isDrawingUnstored
         val isAnswered = if (isStored) !isSaving && !isClosing else canMutateDraft
         when {
             !isAnswered -> Unit
@@ -578,7 +577,10 @@ class TrailMakerViewModel @Inject constructor(
                 showCloseDialog = true
                 publishUiState()
             }
-            else -> leave(TrailMakerExit.KeepForLater)
+            else -> {
+                val exit = if (engine.isEmpty) TrailMakerExit.Discard else TrailMakerExit.KeepForLater
+                leave(exit, pendingDraftWrite)
+            }
         }
         return isAnswered && !isClosing
     }
@@ -1580,10 +1582,9 @@ class TrailMakerViewModel @Inject constructor(
      * keeps Trail Maker open on the drawing, rather than reopening an older one later or bringing
      * back one that was discarded or saved.
      *
-     * Keep for Later writes the drawing again rather than awaiting earlier writes, because a write
-     * refused while drawing would otherwise leave an older drawing stored.
+     * Back can use the current drawing's [pendingWrite]. Once refused, it needs a fresh write.
      */
-    private fun leave(exit: TrailMakerExit) {
+    private fun leave(exit: TrailMakerExit, pendingWrite: Deferred<Result<Unit>>? = null) {
         val snapshot = when (exit) {
             TrailMakerExit.KeepForLater -> engine.toStoredDraft()
             TrailMakerExit.Discard, is TrailMakerExit.FinishSave -> StoredTrailDraft.Empty
@@ -1602,7 +1603,7 @@ class TrailMakerViewModel @Inject constructor(
                 askForName()
                 return@launch
             }
-            val written = draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
+            val written = pendingWrite?.await() ?: draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
             finishLeaving(exit, isWritten = written.isSuccess)
         }
     }
@@ -1626,6 +1627,7 @@ class TrailMakerViewModel @Inject constructor(
             return
         }
         // Whatever an earlier write refused, what is stored now is what this leaves behind.
+        pendingDraftWrite = null
         isDrawingUnstored = false
         when (exit) {
             TrailMakerExit.KeepForLater -> {
@@ -1709,13 +1711,14 @@ class TrailMakerViewModel @Inject constructor(
     private fun persistDraft() {
         if (restoreFailure != null || isTemporaryStorage) return
         val write = draftWriteCoordinator.enqueueWrite(trailDraftRepository, engine.toStoredDraft())
-        latestDraftWrite = write
+        pendingDraftWrite = write
+        isDrawingUnstored = true
         viewModelScope.launch {
-            val isRefused = write.await().isFailure
-            if (latestDraftWrite === write && isDrawingUnstored != isRefused) {
-                isDrawingUnstored = isRefused
-                publishUiState()
-            }
+            val written = write.await()
+            if (pendingDraftWrite !== write) return@launch
+            pendingDraftWrite = null
+            isDrawingUnstored = written.isFailure
+            publishUiState()
         }
     }
 

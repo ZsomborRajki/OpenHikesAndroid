@@ -112,6 +112,84 @@ class TrailMakerReturnTest {
     }
 
     @Test
+    fun headerBackWaitsForTheLatestEditAndOffersRetryWhenItFails() {
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                gate.await()
+                return drafts.saveDraft(draft)
+            }
+        }
+        openTrailMaker(slowDrafts)
+        drafts.writeFailure = IOException("Disk full")
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.DeleteStop("b")) }
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_BACK).performClick()
+        assertTrailMakerIsOpen()
+        assertThat(viewModel.uiState.value.isClosing).isTrue()
+
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.closeFailure == TrailDraftCloseFailure.KEEP_FOR_LATER }
+        assertTrailMakerIsOpen()
+        assertThat(drafts.currentStoredDraft.waypoints).hasSize(2)
+        assertThat(viewModel.uiState.value.rows.count { !it.isOpen }).isEqualTo(1)
+
+        drafts.writeFailure = null
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.waypoints.single().id).isEqualTo("a")
+    }
+
+    @Test
+    fun systemBackRetriesARefusedClearEvenThoughTheDrawingIsEmpty() {
+        openTrailMaker()
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.DeleteStop("b")) }
+        waitUntilShown { drafts.currentStoredDraft.waypoints.size == 1 }
+        drafts.writeFailure = IOException("Disk full")
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.DeleteStop("a")) }
+        assertThat(viewModel.uiState.value.isEmpty).isTrue()
+        pressBack()
+
+        waitUntilShown { viewModel.uiState.value.closeFailure == TrailDraftCloseFailure.DISCARD }
+        assertTrailMakerIsOpen()
+        assertThat(drafts.currentStoredDraft.waypoints).hasSize(1)
+
+        drafts.writeFailure = null
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun anEarlierWriteCannotReleaseARequestWhileTheLastStopIsBeingCleared() {
+        val firstWrite = CompletableDeferred<Unit>()
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                firstWrite.await()
+                return drafts.saveDraft(draft)
+            }
+
+            override suspend fun clearDraft(): Result<Unit> {
+                gate.await()
+                return drafts.clearDraft()
+            }
+        }
+        openTrailMaker(slowDrafts)
+        composeRule.runOnIdle {
+            viewModel.onAction(TrailMakerAction.DeleteStop("b"))
+            viewModel.onAction(TrailMakerAction.DeleteStop("a"))
+        }
+        firstWrite.complete(Unit)
+        waitUntilShown { drafts.currentStoredDraft.waypoints.size == 1 }
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        assertTrailMakerIsOpen()
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+        assertThat(viewModel.uiState.value.isClosing).isTrue()
+
+        gate.complete(Unit)
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
     fun aSaveUnderWayHoldsBackAndARequestForTheRecordingUntilTheTrailIsKept() {
         hikes.drawnTrailSaveGate = gate
         openTrailMaker()
