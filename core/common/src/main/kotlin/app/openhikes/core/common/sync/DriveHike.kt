@@ -40,18 +40,31 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             require(records.isNotEmpty() && records.all { it.id == records.first().id })
             val current = records.filter { item -> records.none { it.version.succeeds(item.version) } }
             if (current.size == 1) return current.single()
-            val live = current.filter { it.hike != null }
             val clock = current.map { it.version.clock }.fold(emptyMap<String, Long>()) { result, next ->
                 result + next.mapValues { (writer, tick) -> maxOf(tick, result[writer] ?: 0L) }
             }
+            // Only the latest tick per writer can support a live hike. A tombstone
+            // retires every tick it saw, even when it arrives inside a live join.
+            val retired = sortedSetOf<String>()
+            for (record in current) {
+                val version = record.version
+                for (writer in version.retiredWriters()) {
+                    if (version.clock[writer] == clock[writer]) retired.add(writer)
+                }
+            }
+            val id = current.first().id
+            if (retired.size == clock.size) return DriveHike(FORMAT, id, DriveVersion(clock, emptyMap()), null)
+            val live = current.filter { record ->
+                record.version.clock.any { (writer, tick) -> writer !in retired && tick == clock[writer] }
+            }
             val places = mergePlaces(live)
-            val joined = live.takeIf { it.isNotEmpty() }?.let { mergeLive(it, places) }
-            val stamps = joined?.fingerprints()?.mapValues { (part, digest) ->
+            val joined = mergeLive(live, places)
+            val stamps = joined.fingerprints().mapValues { (part, digest) ->
                 val latest = live.maxOf { it.version.parts.getValue(part).order }
                 PartVersion(latest, digest)
-            }.orEmpty()
+            }
             val marks = places.values.associate { it.digest to it.mark }
-            return DriveHike(FORMAT, current.first().id, DriveVersion(clock, stamps, marks), joined)
+            return DriveHike(FORMAT, id, DriveVersion(clock, stamps, marks, retired), joined)
         }
 
         private fun mergeLive(live: List<DriveHike>, places: Map<String, PlaceEdit>): ArchivedHike {
@@ -95,8 +108,13 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
 data class DriveVersion(
     val clock: Map<String, Long>,
     val parts: Map<HikePart, PartVersion>,
-    val places: Map<String, PlaceMark> = emptyMap()
+    val places: Map<String, PlaceMark> = emptyMap(),
+    // A tombstone implicitly retires its entire clock. Omit the field for ordinary
+    // live records too, preserving the fingerprints of pre-existing receipts.
+    val retired: Set<String> = emptySet()
 ) {
+    internal fun retiredWriters(): Set<String> = if (parts.isEmpty()) clock.keys else retired
+
     fun encode(): String = Json.encodeToString(this)
 
     fun contentDigest(): String = contentDigest(parts.mapValues { it.value.digest })
@@ -109,7 +127,7 @@ data class DriveVersion(
                 alternatives = mark.alternatives.map { it.copy(writes = it.writes.toSortedMap()) }
             )
         }
-        val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered).encode()
+        val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered, retired.toSortedSet()).encode()
         return MessageDigest.getInstance("SHA-256").digest(json.encodeToByteArray()).toHexString()
     }
 
@@ -127,7 +145,8 @@ data class DriveVersion(
             saved.associate { place ->
                 val digest = place.digest()
                 digest to (places[digest] ?: PlaceMark(replica, next.getValue(replica)))
-            }
+            },
+            if (digests.isEmpty()) emptySet() else retiredWriters() - replica
         )
     }
 

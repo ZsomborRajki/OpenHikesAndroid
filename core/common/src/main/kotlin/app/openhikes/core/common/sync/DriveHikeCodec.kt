@@ -104,8 +104,9 @@ class DriveHikeCodec(
         require(version.parts.values.all { it.order in 1..version.clock.values.sum() })
         val hike = record.hike
         if (hike == null) {
-            require(version.parts.isEmpty() && version.places.isEmpty())
+            require(version.parts.isEmpty() && version.places.isEmpty() && version.retired.isEmpty())
         } else {
+            require(version.retired.size < version.clock.size && version.clock.keys.containsAll(version.retired))
             require(hike.id == id && sanitized(hike) == hike)
             require(version.parts.mapValues { it.value.digest } == hike.fingerprints())
             require(version.places.size == hike.places.size)

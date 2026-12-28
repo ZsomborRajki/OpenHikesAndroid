@@ -295,6 +295,13 @@ in Settings → Backup.
     still needed after the last file is read needs another download. Concurrent
     changes to the same scalar field use logical order and a stable digest to
     break ties. An edit concurrent with a deletion survives.
+    A live version that includes deleted history lists the retired writer ticks
+    by writer ID in `retired`. A later deletion can then retire the remaining
+    edits even after the original files are gone. Older strict readers skip
+    that hike and report an incomplete sync until upgraded or the field is
+    no longer needed. Files and checkpoints without this field retain their
+    original encoding and fingerprints. When an older merge has already lost
+    this distinction, readers conservatively treat all live ticks as edits.
   - A commit rechecks the local revision after network I/O. Open editors, active
     walks and recording drafts are left alone. A downloaded Follow change uses
     the walk controller’s lock and updates its remembered choice before the next
