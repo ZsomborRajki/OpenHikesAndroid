@@ -173,6 +173,39 @@ class HikeDetailControlSaveViewModelTest {
     }
 
     @Test
+    fun aDelayedOffReadCannotUndoFollowAfterItHasBeenTurnedBackOn() = runTest {
+        val reads = HeldReads<Hike?>()
+        val viewModel = createViewModel(
+            hikeRepository = object : HikeRepository by repo {
+                override fun observeHike(hikeId: HikeId): Flow<Hike?> = reads.of { repo.observeHike(hikeId).first() }
+            }
+        )
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isTrue()
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isFalse()
+            val deliverOff = reads.capture()
+
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(true)) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isTrue()
+            assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
+
+            deliverOff()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.followSwitchShows()).isTrue()
+
+            // A genuine change from another screen must still reach this one.
+            repo.setAutoFollowEnabled(hike.id, false)
+            reads.catchUp(reversed = false) { advanceUntilIdle() }
+            assertThat(viewModel.uiState.value.followSwitchShows()).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun savedSwitchesShowAChangeStoredElsewhereWhileTheSheetIsOpen() = runTest {
         val viewModel = createViewModel()
         viewModel.uiState.test {
@@ -444,6 +477,12 @@ private class HeldReads<T> {
         } finally {
             open -= read
         }
+    }
+
+    /** Take a snapshot now, but let the test deliver it after another write has completed. */
+    suspend fun capture(): () -> Unit {
+        val snapshots = open.map { it.copy to it.latest() }
+        return { snapshots.forEach { (copy, value) -> copy.value = value } }
     }
 
     /** Brings each open read up to date, one at a time in the order they opened or the reverse. */

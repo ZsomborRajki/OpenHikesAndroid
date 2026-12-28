@@ -6,11 +6,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -87,6 +89,21 @@ class ControlSavesTest {
 
         assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
         assertThat(saves.shownValue(Control.FOLLOW, unreported = true)).isFalse()
+    }
+
+    @Test
+    fun aFreshReadCanAlreadyHoldAnotherScreensChangeWhenTheWriterFinishes() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        // Another screen restores Off before the first screen can read back its On.
+        backgroundScope.launch { saves.observeStored(Control.FOLLOW, flowOf(false)) }
+        runCurrent()
+        saves.save(Control.FOLLOW, true)
+        runCurrent()
+        write.complete(ControlSaveOutcome.SAVED)
+        runCurrent()
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
     }
 
     @Test

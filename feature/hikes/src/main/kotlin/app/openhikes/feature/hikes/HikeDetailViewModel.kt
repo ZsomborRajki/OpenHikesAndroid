@@ -1280,11 +1280,11 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
-            hikeRepository.observeHike(hikeId)
+            val follow = hikeRepository.observeHike(hikeId)
                 .mapNotNull { it?.autoFollowEnabled }
                 .distinctUntilChanged()
                 .catch { exception -> if (exception !is IOException) throw exception }
-                .collect { controlSaves.onStored(HikeControl.FOLLOW_TRAIL, it) }
+            controlSaves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
         }
         viewModelScope.launch {
             userSettingsRepository.userSettings
