@@ -138,10 +138,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
         UnsavedChanges(failedOptions, shownOptions, failedRemovals)
     }
 
-    private val retryState = combine(retryingHoldingsState, retryingCatalogState) { holdings, catalog ->
-        holdings to catalog
-    }
-    private val revealAndRetryState = combine(scrollRevealState, retryState) { reveal, retry ->
+    private val revealAndRetryState = combine(scrollRevealState, retryingCatalogState) { reveal, retry ->
         Triple(reveal.first, reveal.second, retry)
     }
 
@@ -159,8 +156,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
             expandedGroups = expanded,
             scrollRevealCountryId = revealAndRetry.first,
             scrollRevealTick = revealAndRetry.second,
-            isRetryingHoldingsRead = revealAndRetry.third.first,
-            isRetryingCatalogRefresh = revealAndRetry.third.second
+            isRetryingCatalogRefresh = revealAndRetry.third
         )
     }
 
@@ -193,6 +189,11 @@ class OfflineMapsViewModel @AssistedInject constructor(
         )
     }
         .flowOn(defaultDispatcher)
+        // Disable Try Again on Main as soon as onRefresh starts ignoring duplicate taps.
+        // A failed local read leaves holdings unchanged, and rebuilding the directory can lag.
+        .combine(retryingHoldingsState) { state, reading ->
+            if (reading) state.copy(isRetryingHoldingsRead = true) else state
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -516,7 +517,6 @@ private data class OfflineControlsSnapshot(
     val expandedGroups: Set<String>,
     val scrollRevealCountryId: String?,
     val scrollRevealTick: Long,
-    val isRetryingHoldingsRead: Boolean,
     val isRetryingCatalogRefresh: Boolean
 )
 
@@ -554,7 +554,6 @@ private fun buildOfflineMapsUiState(
         isPrepared = repoState.isPrepared,
         holdings = repoState.holdings,
         listPhase = repoState.listPhase,
-        isRetryingHoldingsRead = controls.isRetryingHoldingsRead,
         isRetryingCatalogRefresh = controls.isRetryingCatalogRefresh,
         sort = controls.sort,
         availableSorts = availableSorts,
