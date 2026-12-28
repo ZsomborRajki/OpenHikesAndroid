@@ -120,7 +120,8 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
             sessionsState.update { held ->
                 val existing = held[session.hikeId]
                 val exercise = HealthConnectDataType.EXERCISE in types
-                if (existing != null && (existing.version > version || (exercise && existing.version == version))) {
+                val sameExercise = exercise && existing?.version == version
+                if (sameExercise || (existing != null && existing.version > version)) {
                     held
                 } else {
                     val updated = mergeRecords(session, types, existing?.session)
