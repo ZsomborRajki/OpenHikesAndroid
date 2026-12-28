@@ -106,9 +106,15 @@ internal class RoomDriveReconciler @Inject constructor(
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
-            val recovering = entry.saved == null &&
-                (entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty())
             val history = Receipts(before.revision?.appliedRevision, connection)
+            val recovering = if (entry.saved == null) {
+                entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
+            } else {
+                // Older recoveries kept checkpoints from the damaged library. A tracked
+                // hike needs history for this account, even after read() assigned it a fresh
+                // token on a failed pass. Empty checkpoints saw only a deletion.
+                entry.saved.revision.isNotEmpty() && history.agreed == null && !history.possiblyEvicted
+            }
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
             val here = if (recovering) convert { before.recover(history, there.values) } else known

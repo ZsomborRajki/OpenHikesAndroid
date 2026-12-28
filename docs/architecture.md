@@ -262,6 +262,10 @@ in Settings → Backup.
     the visible content and the canonical joined version. Reconnecting the same
     account can replace its writer ID without losing that evidence. A reverted
     edit can change the SQLite token while leaving the content unchanged.
+    If recovery replaces the portable database, the staged local copy drops all
+    Drive checkpoints and pending pulls. The backup has no sync history. A
+    tracked hike’s checkpoint left by an earlier recovery is also ignored when
+    its portable history is missing, so sync reads the listed files first.
     If recovery replaces the local database, an unchanged copy can follow Drive’s
     deletion. An offline edit uses the matching ancestor if it is still listed
     and a fresh writer so no lost counter is reused. If that ancestor is gone

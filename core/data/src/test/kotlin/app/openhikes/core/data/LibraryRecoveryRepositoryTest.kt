@@ -14,8 +14,10 @@ import app.openhikes.core.database.MigrationPolicy
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.entity.HealthConnectExportEntity
+import app.openhikes.core.database.entity.PendingDriveCheckpoint
 import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.database.entity.TrailStopRecentEntity
+import app.openhikes.core.model.DriveConnection
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryRecoveryState
@@ -43,7 +45,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class LibraryRecoveryRepositoryTest {
+internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val portable = context.getDatabasePath(OpenHikesDatabases.PORTABLE_DB_NAME)
     private val local = File(context.noBackupFilesDir, OpenHikesDatabases.LOCAL_DB_NAME)
@@ -198,6 +200,46 @@ class LibraryRecoveryRepositoryTest {
         assertThat(next.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
         assertThat(next.portable.hikeDao().getAllFinishedHikes().map { it.id }).containsExactly("original", "restored")
         assertThat(photos.resolve("photo.jpeg").readBytes()).isEqualTo(ORIGINAL_PHOTO_BYTES)
+    }
+
+    @Test
+    fun recoveringAnOlderBackupReadsTheNewerDriveWalkAndRenameBeforeSyncingAgain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val connection = DriveConnection(files.account, "kept-writer")
+        val original = Phone(dispatcher, codec, openLibrary())
+        original.seed()
+        original.sync(connection)
+        assertThat(repository(original.db).backUp(BACKUP_URI)).isEqualTo(LibraryBackupOutcome.BackedUp(1, 0))
+        original.walks.insert(walk("later"))
+        original.hikes.updateCustomName("hill", "New name")
+        original.sync(connection)
+        val latest = checkNotNull(remote().hike)
+        assertThat(latest.walks.map { it.id }).containsExactly("outing", "later")
+        val checkpoints = original.db.local.driveCheckpointDao()
+        val previous = checkpoints.forAccount(files.account.id).single()
+        checkpoints.prepare(PendingDriveCheckpoint(previous.copy(revision = "interrupted")))
+        original.db.portable.close()
+        original.db.local.close()
+        libraries.remove(original.db)
+        RandomAccessFile(portable, "rw").use { it.write(ByteArray(16) { 0x5A }) }
+
+        assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val restored = Phone(dispatcher, codec, openLibrary())
+        assertThat(restored.walks.getByHikeId("hill").single().id).isEqualTo("outing")
+        assertThat(restored.db.portable.hikeRevisionDao().get("hill")).isNull()
+        assertThat(restored.db.local.driveCheckpointDao().forAccount(files.account.id)).isEmpty()
+        assertThat(restored.db.local.driveCheckpointDao().pending()).isEmpty()
+        restored.sync(connection)
+        assertThat(files.reads).hasSize(1)
+        assertThat(restored.read()).isEqualTo(latest)
+        assertThat(remote().hike).isEqualTo(latest)
+
+        restored.hikes.updateCustomName("hill", "Next edit")
+        restored.sync(connection)
+        restored.sync(connection)
+        assertThat(remote().hike).isEqualTo(latest.copy(customName = "Next edit"))
+        assertThat(restored.read()).isEqualTo(remote().hike)
+        assertThat(files.reads).hasSize(1)
     }
 
     @Test

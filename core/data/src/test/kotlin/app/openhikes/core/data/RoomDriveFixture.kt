@@ -69,8 +69,11 @@ internal open class RoomDriveFixture {
 
     protected fun walk(id: String) = HikeWalkEntity(id, "hill", 77L, 123L, 300.0, 10.0)
 
-    protected inner class Phone(dispatcher: CoroutineDispatcher, reader: DriveHikeCodec) : DriveLibraryEffects {
-        val db = OpenHikesDatabases.inMemory(ApplicationProvider.getApplicationContext())
+    protected inner class Phone(
+        dispatcher: CoroutineDispatcher,
+        reader: DriveHikeCodec,
+        val db: OpenHikesDatabases = OpenHikesDatabases.inMemory(ApplicationProvider.getApplicationContext())
+    ) : DriveLibraryEffects {
         val hikes = db.portable.hikeDao()
         val photos = db.portable.hikePhotoDao()
         val walks = db.portable.hikeWalkDao()

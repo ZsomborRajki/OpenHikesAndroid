@@ -43,6 +43,10 @@ class LibraryRecovery internal constructor(
         // Trail Maker drawings and recent stops stand on their own. Hike state was tied to the
         // damaged trail lines and must be rebuilt from the restored ones.
         local.hikeLocalStateDao().clearForRecovery()
+        // The backup carries no portable sync history. No account's old checkpoint, even a
+        // deletion seen without a local hike, can establish what the restored rows have seen.
+        local.driveCheckpointDao().clearForRecovery()
+        local.driveCheckpointDao().clearPendingForRecovery()
         // Retain links for later edits and deletions. A historical backup cannot settle a write
         // or removal owed for the old library, so recovery itself sends nothing to Health Connect.
         local.healthConnectExportDao().clearOwedForRecovery()
