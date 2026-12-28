@@ -13,6 +13,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingScreenSeen
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.location.settleLaunchRecovery
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
@@ -274,20 +275,8 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    /**
-     * A Stop asked for from outside the app (a shortcut, the tile) can land on a cold launch,
-     * before the shell restores the interrupted recording from its journal. The request stays
-     * queued until that restore has run, here if it has not yet, so the question is asked about
-     * the recording that comes back rather than dropped against an idle recorder.
-     */
     private suspend fun settleLaunchRecovery() {
-        val current = recordingController.state.value
-        val awaitsRecovery = !launchConfigHolder.current.value.disableAutomaticRecovery &&
-            current.phase == RecordingPhase.IDLE &&
-            current.sessionId == null
-        if (awaitsRecovery) recordingController.recoverOpenSession()
-        // The shell may already be reading the journal when this screen opens.
-        recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
+        recordingController.settleLaunchRecovery(launchConfigHolder.current.value.disableAutomaticRecovery)
     }
 
     override fun onCleared() {

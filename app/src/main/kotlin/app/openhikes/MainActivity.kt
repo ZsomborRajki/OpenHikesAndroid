@@ -57,7 +57,9 @@ import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.MapShellViewModel
 import app.openhikes.shell.OpenHikesApp
+import app.openhikes.shell.OpenRecordingRequest
 import app.openhikes.shell.OpenWarningRequest
+import app.openhikes.shell.RecordingTileTarget
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.weather.WeatherWarningRelay
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
@@ -153,7 +155,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var driveSync: DriveSync
 
-    private var openRecordingRequestCount by mutableIntStateOf(0)
+    private var openRecordingRequest by mutableStateOf<OpenRecordingRequest?>(null)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
@@ -198,7 +200,7 @@ class MainActivity : ComponentActivity() {
                     trailMapRenderer = trailMapRenderer,
                     entryProviderInstallers = entryProviderInstallers,
                     launchConfig = effectiveLaunchConfig,
-                    openRecordingRequestCount = openRecordingRequestCount,
+                    openRecordingRequest = openRecordingRequest,
                     openWalkHikeRequest = openWalkRequest,
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
@@ -279,38 +281,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleTrustedQuickSettingsCommand(pending: PendingQuickSettingsCommand) {
-        // A stale tile command is not a newer choice than a search or import still under way.
-        val target = pending.target as? LiveUpdateActionTarget.Recording
-        if (!matchesRecording(pending.command, target)) return
-        mapFocusGate.noteChoice()
+        val targeted = pending.command == QuickSettingsCommand.STOP_DISCARD_PROMPT ||
+            pending.command == QuickSettingsCommand.OPEN_SAVE_RETRY
+        if (!targeted) mapFocusGate.noteChoice()
         when (pending.command) {
             QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
-            QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
-                recordingEntryCoordinator.requestStopPrompt(checkNotNull(target).sessionId)
-                openRecordingRequestCount += 1
+            QuickSettingsCommand.STOP_DISCARD_PROMPT,
+            QuickSettingsCommand.OPEN_SAVE_RETRY -> {
+                val target = pending.target as? LiveUpdateActionTarget.Recording ?: return
+                openRecordingRequest = OpenRecordingRequest(
+                    RecordingTileTarget(
+                        command = pending.command,
+                        sessionId = target.sessionId,
+                        controller = recordingController,
+                        entry = recordingEntryCoordinator,
+                        focus = mapFocusGate,
+                        disableAutomaticRecovery = launchConfigHolder.current.value.disableAutomaticRecovery
+                    )
+                )
             }
-            // The recording screen shows the failed save with Retry Save and Discard, or the
-            // recording kept for a launch that can save it.
-            QuickSettingsCommand.OPEN_SAVE_RETRY,
             QuickSettingsCommand.OPEN_RECORDING_FAILURE,
-            QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequestCount += 1
+            QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequest = OpenRecordingRequest()
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
             QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
             QuickSettingsCommand.RESUME_REMINDED -> pending.target?.let(hikeReminderActionHandler::requestResume)
         }
     }
-
-    private fun matchesRecording(command: QuickSettingsCommand, target: LiveUpdateActionTarget.Recording?): Boolean =
-        when (command) {
-            QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
-                // A cold launch can still restore the target. The screen checks again after recovery.
-                val recording = recordingController.state.value
-                target != null && (!recording.recoverySettled || recording.sessionId == target.sessionId)
-            }
-            QuickSettingsCommand.OPEN_SAVE_RETRY ->
-                target != null && recordingController.state.value.needsSaveRetry(target.sessionId)
-            else -> true
-        }
 
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
@@ -325,7 +321,7 @@ class MainActivity : ComponentActivity() {
         val asksForScreen = opensRecording || walkHikeId != null || destination != null || sharedHikeLinkId != null
         if (asksForScreen) mapFocusGate.noteChoice()
         if (opensRecording) {
-            openRecordingRequestCount += 1
+            openRecordingRequest = OpenRecordingRequest()
         }
         if (walkHikeId != null) {
             requestOpenHike(HikeId(walkHikeId))
@@ -362,11 +358,11 @@ class MainActivity : ComponentActivity() {
     private fun openDestination(destination: TrailWidgetDeepLink.Destination) {
         when (destination) {
             is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
-            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
+            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequest = OpenRecordingRequest()
             TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
             TrailWidgetDeepLink.Destination.AskToStopRecording -> {
                 recordingEntryCoordinator.requestStopQuestion()
-                openRecordingRequestCount += 1
+                openRecordingRequest = OpenRecordingRequest()
             }
         }
     }
@@ -384,10 +380,10 @@ class MainActivity : ComponentActivity() {
                     if (startsRecording) {
                         shellViewModel.startFromTrustedHandoff()
                     } else {
-                        openRecordingRequestCount += 1
+                        openRecordingRequest = OpenRecordingRequest()
                     }
                 }
-                RecordingStartHandoff.SHOW_RECORDING -> openRecordingRequestCount += 1
+                RecordingStartHandoff.SHOW_RECORDING -> openRecordingRequest = OpenRecordingRequest()
                 RecordingStartHandoff.CONFIRM_WALK_END -> openWalkConflictRequestCount += 1
             }
         }
@@ -397,7 +393,7 @@ class MainActivity : ComponentActivity() {
     private suspend fun showResumedReminders() {
         hikeReminderActionHandler.landing.collect {
             when (val landing = hikeReminderActionHandler.consumeLanding()) {
-                HikeReminderLanding.Recording -> openRecordingRequestCount += 1
+                HikeReminderLanding.Recording -> openRecordingRequest = OpenRecordingRequest()
                 is HikeReminderLanding.Hike -> {
                     requestOpenHike(landing.hikeId)
                     if (landing.isResumeRefused) shellViewModel.onReminderResumeRefused()

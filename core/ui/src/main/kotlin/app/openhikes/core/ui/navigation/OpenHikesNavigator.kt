@@ -5,6 +5,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -38,7 +39,24 @@ class OpenHikesNavigator(
      */
     returnDepthState: MutableIntState = mutableIntStateOf(0)
 ) {
-    private var returnDepth by returnDepthState
+    private var savedReturnDepth by returnDepthState
+
+    // A one-session request must never be restored as an unconditional Back after a restart.
+    // If its owner changes while a form asks, do not hand Back to the next form underneath.
+    private data class GuardedReturn(val depth: Int, val isCurrent: () -> Boolean)
+
+    private var guardedReturn by mutableStateOf<GuardedReturn?>(null)
+    private var returnDepth: Int
+        get() = guardedReturn?.let { if (it.isCurrent()) it.depth else 0 } ?: savedReturnDepth
+        set(value) {
+            val guarded = guardedReturn
+            if (value == 0 || guarded == null) {
+                guardedReturn = null
+                savedReturnDepth = value
+            } else {
+                guardedReturn = guarded.copy(depth = value)
+            }
+        }
 
     val currentRoute: NavKey?
         get() = backStack.lastOrNull()
@@ -74,9 +92,12 @@ class OpenHikesNavigator(
      * A screen that may hold Back ([HoldsBackRoute]) is handed it instead, in [backRequestedOn],
      * with [route] left underneath. Closing it leads to [route] then, and a hiker who answers its
      * question by staying is one Back away from it, so the request is neither forced on them nor
-     * lost.
+     * lost. A request tied to a particular session can supply [whileCurrent]. If it becomes
+     * invalid while a form asks, closing the form is an ordinary Back from then on.
      */
-    fun returnTo(route: OpenHikesRoute) {
+    fun returnTo(route: OpenHikesRoute, whileCurrent: (() -> Boolean)? = null) {
+        if (whileCurrent?.invoke() == false) return
+        returnDepth = 0
         val newest = backStack.indexOfLast { it == route }
         if (newest < 1) {
             navigate(route)
@@ -88,7 +109,10 @@ class OpenHikesNavigator(
             val closes = if (index > newest) key !is HoldsBackRoute else index < newest && key == route
             if (closes) backStack.removeAt(index)
         }
-        returnDepth = if (isCovered) backStack.indexOf(route) + 1 else 0
+        if (isCovered) {
+            val depth = backStack.indexOf(route) + 1
+            if (whileCurrent == null) returnDepth = depth else guardedReturn = GuardedReturn(depth, whileCurrent)
+        }
     }
 
     /**
@@ -205,6 +229,7 @@ class OpenHikesNavigator(
      * goes, and is over when the screen itself does.
      */
     private fun removeEntry(index: Int) {
+        if (guardedReturn?.isCurrent?.invoke() == false) guardedReturn = null
         backStack.removeAt(index)
         if (index == returnDepth - 1) {
             returnDepth = 0

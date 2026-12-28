@@ -182,7 +182,7 @@ fun OpenHikesApp(
     entryProviderInstallers: Set<EntryProviderInstaller>,
     launchConfig: LaunchConfig,
     modifier: Modifier = Modifier,
-    openRecordingRequestCount: Int = 0,
+    openRecordingRequest: OpenRecordingRequest? = null,
     openWalkHikeRequest: Pair<Int, HikeId>? = null,
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
@@ -237,7 +237,7 @@ fun OpenHikesApp(
         ),
         onDismissWalkStartNotice = shellViewModel::onDismissWalkStartNotice,
         externalRequests = ShellExternalNavRequests(
-            openRecordingRequestCount,
+            openRecordingRequest,
             openWalkHikeRequest,
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
