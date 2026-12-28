@@ -6,6 +6,9 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MAP_METERS_PER_DEGREE
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.model.RouteTint
+import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import java.util.concurrent.atomic.AtomicLong
@@ -104,6 +107,32 @@ class TrailPhotosOverlayState @Inject constructor() {
         synchronized(lock) {
             publishClaim(claim)
         }
+    }
+
+    /** Publishes the photos belonging to this screen, even if none of them has a coordinate yet. */
+    fun setHikePhotos(
+        routeKey: Any,
+        photos: List<HikePhoto>,
+        tintHex: String,
+        words: PhotoPinWords,
+        is24Hour: Boolean?,
+        handler: TrailPhotosMapInteractionHandler
+    ) {
+        if (photos.isEmpty()) {
+            clearClaim(routeKey)
+            return
+        }
+        val tint = tintHex.ifBlank { RouteTint.DEFAULT_HEX }
+        val pins = PhotoMapPin.pinsFor(photos).map { pin ->
+            MapPhotoPinItem(
+                pin = pin,
+                tintHex = tint,
+                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, words, is24Hour = is24Hour),
+                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, words),
+                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, words, is24Hour = is24Hour)
+            )
+        }
+        setPins(routeKey, pins, handler)
     }
 
     /** Keeps an open callout if its photo is still present, even when the group's ID changes. */

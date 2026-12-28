@@ -232,9 +232,12 @@ class HikeDetailPinViewModelTest {
             assertThat(twelveHour.spokenLabel).doesNotContain("15:05")
             assertThat(twelveHour.previewAccessibilityLabel).doesNotContain("15:05")
 
+            val route = HikeDetailRoute(hike.id)
+            requireNotNull(photosOverlay.claimFor(route)?.handler).onTapPhotoPin(twelveHour.id)
             viewModel.onClockPreferenceChanged(true)
             advanceUntilIdle()
-            val twentyFourHour = photosOverlay.pinFor(hike.id)
+            val twentyFourHour = requireNotNull(photosOverlay.claimFor(route)?.overlay?.selectedPin)
+            assertThat(twentyFourHour.id).isEqualTo(twelveHour.id)
             assertThat(twentyFourHour.spokenLabel).contains("15:05")
             assertThat(twentyFourHour.previewAccessibilityLabel).contains("15:05")
 

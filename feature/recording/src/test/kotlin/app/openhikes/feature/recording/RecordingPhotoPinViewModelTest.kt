@@ -37,46 +37,74 @@ class RecordingPhotoPinViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val photo = HikePhoto(
+        id = "photo",
+        hikeId = HikeId("rec"),
+        capturedAtEpochMillis = 1_000L,
+        coordinate = GeoCoordinate(47.7185, 12.8318)
+    )
+    private val draft = Hike(
+        id = photo.hikeId,
+        title = "Recording",
+        distanceMeters = 0.0,
+        dateEpochMillis = 0L,
+        photos = listOf(photo)
+    )
+
     @Test
-    fun aSecondTapOnAPhotoPinClosesItsPreview() = runTest {
-        val photo = HikePhoto(
-            id = "photo",
-            hikeId = HikeId("rec"),
-            capturedAtEpochMillis = 1_000L,
-            coordinate = GeoCoordinate(47.7185, 12.8318)
-        )
-        val draft = Hike(
-            id = HikeId("rec"),
-            title = "Recording",
-            distanceMeters = 0.0,
-            dateEpochMillis = 0L,
-            photos = listOf(photo)
-        )
+    fun deletingTheSelectedPhotoClosesThePreviewAndKeepsTheOtherPin() = runTest {
+        val other = photo.copy(id = "other", coordinate = GeoCoordinate(47.72, 12.83))
+        val repository = FakeHikeRepository(listOf(draft.copy(photos = listOf(photo, other))))
+        val overlay = TrailPhotosOverlayState()
+        recordingViewModel(repository, overlay)
+        advanceUntilIdle()
+        requireNotNull(overlay.claimFor(RecordingRoute)?.handler).onTapPhotoPin(photo.id)
+        assertThat(overlay.claimFor(RecordingRoute)?.overlay?.selectedPinId).isEqualTo(photo.id)
+
+        repository.removePhoto(draft.id, photo.id).getOrThrow()
+        advanceUntilIdle()
+        val remaining = requireNotNull(overlay.claimFor(RecordingRoute)).overlay
+        assertThat(remaining.pins.single().id).isEqualTo(other.id)
+        assertThat(remaining.selectedPinId).isNull()
+    }
+
+    @Test
+    fun photoPreviewStaysOpenAcrossClockChangesUntilTheSecondTap() = runTest {
         val photosOverlayState = TrailPhotosOverlayState()
-        recordingViewModel(draft, photosOverlayState)
+        val repository = FakeHikeRepository(listOf(draft))
+        val viewModel = recordingViewModel(repository, photosOverlayState)
+        viewModel.onClockPreferenceChanged(false)
         advanceUntilIdle()
         val handler = requireNotNull(photosOverlayState.claimFor(RecordingRoute)?.handler)
 
         handler.onTapPhotoPin(photo.id)
-        assertThat(photosOverlayState.claimFor(RecordingRoute)?.overlay?.selectedPin?.id).isEqualTo(photo.id)
+        val opened = requireNotNull(photosOverlayState.claimFor(RecordingRoute)).overlay
+        assertThat(opened.selectedPin?.id).isEqualTo(photo.id)
+
+        viewModel.onClockPreferenceChanged(true)
+        advanceUntilIdle()
+        val refreshed = requireNotNull(photosOverlayState.claimFor(RecordingRoute)).overlay
+        assertThat(refreshed.selectedPin?.id).isEqualTo(photo.id)
+        assertThat(refreshed.selectionToken).isEqualTo(opened.selectionToken)
+        assertThat(refreshed.selectedPin?.spokenLabel).isNotEqualTo(opened.selectedPin?.spokenLabel)
 
         handler.onTapPhotoPin(photo.id)
         assertThat(photosOverlayState.claimFor(RecordingRoute)?.overlay?.selectedPin).isNull()
     }
 
-    private fun recordingViewModel(draft: Hike, photosOverlayState: TrailPhotosOverlayState) = RecordingViewModel(
+    private fun recordingViewModel(repo: FakeHikeRepository, overlay: TrailPhotosOverlayState) = RecordingViewModel(
         recordingController = FakeRecordingController().apply {
             setSessionState(RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = draft.id.value))
         },
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),
         recordingEntryCoordinator = RecordingEntryCoordinator(),
-        hikeRepository = FakeHikeRepository(listOf(draft)),
+        hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
         mapClaimCoordinator = MapClaimCoordinator(),
         trailPlacesOverlayState = TrailPlacesOverlayState(),
-        trailPhotosOverlayState = photosOverlayState,
+        trailPhotosOverlayState = overlay,
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
