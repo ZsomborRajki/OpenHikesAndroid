@@ -190,17 +190,27 @@ class Device:
             if self.device_shell(f"{guard} && pm uninstall --versionCode {codes[0]} {package}") != "Success":
                 sys.exit(f"Could not safely remove {package}.")
 
-    def settings(self):
-        # Match JourneySettings. Mobile data stays untouched, even on multi-SIM phones.
+    def radio_settings(self):
+        # Recovery must still be able to read these if the location service is unavailable.
         reply = self.device_shell(
             'user=$(am get-current-user) && echo "$user" && settings get global airplane_mode_on && '
-            'settings get global wifi_on && settings --user "$user" get secure wifi_apm_state && '
-            'cmd location is-location-enabled --user "$user"')
-        match = re.fullmatch(r"([0-9]+)\n([01])\n([0-3])\n(null|0|1)\n(true|false)", reply)
+            'settings get global wifi_on && settings --user "$user" get secure wifi_apm_state')
+        match = re.fullmatch(r"([0-9]+)\n([01])\n([0-3])\n(null|0|1)", reply)
         if not match:
-            sys.exit("Could not read airplane mode, Wi-Fi and location.")
-        user, airplane, wifi, preference, location = match.groups()
-        return user, airplane == "1", wifi, preference, location
+            sys.exit("Could not read airplane mode and Wi-Fi.")
+        user, airplane, wifi, preference = match.groups()
+        return user, airplane == "1", wifi, preference
+
+    def location(self, user):
+        value = self.device_shell(f"cmd location is-location-enabled --user {user}")
+        if value not in ("true", "false"):
+            sys.exit("Could not read location.")
+        return value
+
+    def settings(self):
+        # Match JourneySettings. Mobile data stays untouched, even on multi-SIM phones.
+        radios = self.radio_settings()
+        return (*radios, self.location(radios[0]))
 
     @contextmanager
     def preserve_settings(self):
@@ -219,35 +229,44 @@ class Device:
                 raise
 
     def restore_settings(self, before):
-        user, airplane, wifi, preference, location = before
-        current_user, current_mode, current_wifi, _, current_location = self.settings()
-        if current_user != user or current_location != location:
+        user, location = before[0], before[-1]
+        current = self.radio_settings()
+        if current[0] != user:
+            # Location belongs to the original user. Do not toggle the new user's radios.
             self.device_shell(f"cmd location set-location-enabled {location} --user {user}")
-        if current_user != user:
             sys.exit("Android user changed during profiling.")
+        try:
+            if self.location(user) != location:
+                self.device_shell(f"cmd location set-location-enabled {location} --user {user}")
+        finally:
+            self.restore_radios(before[:-1], current)
+        self.await_settings(lambda: self.settings() == before)
 
+    def restore_radios(self, before, current):
+        user, airplane, wifi, preference = before
+        _, current_mode, current_wifi, _ = current
         # Restore the learned preference even if a toggle fails, then exit airplane
         # mode last. Android automatically resumes suspended Wi-Fi (3), which is
-        # distinct from user-off (0). Only an override (2) was explicitly disabled.
+        # distinct from user-off (0). Wi-Fi outside the airplane policy stays at 1.
         with ExitStack() as cleanup:
             if current_mode != airplane:
                 mode = "enable" if airplane else "disable"
                 cleanup.callback(self.device_shell, f"cmd connectivity airplane-mode {mode}")
             cleanup.callback(self.restore_wifi_preference, user, preference)
-            if current_mode and current_wifi == "0" and wifi in ("1", "2"):
+            if current_wifi == "0" and wifi in ("1", "2"):
                 self.device_shell("svc wifi enable")
-                self.await_settings(lambda state: state[2] == "2")
-        self.await_settings(lambda state: state == before)
+                self.await_settings(lambda: self.radio_settings()[2] in ("1", "2"))
+        self.await_settings(lambda: self.radio_settings() == before)
 
     def restore_wifi_preference(self, user, preference):
-        if self.settings()[3] != preference:
+        if self.radio_settings()[3] != preference:
             change = ("delete secure wifi_apm_state" if preference == "null"
                       else f"put secure wifi_apm_state {preference}")
             self.device_shell(f"settings --user {user} {change}")
 
     def await_settings(self, restored):
         deadline = time.monotonic() + 15
-        while not restored(self.settings()):
+        while not restored():
             if time.monotonic() >= deadline:
                 sys.exit("Could not restore device settings.")
 

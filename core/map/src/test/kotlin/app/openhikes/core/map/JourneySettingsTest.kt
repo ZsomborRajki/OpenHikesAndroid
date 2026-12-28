@@ -71,14 +71,32 @@ class JourneySettingsTest {
         assertThat(phone.changes.none { it.startsWith("svc wifi") }).isTrue()
     }
 
+    @Test
+    fun wifiOutsideAirplaneModeIsDisabledAndRestoredIndependently() {
+        for (airplane in listOf("0", "1")) {
+            val phone = Phone(airplane = airplane, radios = "cell,bluetooth,nfc")
+            val settings = phone.settings()
+            settings.use {
+                it.start()
+                assertThat(phone.airplane).isEqualTo("1")
+                assertThat(phone.wifi).isEqualTo("0")
+            }
+            phone.awaitRestored(settings)
+            assertThat(phone.changes.filter { it.startsWith("svc wifi") })
+                .containsExactly("svc wifi disable", "svc wifi enable").inOrder()
+        }
+    }
+
     private class Phone(
         var airplane: String = "0",
         var wifi: String = "1",
         var location: String = "false",
-        var preference: String = "null"
+        var preference: String = "null",
+        val radios: String = "null"
     ) {
         val changes = mutableListOf<String>()
-        private var tracked = airplane
+        private val tracksMode = radios == "null" || "wifi" in radios
+        private var tracked = if (tracksMode) airplane else "0"
 
         fun settings(shell: (String) -> String = ::run) = JourneySettings(shell) { ready ->
             check(ready() || ready())
@@ -91,7 +109,7 @@ class JourneySettingsTest {
 
         // The global mode changes before Wi-Fi processes the broadcast.
         fun deliverBroadcast() {
-            if (tracked != airplane) {
+            if (tracksMode && tracked != airplane) {
                 tracked = airplane
                 if (airplane == "1" && wifi == "1") wifi = if (preference == "1") "2" else "3"
                 if (airplane == "0" && wifi in listOf("2", "3")) wifi = "1"
@@ -101,6 +119,7 @@ class JourneySettingsTest {
         fun run(command: String): String = when (command) {
             "am get-current-user" -> "10"
             "settings get global airplane_mode_on" -> airplane
+            "settings get global airplane_mode_radios" -> radios
             "settings get global wifi_on" -> wifi.also { deliverBroadcast() }
             "settings --user 10 get secure wifi_apm_state" -> preference
             "cmd location is-location-enabled --user 10" -> location

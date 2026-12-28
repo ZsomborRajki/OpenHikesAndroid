@@ -315,6 +315,48 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.assertEqual("false", (self.root / "location").read_text().strip())
         self.assertEqual("3", (self.root / "wifi_on").read_text().strip())
 
+    def test_location_service_failure_does_not_skip_radio_recovery(self):
+        for refused in ("is-location-enabled", "set-location-enabled"):
+            with self.subTest(refused=refused):
+                self.switches("0", "1", "false", "1")
+                device = compare.Device(None)
+                remote = device.device_shell
+                deny = False
+
+                def location_unavailable(command, stdin=None):
+                    if deny and f"cmd location {refused}" in command:
+                        raise SystemExit("location service refused")
+                    return remote(command, stdin=stdin)
+
+                with device.session(), patch.object(device, "device_shell", side_effect=location_unavailable):
+                    with self.assertRaisesRegex(SystemExit, "location service refused"), device.preserve_settings():
+                        self.switches("1", "0", "true", "0")
+                        deny = True
+                    deny = False
+                    self.assertEqual(("10", False, "1", "1", "true"), device.settings())
+
+    def test_interrupted_setup_restores_wifi_outside_airplane_policy(self):
+        self.switches("0", "1", "true")
+        device = compare.Device(None)
+        with device.session():
+            before = device.settings()
+            with patch.object(compare.time, "monotonic", side_effect=range(0, 1000, 20)):
+                with device.preserve_settings():
+                    self.switches("1", "0", "true")
+                    (self.root / "tracker").write_text("0\n")
+            self.assertEqual(before, device.settings())
+
+    def test_user_change_restores_only_the_original_users_location(self):
+        self.switches("0", "1", "false")
+        device = compare.Device(None)
+        with device.session():
+            before = device.settings()
+            self.switches("1", "0", "true")
+            with patch.object(device, "radio_settings", return_value=("11", True, "0", "null")):
+                with self.assertRaisesRegex(SystemExit, "Android user changed"):
+                    device.restore_settings(before)
+            self.assertEqual(("10", True, "0", "null", "false"), device.settings())
+
     def test_runner_replacement_does_not_prevent_settings_recovery(self):
         self.switches("1", "3", "false")
         device = compare.Device(None)
