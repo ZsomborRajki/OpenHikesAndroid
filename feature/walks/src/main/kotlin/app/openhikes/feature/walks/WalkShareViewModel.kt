@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PhotoBitmapDecoder
@@ -55,7 +57,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -89,7 +93,8 @@ class WalkShareViewModel @AssistedInject constructor(
     private val cardExporter: WalkShareCardExporter,
     private val photoReader: WalkSharePhotoReader,
     private val mapPictureRenderer: TrailMapPictureRenderer,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -143,7 +148,7 @@ class WalkShareViewModel @AssistedInject constructor(
         }
         .flowOn(defaultDispatcher)
 
-    private val domainFlow = combine(
+    private val libraryContent = combine(
         hikeRepository.observeHike(hikeId),
         hikeRepository.observeWalk(walkId),
         routePreparedFlow,
@@ -192,7 +197,15 @@ class WalkShareViewModel @AssistedInject constructor(
         )
     }
 
+    // A restored editor must not open a picture or report a deletion from the temporary library.
+    private val domainFlow = flow<DomainSnapshot?> {
+        if (libraryStorage.isDurable()) emitAll(libraryContent) else emit(null)
+    }
+
     val uiState: StateFlow<WalkShareUiState> = combine(domainFlow, sessionState) { domain, session ->
+        if (domain == null) {
+            return@combine WalkShareUiState(hikeId = hikeId, walkId = walkId, isLibraryUnavailable = true)
+        }
         WalkShareUiState(
             hikeId = hikeId,
             walkId = walkId,
@@ -280,7 +293,7 @@ class WalkShareViewModel @AssistedInject constructor(
      * meanwhile is the card's picture.
      */
     private suspend fun openOnFirstPicture() {
-        val domain = domainFlow.first { it.isRouteReady }
+        val domain = domainFlow.first { it == null || it.isRouteReady } ?: return
         val first = domain.offeredPhotos.firstOrNull()
         if (first != null && isStillOpening) {
             showHikePhoto(first, reportsFailure = false).join()

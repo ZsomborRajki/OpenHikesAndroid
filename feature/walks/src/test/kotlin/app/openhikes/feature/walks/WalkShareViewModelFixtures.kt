@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -64,7 +65,8 @@ internal fun MainDispatcherRule.createWalkShareViewModel(
     settingsRepo: FakeUserSettingsRepository,
     exporter: WalkShareCardExporter,
     photoReader: WalkSharePhotoReader = WalkSharePhotoReader { _, _ -> null },
-    mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer()
+    mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer(),
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ): WalkShareViewModel = WalkShareViewModel(
     rawHikeId = hikeId.value,
     walkId = walkId,
@@ -73,7 +75,8 @@ internal fun MainDispatcherRule.createWalkShareViewModel(
     cardExporter = exporter,
     photoReader = photoReader,
     mapPictureRenderer = mapRenderer,
-    defaultDispatcher = testDispatcher
+    defaultDispatcher = testDispatcher,
+    libraryStorage = libraryStorage
 )
 
 internal fun sampleRoute(): List<RouteCoordinate> = (0..6).map { index ->

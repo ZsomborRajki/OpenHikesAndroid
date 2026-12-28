@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -58,6 +59,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.ui.components.LibraryUnavailableBody
 import app.openhikes.core.ui.haptics.withChoiceHaptics
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.share.PhotoShareSheet
@@ -160,7 +162,9 @@ fun WalkShareScreen(
                     onAction = onAction,
                     onClose = onClose
                 )
-                if (uiState.isMissingWalk) {
+                if (uiState.isLibraryUnavailable) {
+                    LibraryUnavailableBody(modifier = Modifier.weight(1f), contentPadding = PaddingValues(24.dp))
+                } else if (uiState.isMissingWalk) {
                     MissingWalkMessage()
                 } else if (isWide) {
                     Row(modifier = Modifier.weight(1f)) {
@@ -229,7 +233,7 @@ private fun WalkShareTopBar(uiState: WalkShareUiState, onAction: (WalkShareActio
                 tint = Color.White
             )
         }
-        if (uiState.isMissingWalk) return@Row
+        if (uiState.isLibraryUnavailable || uiState.isMissingWalk) return@Row
         Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f)) {
             WalkShareFormatPicker(
                 format = uiState.layout.format,
