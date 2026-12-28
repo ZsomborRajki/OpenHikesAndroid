@@ -653,58 +653,6 @@ class HikeArchiveImportStoreTest {
             .isEqualTo(CommonsCopy.Revision.Unlike)
     }
 
-    private fun creditsTextOf(zipBytes: ByteArray): String = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-        generateSequence { zis.nextEntry }.first { it.name.endsWith("/Credits.txt") }
-        zis.readBytes().decodeToString()
-    }
-
-    /** [zipBytes] as iOS writes it: no `Credits.json`, and [creditsText] as its `Credits.txt`. */
-    private fun replaceCredits(zipBytes: ByteArray, creditsText: String): ByteArray {
-        val withoutData = rewriteZip(zipBytes) { name -> !name.endsWith("/Credits.json") }
-        val out = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(withoutData)).use { input ->
-            ZipOutputStream(out).use { output ->
-                for (entry in generateSequence { input.nextEntry }) {
-                    output.putNextEntry(ZipEntry(entry.name))
-                    val bytes = input.readBytes()
-                    output.write(if (entry.name.endsWith("/Credits.txt")) creditsText.encodeToByteArray() else bytes)
-                    output.closeEntry()
-                }
-            }
-        }
-        return out.toByteArray()
-    }
-
-    /** Each credited photo's `Credits.txt` line (without its file name), keyed by the photo's bytes. */
-    private fun creditsByPhotoBytes(zipBytes: ByteArray): Map<List<Byte>, String> {
-        val entries = LinkedHashMap<String, ByteArray>()
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                entries[entry.name] = zis.readBytes()
-                entry = zis.nextEntry
-            }
-        }
-        val credits = entries.entries.single { it.key.endsWith("/Credits.txt") }
-        val stem = credits.key.substringBeforeLast('/')
-        return credits.value.decodeToString().lines().filter { it.isNotBlank() }.associate { line ->
-            val path = line.substringBefore(" — ")
-            entries.getValue("$stem/$path").toList() to line.substringAfter(" — ")
-        }
-    }
-
-    private fun uncompressedBytes(zipBytes: ByteArray): Long {
-        var total = 0L
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                total += zis.readBytes().size.toLong()
-                entry = zis.nextEntry
-            }
-        }
-        return total
-    }
-
     private fun newDevice(
         dispatcher: CoroutineDispatcher,
         documents: Map<String, GpxFilePayload> = emptyMap(),
@@ -737,44 +685,6 @@ class HikeArchiveImportStoreTest {
             reached.complete(Unit)
             release.await()
         }
-    }
-
-    private fun rewriteGpx(bytes: ByteArray, transform: (String) -> String): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
-            ZipOutputStream(out).use { output ->
-                var entry = input.nextEntry
-                while (entry != null) {
-                    output.putNextEntry(ZipEntry(entry.name))
-                    if (entry.name.endsWith(".gpx")) {
-                        output.write(transform(input.readBytes().decodeToString()).encodeToByteArray())
-                    } else {
-                        input.copyTo(output)
-                    }
-                    output.closeEntry()
-                    entry = input.nextEntry
-                }
-            }
-        }
-        return out.toByteArray()
-    }
-
-    private fun rewriteZip(bytes: ByteArray, keep: (String) -> Boolean): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
-            ZipOutputStream(out).use { output ->
-                var entry = input.nextEntry
-                while (entry != null) {
-                    if (keep(entry.name)) {
-                        output.putNextEntry(ZipEntry(entry.name))
-                        input.copyTo(output)
-                        output.closeEntry()
-                    }
-                    entry = input.nextEntry
-                }
-            }
-        }
-        return out.toByteArray()
     }
 
     /** One install of the app: its own databases, photo folder, and documents the picker can hand over. */
@@ -916,4 +826,94 @@ class HikeArchiveImportStoreTest {
             sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee.jpg"
         )
     }
+}
+
+private fun creditsTextOf(zipBytes: ByteArray): String = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+    generateSequence { zis.nextEntry }.first { it.name.endsWith("/Credits.txt") }
+    zis.readBytes().decodeToString()
+}
+
+/** [zipBytes] as iOS writes it: no `Credits.json`, and [creditsText] as its `Credits.txt`. */
+private fun replaceCredits(zipBytes: ByteArray, creditsText: String): ByteArray {
+    val withoutData = rewriteZip(zipBytes) { name -> !name.endsWith("/Credits.json") }
+    val out = ByteArrayOutputStream()
+    ZipInputStream(ByteArrayInputStream(withoutData)).use { input ->
+        ZipOutputStream(out).use { output ->
+            for (entry in generateSequence { input.nextEntry }) {
+                output.putNextEntry(ZipEntry(entry.name))
+                val bytes = input.readBytes()
+                output.write(if (entry.name.endsWith("/Credits.txt")) creditsText.encodeToByteArray() else bytes)
+                output.closeEntry()
+            }
+        }
+    }
+    return out.toByteArray()
+}
+
+/** Each credited photo's `Credits.txt` line (without its file name), keyed by the photo's bytes. */
+private fun creditsByPhotoBytes(zipBytes: ByteArray): Map<List<Byte>, String> {
+    val entries = LinkedHashMap<String, ByteArray>()
+    ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            entries[entry.name] = zis.readBytes()
+            entry = zis.nextEntry
+        }
+    }
+    val credits = entries.entries.single { it.key.endsWith("/Credits.txt") }
+    val stem = credits.key.substringBeforeLast('/')
+    return credits.value.decodeToString().lines().filter { it.isNotBlank() }.associate { line ->
+        val path = line.substringBefore(" — ")
+        entries.getValue("$stem/$path").toList() to line.substringAfter(" — ")
+    }
+}
+
+private fun uncompressedBytes(zipBytes: ByteArray): Long {
+    var total = 0L
+    ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            total += zis.readBytes().size.toLong()
+            entry = zis.nextEntry
+        }
+    }
+    return total
+}
+
+private fun rewriteGpx(bytes: ByteArray, transform: (String) -> String): ByteArray {
+    val out = ByteArrayOutputStream()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
+        ZipOutputStream(out).use { output ->
+            var entry = input.nextEntry
+            while (entry != null) {
+                output.putNextEntry(ZipEntry(entry.name))
+                if (entry.name.endsWith(".gpx")) {
+                    output.write(transform(input.readBytes().decodeToString()).encodeToByteArray())
+                } else {
+                    input.copyTo(output)
+                }
+                output.closeEntry()
+                entry = input.nextEntry
+            }
+        }
+    }
+    return out.toByteArray()
+}
+
+private fun rewriteZip(bytes: ByteArray, keep: (String) -> Boolean): ByteArray {
+    val out = ByteArrayOutputStream()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
+        ZipOutputStream(out).use { output ->
+            var entry = input.nextEntry
+            while (entry != null) {
+                if (keep(entry.name)) {
+                    output.putNextEntry(ZipEntry(entry.name))
+                    input.copyTo(output)
+                    output.closeEntry()
+                }
+                entry = input.nextEntry
+            }
+        }
+    }
+    return out.toByteArray()
 }
