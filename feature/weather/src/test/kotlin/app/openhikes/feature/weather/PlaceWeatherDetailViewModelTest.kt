@@ -67,7 +67,9 @@ class PlaceWeatherDetailViewModelTest {
         var failing = true
         val clock = TestClock(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
         val timeSinceReconnect = Duration.ofHours(1)
-        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = clock.now().plus(timeSinceReconnect).toEpochMilli())
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = clock.now().plus(timeSinceReconnect).toEpochMilli()
+        )
         val weatherRepo = FakeWeatherRepository().apply {
             placeForecastAnswer = {
                 if (failing) {
