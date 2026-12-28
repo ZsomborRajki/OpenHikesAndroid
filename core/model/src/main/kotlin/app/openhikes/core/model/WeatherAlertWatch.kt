@@ -57,7 +57,9 @@ class WeatherAlertWatch {
      * watch never saw it: the process that posted it is gone, or it was raised over another subject.
      * An upgrade is still news.
      */
-    fun opened(warning: OpenedWeatherWarning) {
+    fun opened(warning: OpenedWeatherWarning) = opened(warning.grade)
+
+    fun opened(warning: WeatherIssueGrade) {
         val own = entries[warning.id]
         if (own?.settled != null && own.settled.rank > warning.severity.rank) return
         entries[warning.id] = Entry(settled = warning.severity, firstSeen = own?.firstSeen ?: observations++)

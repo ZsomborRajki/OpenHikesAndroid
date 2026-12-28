@@ -31,6 +31,17 @@ class OpenedWeatherWarningTest {
     )
 
     @Test
+    fun anEarlierTapOnlyMatchesARevisionAtItsPlaceAndNoHigherGrade() {
+        val latest = warning.copy(alert = storm.copy(id = "storm-3", replacesIds = listOf("storm-2")))
+        val posted = PostedWeatherWarning(latest, isRead = true, history = listOf(warning.grade, latest.grade))
+        assertThat(posted.matchesTap(warning)).isTrue()
+        val away = here.copy(latitude = here.latitude + 0.01)
+        assertThat(posted.matchesTap(warning.copy(origin = WeatherAlertOrigin(away, checkedAt)))).isFalse()
+        val milder = warning.copy(alert = storm.copy(severity = WeatherAlertSeverity.MODERATE))
+        assertThat(posted.matchesTap(milder)).isFalse()
+    }
+
+    @Test
     fun onlyANewerAnsweredCheckOfTheSamePlaceHasASay() {
         assertThat(warning.isListedBy(reading(WeatherAlerts.Clear, later), later)).isFalse()
         assertThat(warning.isListedBy(reading(WeatherAlerts.Active(listOf(storm)), later), later)).isTrue()

@@ -6,6 +6,7 @@ import app.openhikes.core.model.PostedWeatherWarning
 import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
+import app.openhikes.core.model.WeatherIssueGrade
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -37,10 +38,21 @@ class WeatherWarningCodecTest {
     fun theWarningKeptOnDiskKeepsTheIssuesItReplaces() {
         val posted = PostedWeatherWarning(
             warning = warning.copy(alert = warning.alert.copy(replacesIds = listOf("storm-1", "storm-2"))),
-            isRead = true
+            isRead = true,
+            history = listOf(
+                WeatherIssueGrade("storm-1", WeatherAlertSeverity.EXTREME),
+                WeatherIssueGrade("storm-2", WeatherAlertSeverity.MODERATE),
+                warning.grade
+            )
         )
 
         assertThat(WeatherWarningCodec.decodePosted(WeatherWarningCodec.encodePosted(posted))).isEqualTo(posted)
+    }
+
+    @Test
+    fun anOlderReadWarningWithoutHistoryStillLoads() {
+        val raw = """{"warning":${WeatherWarningCodec.encode(warning)},"isRead":true}"""
+        assertThat(WeatherWarningCodec.decodePosted(raw)).isEqualTo(PostedWeatherWarning(warning, isRead = true))
     }
 
     @Test

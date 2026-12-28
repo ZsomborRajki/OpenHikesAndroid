@@ -7,6 +7,7 @@ import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertPolicy
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlertWatch
+import app.openhikes.core.model.WeatherIssueGrade
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -25,7 +26,7 @@ internal class WarningNotifications(
     private val store: WeatherReadingStore,
     private val clock: OpenHikesClock
 ) {
-    private val opened = ArrayDeque<OpenedWeatherWarning>()
+    private val opened = ArrayDeque<WeatherIssueGrade>()
     private var posted: PostedWeatherWarning? = null
     private val pendingSaves = Channel<PostedWeatherWarning?>(Channel.CONFLATED)
 
@@ -45,7 +46,8 @@ internal class WarningNotifications(
         if (!kept.warning.standsAt(clock.nowEpochMillis())) {
             withdraw()
         } else if (kept.isRead) {
-            remember(kept.warning, watches)
+            kept.history.forEach { remember(it, watches) }
+            if (kept.warning.grade !in kept.history) remember(kept.warning.grade, watches)
         }
     }
 
@@ -58,19 +60,15 @@ internal class WarningNotifications(
         readings: Collection<StoredWeatherReading>
     ): OpenedWeatherWarning? {
         // A saved tap can outlive both its original end and the forecast that extended it.
-        val last = posted?.warning
-        val matching = last?.takeIf {
-            warning.id in it.issueIds &&
-                it.severity.rank <= warning.severity.rank &&
-                it.origin.covers(warning.origin.coordinate)
-        }
+        val last = posted
+        val matching = last?.takeIf { it.matchesTap(warning) }?.warning
         val current = matching?.takeIf { it.origin.checkedAtEpochMillis >= warning.origin.checkedAtEpochMillis }
             ?: warning
-        remember(warning, watches)
-        if (current.id != warning.id) remember(current, watches)
+        remember(warning.grade, watches)
+        if (current.id != warning.id) remember(current.grade, watches)
         val standing = current.takeIf { it.standsAt(clock.nowEpochMillis(), readings) }
         if (last == null || matching != null) {
-            keep(standing?.let { PostedWeatherWarning(it, isRead = true) })
+            keep(standing?.let { last?.copy(warning = it, isRead = true) ?: PostedWeatherWarning(it, isRead = true) })
         }
         return standing
     }
@@ -91,18 +89,35 @@ internal class WarningNotifications(
             // The milder part of a split names another issue: the severe part stays announced.
             if (last.warning.id in current.issueIds) lower(last.warning, current, watches)
             // Settled at its lower grade also with no hike under way, so an upgrade is news again.
-            remember(current, watches)
+            remember(current.grade, watches)
             withdraw()
         } else if (!last.isRead) {
             follow(current)
         } else if (current.severity == last.warning.severity &&
             last.warning.id in current.issueIds &&
-            watches.all { it.canInheritOpenedGrade(current.alert) }
+            watches.ifEmpty { listOf(newWatch()) }.all { it.canInheritOpenedGrade(current.alert) }
         ) {
-            keep(last.copy(warning = current))
-            // A later issue may name only this replacement, even between hikes.
-            if (current.id != last.warning.id) remember(current, watches)
+            followRead(last, current, reading, watches)
         }
+    }
+
+    /** Browsing has no interrupting watch. Preserve the same split order for the next outing. */
+    private fun followRead(
+        last: PostedWeatherWarning,
+        current: OpenedWeatherWarning,
+        reading: StoredWeatherReading,
+        watches: Collection<WeatherAlertWatch>
+    ) {
+        val now = clock.nowEpochMillis()
+        if (last.warning.isListedBy(reading, now) != true) return
+        val history = last.history.ifEmpty { listOf(last.warning.grade) }.associateBy { it.id }.toMutableMap()
+        for (part in reading.snapshot.standingIssuesOf(last.warning, now)) {
+            if (part.id != current.id && part.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) continue
+            val grade = WeatherIssueGrade(part.id, part.severity)
+            if (history.put(part.id, grade) != grade) remember(grade, watches)
+        }
+        val recent = history.values.toList().takeLast(WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT)
+        keep(last.copy(warning = current, history = recent))
     }
 
     fun newWatch(): WeatherAlertWatch = WeatherAlertWatch().also { opened.forEach(it::opened) }
@@ -126,10 +141,10 @@ internal class WarningNotifications(
         watches.forEach { it.forget(issueIds) }
         // In place, because [openedSince] counts them.
         val grade = current.severity
-        opened.replaceAll { if (it.id in issueIds) it.copy(alert = it.alert.copy(severity = grade)) else it }
+        opened.replaceAll { if (it.id in issueIds) it.copy(severity = grade) else it }
     }
 
-    private fun remember(warning: OpenedWeatherWarning, watches: Collection<WeatherAlertWatch>) {
+    private fun remember(warning: WeatherIssueGrade, watches: Collection<WeatherAlertWatch>) {
         openedCount += 1
         opened.addLast(warning)
         if (opened.size > WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT) opened.removeFirst()

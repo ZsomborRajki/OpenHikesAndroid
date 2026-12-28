@@ -22,6 +22,9 @@ data class OpenedWeatherWarning(
     val severity: WeatherAlertSeverity
         get() = alert.severity
 
+    val grade: WeatherIssueGrade
+        get() = WeatherIssueGrade(id, severity)
+
     /** This issue and the earlier ones it replaces. */
     val issueIds: Set<String>
         get() = alert.replacesIds.toSet() + id
@@ -101,4 +104,18 @@ private const val UNDATED_WARNING_MILLIS = 24 * 60 * 60 * 1_000L
  * and does not announce again a warning the hiker has opened ([isRead]).
  */
 @Serializable
-data class PostedWeatherWarning(val warning: OpenedWeatherWarning, val isRead: Boolean = false)
+data class PostedWeatherWarning(
+    val warning: OpenedWeatherWarning,
+    val isRead: Boolean = false,
+    /** Read revisions and milder parts of a split, in first-observed order for [WeatherAlertWatch]. */
+    val history: List<WeatherIssueGrade> = emptyList()
+) {
+    fun matchesTap(tap: OpenedWeatherWarning): Boolean =
+        (tap.id in warning.issueIds || history.any { it.id == tap.id && it.severity == warning.severity }) &&
+            warning.severity.rank <= tap.severity.rank &&
+            warning.origin.covers(tap.origin.coordinate)
+}
+
+/** All a watch needs from an earlier issue of the standing warning. */
+@Serializable
+data class WeatherIssueGrade(val id: String, val severity: WeatherAlertSeverity)
