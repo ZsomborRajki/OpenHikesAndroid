@@ -542,5 +542,13 @@ run number. Both bundles had a warning about missing native debug symbols.
 After separate rollouts in Play Console, both releases showed **Available to
 internal testers**. The Play API reported `completed` for `internal` (80) and
 `wear:internal` (1000000080). Closed testing still held draft 2 and both
-production tracks were empty. This verified delivery to the tracks. A Play
-install and the map style checks on a device remain unverified.
+production tracks were empty.
+
+On December 28, 2026, an Android 16 phone listed Google Play
+(`com.android.vending`) as the installer of `app.openhikes` version
+`0.1.2-2` (80). With the phone online, the map drew in detail after each
+selection in Map Modes across all six free styles (OpenHikes, OpenHikes
+Dark, OpenHikes Terrain, OpenHikes Terrain Dark, OpenFreeMap and
+OpenStreetMap). Both dark styles gave identical samples in the area
+checked, so this test did not independently verify terrain contours.
+The test did not include a watch install.
