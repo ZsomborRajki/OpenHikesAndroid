@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.RouteLinePattern
@@ -69,6 +70,7 @@ class HikeLibraryJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
             putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+            putExtra(LaunchConfigReader.EXTRA_OFFLINE_COUNTRIES, OfflineCountriesLaunchScenarios.SEEDED)
             putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
         }
 
@@ -119,6 +121,9 @@ class HikeLibraryJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.routePattern(RouteLinePattern.DASHED.id))
             .performScrollTo()
             .performClick()
+        // The style state can still be delivering the previous choice when the tap returns.
+        val caption = hasTestTag(OpenHikesTestTags.ROUTE_PATTERN_CAPTION) and hasText("Dashed")
+        composeRule.waitUntilExactlyOneExists(caption, timeoutMillis = JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_PATTERN_CAPTION)
             .assertTextEquals("Dashed")
         composeRule.waitUntilMainLooperShows {
@@ -131,6 +136,12 @@ class HikeLibraryJourneyTest {
 
         val fitCountBefore = renderer.handledCommands.value.count { it is MapCameraCommand.FitBounds }
         detailList.performScrollToKey("actions")
+        // Wait for this route's coverage before watching which composables run while typing.
+        // The country action arriving on its own would redraw the detail screen.
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performScrollTo().performClick()
         composeRule.waitUntilMainLooperShows {
             renderer.handledCommands.value.count { it is MapCameraCommand.FitBounds } > fitCountBefore
