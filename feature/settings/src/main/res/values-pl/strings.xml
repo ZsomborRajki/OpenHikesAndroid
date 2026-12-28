@@ -172,6 +172,7 @@
     <string name="settings_restore_error_not_backup">Ten plik nie jest kopią zapasową biblioteki OpenHikes.</string>
     <string name="settings_restore_error_newer">Ta kopia pochodzi z nowszej wersji OpenHikes. Zaktualizuj aplikację i spróbuj ponownie.</string>
     <string name="settings_restore_error_too_large">Ta kopia zapasowa przekracza limity przywracania w aplikacji OpenHikes. Zachowaj oryginalny plik i spróbuj użyć mniejszej, zgodnej kopii zapasowej.</string>
+    <string name="settings_restore_error_space">W telefonie jest za mało miejsca, aby przywrócić kopię zapasową. Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
     <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
     <string name="settings_restore_error_no_file_picker">Nie udało się otworzyć selektora plików. Może być wyłączony na tym telefonie. Nic nie zostało przywrócone.</string>

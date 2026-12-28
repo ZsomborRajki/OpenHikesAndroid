@@ -133,6 +133,25 @@ class LibraryArchiveReaderTest {
     }
 
     @Test
+    fun distinguishesAFullPhoneFromFixedArchiveLimitsIncludingAtTheExactBoundary() {
+        val bytes = writeArchive(listOf(hike("alpha", photos = listOf(photo("one", file = "photos/1.jpeg")))))
+        val size = entriesOf(bytes).sumOf { it.second.size.toLong() }
+        val compatible = LibraryArchiveLimits(maxTotalBytes = size)
+        val full = LibraryArchiveReadResult.Failure(LibraryBackupFailure.INSUFFICIENT_SPACE)
+        val oversized = LibraryArchiveReadResult.Failure(LibraryBackupFailure.TOO_LARGE)
+
+        fun read(budget: Long, limits: LibraryArchiveLimits = compatible) =
+            LibraryArchiveReader.read(ByteArrayInputStream(bytes), tempFolder.newFolder(), limits, budget)
+
+        assertThat(read(0)).isEqualTo(full)
+        assertThat(read(size - 1)).isEqualTo(full)
+        assertThat(read(size)).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
+        assertThat(read(size - 1, compatible.copy(maxTotalBytes = size - 1))).isEqualTo(oversized)
+        assertThat(read(size - 1, compatible.copy(maxEntries = 1))).isEqualTo(oversized)
+        assertThat(read(size - 1, compatible.copy(maxManifestBytes = 1))).isEqualTo(oversized)
+    }
+
+    @Test
     fun countsBytesOfSkippedEntriesSoABombHiddenInAnUnusedFileStillStops() {
         val bomb = ByteArray(1_000_000)
         val archive = zipOf(

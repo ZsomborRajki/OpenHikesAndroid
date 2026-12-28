@@ -161,6 +161,7 @@
     <string name="settings_restore_error_not_backup">Acest fișier nu este un backup al bibliotecii OpenHikes.</string>
     <string name="settings_restore_error_newer">Acest backup provine dintr-o versiune mai nouă a OpenHikes. Actualizează aplicația, apoi încearcă din nou.</string>
     <string name="settings_restore_error_too_large">Acest backup depășește limitele de restaurare din OpenHikes. Păstrează fișierul original și încearcă un backup compatibil mai mic.</string>
+    <string name="settings_restore_error_space">Nu există suficient spațiu pe telefon pentru a restaura backupul. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="settings_restore_error_unreadable">Backupul nu a putut fi citit. Poate fi deteriorat sau incomplet.</string>
     <string name="settings_restore_error_save">Nu s-au putut salva toate drumețiile restaurate. Verifică spațiul disponibil și restaurează din nou ca să adaugi restul.</string>
     <string name="settings_restore_error_no_file_picker">Selectorul de fișiere nu a putut fi deschis. Este posibil să fie dezactivat pe acest telefon. Nu s-a restaurat nimic.</string>

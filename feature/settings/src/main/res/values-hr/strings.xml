@@ -161,6 +161,7 @@
     <string name="settings_restore_error_not_backup">Ova datoteka nije sigurnosna kopija biblioteke OpenHikes.</string>
     <string name="settings_restore_error_newer">Ova sigurnosna kopija dolazi iz novije verzije aplikacije OpenHikes. Ažurirajte aplikaciju pa pokušajte ponovno.</string>
     <string name="settings_restore_error_too_large">Ova sigurnosna kopija premašuje ograničenja za vraćanje u aplikaciji OpenHikes. Sačuvajte izvornu datoteku i pokušajte s manjom kompatibilnom sigurnosnom kopijom.</string>
+    <string name="settings_restore_error_space">Na telefonu nema dovoljno prostora za vraćanje sigurnosne kopije. Oslobodite prostor pa pokušajte ponovno.</string>
     <string name="settings_restore_error_unreadable">Ovu sigurnosnu kopiju nije moguće pročitati. Možda je oštećena ili nepotpuna.</string>
     <string name="settings_restore_error_save">Nije moguće spremiti sve vraćene ture. Provjerite slobodnu pohranu i ponovno pokrenite vraćanje da dodate ostatak.</string>
     <string name="settings_restore_error_no_file_picker">Birač datoteka nije moguće otvoriti. Možda je isključen na ovom telefonu. Ništa nije vraćeno.</string>

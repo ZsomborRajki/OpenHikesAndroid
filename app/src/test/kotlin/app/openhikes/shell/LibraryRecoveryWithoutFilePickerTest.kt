@@ -79,15 +79,28 @@ class LibraryRecoveryWithoutFilePickerTest {
 
     @Test
     fun restoreLimitsAreAnnouncedWhenThePickerReturnsAnOversizedBackup() {
+        assertRestoreFailure(
+            LibraryBackupFailure.TOO_LARGE,
+            "This backup exceeds OpenHikes’ restore limits. Keep the original file and try a smaller, compatible backup."
+        )
+    }
+
+    @Test
+    fun aFullPhoneCanRetryTheSameBackupAfterFreeingSpace() {
+        assertRestoreFailure(
+            LibraryBackupFailure.INSUFFICIENT_SPACE,
+            "There isn’t enough room to restore this backup. Free up some space, then try again."
+        )
+    }
+
+    private fun assertRestoreFailure(reason: LibraryBackupFailure, message: String) {
         val readings = LiveRegionReadings(composeRule)
         phone.checkActivities(false)
         show()
         tapRestore()
         answerPicker()
 
-        recovery.value = LibraryRecoveryState.Failed(LibraryBackupFailure.TOO_LARGE)
-        val message = "This backup exceeds OpenHikes’ restore limits. " +
-            "Keep the original file and try a smaller, compatible backup."
+        recovery.value = LibraryRecoveryState.Failed(reason)
         composeRule.onNodeWithText(message).assertIsDisplayed()
         assertThat(readings.next()).containsExactly(message)
     }

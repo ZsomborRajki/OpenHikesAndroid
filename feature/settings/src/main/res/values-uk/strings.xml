@@ -172,6 +172,7 @@
     <string name="settings_restore_error_not_backup">Цей файл не є резервною копією бібліотеки OpenHikes.</string>
     <string name="settings_restore_error_newer">Цю резервну копію створено в новішій версії OpenHikes. Оновіть застосунок і спробуйте ще раз.</string>
     <string name="settings_restore_error_too_large">Ця резервна копія перевищує ліміти відновлення в OpenHikes. Збережіть оригінальний файл і спробуйте скористатися меншою сумісною резервною копією.</string>
+    <string name="settings_restore_error_space">На телефоні недостатньо місця для відновлення резервної копії. Звільніть місце й спробуйте ще раз.</string>
     <string name="settings_restore_error_unreadable">Не вдалося прочитати резервну копію. Можливо, вона пошкоджена або неповна.</string>
     <string name="settings_restore_error_save">Не вдалося зберегти всі відновлені походи. Перевірте вільне місце й відновіть знову, щоб додати решту.</string>
     <string name="settings_restore_error_no_file_picker">Не вдалося відкрити вікно вибору файлів. Можливо, його вимкнено на цьому телефоні. Нічого не відновлено.</string>

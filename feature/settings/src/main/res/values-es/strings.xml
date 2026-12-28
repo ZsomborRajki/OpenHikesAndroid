@@ -161,6 +161,7 @@
     <string name="settings_restore_error_not_backup">Este archivo no es una copia de seguridad de la biblioteca de OpenHikes.</string>
     <string name="settings_restore_error_newer">Esta copia de seguridad es de una versión más reciente de OpenHikes. Actualiza la app y vuelve a intentarlo.</string>
     <string name="settings_restore_error_too_large">Esta copia de seguridad supera los límites de restauración de OpenHikes. Conserva el archivo original y prueba con una copia compatible más pequeña.</string>
+    <string name="settings_restore_error_space">No hay suficiente espacio en el teléfono para restaurar la copia de seguridad. Libera espacio y vuelve a intentarlo.</string>
     <string name="settings_restore_error_unreadable">No se pudo leer esta copia de seguridad. Puede que esté dañada o incompleta.</string>
     <string name="settings_restore_error_save">No se pudieron guardar todas las excursiones restauradas. Comprueba el almacenamiento disponible y vuelve a restaurar para añadir el resto.</string>
     <string name="settings_restore_error_no_file_picker">No se pudo abrir el selector de archivos. Puede que esté desactivado en este teléfono. No se ha restaurado nada.</string>

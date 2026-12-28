@@ -23,6 +23,9 @@ enum class LibraryBackupFailure {
     /** The backup or library passes a restore bound (entries, hikes, photos, items, or bytes). */
     TOO_LARGE,
 
+    /** Staging the backup would leave less than the phone's free space reserve. */
+    INSUFFICIENT_SPACE,
+
     /** The picked file could not be opened or read to the end. */
     UNREADABLE,
 

@@ -570,6 +570,12 @@ class SettingsScreenTest {
                 "This backup exceeds OpenHikes’ restore limits. " +
                     "Keep the original file and try a smaller, compatible backup."
             )
+
+        libraryBackup = LibraryBackupState.Finished(
+            LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.INSUFFICIENT_SPACE)
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals("There isn’t enough room to restore this backup. Free up some space, then try again.")
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
         assertThat(dismissed).isEqualTo(1)
     }

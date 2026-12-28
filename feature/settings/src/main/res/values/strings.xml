@@ -145,6 +145,7 @@
     <string name="settings_restore_error_not_backup">This file isn’t an OpenHikes library backup.</string>
     <string name="settings_restore_error_newer">This backup comes from a newer version of OpenHikes. Update the app, then try again.</string>
     <string name="settings_restore_error_too_large">This backup exceeds OpenHikes’ restore limits. Keep the original file and try a smaller, compatible backup.</string>
+    <string name="settings_restore_error_space">There isn’t enough room to restore this backup. Free up some space, then try again.</string>
     <string name="settings_restore_error_unreadable">Couldn’t read this backup. It may be damaged or incomplete.</string>
     <string name="settings_restore_error_save">Couldn’t save every restored hike. Check available storage, then restore again to add the rest.</string>
     <string name="settings_restore_error_no_file_picker">Couldn’t open the file picker. It may be turned off on this phone. Nothing was restored.</string>
