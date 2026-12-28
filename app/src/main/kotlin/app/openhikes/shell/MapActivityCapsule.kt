@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,6 +97,10 @@ private val EmptyRecordingStatsFlow: StateFlow<RecordingStatsSnapshot> =
     MutableStateFlow(RecordingStatsSnapshot())
 private val StoredJunctionWarningsFlow: StateFlow<Boolean?> = MutableStateFlow(null)
 private val RecordNeverWaitsFlow: StateFlow<Boolean> = MutableStateFlow(false)
+
+/** A stacked capsule must still fit one button between the two padded edges. */
+internal val Density.capsuleMinWidthPx: Int
+    get() = CapsuleTouchTarget.roundToPx() + CapsulePadding.roundToPx() * 2
 
 /**
  * Coarse activity state and callbacks supplied to [MapFloatingControls] for rendering the floating

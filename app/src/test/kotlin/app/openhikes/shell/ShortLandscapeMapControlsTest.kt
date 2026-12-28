@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -111,6 +112,37 @@ class ShortLandscapeMapControlsTest {
         checkSmallWindow(width = 640, height = 200, rtl = true)
     }
 
+    @Test
+    @Config(qualifiers = "w640dp-h480dp-land-mdpi")
+    fun northUpWalkBesideNavigationBarKeepsFullTouchTargets() {
+        checkNorthUpWalk(width = 280, left = 0)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h480dp-land-mdpi")
+    fun northUpWalkBetweenSideInsetsKeepsFullTouchTargets() {
+        checkNorthUpWalk(width = 320, left = 32)
+    }
+
+    private fun checkNorthUpWalk(width: Int, left: Int) {
+        val available = (width - left - 48).dp - SidePanelOuterPadding * 2
+        val panel = left.dp + SidePanelOuterPadding + calculateSidePanelWidth(available)
+        showControls(walk = activeWalk, width = width, height = 400, panel = panel)
+        applyBars(left, right = 48, bottom = 0)
+        listOf(
+            OpenHikesTestTags.ACTIVITY_CAPSULE_STOP,
+            OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE,
+            OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS,
+            OpenHikesTestTags.MAP_ATTRIBUTION
+        ).forEach { tag ->
+            val rect = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertThat(rect.width).isAtLeast(48.dp)
+            assertThat(rect.height).isAtLeast(48.dp)
+            assertThat(rect.left).isAtLeast(panel.value.toInt().dp)
+            assertThat(rect.right).isAtMost((width - 48).dp)
+        }
+    }
+
     private fun checkSmallWindow(width: Int, height: Int, rtl: Boolean = false) {
         val narrow = width == 320
         val panel = if (narrow) 136.32 else 272.0
@@ -120,7 +152,8 @@ class ShortLandscapeMapControlsTest {
             width = width,
             height = height,
             rtl = rtl,
-            showSearch = true
+            showSearch = true,
+            panel = panel.dp
         )
         val leftBar = if (rtl) 32 else 0
         val rightBar = if (narrow || rtl) 0 else 32
@@ -165,12 +198,12 @@ class ShortLandscapeMapControlsTest {
         }
     }
 
-    private fun applyBars(left: Int = 0, right: Int = 32) {
+    private fun applyBars(left: Int = 0, right: Int = 32, bottom: Int = 48) {
         composeRule.runOnIdle {
             insetsView.dispatchApplyWindowInsets(
                 WindowInsets.Builder()
                     .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, 24, 0, 0))
-                    .setInsets(WindowInsets.Type.navigationBars(), Insets.of(left, 0, right, 48))
+                    .setInsets(WindowInsets.Type.navigationBars(), Insets.of(left, 0, right, bottom))
                     .build()
             )
         }
@@ -182,7 +215,8 @@ class ShortLandscapeMapControlsTest {
         width: Int = 640,
         height: Int = 320,
         rtl: Boolean = false,
-        showSearch: Boolean = false
+        showSearch: Boolean = false,
+        panel: Dp = 272.dp
     ) {
         composeRule.setContent {
             val view = LocalView.current
@@ -197,7 +231,7 @@ class ShortLandscapeMapControlsTest {
                         shellLayout = ShellLayout.SIDE_PANEL,
                         sheetDetent = SheetDetent.PEEK,
                         sheetTopOffsetProvider = { 0f },
-                        sidePanelEdge = if (width == 320) 136.32.dp else 272.dp,
+                        sidePanelEdge = panel,
                         modifier = Modifier.size(width.dp, height.dp),
                         placesChrome = MapPlacesChromeState {
                             MapSearchAreaPillState(isVisible = showSearch)

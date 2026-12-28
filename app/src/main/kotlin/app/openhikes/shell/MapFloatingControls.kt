@@ -233,16 +233,20 @@ private data class MapChromeLayers(
             (safeTop + topGap).roundToPx() + toolbar + TopControlsGap.toPx() + stack +
                 (safeBottom + BottomActionInset).roundToPx()
         }
+        // Even when the toolbar fits, side insets can squeeze the capsule and credits.
+        val start = maxOf(sidePanelEdge, safePadding.calculateStartPadding(layoutDirection))
+        val end = safePadding.calculateEndPadding(layoutDirection)
+        val requiredWidth = with(density) {
+            val capsule = activityChrome.visibleCapsule(isRecordingActive)
+            val leadingWidth = if (capsule != null) capsuleMinWidthPx else MapActionSize.roundToPx()
+            (start + ControlsEdgePadding).roundToPx() + leadingWidth +
+                (MapTrailingControlsClearance - BottomActionInset).roundToPx() + (end + BottomActionInset).roundToPx()
+        }
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-            if (constraints.maxHeight < requiredHeight) {
+            if (constraints.maxWidth < requiredWidth || constraints.maxHeight < requiredHeight) {
                 CompactChrome(
                     count = count,
-                    modifier = Modifier.padding(
-                        start = maxOf(sidePanelEdge, safePadding.calculateStartPadding(layoutDirection)),
-                        end = safePadding.calculateEndPadding(layoutDirection),
-                        top = safeTop,
-                        bottom = safeBottom
-                    )
+                    modifier = Modifier.padding(start = start, end = end, top = safeTop, bottom = safeBottom)
                 )
             } else {
                 RegularChrome()
