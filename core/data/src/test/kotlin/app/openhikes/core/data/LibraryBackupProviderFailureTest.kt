@@ -16,8 +16,11 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.Executor
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -209,6 +212,72 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
+    fun aFailedOrCancelledPlainWriteOnlyDeletesItsOwnPartialFile() = runTest {
+        writeTwoHikes()
+        val incoming = document.readBytes()
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        for (replacement in listOf(true, false)) {
+            for (cancelled in listOf(false, true)) {
+                val partial = temp.newFile()
+                provider.document = partial
+                provider.calls.clear()
+                val phone = launchApp(
+                    fsync = { error("A partial backup must not be synced") },
+                    duringWrite = {
+                        if (replacement) provider.document = document
+                        if (cancelled) throw CancellationException("Cancelled")
+                        throw IOException("Write failed")
+                    }
+                )
+
+                if (cancelled) {
+                    val failure = runCatching { phone.backup.backUp(TestDocumentsProvider.URI) }.exceptionOrNull()
+                    assertThat(failure).isInstanceOf(CancellationException::class.java)
+                    assertThat(failure).hasMessageThat().isEqualTo("Cancelled")
+                } else {
+                    assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+                }
+
+                assertThat(provider.calls.contains("delete")).isEqualTo(!replacement)
+                assertThat(partial.exists()).isEqualTo(replacement)
+                assertThat(document.readBytes()).isEqualTo(incoming)
+                if (replacement) assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
+                assertSaysNothingAtLaunch()
+            }
+        }
+    }
+
+    @Test
+    fun aPartialPlainWriteThatCannotBeCheckedKeepsTheFileAndTheOriginalCancellation() = runTest {
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        for (timesOut in listOf(false, true)) {
+            document.writeBytes(byteArrayOf())
+            var failed = false
+            provider.onCall = { mode ->
+                if (mode == "wt") throw UnsupportedOperationException()
+                if (failed && mode == "r") throw CancellationException("Read cancelled")
+            }
+            val phone = launchApp(
+                storing = if (timesOut) justTooLate() else StandardTestDispatcher(testScheduler).asExecutor(),
+                duringWrite = {
+                    failed = true
+                    throw CancellationException("Write cancelled")
+                }
+            )
+
+            val failure = runCatching { phone.backup.backUp(TestDocumentsProvider.URI) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(CancellationException::class.java)
+            assertThat(failure).hasMessageThat().isEqualTo("Write cancelled")
+            assertThat(document.length()).isGreaterThan(0L)
+            assertThat(provider.calls).doesNotContain("delete")
+        }
+    }
+
+    @Test
     fun aPlainWriteThatRunsOutOfSpaceWithoutAReplacementIsStillDeleted() = runTest {
         provider.listed = "My Hikes.zip" to 0L
         provider.keepsTailOnPlainWrite = true
@@ -396,14 +465,36 @@ class LibraryBackupProviderFailureTest {
 
     private fun TestScope.launchApp(
         storing: Executor = StandardTestDispatcher(testScheduler).asExecutor(),
-        fsync: (FileDescriptor) -> Unit = {}
+        fsync: (FileDescriptor) -> Unit = {},
+        duringWrite: (() -> Nothing)? = null
     ): BackupTestPhone {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val documents = ExportDocumentWriter(context, dispatcher, storing, fsync)
+        val io = AndroidLibraryArchiveFileIo(context, dispatcher, documents)
+        val fileIo = if (duringWrite == null) {
+            io
+        } else {
+            object : LibraryArchiveFileIo by io {
+                override suspend fun <T> write(
+                    uriString: String,
+                    listedEmpty: Boolean,
+                    onCleanupAllowed: (Boolean) -> Unit,
+                    block: suspend (OutputStream) -> T
+                ): T = io.write(uriString, listedEmpty, onCleanupAllowed) { output ->
+                    val failing = object : FilterOutputStream(output) {
+                        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                            out.write(bytes, offset, length)
+                            duringWrite()
+                        }
+                    }
+                    block(failing)
+                }
+            }
+        }
         return BackupTestPhone(
             context,
             dispatcher,
-            AndroidLibraryArchiveFileIo(context, dispatcher, documents),
+            fileIo,
             applicationScope = this,
             LibraryStorage.Durable
         ).also(phones::add)

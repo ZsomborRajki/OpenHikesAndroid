@@ -142,7 +142,12 @@ internal class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
     /** Documents their provider does not show. */
     val unreadable = mutableSetOf<String>()
 
-    override suspend fun <T> write(uriString: String, listedEmpty: Boolean, block: suspend (OutputStream) -> T): T {
+    override suspend fun <T> write(
+        uriString: String,
+        listedEmpty: Boolean,
+        onCleanupAllowed: (Boolean) -> Unit,
+        block: suspend (OutputStream) -> T
+    ): T {
         opened.add(uriString)
         endAt(ProcessEnd.Moment.OPENING)
         if (processEnd?.moment == ProcessEnd.Moment.OPENED) documents[uriString] = ByteArray(0)

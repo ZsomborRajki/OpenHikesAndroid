@@ -111,6 +111,7 @@ internal class ExportDocumentWriter(
     suspend fun <T> replace(
         uriString: String,
         documentListedEmpty: Boolean = false,
+        onCleanupAllowed: (Boolean) -> Unit = {},
         block: suspend (OutputStream) -> T
     ): T = withContext(ioDispatcher) {
         val uri = uriString.toUri()
@@ -121,45 +122,59 @@ internal class ExportDocumentWriter(
             held -= uri
             throw failure
         }
+        if (output.verifyContents) onCleanupAllowed(false)
+        var started = false
         val result = try {
             output.checkLength()
+            started = true
             block(output).also { output.flush() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            if (started && output.verifyContents) {
+                // Keep the original error, including cancellation, if checking the partial file fails.
+                runCatching { finish(uri, output, shouldSync = false) }
+                    .onSuccess { onCleanupAllowed(true) }
+                    .onFailure { failure.addSuppressed(it) }
+                throw failure
+            }
             releasing(uri).use { closing(output).use { throw failure } }
         }
-        storeAndClose(uri, output)
+        val synced = finish(uri, output, shouldSync = true)
+        if (output.verifyContents && synced.isFailure) onCleanupAllowed(true)
+        synced.getOrThrow()
         result
     }
 
     /**
-     * Waits until what was written to [output] is stored, as far as its provider lets the app find
-     * out, and closes it. Android takes what is written to a file before it has found room for it, and
-     * tells only an app that asks for a sync that there was none.
+     * Closes [output] and verifies plain writes at the URI. Only a completed write asks for a sync.
+     * Returns the sync result only after verification, so a failed sync can still permit cleanup.
+     * Android takes what is written to a file before it has found room for it, and tells only
+     * an app that asks for a sync that there was none.
      *
      * A provider may never answer, and nothing ends a thread that waits for it. So the sync has one
      * of its own, which also closes the document, since closing waits for a sync under way. After
      * [SYNC_LIMIT] the document counts as failed, and that thread is left to come back on its own.
      * Whoever cancels waits too, as for a write: the document is closed before it is deleted.
      */
-    private suspend fun storeAndClose(uri: Uri, output: ProviderOutputStream): Unit = withContext(NonCancellable) {
-        withTimeoutOrNull(SYNC_LIMIT) {
-            suspendCancellableCoroutine<Unit> { waiting ->
-                storing.execute {
-                    waiting.resumeWith(runCatching { store(uri, output) })
+    private suspend fun finish(uri: Uri, output: ProviderOutputStream, shouldSync: Boolean): Result<Unit> =
+        withContext(NonCancellable) {
+            withTimeoutOrNull(SYNC_LIMIT) {
+                suspendCancellableCoroutine<Result<Unit>> { waiting ->
+                    storing.execute {
+                        waiting.resumeWith(runCatching { store(uri, output, shouldSync) })
+                    }
                 }
-            }
-        } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
-    }
+            } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
+        }
 
-    private fun store(uri: Uri, output: ProviderOutputStream) = releasing(uri).use {
+    private fun store(uri: Uri, output: ProviderOutputStream, shouldSync: Boolean) = releasing(uri).use {
         val synced = closing(output).use {
             // Even if sync failed, a replacement must survive cleanup.
-            val result = runCatching { sync(output.document) }
+            val result = runCatching { if (shouldSync) sync(output.document) }
             output.checkLength()
             result
         }
         output.checkPublished { context.contentResolver.openInputStream(uri) }
-        synced.getOrThrow()
+        synced
     }
 
     private fun releasing(uri: Uri) = Closeable { held -= uri }

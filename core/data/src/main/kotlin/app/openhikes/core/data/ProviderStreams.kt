@@ -33,7 +33,7 @@ internal class ProviderInputStream(private val document: InputStream) : InputStr
 }
 
 /** Writes to [document], which a provider opened, and leaves it open: whoever opened it closes it. */
-internal class ProviderOutputStream(val document: OutputStream, verifyContents: Boolean) : OutputStream() {
+internal class ProviderOutputStream(val document: OutputStream, val verifyContents: Boolean) : OutputStream() {
     private val digest = if (verifyContents) MessageDigest.getInstance("SHA-256") else null
     private var written = 0L
 

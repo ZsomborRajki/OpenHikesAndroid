@@ -358,7 +358,9 @@ in Settings → Backup.
     empty file may use plain write mode. The app checks the same descriptor’s
     position and size before writing and after sync. After close it reads the
     picked URI again and compares the byte count and SHA-256 digest with what it
-    wrote, within the same timeout. A sync from another device can change what
+    wrote, within the same timeout. A failed or cancelled plain write skips
+    sync but still has to pass those checks before its partial file can be
+    deleted. A sync from another device can change what
     the URI names without changing the open descriptor. If verification fails,
     the app reports failure and leaves that document alone.
   - A timed-out document is held until it is closed and checked, which the app no longer

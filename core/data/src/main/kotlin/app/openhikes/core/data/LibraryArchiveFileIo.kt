@@ -32,9 +32,16 @@ interface LibraryArchiveFileIo {
      * was written is stored, as far as the provider lets the app find out; what a [block] that throws
      * has written is not stored first. A [DocumentStillOpenException] or [UnverifiedDocumentException]
      * means the document must not be deleted. Only a document [listedEmpty] by [describe] may be
-     * opened without truncation, and its length must be verified before and after writing.
+     * opened without truncation. Such a write disables cleanup through [onCleanupAllowed] until
+     * it has verified a failed write’s bytes at the URI. This survives cancellation and a second
+     * failure while closing without replacing the original exception.
      */
-    suspend fun <T> write(uriString: String, listedEmpty: Boolean = false, block: suspend (OutputStream) -> T): T
+    suspend fun <T> write(
+        uriString: String,
+        listedEmpty: Boolean = false,
+        onCleanupAllowed: (Boolean) -> Unit = {},
+        block: suspend (OutputStream) -> T
+    ): T
 
     /** Opens [uriString] for reading and hands the stream to [block]. */
     suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T
@@ -61,8 +68,12 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val documents: ExportDocumentWriter
 ) : LibraryArchiveFileIo {
-    override suspend fun <T> write(uriString: String, listedEmpty: Boolean, block: suspend (OutputStream) -> T): T =
-        documents.replace(uriString, listedEmpty, block)
+    override suspend fun <T> write(
+        uriString: String,
+        listedEmpty: Boolean,
+        onCleanupAllowed: (Boolean) -> Unit,
+        block: suspend (OutputStream) -> T
+    ): T = documents.replace(uriString, listedEmpty, onCleanupAllowed, block)
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T = withContext(ioDispatcher) {
         val document = askProvider { context.contentResolver.openInputStream(uriString.toUri()) }
