@@ -33,8 +33,8 @@ internal class HikerChoices(private val generation: (HikeId) -> Long?) {
     @Volatile
     private var junctionWarnings: Boolean? = null
 
-    fun followChanged(hikeId: HikeId, enabled: Boolean) {
-        follow[hikeId] = Follow(enabled, generation(hikeId))
+    fun followChanged(hikeId: HikeId, enabled: Boolean, storedGeneration: Long?) {
+        follow[hikeId] = Follow(enabled, storedGeneration)
     }
 
     fun forgetFollow(hikeId: HikeId) {

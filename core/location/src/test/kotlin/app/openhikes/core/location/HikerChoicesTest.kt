@@ -301,6 +301,33 @@ class HikerChoicesTest {
     }
 
     @Test
+    fun aLateFollowReplyCannotChangeAHikeRestoredUnderTheSameId() = runTest {
+        val controller = createController()
+        hikeRepository.restoreHike(hike)
+        controller.attachForegroundHike(hike, profile)
+        val reply = CompletableDeferred<Unit>()
+        hikeRepository.autoFollowReplies.add(reply)
+        val saving = launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.setAutoFollowEnabled(hike.id, false)
+        }
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isFalse()
+        hikeRepository.replaceHikes(emptyList())
+        controller.onHikeDeleted(hike.id)
+        val restored = hike.copy(customName = "Restored", autoFollowEnabled = true)
+        hikeRepository.restoreHike(restored)
+        controller.attachForegroundHike(restored, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        reply.complete(Unit)
+        saving.join()
+        runCurrent()
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        controller.attachForegroundHike(restored, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
     fun aFollowSaveCancelledAfterTheStoreTookItLeavesTheWalkToWhatTheStoreHolds() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)

@@ -1025,7 +1025,7 @@ class DefaultTrailWalkControllerTest {
         }
 
         override fun hikeGeneration(hikeId: HikeId): Long? =
-            generations[hikeId]?.takeIf { hikesFlow.value.any { it.id == hikeId } }
+            generations[hikeId]?.takeIf { hikesFlow.value.any { hike -> hike.id == hikeId } }
 
         override suspend fun deleteHike(hikeId: HikeId) = error("Unused")
         override suspend fun saveSharedHike(

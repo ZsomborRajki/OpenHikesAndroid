@@ -846,17 +846,20 @@ internal class DefaultTrailWalkController @Inject constructor(
         withContext(engineContext) {
             // The write and its applying are one step, so the walk remembers the value stored last.
             autoFollowWriteMutex.withLock {
+                val generation = hikeRepository.hikeGeneration(hikeId)
                 val stored = write()
                 if (!stored) return@withLock false
                 // Once stored, remembering it cannot be cancelled: a choice older than the store would win.
-                withContext(NonCancellable) { applyStoredAutoFollow(hikeId, enabled) }
+                withContext(NonCancellable) { applyStoredAutoFollow(hikeId, enabled, generation) }
                 true
             }
         }
 
     /** Remembers and applies a Follow value just stored; called holding [autoFollowWriteMutex]. */
-    private suspend fun applyStoredAutoFollow(hikeId: HikeId, enabled: Boolean) = mutex.withLock {
-        choices.followChanged(hikeId, enabled)
+    private suspend fun applyStoredAutoFollow(hikeId: HikeId, enabled: Boolean, generation: Long?) = mutex.withLock {
+        // A deletion and restore can overtake the write's reply. The new row supplies its own choice.
+        if (generation != hikeRepository.hikeGeneration(hikeId)) return@withLock
+        choices.followChanged(hikeId, enabled, generation)
         if (enabled) {
             runtime.endedHikeIds.remove(hikeId)
         }
