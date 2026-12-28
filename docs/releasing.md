@@ -485,16 +485,39 @@ internal tracks, including for beta tags. Never give it production access.
    [how to report safely](../CONTRIBUTING.md). Record no tester identities.
 3. Check the internal install, pre-launch results, release-boundary evidence,
    [release checks](#before-each-release) and the [listing, screenshots and
-   declaration videos](google-play.md) against those builds. Wait for explicit
-   approval of that scope and those exact codes. Promote the tested bundles
-   to **open testing** only. Confirm the track and countries before rollout.
-4. From an account outside the internal and closed lists, follow the public
+   declaration videos](google-play.md) against those builds.
+4. **For a phone-only test**, say in the opt-in instructions that Wear OS
+   is excluded. **If Wear OS is included**, install both candidate version
+   codes from their Play internal tracks on a dedicated paired phone and
+   watch. Follow the [companion checks](../README.md#wear-os-companion-optional)
+   starting at “To check the link” and skip the debug installs.
+
+   - Pause and resume a phone recording from the watch. End the recording,
+     then send a synthetic trail and follow it on the watch. Check the tile
+     and ongoing activity before and after turning the display off and back on.
+   - End following. With the phone idle and out of reach, record and save a
+     short hike on the watch. Restart the watch app while disconnected and
+     confirm the hike is still waiting. Reconnect and open both apps to
+     request delivery. Confirm exactly one hike appears on the phone and
+     remains there after another send request and a relaunch.
+   - For an update, repeat the transfer with a hike waiting on the previous
+     release. Upgrade one device first and verify delivery while the versions
+     differ.
+
+   For all paired checks, keep a private record of OS versions, version
+   codes, results and blockers only. Omit coordinates, logs, account IDs
+   and device IDs.
+
+5. Wait for explicit owner approval of that scope and those exact codes.
+   Promote the tested bundles to **open testing** only. Confirm the track
+   and countries before rollout.
+6. From an account outside the internal and closed lists, follow the public
    opt-in link. Confirm the version, promised watch availability, map, an
    offline recording and private feedback. Save a sample hike. Exercise
    leaving and rejoining without uninstalling, then an in-place update with
    a higher version code. Check that the hike remains. Record build codes,
    platforms, dates, results and any limitations privately.
-5. To stop enrollment, use **Open testing → Manage track → Pause track**
+7. To stop enrollment, use **Open testing → Manage track → Pause track**
    ([Play testing guide](https://support.google.com/googleplay/android-developer/answer/9845334)).
    Existing installs remain. Ship a fix through internal testing with higher
    codes, repeat the checks and approval, then update in place. Never ask a
