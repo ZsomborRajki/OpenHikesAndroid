@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -140,6 +141,10 @@ class TrailMakerJourneyTest {
         ActivityScenario.launch<MainActivity>(intent).use {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openTrailMaker()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW) and isEnabled(),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW).performClick()
             composeRule.waitUntilMainLooperShows { renderer.lastTrailDraftOverlay.value?.drawing == true }
             val alongside = listOf(GeoCoordinate(47.71835, 12.8318), GeoCoordinate(47.7189, 12.8318))
@@ -227,6 +232,10 @@ class TrailMakerJourneyTest {
             openTrailMaker()
 
             // Open fields open Stop Search; cancel leaves draft intact.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START) and isEnabled(),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_HERE).assertIsDisplayed()
