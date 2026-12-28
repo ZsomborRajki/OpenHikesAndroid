@@ -22,6 +22,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.TrailStopSearchAnswer
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
@@ -568,6 +569,24 @@ class CommunityTrailPreviewViewModelTest {
     }
 
     @Test
+    fun titleSearchPreviewPublishesItsOwnWeatherWithoutAnAreaPin() = runTest {
+        val overlayState = CommunityOverlayState()
+        val harness = createHarness(communityOverlayState = overlayState, searchBeforePreview = true)
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+
+        val overlay = requireNotNull(overlayState.overlay.value)
+        val route = overlay.routes.single()
+        assertThat(route.isPreviewed).isTrue()
+        assertThat(overlay.pins).isEmpty()
+        val midpoint = route.coordinates[route.coordinates.size / 2]
+        assertThat(overlay.previewWeather).isEqualTo(WeatherSubject.Place(midpoint, harness.trail.title))
+
+        harness.sessionStore.clearPreviewIfActive(harness.trail.listingId)
+        assertThat(overlayState.overlay.value).isNull()
+    }
+
+    @Test
     fun listedOnlyRowPinsApproximateLocationRefusesImportWhileUnloadedAndUpgradesOnRetry() = runTest {
         val fullTrail = CommunityTestFixtures.almbachklammTrail()
         val listedOnly = fullTrail.copy(route = emptyList(), distanceMeters = 0.0, trailhead = null)
@@ -611,6 +630,8 @@ class CommunityTrailPreviewViewModelTest {
         val loaded = harness.viewModel.uiState.value
         assertThat(loaded.phase).isEqualTo(CommunityPreviewPhase.LOADED)
         assertThat(loaded.route.size).isAtLeast(2)
+        assertThat(overlayState.overlay.value?.previewWeather)
+            .isEqualTo(WeatherSubject.Place(loaded.route[loaded.route.size / 2].coordinate, fullTrail.title))
         assertThat(harness.sessionStore.listingById(fullTrail.listingId)?.hasRoute).isTrue()
 
         harness.viewModel.onImport()
@@ -660,6 +681,7 @@ class CommunityTrailPreviewViewModelTest {
         curatedTrailSource: FakeCuratedTrailSource? = null,
         communityOverlayState: CommunityOverlayState = CommunityOverlayState(),
         startBrowsingBeforePreview: Boolean = false,
+        searchBeforePreview: Boolean = false,
         landings: FakeHikeLandings = FakeHikeLandings(),
         saverScope: CoroutineScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher),
         trailSaver: CommunityTrailSaver = CommunityTrailSaver(hikeRepo, landings, saverScope),
@@ -683,6 +705,11 @@ class CommunityTrailPreviewViewModelTest {
             communityOverlayState = communityOverlayState,
             sessionScope = sessionScope
         )
+        if (searchBeforePreview) {
+            sessionStore.searchTitlesNow(trail.title)
+            sessionScope.runCurrent()
+            assertThat(sessionStore.matchingListings.value.single().id).isEqualTo(trail.listingId)
+        }
         if (startBrowsingBeforePreview) {
             sessionStore.startBrowsing()
             sessionScope.advanceUntilIdle()

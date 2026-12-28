@@ -174,7 +174,7 @@ private fun CommunityTrailPreviewUiState.offersImport(): Boolean =
 /** The midpoint of the trail's route, which the shell asks the weather for while the trail is previewed. */
 private fun CommunityTrailPreviewUiState.weatherPlace(): WeatherSubject.Place? {
     val title = listing?.title ?: return null
-    return route.getOrNull(route.size / 2)?.let { WeatherSubject.Place(it.coordinate, title) }
+    return route.weatherPlace(title)
 }
 
 @Composable
