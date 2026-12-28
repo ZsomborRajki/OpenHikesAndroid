@@ -46,7 +46,7 @@ internal fun TileNetworkDenialReason.toSquareOutage(): SquareOutage = when (this
 /** What became of one square asked of the tile server. */
 internal sealed interface SquareAnswer<out T> {
     /** The square, which is its format's empty one for ground with nothing of the set on it. */
-    data class Found<T>(val square: T) : SquareAnswer<T>
+    data class Found<T>(val square: T, val fromCache: Boolean = false) : SquareAnswer<T>
 
     /** The manifest lists no archive of the set that this build reads. */
     data object Uncovered : SquareAnswer<Nothing>

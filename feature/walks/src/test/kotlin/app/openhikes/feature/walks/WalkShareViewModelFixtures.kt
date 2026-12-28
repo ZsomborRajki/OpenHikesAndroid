@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -19,6 +21,7 @@ import app.openhikes.core.testing.android.FakeTrailMapPictureRenderer
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 
 // The hike, walk, and fakes the share card ViewModel's tests build it from.
 
@@ -60,11 +63,13 @@ internal fun seedWalkShareRepository(
 internal fun MainDispatcherRule.createWalkShareViewModel(
     hikeId: HikeId,
     walkId: String,
-    repo: FakeHikeRepository,
+    repo: HikeRepository,
     settingsRepo: FakeUserSettingsRepository,
     exporter: WalkShareCardExporter,
     photoReader: WalkSharePhotoReader = WalkSharePhotoReader { _, _ -> null },
-    mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer()
+    mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer(),
+    libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    dispatcher: CoroutineDispatcher = testDispatcher
 ): WalkShareViewModel = WalkShareViewModel(
     rawHikeId = hikeId.value,
     walkId = walkId,
@@ -73,7 +78,8 @@ internal fun MainDispatcherRule.createWalkShareViewModel(
     cardExporter = exporter,
     photoReader = photoReader,
     mapPictureRenderer = mapRenderer,
-    defaultDispatcher = testDispatcher
+    defaultDispatcher = dispatcher,
+    libraryStorage = libraryStorage
 )
 
 internal fun sampleRoute(): List<RouteCoordinate> = (0..6).map { index ->

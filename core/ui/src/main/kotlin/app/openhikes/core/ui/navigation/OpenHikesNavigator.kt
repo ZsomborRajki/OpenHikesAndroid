@@ -43,6 +43,8 @@ class OpenHikesNavigator(
 ) {
     private var savedReturnDepth by returnDepthState
 
+    internal var backCommit: BackCommit? = null
+
     /** Valid only for one outside request. A form can hold the request until its target changes. */
     interface ReturnGuard {
         fun isCurrent(): Boolean

@@ -393,13 +393,15 @@ class OfflineMapsScreenTest {
     @Test
     fun rendersLoadFailureTryAgainAndUnavailableStates() {
         var retried = false
+        var refreshing by mutableStateOf(false)
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 OfflineMapsScreen(
                     uiState = OfflineMapsUiState(
                         isAvailable = true,
                         isPrepared = true,
-                        listPhase = OfflineListPhase.FAILED
+                        listPhase = OfflineListPhase.FAILED,
+                        isRetryingCatalogRefresh = refreshing
                     ),
                     onBack = {},
                     onSearchQueryChange = {},
@@ -426,6 +428,8 @@ class OfflineMapsScreenTest {
         composeRule.onNodeWithText("Couldn’t Load Countries").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
         assertThat(retried).isTrue()
+        refreshing = true
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsNotEnabled()
     }
 
     @Test

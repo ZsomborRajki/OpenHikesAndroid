@@ -59,7 +59,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
-import app.openhikes.core.ui.components.rememberTypedText
+import app.openhikes.core.ui.components.TypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
@@ -121,7 +121,6 @@ internal fun HomeSheetHost(
     val hasQuery by remember(query) { derivedStateOf { query.value.isNotBlank() } }
     val isSearching = scope.showsInlineSearch && isSearchFocused && hasQuery
     val search = searchViewModel.uiState.collectAsStateWithLifecycle()
-    val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
     // Only the results need each letter. The field can be a frame ahead of the shell's copy.
     val currentQuery by rememberUpdatedState(scope.currentSearchQuery)
@@ -138,8 +137,11 @@ internal fun HomeSheetHost(
 
     Column(modifier = modifier.fillMaxSize()) {
         if (scope.showsInlineSearch) {
+            val typed = rememberHomeSearchQuery(scope)
+            val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
             HomeDockedHeader(
                 scope = scope,
+                typed = typed,
                 showChips = !isSearching,
                 tipsStateFlow = tipsStateFlow,
                 onDismissTip = onDismissTip,
@@ -156,15 +158,18 @@ internal fun HomeSheetHost(
                 },
                 searchFocusRequester = takeOver.focusRequester
             )
+            if (isSearching) {
+                val results = remember(searchViewModel, search) { homeSearchResults(searchViewModel, search) }
+                val resultsScope = remember(scope, typed) { scope.copy(onSearchQueryChange = typed::replace) }
+                results(resultsScope) {
+                    typed.settle()
+                    submitQuery()
+                }
+            }
         } else {
             ExpandedSheetChipTipSlot(scope = scope, tipsStateFlow = tipsStateFlow, onDismissTip = onDismissTip)
         }
-        if (isSearching) {
-            val results = remember(searchViewModel, search) { homeSearchResults(searchViewModel, search) }
-            results(scope)
-        } else {
-            HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
-        }
+        if (!isSearching) HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
     }
 
     // Keep the search current across layout changes, but only a failure needs the sheet itself.
@@ -276,7 +281,8 @@ internal fun HomeDockedHeader(
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
-    searchFocusRequester: FocusRequester
+    searchFocusRequester: FocusRequester,
+    typed: TypedText = rememberHomeSearchQuery(scope)
 ) {
     Column(
         modifier = Modifier
@@ -284,8 +290,7 @@ internal fun HomeDockedHeader(
             .padding(horizontal = HomeHorizontalPadding)
     ) {
         DockedSearchField(
-            searchText = { scope.searchQueryState.value.let { scope.currentSearchQuery() } },
-            onSearchQueryChange = scope.onSearchQueryChange,
+            typed = typed,
             onClearSearch = onClearSearch,
             onSubmitSearch = onSubmitSearch,
             onSearchFocusChanged = onSearchFocusChanged,
@@ -381,15 +386,13 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
 
 @Composable
 private fun DockedSearchField(
-    searchText: () -> String,
-    onSearchQueryChange: (String) -> Unit,
+    typed: TypedText,
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
-    val typed = rememberTypedText(ownerText = searchText, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.mapControlSurface,
         shape = CircleShape,
@@ -404,7 +407,10 @@ private fun DockedSearchField(
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Search
             ),
-            onKeyboardAction = { onSubmitSearch() },
+            onKeyboardAction = {
+                typed.settle()
+                onSubmitSearch()
+            },
             placeholder = { SearchPlaceholder() },
             leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
             trailingIcon = {

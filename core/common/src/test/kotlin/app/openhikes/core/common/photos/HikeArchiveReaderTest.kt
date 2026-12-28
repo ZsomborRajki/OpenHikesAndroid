@@ -13,7 +13,10 @@ import com.google.common.truth.Truth.assertWithMessage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.Instant
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
@@ -124,6 +127,145 @@ class HikeArchiveReaderTest {
         assertThat(readFailure(noGpx, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
         assertThat(readFailure(twoGpx, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
         assertThat(readFailure(truncated, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+    }
+
+    @Test
+    fun requiresTheWholeDirectoryAndCommentEvenWhenAllLocalEntriesArrived() {
+        val staging = temporaryFolder.newFolder("staging")
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.setComment("x".repeat(65_535))
+            // A complete personal export in iOS folder order, with no credits.
+            // An entry comment too, so the directory crosses the reader’s buffer.
+            zip.putNextEntry(ZipEntry("Hike/Photos/photo-1.jpeg").apply { comment = "c".repeat(65_400) })
+            zip.write(jpeg)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("Hike/Hike.gpx"))
+            zip.write(gpx)
+            zip.closeEntry()
+        }
+        val bytes = out.toByteArray()
+
+        assertThat(readSuccess(bytes, staging).photoFiles.keys).containsExactly("Photos/photo-1.jpeg")
+        for (missing in listOf(1, 65_535 + 1, 65_535 + ZipEntry.ENDHDR + 1)) {
+            assertThat(readFailure(bytes.copyOf(bytes.size - missing), staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        }
+    }
+
+    @Test
+    fun refusesAnEndRecordThatDisagreesWithTheEntriesOrTheDirectoryPosition() {
+        val staging = temporaryFolder.newFolder("staging")
+        val complete = zipOf("Hike.gpx" to gpx, "Photos/a.png" to png)
+        for (field in listOf(4, 6, ZipEntry.ENDSUB, ZipEntry.ENDTOT, ZipEntry.ENDOFF, ZipEntry.ENDSIZ)) {
+            val changed = complete.copyOf()
+            changed[changed.size - ZipEntry.ENDHDR + field]++
+
+            assertThat(readFailure(changed, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        }
+    }
+
+    @Test
+    fun refusesCreditsRenamedInOnlyOneHeaderEvenWhenThePayloadIsIntact() {
+        val staging = temporaryFolder.newFolder("staging")
+        val archive = zipOf("Hike.gpx" to gpx, "Photos/a.png" to png, "Credits.txt" to "credit".encodeToByteArray())
+        val raw = String(archive, Charsets.ISO_8859_1)
+        for (index in listOf(raw.indexOf("Credits.txt"), raw.lastIndexOf("Credits.txt"))) {
+            val changed = archive.copyOf()
+            changed[index] = 'X'.code.toByte()
+
+            assertThat(readFailure(changed, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        }
+    }
+
+    @Test
+    fun matchesEachLocalEntryOnceByOffsetRegardlessOfDirectoryOrder() {
+        val staging = temporaryFolder.newFolder("staging")
+        val first = "Hike.gpx"
+        val archive = zipOf(first to gpx, "Photos/a.png" to png)
+        val end = archive.size - ZipEntry.ENDHDR
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF)
+        val second = directory + ZipEntry.CENHDR + first.length
+        val reversed = archive.copyOf()
+        archive.copyInto(reversed, directory, second, end)
+        archive.copyInto(reversed, directory + end - second, directory, second)
+
+        assertThat(readSuccess(reversed, staging).photoFiles.keys).containsExactly("Photos/a.png")
+
+        val fields = listOf(
+            0,
+            ZipEntry.CENOFF,
+            ZipEntry.CENCRC,
+            ZipEntry.CENSIZ,
+            ZipEntry.CENLEN,
+            ZipEntry.CENHOW,
+            ZipEntry.CENFLG,
+            ZipEntry.CENDSK
+        )
+        for (field in fields) {
+            val changed = archive.copyOf()
+            changed[second + field]++
+
+            assertThat(readFailure(changed, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        }
+        archive.copyInto(archive, second, directory, second)
+        assertThat(readFailure(archive, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+    }
+
+    @Test
+    fun acceptsStoredPhotoAndDeflatedGpxWithUnsignedDescriptorOnAShortReadingStream() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            val photo = ZipEntry("Photos/é.png").apply {
+                method = ZipEntry.STORED
+                size = png.size.toLong()
+                crc = CRC32().apply { update(png) }.value
+            }
+            zip.putNextEntry(photo)
+            zip.write(png)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("Hike.gpx"))
+            zip.write(gpx)
+            zip.closeEntry()
+        }
+        // Remove the optional four-byte signature from the final data descriptor.
+        val archive = out.toByteArray()
+        val end = archive.size - ZipEntry.ENDHDR
+        val bytes = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+        val directory = bytes.getInt(end + ZipEntry.ENDOFF)
+        bytes.putInt(end + ZipEntry.ENDOFF, directory - 4)
+        val signature = directory - ZipEntry.EXTHDR
+        val unsigned = archive.copyOf(signature) + archive.copyOfRange(signature + 4, archive.size)
+        val stream = object : ByteArrayInputStream(unsigned) {
+            override fun read(target: ByteArray, offset: Int, length: Int): Int =
+                super.read(target, offset, minOf(length, 3))
+        }
+
+        val result = HikeArchiveReader.read(stream, temporaryFolder.newFolder("staging"))
+
+        assertThat((result as GpxParseResult.Success).value.photoFiles.keys).containsExactly("Photos/é.png")
+    }
+
+    @Test
+    fun stopsAtTheFirstInvalidDirectoryHeader() {
+        val archive = zipOf("Hike.gpx" to gpx)
+        val end = archive.size - ZipEntry.ENDHDR
+        val directory = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN).getInt(end + ZipEntry.ENDOFF)
+        val stream = ByteArrayInputStream(archive.copyOf(directory) + ByteArray(1_000_000))
+
+        val result = HikeArchiveReader.read(stream, temporaryFolder.newFolder("staging"))
+
+        assertThat(result).isEqualTo(GpxParseResult.Failure(GpxImportFailure.UNREADABLE))
+        assertThat(stream.available()).isGreaterThan(990_000)
+    }
+
+    @Test
+    fun stopsReadingWhenTheRemainingBytesCannotBeASingleEntryDirectory() {
+        val zip = ByteArrayInputStream(zipOf("Hike.gpx" to gpx) + ByteArray(1_000_000))
+
+        val result = HikeArchiveReader.read(zip, temporaryFolder.newFolder("staging"))
+
+        assertThat(result).isEqualTo(GpxParseResult.Failure(GpxImportFailure.UNREADABLE))
+        assertThat(zip.available()).isGreaterThan(0)
     }
 
     @Test

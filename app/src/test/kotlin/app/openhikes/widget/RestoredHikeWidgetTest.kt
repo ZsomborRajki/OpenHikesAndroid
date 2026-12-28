@@ -4,21 +4,14 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WidgetSnapshotStore
-import app.openhikes.core.location.RecordingWidgetSync
-import app.openhikes.core.location.TrailWalkWidgetSync
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.SharedTrailSnapshot
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
-import app.openhikes.core.testing.android.FakeMinuteTicks
-import app.openhikes.core.testing.android.FakeRecordingController
-import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
-import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
@@ -30,8 +23,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -57,7 +48,7 @@ class RestoredHikeWidgetTest {
         val hikeC = otherHike().copy(id = HikeId("hike-c"), title = "Restored Without A Widget")
         val repository = FakeHikeRepository(listOf(hikeA, hikeB, hikeC))
         val reads = ReadNotingRepository(repository)
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = repository,
             installedWidgetPins = { setOf(hikeA.id) },
             coordinatorRepository = reads
@@ -96,7 +87,7 @@ class RestoredHikeWidgetTest {
     @Test
     fun aHikeDeletedWhileItWasTheOneLastOpenedIsDrawnByItsPinnedWidgetOnceRestoredAndByBothOnceOpened() = runTest {
         val hikeA = thumseeLoop()
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(hikeA, otherHike())),
             installedWidgetPins = { setOf(hikeA.id) }
         )
@@ -132,7 +123,7 @@ class RestoredHikeWidgetTest {
         val hikeB = otherHike()
         val snapshotStore = FakeWidgetSnapshotStore()
         snapshotStore.saveSelectedTrail(SharedTrailSnapshot.fromHike(hikeB, startInstant.toEpochMilli()))
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(hikeA, hikeB)),
             snapshotStore = snapshotStore,
             installedWidgetPins = {
@@ -153,7 +144,7 @@ class RestoredHikeWidgetTest {
 
     @Test
     fun aHikeNoWidgetIsPinnedToGetsNoPinnedSnapshotWhenItIsOpened() = runTest {
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(otherHike())),
             installedWidgetPins = { emptySet() }
         )
@@ -173,7 +164,7 @@ class RestoredHikeWidgetTest {
     fun aReadThatLagsBehindADeletionBringsNoSnapshotBack() = runTest {
         val hikeA = thumseeLoop()
         val repository = FakeHikeRepository(listOf(hikeA, otherHike()))
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = repository,
             installedWidgetPins = { setOf(hikeA.id) },
             coordinatorRepository = object : HikeRepository by repository {
@@ -205,7 +196,7 @@ class RestoredHikeWidgetTest {
         val snapshotStore = FakeWidgetSnapshotStore()
         val saveReached = CompletableDeferred<Unit>()
         val slowDisk = CompletableDeferred<Unit>()
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(hikeA, otherHike())),
             snapshotStore = snapshotStore,
             installedWidgetPins = { setOf(hikeA.id) },
@@ -240,7 +231,7 @@ class RestoredHikeWidgetTest {
         val snapshotStore = FakeWidgetSnapshotStore()
         val saveReached = CompletableDeferred<Unit>()
         val slowDisk = CompletableDeferred<Unit>()
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(hikeA, otherHike())),
             snapshotStore = snapshotStore,
             installedWidgetPins = { emptySet() },
@@ -277,7 +268,7 @@ class RestoredHikeWidgetTest {
         val hikeA = thumseeLoop()
         val repository = FakeHikeRepository(listOf(hikeA))
         val deletedAndRestored = CompletableDeferred<Unit>()
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = repository,
             installedWidgetPins = { setOf(hikeA.id) },
             coordinatorRepository = object : HikeRepository by repository {
@@ -307,7 +298,7 @@ class RestoredHikeWidgetTest {
         val hikeA = thumseeLoop()
         val snapshotStore = FakeWidgetSnapshotStore()
         var diskIsFull = true
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(hikeA)),
             snapshotStore = snapshotStore,
             installedWidgetPins = { setOf(hikeA.id) },
@@ -336,7 +327,7 @@ class RestoredHikeWidgetTest {
     fun aHikeReadBeforeTheLibrarysListHasItIsDrawnOnceItDoes() = runTest {
         val hikeA = thumseeLoop()
         val repository = FakeHikeRepository(listOf(hikeA))
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = repository,
             installedWidgetPins = { setOf(hikeA.id) },
             coordinatorRepository = object : HikeRepository by repository {
@@ -357,7 +348,7 @@ class RestoredHikeWidgetTest {
     @Test
     fun aLaunchOnTemporaryStorageWritesNoSnapshotForAPlacedWidget() = runTest {
         val hikeA = thumseeLoop()
-        val harness = createHarness(
+        val harness = createWidgetHarness(
             repository = FakeHikeRepository(listOf(hikeA)),
             installedWidgetPins = { setOf(hikeA.id) },
             libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
@@ -369,48 +360,6 @@ class RestoredHikeWidgetTest {
 
         assertThat(harness.snapshotStore.listPinnedHikeIds()).isEmpty()
         assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
-    }
-
-    private fun TestScope.createHarness(
-        repository: FakeHikeRepository,
-        installedWidgetPins: InstalledTrailWidgetPins,
-        snapshotStore: FakeWidgetSnapshotStore = FakeWidgetSnapshotStore(),
-        libraryStorage: LibraryStorage = LibraryStorage.Durable,
-        coordinatorRepository: HikeRepository = repository,
-        coordinatorStore: WidgetSnapshotStore = snapshotStore
-    ): CoordinatorHarness {
-        val clock = TestClock(startInstant)
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val updateDispatcher = FakeWidgetUpdateDispatcher(snapshotStore)
-        val coordinator = TrailWidgetSnapshotCoordinator(
-            recordingWidgetSync = RecordingWidgetSync(
-                recordingController = FakeRecordingController(),
-                snapshotStore = snapshotStore,
-                updateDispatcher = updateDispatcher,
-                clock = clock,
-                minuteTicks = FakeMinuteTicks(),
-                defaultDispatcher = dispatcher,
-                applicationScope = backgroundScope
-            ),
-            trailWalkWidgetSync = TrailWalkWidgetSync(
-                trailWalkController = FakeTrailWalkController(),
-                hikeRepository = repository,
-                snapshotStore = snapshotStore,
-                updateDispatcher = updateDispatcher,
-                clock = clock,
-                defaultDispatcher = dispatcher,
-                applicationScope = backgroundScope
-            ),
-            hikeRepository = coordinatorRepository,
-            snapshotStore = coordinatorStore,
-            updateDispatcher = updateDispatcher,
-            clock = clock,
-            installedWidgetPins = installedWidgetPins,
-            defaultDispatcher = dispatcher,
-            applicationScope = backgroundScope,
-            libraryStorage = libraryStorage
-        )
-        return CoordinatorHarness(repository, snapshotStore, updateDispatcher, clock, coordinator)
     }
 
     private fun thumseeLoop(): Hike = sampleHike(
@@ -449,12 +398,4 @@ class RestoredHikeWidgetTest {
             return library.observeHike(hikeId)
         }
     }
-
-    private data class CoordinatorHarness(
-        val repository: FakeHikeRepository,
-        val snapshotStore: FakeWidgetSnapshotStore,
-        val updateDispatcher: FakeWidgetUpdateDispatcher,
-        val clock: TestClock,
-        val coordinator: TrailWidgetSnapshotCoordinator
-    )
 }

@@ -55,6 +55,11 @@ internal class LiveMapTileRetries @Inject constructor(private val clock: OpenHik
         }
     }
 
+    /** Waits until a map is visible, including when a queued retry wakes just as the last one leaves. */
+    suspend fun awaitInSight() {
+        mapsInSight.first { it > 0 }
+    }
+
     /** Runs [block] while the hiker can see a map, from its start each time one comes back. */
     suspend fun whileInSight(block: suspend () -> Unit) {
         isInSight.collectLatest { if (it) block() }

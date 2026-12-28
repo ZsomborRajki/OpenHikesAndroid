@@ -1,6 +1,5 @@
 package app.openhikes.core.model
 
-import java.text.Normalizer
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -109,10 +108,7 @@ enum class HikeListSort(val rawValue: String) {
 
         fun fromStoredId(rawValue: String?): HikeListSort = entries.firstOrNull { it.rawValue == rawValue } ?: Default
 
-        internal fun foldTitle(title: String, locale: Locale): String {
-            val decomposed = Normalizer.normalize(title, Normalizer.Form.NFKD)
-            return COMBINING_MARKS_REGEX.replace(decomposed, "").lowercase(locale)
-        }
+        internal fun foldTitle(title: String, locale: Locale): String = foldName(title, locale, COMBINING_MARKS_REGEX)
     }
 }
 

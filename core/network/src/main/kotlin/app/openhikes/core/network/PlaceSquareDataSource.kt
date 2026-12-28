@@ -31,7 +31,8 @@ import okhttp3.OkHttpClient
  * Result of reading pre-built `OHPS` v2 OpenStreetMap place squares for a search region.
  */
 sealed interface PlaceSquaresAnswer {
-    data class Places(val places: List<TrailPoint>) : PlaceSquaresAnswer
+    /** A search may succeed entirely or partly from stored squares, without an outage. */
+    data class Places(val places: List<TrailPoint>, val cachedIds: Set<String> = emptySet()) : PlaceSquaresAnswer
 
     data object Uncovered : PlaceSquaresAnswer
 
@@ -75,24 +76,20 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         val squares = boxes.flatMap(PlaceSquareGrid::squaresCovering).distinct()
         val searchable = squares.isNotEmpty() && squares.size <= TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH
         val downloaded = if (searchable) readDownloadedSquares(squares) else emptyMap()
-        val decoded = ArrayList<PlaceSquareFile>(squares.size).apply { addAll(downloaded.values) }
+        val decoded = SearchSquares(downloaded.values)
         val remaining = squares.filter { it !in downloaded }
         var failure: PlaceSquaresAnswer? = if (searchable) null else PlaceSquaresAnswer.Uncovered
         var index = 0
         while (failure == null && index < remaining.size) {
             when (val result = readSquare(remaining[index])) {
-                is SquareAnswer.Found -> decoded.add(result.square)
+                is SquareAnswer.Found -> decoded.add(result)
                 SquareAnswer.Uncovered -> failure = PlaceSquaresAnswer.Uncovered
                 is SquareAnswer.Failed ->
                     failure = PlaceSquaresAnswer.Unreachable(result.outage.toPlaceSearchOutage())
             }
             index += 1
         }
-        return failure ?: PlaceSquaresAnswer.Places(
-            PlaceSquareFile.extractPlaces(decoded, symbols) { _, ground ->
-                boxes.any { box -> box.overlaps(ground) }
-            }
-        )
+        return failure ?: decoded.answer(boxes, symbols)
     }
 
     override suspend fun cachedPlacesNear(
@@ -145,7 +142,7 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
 
     private suspend fun loadOrFetchSquare(square: PlaceSquare): SquareAnswer<PlaceSquareFile> {
         val name = PlaceSquareGrid.recordName(square)
-        readCachedSquare(name)?.let { return SquareAnswer.Found(it) }
+        readCachedSquare(name)?.let { return SquareAnswer.Found(it, fromCache = true) }
         return server.square(
             format = FORMAT,
             purpose = TileNetworkPurpose.INTERACTIVE,
@@ -186,5 +183,28 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         private const val MAX_CACHED_FILES = 100
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
         private val FORMAT = SquareFormat(empty = PlaceSquareFile(emptyList()), decode = PlaceSquareFile::decode)
+    }
+}
+
+/** A single ask can straddle a downloaded area, disk cache and a newly fetched square. */
+private class SearchSquares(downloaded: Collection<PlaceSquareFile>) {
+    private val stored = downloaded.toMutableList()
+    private val fetched = mutableListOf<PlaceSquareFile>()
+
+    fun add(answer: SquareAnswer.Found<PlaceSquareFile>) {
+        if (answer.fromCache) stored.add(answer.square) else fetched.add(answer.square)
+    }
+
+    fun answer(boxes: List<PlaceSearchBox>, symbols: Set<TrailPlaceSymbol>): PlaceSquaresAnswer.Places {
+        fun extract(files: List<PlaceSquareFile>) = PlaceSquareFile.extractPlaces(files, symbols) { _, ground ->
+            boxes.any { box -> box.overlaps(ground) }
+        }
+
+        // An element can cross a square boundary. Prefer its fetched copy regardless of square order.
+        val fresh = extract(fetched)
+        if (stored.isEmpty()) return PlaceSquaresAnswer.Places(fresh)
+        val fetchedIds = fresh.mapTo(mutableSetOf()) { it.id }
+        val cached = extract(stored).filterNot { it.id in fetchedIds }
+        return PlaceSquaresAnswer.Places(fresh + cached, cached.mapTo(mutableSetOf()) { it.id })
     }
 }

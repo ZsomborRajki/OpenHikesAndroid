@@ -31,6 +31,9 @@ class FakeTrailPointSource(
     override val isAvailable: Boolean = true,
     var nextOutage: PlaceSearchOutage? = null
 ) : TrailPointSource {
+    /** The offline area covers the whole ask. Its cached rows answer without reporting an outage. */
+    var useStoredSquares: Boolean = false
+
     var searchCount: Int = 0
         private set
 
@@ -48,8 +51,10 @@ class FakeTrailPointSource(
         return if (outage != null) {
             TrailPointSearchResult.Failed(outage)
         } else {
-            val filtered = placesList.filter { place -> place.symbolKind?.let { it in symbols } ?: true }
-            TrailPointSearchResult.Places(filtered)
+            val rows = if (useStoredSquares) cachedList else placesList
+            val filtered = rows.filter { place -> place.symbolKind?.let { it in symbols } ?: true }
+            val stored = if (useStoredSquares) filtered.mapTo(mutableSetOf()) { it.id } else emptySet()
+            TrailPointSearchResult.Places(filtered, stored)
         }
     }
 

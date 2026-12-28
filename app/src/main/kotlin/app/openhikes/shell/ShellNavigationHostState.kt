@@ -50,6 +50,7 @@ import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
+import app.openhikes.core.ui.navigation.commitBack
 import app.openhikes.core.ui.navigation.withRouteBackHandlers
 import app.openhikes.feature.map.SearchedPlaceRoute
 
@@ -590,7 +591,7 @@ private fun rememberNavigationContent(
             val stores = rememberViewModelStoreProvider()
             NavDisplay(
                 backStack = backStack,
-                onBack = { navigator.pop() },
+                onBack = { navigator.commitBack() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator(stores),
