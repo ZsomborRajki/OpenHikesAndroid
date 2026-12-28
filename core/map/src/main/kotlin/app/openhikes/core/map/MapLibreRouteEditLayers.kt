@@ -191,6 +191,7 @@ internal fun RoutePullGestureLayer(
     onPanLockChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val currentHandlerProvider by rememberUpdatedState(handlerProvider)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -199,9 +200,11 @@ internal fun RoutePullGestureLayer(
                 val moveTolerancePx = LINE_TAP_TOLERANCE_DP.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
+                    val handler = currentHandlerProvider() ?: return@awaitEachGesture
                     val outcome = awaitDraftHoldOutcome(down.id, down.position, touchSlop, PULL_PRESS_TIMEOUT_MS)
-                    if (outcome != DraftHoldOutcome.HELD) return@awaitEachGesture
-                    val handler = handlerProvider() ?: return@awaitEachGesture
+                    if (outcome != DraftHoldOutcome.HELD || currentHandlerProvider() !== handler) {
+                        return@awaitEachGesture
+                    }
                     val startCoord = screenToCoordinate(down.position)
                         ?: return@awaitEachGesture
                     val metersPerDp = metersPerDpAtLatitude(startCoord.latitude)
@@ -214,7 +217,8 @@ internal fun RoutePullGestureLayer(
                             origin = down.position,
                             moveTolerancePx = moveTolerancePx,
                             screenToCoordinate = screenToCoordinate,
-                            handler = handler
+                            handler = handler,
+                            stillOwnsDrag = { currentHandlerProvider() === handler }
                         )
                     } finally {
                         onPanLockChanged(false)
@@ -229,10 +233,11 @@ private suspend fun AwaitPointerEventScope.trackRoutePull(
     origin: Offset,
     moveTolerancePx: Float,
     screenToCoordinate: (Offset) -> GeoCoordinate?,
-    handler: RouteEditMapInteractionHandler
+    handler: RouteEditMapInteractionHandler,
+    stillOwnsDrag: () -> Boolean
 ) {
     while (true) {
-        val change = awaitMapDragChange(pointerId) { handler.onCancelPull() } ?: return
+        val change = awaitMapDragChange(pointerId, stillOwnsDrag) { handler.onCancelPull() } ?: return
         val latestPosition = change.position
         val coord = screenToCoordinate(latestPosition)
         if (!change.pressed) {

@@ -365,7 +365,7 @@ class TrailMakerViewModel @Inject constructor(
         }
 
         override fun onBeginPinDrag(index: Int): Boolean {
-            if (!canMutateDraft || drawingEnabled) return false
+            if (!ownsDraftOverlay || !canMutateDraft || drawingEnabled) return false
             val started = engine.beginDrag(index)
             if (started) {
                 feedback.signal(InteractionHaptic.TARGET_HIT)
@@ -375,13 +375,13 @@ class TrailMakerViewModel @Inject constructor(
         }
 
         override fun onMovePinDrag(coordinate: GeoCoordinate) {
-            if (!canMutateDraft) return
+            if (!ownsDraftOverlay || !canMutateDraft) return
             if (engine.moveDrag(coordinate)) publishOverlay()
         }
 
         override fun onEndPinDrag() {
-            if (!canMutateDraft) {
-                if (engine.cancelDrag()) publishOverlay()
+            if (!ownsDraftOverlay || !canMutateDraft) {
+                onCancelPinDrag()
                 return
             }
             val moved = engine.endDrag()

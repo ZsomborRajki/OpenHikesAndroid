@@ -104,6 +104,7 @@ class RouteEditViewModel @AssistedInject constructor(
         }
 
         override fun onBeginPull(coordinate: GeoCoordinate, reachMeters: Double): Boolean {
+            if (!ownsRouteOverlay) return false
             val started = session.beginPull(coordinate, reachMeters)
             if (started) {
                 feedback.signal(InteractionHaptic.TARGET_HIT)
@@ -113,13 +114,13 @@ class RouteEditViewModel @AssistedInject constructor(
         }
 
         override fun onMovePull(coordinate: GeoCoordinate) {
-            if (session.movePull(coordinate)) publishOverlay()
+            if (ownsRouteOverlay && session.movePull(coordinate)) publishOverlay()
         }
 
         override fun onEndPull(coordinate: GeoCoordinate, movedEnough: Boolean) {
             val pull = session.activePull
-            if (pull == null || !movedEnough) {
-                if (session.cancelPull()) publishOverlay()
+            if (!ownsRouteOverlay || pull == null || !movedEnough) {
+                onCancelPull()
                 return
             }
             reroutePull(pull, coordinate)
@@ -676,9 +677,12 @@ class RouteEditViewModel @AssistedInject constructor(
         publishOverlay()
     }
 
+    private val ownsRouteOverlay: Boolean
+        get() = routeEditOverlayState.interactionHandler === mapInteractionHandler
+
     private fun publishOverlay() {
         // A detached gesture still cancels its own pull, even after another editor took the map.
-        if (routeEditOverlayState.interactionHandler !== mapInteractionHandler) return
+        if (!ownsRouteOverlay) return
         session.buildMapOverlay()?.let { routeEditOverlayState.show(it) }
     }
 

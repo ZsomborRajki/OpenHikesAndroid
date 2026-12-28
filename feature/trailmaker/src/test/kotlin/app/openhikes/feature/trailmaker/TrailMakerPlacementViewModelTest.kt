@@ -47,9 +47,10 @@ class TrailMakerPlacementViewModelTest {
 
     private val overlayState = TrailDraftOverlayState()
     private val claims = MapClaimCoordinator()
+    private val drafts = FakeTrailDraftRepository()
 
     private fun createViewModel(): TrailMakerViewModel = TrailMakerViewModel(
-        trailDraftRepository = FakeTrailDraftRepository(),
+        trailDraftRepository = drafts,
         hikeRepository = FakeHikeRepository(),
         userSettingsRepository = FakeUserSettingsRepository(),
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
@@ -68,6 +69,29 @@ class TrailMakerPlacementViewModelTest {
         placeSources = dormantPlaceSources(),
         defaultDispatcher = testDispatcher
     )
+
+    @Test
+    fun liftingAfterReopeningTheSameDraftCannotWriteTheOldDrag() = runTest(testDispatcher) {
+        val first = createViewModel()
+        advanceUntilIdle()
+        val oldHandler = requireNotNull(overlayState.interactionHandler)
+        oldHandler.onDropPin(GeoCoordinate(47.7200, 12.8200), legEnds = null)
+        first.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+        assertThat(oldHandler.onBeginPinDrag(0)).isTrue()
+        oldHandler.onMovePinDrag(GeoCoordinate(47.7240, 12.8260))
+
+        createViewModel()
+        advanceUntilIdle()
+        val stored = drafts.currentStoredDraft
+        val writes = drafts.saveCount
+        oldHandler.onEndPinDrag()
+        advanceUntilIdle()
+
+        assertThat(drafts.saveCount).isEqualTo(writes)
+        assertThat(drafts.currentStoredDraft).isEqualTo(stored)
+        assertThat(oldHandler.onBeginPinDrag(0)).isFalse()
+    }
 
     @Test
     fun cancellingAPinDragAfterReopeningTrailMakerLeavesTheNewDraftOnTheMap() = runTest(testDispatcher) {

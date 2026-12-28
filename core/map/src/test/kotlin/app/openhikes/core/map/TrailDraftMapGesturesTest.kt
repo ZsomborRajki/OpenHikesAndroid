@@ -155,7 +155,7 @@ class TrailDraftMapGesturesTest {
             onEndDrag = { dragEnds += 1 },
             onCancelDrag = { error("A voluntary lift must commit the stop") }
         )
-        setStopPinContent(handler = handler, onPanLockChanged = { panLocks.add(it) })
+        setStopPinContent(handlerProvider = { handler }, onPanLockChanged = { panLocks.add(it) })
 
         val pinNode = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
         pinNode.performTouchInput {
@@ -199,6 +199,29 @@ class TrailDraftMapGesturesTest {
     }
 
     @Test
+    fun replacingTheHandlerForTheSamePinMidDragCancelsBeforeAnotherMoveOrLift() {
+        val events = mutableListOf<String>()
+        val newEvents = mutableListOf<String>()
+        var handler = recordingDragHandler(events)
+        setStopPinContent({ handler }) { events.add(if (it) "lock" else "unlock") }
+        val pin = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
+        pin.performTouchInput {
+            down(center)
+            advanceEventTime(TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS + 50L)
+            moveBy(Offset(40f, 20f))
+        }
+        composeRule.runOnIdle { handler = recordingDragHandler(newEvents) }
+        pin.performTouchInput {
+            moveBy(Offset(10f, 10f))
+            up()
+        }
+        composeRule.runOnIdle {
+            assertThat(events).containsExactly("begin", "lock", "move", "cancel", "unlock").inOrder()
+            assertThat(newEvents).isEmpty()
+        }
+    }
+
+    @Test
     fun changingDensityMidDragCancelsBeforeUnlockingPan() {
         val density = mutableStateOf(Density(1f))
         val events = mutableListOf<String>()
@@ -221,7 +244,8 @@ class TrailDraftMapGesturesTest {
     @Test
     fun stopPinSupportsSemanticClickAndKeyboardActivation() {
         val tappedIds = mutableListOf<String>()
-        setStopPinContent(handler = RecordingDraftHandler(onTap = { tappedIds.add(it) }), onPanLockChanged = {})
+        val handler = RecordingDraftHandler(onTap = { tappedIds.add(it) })
+        setStopPinContent(handlerProvider = { handler }, onPanLockChanged = {})
 
         val pinNode = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1))
         pinNode.assertHasClickAction()
@@ -236,18 +260,20 @@ class TrailDraftMapGesturesTest {
         assertThat(tappedIds).containsExactly("wp-1", "wp-1", "wp-1")
     }
 
+    private fun recordingDragHandler(events: MutableList<String>) = RecordingDraftHandler(
+        onBeginDrag = { events.add("begin") },
+        onMoveDrag = { events.add("move") },
+        onEndDrag = { events.add("commit") },
+        onCancelDrag = { events.add("cancel") }
+    )
+
     private fun setDragContent(events: MutableList<String>, density: () -> Density? = { null }) {
-        val handler = RecordingDraftHandler(
-            onBeginDrag = { events.add("begin") },
-            onMoveDrag = { events.add("move") },
-            onEndDrag = { events.add("commit") },
-            onCancelDrag = { events.add("cancel") }
-        )
-        setStopPinContent(handler, density) { events.add(if (it) "lock" else "unlock") }
+        val handler = recordingDragHandler(events)
+        setStopPinContent({ handler }, density) { events.add(if (it) "lock" else "unlock") }
     }
 
     private fun setStopPinContent(
-        handler: TrailDraftMapInteractionHandler,
+        handlerProvider: () -> TrailDraftMapInteractionHandler,
         density: () -> Density? = { null },
         onPanLockChanged: (Boolean) -> Unit
     ) {
@@ -266,7 +292,7 @@ class TrailDraftMapGesturesTest {
                         DraftStopPinSurface(
                             pin = pin,
                             screenToCoordinate = { o -> GeoCoordinate(47.7200 + o.y * 1e-4, 12.8200 + o.x * 1e-4) },
-                            handlerProvider = { handler },
+                            handlerProvider = handlerProvider,
                             onPanLockChanged = onPanLockChanged,
                             modifier = Modifier.offset(x = 60.dp, y = 80.dp)
                         )

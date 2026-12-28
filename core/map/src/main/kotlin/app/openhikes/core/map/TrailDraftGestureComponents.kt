@@ -137,20 +137,19 @@ internal fun DraftStopPinSurface(
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
-                    down.consume()
-                    val outcome = awaitDraftHoldOutcome(
-                        pointerId = down.id,
-                        origin = down.position,
-                        touchSlop = touchSlop,
-                        timeoutMs = TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS
-                    )
                     val handler = currentHandlerProvider() ?: return@awaitEachGesture
+                    down.consume()
+                    val holdTimeout = TRAIL_DRAFT_DRAG_HOLD_TIMEOUT_MS
+                    val outcome = awaitDraftHoldOutcome(down.id, down.position, touchSlop, holdTimeout)
+                    if (currentHandlerProvider() !== handler) return@awaitEachGesture
                     when (outcome) {
                         DraftHoldOutcome.TAPPED -> currentOpenStop()
                         DraftHoldOutcome.HELD -> if (handler.onBeginPinDrag(currentPin.index)) {
                             currentOnPanLockChanged(true)
                             try {
-                                trackPinDrag(down.id, { topLeftInParent }, currentScreenToCoord, handler)
+                                trackPinDrag(down.id, { topLeftInParent }, currentScreenToCoord, handler) {
+                                    currentHandlerProvider() === handler
+                                }
                             } finally {
                                 currentOnPanLockChanged(false)
                             }
@@ -233,9 +232,13 @@ internal suspend fun AwaitPointerEventScope.awaitDraftHoldOutcome(
     return if (endedBeforeTimeout == null) DraftHoldOutcome.HELD else earlyOutcome ?: DraftHoldOutcome.CANCELLED
 }
 
-/** Android sends a consumed up on cancel. Compose can instead reset the pointer coroutine without an up. */
+/**
+ * Android sends a consumed up on cancel. Compose can instead reset the pointer coroutine without an up.
+ * Reopening the same hike or draft can reuse the pointer key, so check the owner on every event too.
+ */
 internal suspend inline fun AwaitPointerEventScope.awaitMapDragChange(
     pointerId: PointerId,
+    stillOwnsDrag: () -> Boolean,
     onCancel: () -> Unit
 ): PointerInputChange? {
     val event = try {
@@ -245,7 +248,7 @@ internal suspend inline fun AwaitPointerEventScope.awaitMapDragChange(
         throw cancelled
     }
     val change = event.changes.firstOrNull { it.id == pointerId }
-    if (change == null || change.isConsumed) {
+    if (change == null || change.isConsumed || !stillOwnsDrag()) {
         onCancel()
         return null
     }
@@ -257,10 +260,11 @@ private suspend fun AwaitPointerEventScope.trackPinDrag(
     pointerId: PointerId,
     topLeftProvider: () -> Offset,
     screenToCoordinate: (Offset) -> GeoCoordinate?,
-    handler: TrailDraftMapInteractionHandler
+    handler: TrailDraftMapInteractionHandler,
+    stillOwnsDrag: () -> Boolean
 ) {
     while (true) {
-        val change = awaitMapDragChange(pointerId) { handler.onCancelPinDrag() } ?: return
+        val change = awaitMapDragChange(pointerId, stillOwnsDrag) { handler.onCancelPinDrag() } ?: return
         if (!change.pressed) {
             handler.onEndPinDrag()
             return

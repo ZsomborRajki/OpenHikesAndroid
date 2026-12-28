@@ -140,6 +140,24 @@ class RouteEditPullTest {
         checkEditorReplacement(twoRunTimedHike().id)
     }
 
+    @Test
+    fun liftingAfterReopeningTheSameHikeCannotRerouteEitherSession() = runTest(testDispatcher) {
+        val first = openEditor(twoRunTimedHike())
+        val oldHandler = requireNotNull(first.overlayState.interactionHandler)
+        val start = GeoCoordinate(47.0018, 12.0)
+        val via = GeoCoordinate(47.0018, 12.0003)
+        assertThat(oldHandler.onBeginPull(start, reachMeters = 70.0)).isTrue()
+        oldHandler.onMovePull(via)
+
+        val second = openEditor(first.hike, overlayState = first.overlayState)
+        oldHandler.onEndPull(via, movedEnough = true)
+        advanceUntilIdle()
+
+        assertThat(first.router.requests).isEmpty()
+        assertThat(second.router.requests).isEmpty()
+        assertThat(oldHandler.onBeginPull(start, reachMeters = 70.0)).isFalse()
+    }
+
     private fun TestScope.checkEditorReplacement(nextId: HikeId) {
         val claims = MapClaimCoordinator()
         val first = openEditor(twoRunTimedHike(), claims = claims)
