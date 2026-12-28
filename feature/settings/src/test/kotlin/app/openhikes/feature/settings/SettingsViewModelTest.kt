@@ -678,6 +678,51 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun grantingHealthConnectAccessOutsideTheAppClearsTheRefusalButDoesNotEnableExport() = runTest {
+        val gateway = FakeHealthConnectGateway()
+        val repository = FakeUserSettingsRepository()
+        val viewModel = observedViewModel(repository, gateway)
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+        viewModel.onHealthConnectPromptHandled(viewModel.uiState.value.healthConnectPrompt!!.id)
+        viewModel.onHealthConnectPermissionResult(false)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.healthConnectSummary)
+            .isEqualTo(R.string.settings_health_connect_denied_summary)
+
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
+        viewModel.onResume(SettingsCategory.HEALTH_PHOTOS)
+        advanceUntilIdle()
+
+        val resumed = viewModel.uiState.value
+        assertThat(resumed.healthConnect.wasDenied).isFalse()
+        assertThat(resumed.healthConnectSummary).isEqualTo(R.string.settings_health_connect_summary)
+        assertThat(resumed.savesHikesToHealthConnect).isFalse()
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
+
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
+        assertThat(viewModel.uiState.value.healthConnectSummary).isEqualTo(R.string.settings_health_connect_summary)
+    }
+
+    @Test
+    fun enablingHealthConnectClearsARefusalEvenBeforeTheNextResumeCheck() = runTest {
+        val gateway = FakeHealthConnectGateway()
+        val viewModel = observedViewModel(FakeUserSettingsRepository(), gateway)
+        viewModel.onHealthConnectPermissionResult(false)
+        advanceUntilIdle()
+
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
+        assertThat(viewModel.uiState.value.healthConnectSummary).isEqualTo(R.string.settings_health_connect_summary)
+    }
+
+    @Test
     fun aHealthConnectPermissionAlreadyGrantedTurnsTheSwitchOnWithoutAsking() = runTest {
         val gateway = FakeHealthConnectGateway().apply { grantedTypes = setOf(HealthConnectDataType.EXERCISE) }
         val repository = FakeUserSettingsRepository()
@@ -728,6 +773,8 @@ class SettingsViewModelTest {
 
         assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
         assertThat(viewModel.uiState.value.healthConnect.canWriteSessions).isFalse()
+        assertThat(viewModel.uiState.value.healthConnectSummary)
+            .isEqualTo(R.string.settings_health_connect_denied_summary)
     }
 
     private fun TestScope.observedViewModel(
