@@ -167,7 +167,7 @@ class WatchWalkSender @Inject constructor(
 
     private val refusals = WatchWalkRefusals { version, marker ->
         val fallback = synchronized(lock) { rejectedThisRun[version.entryKey] }
-        marker?.holds(version.digest, appVersion) == true || fallback?.holds(version.digest, appVersion) == true
+        matchingRejection(version.digest, marker, fallback) != null
     }
 
     /** Versions the phone stored this run, even if their files are still here. Under [readMutex]. */
@@ -333,11 +333,9 @@ class WatchWalkSender @Inject constructor(
                 if (discardFailedWalkId == walkId) discardFailedNoted = false
             }
             rejectionMutex.withLock {
-                val fallback = synchronized(lock) { rejectedThisRun[version.entryKey] }
                 val removed = withContext(ioDispatcher) {
                     runCatching {
-                        val rejection = outbox.rejection(walkId, version.entryKey) ?: fallback
-                        if (rejection?.holds(version.digest, appVersion) == true) {
+                        if (refusals.holds(version, outbox.rejection(walkId, version.entryKey))) {
                             outbox.removeIfUnchanged(walkId, version, refusals).takeIf { it }
                         } else {
                             null
@@ -759,8 +757,7 @@ class WatchWalkSender @Inject constructor(
                 }
                 val rejected = walks.mapNotNull { walk ->
                     val id = walk.walkId
-                    val marker = outbox.rejection(id, walk.entryKey) ?: fallbackRejections[walk.entryKey]
-                    rejectionFor(walk, marker, recheckDamage(id))?.let { id to it }
+                    rejectionFor(walk, fallbackRejections[walk.entryKey], recheckDamage(id))?.let { id to it }
                 }.toMap()
                 walks to rejected
             } catch (_: IOException) {
@@ -790,29 +787,45 @@ class WatchWalkSender @Inject constructor(
     private fun verifiedDamage(walk: WaitingWalk, marker: WatchWalkRejection): Boolean =
         walk.invalidSize && marker.phoneVersion == null && marker == rejections[walk.walkId] && walk in lastRead
 
+    /** A failed write can leave a marker for older bytes or a previous watch app on disk. */
+    private fun matchingRejection(
+        digest: String,
+        marker: WatchWalkRejection?,
+        fallback: WatchWalkRejection?
+    ): WatchWalkRejection? = marker?.takeIf { it.holds(digest, appVersion) }
+        ?: fallback?.takeIf { it.holds(digest, appVersion) }
+
     /** Check damage before looking for a phone, so an offline watch still shows the warning. */
     private fun rejectionFor(
         walk: WaitingWalk,
-        marker: WatchWalkRejection?,
+        fallback: WatchWalkRejection?,
         recheckDamage: Boolean
     ): WatchWalkRejection? {
         val id = walk.walkId
+        val marker = outbox.rejection(id, walk.entryKey)
+        val cached = rejections[id]?.let { matchingRejection(it.digest, marker, fallback) }
         return when {
-            !recheckDamage && marker != null && verifiedDamage(walk, marker) -> marker
-            walk.invalidSize -> {
-                val payload = readOrNull(id)?.takeIf { it.version.entryKey == walk.entryKey }
-                if (payload != null && (payload.bytes == null || payload.bytes.isEmpty())) {
-                    val local = WatchWalkRejection(payload.digest, phoneVersion = null, watchVersion = appVersion)
-                    if (marker != local) rememberRejection(id, walk.entryKey, local)
-                    local
-                } else {
-                    null
-                }
-            }
-            marker == null -> null
+            !recheckDamage && cached != null && verifiedDamage(walk, cached) -> cached
+            !walk.invalidSize && marker == null && fallback == null -> null
+            else -> readRejection(walk, marker, fallback)
+        }
+    }
+
+    private fun readRejection(
+        walk: WaitingWalk,
+        marker: WatchWalkRejection?,
+        fallback: WatchWalkRejection?
+    ): WatchWalkRejection? {
+        val id = walk.walkId
+        val payload = readOrNull(id)?.takeIf { it.version.entryKey == walk.entryKey } ?: return null
+        val matching = matchingRejection(payload.digest, marker, fallback)
+        return when {
+            !walk.invalidSize -> matching
+            payload.bytes != null && payload.bytes.isNotEmpty() -> null
             else -> {
-                val digest = readOrNull(id)?.takeIf { it.version.entryKey == walk.entryKey }?.digest
-                marker.takeIf { digest != null && it.holds(digest, appVersion) }
+                val local = WatchWalkRejection(payload.digest, phoneVersion = null, watchVersion = appVersion)
+                if (matching != local) rememberRejection(id, walk.entryKey, local)
+                local
             }
         }
     }

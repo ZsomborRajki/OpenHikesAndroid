@@ -90,6 +90,27 @@ class WatchWalkSenderDamageTest {
     }
 
     @Test
+    fun aStaleMarkerCannotBlockDiscardOrForceRepeatedReadsWhenStorageIsFull() = runTest {
+        val sender = fixture.started(this)
+        sender.reload()
+        val empty = outbox.rejection("damaged")
+        val bytes = ByteArray(WatchWalkTransfer.MAX_WALK_BYTES + 1)
+        outbox.putRaw("damaged", WatchWalkFixtures.START_MILLIS - 1L, bytes)
+        outbox.failWrites = true
+        var reads = 0
+        outbox.onRead = { if (it == "damaged") reads += 1 }
+        sender.reload()
+        val oversized = sender.waiting.value.rejectedVersions.getValue("damaged")
+        assertThat(oversized.digest).isNotEqualTo(checkNotNull(empty).digest)
+        assertThat(outbox.rejection("damaged")).isEqualTo(empty)
+
+        sender.reload()
+        sender.discardRejected("damaged", oversized).join()
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        assertThat(reads).isEqualTo(1)
+    }
+
+    @Test
     fun automaticChecksReadChangedSizesAndDiscardRechecksEvenAnUnchangedSize() = runTest {
         val sender = fixture.started(this)
         sender.reload()
