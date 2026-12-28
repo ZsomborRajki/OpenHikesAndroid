@@ -372,7 +372,7 @@ class LibraryRecoveryRepositoryTest {
 
     private companion object {
         const val BACKUP_URI = "content://picked/recovery.zip"
-        val ORIGINAL_PHOTO_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1)
-        val PHOTO_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 2)
+        val ORIGINAL_PHOTO_BYTES by lazy { SeededPhotoGenerator.generateJpeg(1) }
+        val PHOTO_BYTES by lazy { SeededPhotoGenerator.generateJpeg(2) }
     }
 }
