@@ -21,6 +21,8 @@ class OpenHikesNavigator(
     val backStack: NavBackStack<NavKey>,
     private val onCollapseSheet: () -> Unit = {},
     private val onRevealMap: () -> Unit = {},
+    /** Show both the current sheet and the map, including when a picker is already open underneath. */
+    val openMapSheet: () -> Unit = {},
     private val onShowForecast: (forecast: OpenHikesRoute) -> Unit = {},
     /** Where the current detail entry can place chips above the map, or null in a side panel. */
     val hikeDetailMapActions: () -> HikeDetailMapActions? = { null },
