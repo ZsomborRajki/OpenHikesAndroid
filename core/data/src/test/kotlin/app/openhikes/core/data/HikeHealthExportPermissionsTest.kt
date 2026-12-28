@@ -296,6 +296,10 @@ internal class HikeHealthExportPermissionsTest : HikeHealthExportFixture() {
         awaitHealthConnect()
 
         assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+        val remaining = gateway.sessions.value.getValue(HIKE)
+        assertThat(remaining.types)
+            .containsExactly(HealthConnectDataType.DISTANCE, HealthConnectDataType.ELEVATION_GAINED)
+        assertThat(remaining.session.route).isEmpty()
 
         gateway.grantedTypes = HealthConnectDataType.entries.toSet()
         export.onAppForegrounded().join()

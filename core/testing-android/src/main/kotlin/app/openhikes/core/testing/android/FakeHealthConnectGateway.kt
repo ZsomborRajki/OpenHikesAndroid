@@ -178,6 +178,7 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
                     held - hikeId
                 } else {
                     val updated = stored.session.copy(
+                        route = stored.session.route.takeIf { HealthConnectDataType.EXERCISE in remaining }.orEmpty(),
                         distanceMeters = stored.session.distanceMeters.takeIf {
                             HealthConnectDataType.DISTANCE in remaining
                         } ?: 0.0,
