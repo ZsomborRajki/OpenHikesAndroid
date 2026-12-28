@@ -87,8 +87,11 @@ internal class DriveLibrary @Inject constructor(
         val transaction: suspend () -> Boolean = { storeDownload(before, incoming, rows, token, receipt) }
         val changedRoute = if (incoming?.route != before.hike?.route) rows?.route else null
         val followChanged = incoming != null && incoming.autoFollowEnabled != before.hike?.autoFollowEnabled
+        // The controller can apply Follow and then lose its reply while switching
+        // dispatchers on disconnect. Remember the write inside that handoff.
+        var applied = false
         val commit: suspend () -> Boolean = {
-            when {
+            applied = when {
                 changedRoute != null || rows == null -> routeCommits.write(
                     id,
                     route = { changedRoute },
@@ -104,6 +107,7 @@ internal class DriveLibrary @Inject constructor(
                 followChanged -> withContext(NonCancellable) { transaction() }
                 else -> transaction()
             }
+            applied
         }
         val ordered: suspend () -> Boolean = {
             if (followChanged) {
@@ -112,14 +116,25 @@ internal class DriveLibrary @Inject constructor(
                 commit()
             }
         }
-        val applied = if (before.hike == null) ordered() else effects.applyChange(id, ordered)
-        if (applied) {
-            withContext(NonCancellable) {
-                if (rows == null) {
-                    notifyIfStillDeleted(id)
-                } else if (changedRoute != null) {
-                    refreshLocalState(before, rows, changedRoute)
-                }
+        try {
+            if (before.hike == null) ordered() else effects.applyChange(id, ordered)
+        } finally {
+            // Complete the effects outside the Follow and route writer locks. A
+            // cancelled waiter that never entered the transaction owes nothing.
+            if (applied) finishDownload(before, rows, changedRoute)
+        }
+    }
+
+    private suspend fun finishDownload(
+        before: LocalDriveHike,
+        rows: RestoredHikeRows?,
+        changedRoute: List<RouteCoordinate>?
+    ) {
+        withContext(NonCancellable) {
+            if (rows == null) {
+                notifyIfStillDeleted(HikeId(before.id))
+            } else if (changedRoute != null) {
+                refreshLocalState(before, rows, changedRoute)
             }
         }
     }

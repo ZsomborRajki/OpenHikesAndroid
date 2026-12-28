@@ -3,15 +3,19 @@ package app.openhikes.core.data
 import androidx.room.withTransaction
 import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -90,6 +94,75 @@ internal class RoomDriveRouteHandoffTest : RoomDriveFixture() {
         assertThat(device.db.portable.hikeRevisionDao().get(trail.id)).isNull()
         library.apply(before, trail, "retry") { "retry receipt" }
         assertThat(device.read()?.route).isEqualTo(trail.route)
+    }
+
+    @Test
+    fun disconnectAfterCommittingRouteAndFollowStillFinishesRouteEffects() = runTest {
+        val device = phone()
+        device.seed()
+        val io = StandardTestDispatcher(testScheduler, "Drive")
+        val engine = StandardTestDispatcher(testScheduler, "Walk")
+        val committed = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val released = mutableListOf<List<RouteCoordinate>>()
+        val effects = object : DriveLibraryEffects by device {
+            override suspend fun rerouted(id: HikeId, route: List<RouteCoordinate>) {
+                released.add(route)
+            }
+        }
+        val controller = DriveWalks(
+            isActive = { false },
+            onDeleted = {},
+            onRerouted = { _, route -> device.reroutes.add(route) },
+            commitFollow = { _, enabled, commit ->
+                // The walk engine applies Follow before switching back to Drive's dispatcher.
+                withContext(engine) {
+                    val stored = commit()
+                    withContext(NonCancellable) {
+                        if (stored) device.follow.add(enabled)
+                        committed.complete(Unit)
+                        resume.await()
+                    }
+                    stored
+                }
+            }
+        )
+        val library = DriveLibrary(device.db, codec, effects, controller, device.changes, io, io, device.routeCommits)
+        val before = library.read(trail.id)
+        val changed = trail.copy(
+            route = trail.route + ArchivedRoutePoint(43.5, 17.6, 24.0, 9000L),
+            autoFollowEnabled = !trail.autoFollowEnabled
+        )
+        val rows = changed.toRestoredRows(emptyMap())
+        val download = launch(io) { library.apply(before, changed, "new") { "receipt" } }
+        committed.await()
+        download.cancel()
+        resume.complete(Unit)
+        download.join()
+
+        assertThat(download.isCancelled).isTrue()
+        assertThat(device.read()?.route).isEqualTo(changed.route)
+        assertThat(device.db.portable.hikeRevisionDao().get(trail.id)?.appliedRevision).isEqualTo("receipt")
+        assertThat(device.follow).containsExactly(changed.autoFollowEnabled)
+        assertThat(device.reroutes).containsExactly(rows.route)
+        assertThat(released).containsExactly(rows.route)
+        assertThat(device.local.getByHikeId(trail.id)?.elevationRouteRevision)
+            .isEqualTo(rows.localState.elevationRouteRevision)
+    }
+
+    @Test
+    fun aDisconnectAfterTheDeletionLandsStillRetiresTheTrail() = runTest {
+        val (first, second) = paired()
+        val id = HikeId(trail.id)
+        first.hikes.deleteHikeById(id.value)
+        first.sync()
+        second.afterPortableChange = { throw CancellationException("Disconnected") }
+
+        assertThat(runCatching { second.sync() }.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+        assertThat(second.read()).isNull()
+        assertThat(second.stoppedLinks).containsExactly(id)
+        assertThat(second.forgotten).containsExactly(id)
+        assertThat(second.deleted).containsExactly(id)
     }
 
     @Test
