@@ -215,6 +215,64 @@ class PlacesAroundViewModelTest {
     }
 
     @Test
+    fun retrySearchesTheFailedAreaAfterAnotherPanWithOnlyTheKindsStillShown() = runTest {
+        val source = FakeTrailPointSource(placesList = emptyList())
+        val settings = FakeUserSettingsRepository()
+        val camera = MapCameraTracker()
+        val viewModel = createViewModel(source, settingsRepository = settings, cameraTracker = camera)
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isEqualTo(PlacesAroundPhase.FOUND)
+
+            camera.update(MapCameraState(center = GeoCoordinate(47.62, 12.97), zoom = 14.0))
+            val area = checkNotNull(camera.currentSearchableArea())
+            source.nextOutage = PlaceSearchOutage.OFFLINE
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isEqualTo(PlacesAroundPhase.FAILED)
+            assertThat(source.lastRequestedArea).isEqualTo(area)
+            val requests = source.searchCount
+
+            camera.update(MapCameraState(center = GeoCoordinate(47.81, 12.77), zoom = 15.0))
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = false)
+            advanceUntilIdle()
+            source.nextOutage = null
+            viewModel.onRetrySearch()
+            advanceUntilIdle()
+            assertThat(source.searchCount).isEqualTo(requests + 1)
+            assertThat(source.lastRequestedArea).isEqualTo(area)
+            assertThat(source.lastRequestedSymbols)
+                .containsExactlyElementsIn(TrailPointQuery.searchableSymbols - TrailPlaceSymbol.PARKING)
+            val recovered = expectMostRecentItem()
+            assertThat(recovered.phase).isEqualTo(PlacesAroundPhase.FOUND)
+            assertThat(recovered.outage).isNull()
+        }
+    }
+
+    @Test
+    fun retryAfterInitialFailureSearchesTheTrailEvenWithAnotherAreaVisible() = runTest {
+        val source = FakeTrailPointSource(nextOutage = PlaceSearchOutage.OFFLINE)
+        val camera = MapCameraTracker().apply {
+            update(MapCameraState(center = GeoCoordinate(47.62, 12.97), zoom = 14.0))
+        }
+        val viewModel = createViewModel(source, cameraTracker = camera)
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isEqualTo(PlacesAroundPhase.FAILED)
+            val corridor = checkNotNull(source.lastRequestedArea)
+            assertThat(corridor).isNotEqualTo(camera.currentSearchableArea())
+
+            source.nextOutage = null
+            viewModel.onRetrySearch()
+            advanceUntilIdle()
+            assertThat(source.lastRequestedArea).isEqualTo(corridor)
+            val recovered = expectMostRecentItem()
+            assertThat(recovered.phase).isEqualTo(PlacesAroundPhase.FOUND)
+            assertThat(listedNames(recovered)).contains("Thumsee Car Park")
+        }
+    }
+
+    @Test
     fun refusedStretchesAndAreaSearchStandInWithTheShownKindsAndTheListAndMapAgree() = runTest {
         val valley = GeoCoordinate(47.62, 12.97)
         val places = FakeTrailPointSource.crowdedValley(center = valley, summitNorthMeters = 800.0)

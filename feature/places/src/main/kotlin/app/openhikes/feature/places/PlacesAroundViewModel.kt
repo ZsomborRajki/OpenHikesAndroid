@@ -288,8 +288,13 @@ class PlacesAroundViewModel @AssistedInject constructor(
     }
 
     fun onRetrySearch() {
-        val hike = latestHike ?: return
-        runCorridorSearch(hike, latestShownSymbols)
+        val search = searchState.value
+        if (search.phase != PlacesAroundPhase.FAILED || latestShownSymbols.isEmpty()) return
+        if (search.failedArea != null) {
+            askArea(search.failedArea, latestShownSymbols)
+        } else {
+            latestHike?.let { runCorridorSearch(it, latestShownSymbols) }
+        }
     }
 
     fun onSearchVisibleArea() {
@@ -306,7 +311,10 @@ class PlacesAroundViewModel @AssistedInject constructor(
         areaSearchJob?.cancel()
         lastAreaAsked = area
         lastAreaSymbols = symbols
-        searchState.update { it.copy(isSearchingArea = true) }
+        searchState.update { current ->
+            val phase = if (current.phase == PlacesAroundPhase.FAILED) PlacesAroundPhase.SEARCHING else current.phase
+            current.copy(phase = phase, isSearchingArea = true)
+        }
         areaSearchJob = viewModelScope.launch {
             val result = asking.withLock { trailPointSource.places(area, symbols) }
             val route = latestHike?.route.orEmpty()
@@ -317,7 +325,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
                         result.outage
             }
             val ordered = withContext(defaultDispatcher) { TrailPlaceOrder.ordered(found, route) }
-            mergeFoundRows(ordered, markAsAskedAbout = true, outage = outage)
+            mergeFoundRows(ordered, area = area, outage = outage)
             searchState.update { it.copy(isSearchingArea = false) }
         }
     }
@@ -509,7 +517,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             }
             askingReachMeters = null
             askingSymbols = emptySet()
-            mergeFoundRows(outcome.rows, markAsAskedAbout = false, outage = outcome.outage)
+            mergeFoundRows(outcome.rows, area = null, outage = outcome.outage)
             if (outcome.outage == null) {
                 searchedReachMeters = askedReach
                 searchedSymbols = symbols
@@ -517,7 +525,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
         }
     }
 
-    private fun mergeFoundRows(incoming: List<TrailPlaceRow>, markAsAskedAbout: Boolean, outage: PlaceSearchOutage?) {
+    private fun mergeFoundRows(incoming: List<TrailPlaceRow>, area: PlaceSearchArea?, outage: PlaceSearchOutage?) {
         searchState.update { current ->
             val merged = ArrayList(current.found)
             val existingById = current.found.associateBy { it.id }.toMutableMap()
@@ -533,8 +541,8 @@ class PlacesAroundViewModel @AssistedInject constructor(
                     merged.add(row)
                     existingById[row.id] = row
                     if (osmKey != null) existingByOsm[osmKey] = row.id
-                    if (markAsAskedAbout) askedIds.add(row.id)
-                } else if (markAsAskedAbout) {
+                    if (area != null) askedIds.add(row.id)
+                } else if (area != null) {
                     askedIds.add(matchedId)
                 }
             }
@@ -547,6 +555,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             current.copy(
                 phase = nextPhase,
                 outage = outage,
+                failedArea = area.takeIf { nextPhase == PlacesAroundPhase.FAILED },
                 found = merged,
                 askedAbout = askedIds
             )
@@ -601,6 +610,8 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private data class SearchAccumulator(
         val phase: PlacesAroundPhase = PlacesAroundPhase.SEARCHING,
         val outage: PlaceSearchOutage? = null,
+        // A failure without a map area belongs to the trail corridor.
+        val failedArea: PlaceSearchArea? = null,
         val reach: TrailPlaceReach = TrailPlaceReach.AROUND,
         val found: List<TrailPlaceRow> = emptyList(),
         val askedAbout: Set<String> = emptySet(),
