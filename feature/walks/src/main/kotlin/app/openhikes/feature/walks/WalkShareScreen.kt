@@ -157,11 +157,7 @@ fun WalkShareScreen(
             val isWide = maxWidth > maxHeight
             val stripState = WalkSharePictureStripState.of(uiState)
             Column(modifier = Modifier.fillMaxSize()) {
-                WalkShareTopBar(
-                    uiState = uiState,
-                    onAction = onAction,
-                    onClose = onClose
-                )
+                WalkShareTopBar(uiState = uiState, onAction = onAction, onClose = onClose)
                 if (uiState.isLibraryUnavailable) {
                     LibraryUnavailableBody(modifier = Modifier.weight(1f), contentPadding = PaddingValues(24.dp))
                 } else if (uiState.isMissingWalk) {
