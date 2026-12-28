@@ -98,8 +98,10 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         synchronized(walks) { if (matches(walkId, entryKey)) rejections[walkId] = rejection }
     }
 
-    override fun clearRejection(walkId: String, entryKey: String?) {
-        synchronized(walks) { if (matches(walkId, entryKey)) rejections.remove(walkId) }
+    override fun clearRejections(which: (WatchWalkRejection) -> Boolean) {
+        synchronized(walks) {
+            rejections.values.removeAll(which)
+        }
     }
 
     private val retryCounts = mutableMapOf<String, WatchWalkRetryCount>()

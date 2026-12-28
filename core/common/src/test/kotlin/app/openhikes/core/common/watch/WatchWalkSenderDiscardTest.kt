@@ -63,7 +63,7 @@ class WatchWalkSenderDiscardTest {
         assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
 
         // The rejection was cleared on disk without the cached state seeing it yet.
-        outbox.clearRejection("walk-1")
+        outbox.clearRejections { it.digest == digest }
         sender.discardRejected("walk-1", sender.waiting.value.rejectedVersions.getValue("walk-1"))
         runCurrent()
 
@@ -133,9 +133,9 @@ class WatchWalkSenderDiscardTest {
                 return outbox.removeIfUnchanged(walkId, version)
             }
 
-            override fun clearRejection(walkId: String, entryKey: String?) {
-                events += "clear:$walkId"
-                outbox.clearRejection(walkId)
+            override fun clearRejections(which: (WatchWalkRejection) -> Boolean) {
+                events += "clear"
+                outbox.clearRejections(which)
             }
         }
         // Disk work is dispatched, so the request can run between the discard's check and removal.
@@ -152,7 +152,7 @@ class WatchWalkSenderDiscardTest {
         runCurrent()
 
         // The discard, confirmed while the rejection stood, ends before the request lets it go.
-        assertThat(events).containsExactly("remove:walk-1")
+        assertThat(events).containsExactly("remove:walk-1", "clear").inOrder()
         assertThat(outbox.walkIds).isEmpty()
         assertThat(offers).isEmpty()
     }

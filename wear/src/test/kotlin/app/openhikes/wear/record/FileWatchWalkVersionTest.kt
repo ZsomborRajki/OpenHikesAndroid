@@ -10,14 +10,17 @@ import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryCount
+import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.model.WatchWalkTransfer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.io.RandomAccessFile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -151,7 +154,7 @@ class FileWatchWalkVersionTest {
         val version = outbox.readForTransfer("x")!!.version
         assertThat(outbox.rejection("x")).isNull()
         outbox.markRetryCount("x", WatchWalkRetryCount(version.digest, 1))
-        outbox.clearRejection("x")
+        outbox.clearRejections { it.phoneVersion != null }
         assertThat(outbox.removeIfUnchanged("x", version)).isTrue()
 
         val reopened = FileWatchWalkOutbox(folder.root)
@@ -162,7 +165,7 @@ class FileWatchWalkVersionTest {
     }
 
     @Test
-    fun anUnreadableDuplicateStaysVisibleAndDoesNotBlockAnotherId() = runTest {
+    fun manualAndAutomaticRoundsSendReadableSiblingsAndKeepTheUnreadableEntry() = runTest {
         val unreadable = folder.newFolder("1_x.walk")
         val sibling = folder.newFile("2_x.walk")
         sibling.writeBytes(WatchWalkCodec.encode(full))
@@ -171,12 +174,73 @@ class FileWatchWalkVersionTest {
         sender.send()
         runCurrent()
 
-        assertThat(stored).containsExactly("healthy")
-        outbox.put(full.copy(id = "automatic"))
+        assertThat(stored).containsExactly("x", "healthy").inOrder()
+        assertThat(sibling.exists()).isFalse()
+        val automatic = folder.newFile("3_x.walk")
+        automatic.writeBytes(WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5)))
         sender.retryInBackground()
-        assertThat(stored).containsExactly("healthy", "automatic").inOrder()
+        assertThat(stored).containsExactly("x", "healthy", "x").inOrder()
         assertThat(sender.waiting.value.waitingIds).containsExactly("x")
         assertThat(unreadable.exists()).isTrue()
+        assertThat(automatic.exists()).isFalse()
+    }
+
+    @Test
+    fun aFailedSaveAndAnOutstandingReceiptPreserveARepairedSibling() = runTest {
+        val unreadable = folder.newFolder("1_x.walk")
+        val sibling = folder.newFile("2_x.walk")
+        val prefix = WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5))
+        sibling.writeBytes(prefix)
+        assertThat(runCatching { outbox.put(full) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        val sender = sender {
+            check(unreadable.delete())
+            unreadable.writeBytes(WatchWalkCodec.encode(full))
+        }
+        sender.send()
+        runCurrent()
+
+        assertThat(stored).containsExactly("x")
+        assertThat(sender.waiting.value.waitingIds).containsExactly("x")
+        assertThat(sibling.readBytes()).isEqualTo(prefix)
+        assertThat(outbox.read("x")).isEqualTo(WatchWalkCodec.encode(full))
+    }
+
+    @Test
+    fun aSameSizeRepairChangesWhichSiblingIsOfferedAndProtectsTheEarlierSelection() {
+        val bytes = WatchWalkCodec.encode(full)
+        val damaged = folder.newFile("1_x.walk")
+        damaged.writeBytes(ByteArray(bytes.size))
+        val sibling = folder.newFile("2_x.walk")
+        sibling.writeBytes(WatchWalkCodec.encode(WatchRecordingFixtures.walk("x", points = 5)))
+        val first = outbox.readForTransfer("x")!!.version
+        assertThat(first.entryKey).isEqualTo(sibling.name)
+
+        damaged.writeBytes(bytes)
+        assertThat(outbox.waiting().single().entryKey).isEqualTo(damaged.name)
+        assertThat(outbox.removeIfUnchanged("x", first)).isFalse()
         assertThat(sibling.exists()).isTrue()
+        assertThat(damaged.readBytes()).isEqualTo(bytes)
+    }
+
+    @Test
+    fun phoneUpdateReleasesBothLegacyAndCurrentMarkersBehindAnotherVersion() = runTest {
+        for (id in listOf("x", "y", "z")) {
+            val prefix = WatchWalkCodec.encode(WatchRecordingFixtures.walk(id, points = 5))
+            folder.newFile("1_$id.walk").writeBytes(prefix)
+            folder.newFile("2_$id.walk").writeBytes(WatchWalkCodec.encode(full.copy(id = id)))
+            val key = if (id == "x") id else "1_$id.walk"
+            val phoneVersion = if (id == "z") 8L else 7L
+            folder.newFile("$key.rejected").writeText("${WatchWalkCodec.digest(prefix)}\n$phoneVersion\n1")
+        }
+        val sender = sender()
+        sender.receive(
+            WearableMessage("phone", WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(8L))
+        )
+        runCurrent()
+        assertThat(stored).containsExactly("x", "y", "z").inOrder()
+        advanceTimeBy(WatchWalkRetryPolicy.delayMillis(1) + 1)
+        assertThat(stored).containsExactly("x", "y", "z", "x", "y").inOrder()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("z")
+        assertThat(outbox.waiting().map { it.entryKey }).containsExactly("1_z.walk")
     }
 }

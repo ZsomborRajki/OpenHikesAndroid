@@ -361,12 +361,7 @@ class WatchWalkSender @Inject constructor(
     private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
         rejectionMutex.withLock {
             withContext(ioDispatcher) {
-                runCatching { outbox.waiting() }.getOrDefault(emptyList()).forEach { walk ->
-                    val rejection = runCatching { outbox.rejection(walk.walkId, walk.entryKey) }.getOrNull()
-                    if (rejection != null && which(rejection)) {
-                        runCatching { outbox.clearRejection(walk.walkId, walk.entryKey) }
-                    }
-                }
+                runCatching { outbox.clearRejections(which) }
             }
             synchronized(lock) { rejectedThisRun.values.removeAll(which) }
         }

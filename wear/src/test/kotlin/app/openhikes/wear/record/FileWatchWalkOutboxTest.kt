@@ -234,7 +234,7 @@ class FileWatchWalkOutboxTest {
         assertThat(reopened.rejection("not-here")).isNull()
         assertThat(reopened.waiting().map { it.walkId }).containsExactly("a")
 
-        reopened.clearRejection("a")
+        reopened.clearRejections { it == rejection }
         assertThat(reopened.rejection("a")).isNull()
 
         reopened.markRejected("a", rejection)

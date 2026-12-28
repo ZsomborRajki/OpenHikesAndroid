@@ -80,8 +80,8 @@ interface WatchWalkOutbox {
     /** Remembers, across restarts, the rejection of [walkId]. */
     fun markRejected(walkId: String, rejection: WatchWalkRejection, entryKey: String? = null)
 
-    /** Forgets the rejection of [walkId], so it is offered again. */
-    fun clearRejection(walkId: String, entryKey: String? = null)
+    /** Forgets matching rejections, including versions hidden behind another walk of the same id. */
+    fun clearRejections(which: (WatchWalkRejection) -> Boolean)
 
     /**
      * The background attempts spent on [walkId] ([app.openhikes.core.model.WatchWalkBackgroundRetry]),
