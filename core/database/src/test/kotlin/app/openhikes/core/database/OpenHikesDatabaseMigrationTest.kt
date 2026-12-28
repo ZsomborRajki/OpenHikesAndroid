@@ -236,6 +236,32 @@ class OpenHikesDatabaseMigrationTest {
         migrated.close()
     }
 
+    @Test
+    fun legacyWatchReceiptsSurviveDeletionEvenBeforeTheReceiverStarts() {
+        val name = "portable-legacy-watch.db"
+        val legacy = "watch-1--derived-0123456789abcdef"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_PULL_RECEIPTS_VERSION).apply {
+            val others = listOf("watch-1-0123456789abcdef0", "walk-0123456789abcdeg", "other.id-0123456789abcdef")
+            for (id in others + legacy) {
+                execSQL(FrozenLibraryRows.INSERT_HIKE.replace(FrozenLibraryRows.HIKE_ID, id))
+            }
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+        migrated.execSQL("DELETE FROM hikes")
+        migrated.query("SELECT hike_id FROM watch_walk_receipts").use {
+            assertThat(it.count).isEqualTo(1)
+            assertThat(it.moveToFirst()).isTrue()
+            assertThat(it.getString(0)).isEqualTo(legacy)
+        }
+        migrated.close()
+    }
+
     /** The version and identity hash Room writes into a database this build creates. */
     private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()

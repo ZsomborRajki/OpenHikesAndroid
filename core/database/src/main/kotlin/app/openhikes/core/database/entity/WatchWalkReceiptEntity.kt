@@ -5,7 +5,8 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * The hike id combines the walk id and a prefix of its digest. The receipt commits with
+ * New hike ids use the full walk id and digest. Migrated ids carry only a digest prefix
+ * and rely on the inbox to distinguish versions with the same prefix. The receipt commits with
  * the hike and has no foreign key so it survives deletion, even if the inbox note failed.
  * Only the phone reads these receipts. Drive sync never includes them.
  */

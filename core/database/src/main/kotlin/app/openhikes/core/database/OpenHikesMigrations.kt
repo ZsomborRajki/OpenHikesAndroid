@@ -61,6 +61,19 @@ internal object PortableMigration12To13 : Migration(
 ) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE watch_walk_receipts (hike_id TEXT NOT NULL PRIMARY KEY)")
+        // A v12 watch import can still be waiting for its inbox note. Preserve its evidence
+        // before any deletion (including Drive) can run. Its pending intent has the full digest.
+        // Old ids were 1–128 ASCII letters, digits or hyphens, a hyphen and 16 lowercase hex digits.
+        db.execSQL(
+            """
+            INSERT INTO watch_walk_receipts (hike_id)
+            SELECT id FROM hikes
+            WHERE is_recording = 0 AND length(id) BETWEEN 18 AND 145
+                AND substr(id, 1, length(id) - 17) NOT GLOB '*[^a-zA-Z0-9-]*'
+                AND substr(id, -17, 1) = '-'
+                AND substr(id, -16) NOT GLOB '*[^0-9a-f]*'
+            """.trimIndent()
+        )
     }
 }
 

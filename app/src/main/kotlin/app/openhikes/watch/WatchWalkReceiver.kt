@@ -27,6 +27,8 @@ import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
 import app.openhikes.watch.WatchWalkInbox.PendingStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Base64
+import java.util.HexFormat
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -202,7 +204,7 @@ class WatchWalkReceiver(
                 withContext(ioDispatcher) { inbox.discard(offer) }
                 stored
             }
-            else -> when (wasStored(hikeIdOf(offer))) {
+            else -> when (wasStored(offer)) {
                 true -> if (withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }) {
                     stored
                 } else {
@@ -211,6 +213,25 @@ class WatchWalkReceiver(
                 false -> null
                 null -> unavailable
             }
+        }
+    }
+
+    /**
+     * A v12 import still waiting for its note can be retried before startup settles it.
+     * Use the intent's full digest when available. Without an intent or note we have only
+     * the old id, so preserve v12 deduplication for those hikes. Two legacy versions whose
+     * first 16 digest characters match are then indistinguishable.
+     */
+    private suspend fun wasStored(offer: WatchWalkOffer): Boolean? {
+        val current = wasStored(hikeIdOf(offer))
+        if (current != false) return current
+        val legacy = "${offer.walkId}-${offer.digest.take(LEGACY_DIGEST_CHARACTERS)}"
+        return when (val migrated = wasStored(HikeId(legacy))) {
+            true -> withContext(ioDispatcher) {
+                val intents = inbox.pendingStores().filter { it.hikeId == legacy }
+                intents.isEmpty() || PendingStore(offer.walkId, offer.digest, legacy) in intents
+            }
+            else -> migrated
         }
     }
 
@@ -274,15 +295,23 @@ class WatchWalkReceiver(
     }
 
     companion object {
-        /** Hex digits of the digest a hike's id carries: 64 bits tell one walk's versions apart. */
-        private const val HIKE_ID_DIGEST_CHARACTERS = 16
+        private const val LEGACY_DIGEST_CHARACTERS = 16
+        private const val MAX_HIKE_ID_LENGTH = 100
 
         /**
-         * The id of the hike a version of a watch walk becomes: the walk's id and its digest, so a
-         * repeat of that version is recognized by its hike even when the ledger's note was lost, and
-         * another version of the walk is a hike of its own.
+         * FileKeptTileStore allows 200 hex characters for an id, or 100 ASCII bytes. A UUID or
+         * derived id fits beside a URL-safe encoding of the full digest. The final w distinguishes
+         * these from legacy ids ending in hex. For unusually long walk ids, fingerprint the pair
+         * as a whole. That form has no hyphen and cannot be a literal pair.
          */
-        fun hikeIdOf(offer: WatchWalkOffer): HikeId =
-            HikeId("${offer.walkId}-${offer.digest.take(HIKE_ID_DIGEST_CHARACTERS)}")
+        fun hikeIdOf(offer: WatchWalkOffer): HikeId {
+            val digest = Base64.getUrlEncoder().withoutPadding().encodeToString(HexFormat.of().parseHex(offer.digest))
+            val pair = "${offer.walkId}-${digest}w"
+            return if (pair.length <= MAX_HIKE_ID_LENGTH) {
+                HikeId(pair)
+            } else {
+                HikeId(WatchWalkCodec.digest(pair.encodeToByteArray()))
+            }
+        }
     }
 }
