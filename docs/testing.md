@@ -254,8 +254,13 @@ minutes.
   them. Use a phone to measure what a hiker experiences. Use a dedicated device
   without OpenHikes, its retained data or the benchmark runner. The script pins
   the adb connection, refuses to replace either package and checks its install
-  path before removal. If the device disconnects or an install changes, the
-  script can leave a benchmark APK behind. Check the device before removing
+  path before removal. Use USB because the benchmark turns Wi-Fi off. It
+  enables location and airplane mode, leaving the mobile data switch alone.
+  Each test restores the previous settings. The script checks them again
+  after runner cleanup and restores them if instrumentation was interrupted.
+  If the connection breaks or the script is killed, check those settings
+  manually. A disconnect or changed install can also leave a benchmark APK
+  behind. Check the device before removing
   anything, as uninstalling OpenHikes deletes its hikes.
 - **Managed devices only**, like `:releasetest` and for the same reasons, unless
   `-Popenhikes.releasetest.connectedDevices=true` is passed; `compare.py` is the

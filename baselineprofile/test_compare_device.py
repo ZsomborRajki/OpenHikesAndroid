@@ -13,6 +13,24 @@ import compare
 # the path assigned by this install. An unrelated installer writes "foreign".
 SHELL = r'''
 getprop() { echo 1; }
+am() { [ "$*" = "get-current-user" ] && echo 10; }
+settings() { [ "$1 $2" = "get global" ] && cat "$3"; }
+cmd() {
+    case "$*" in
+        "location is-location-enabled --user 10") cat location ;;
+        "location set-location-enabled "*" --user 10") echo "$3" > location ;;
+        "connectivity airplane-mode enable") echo 1 > airplane_mode_on ;;
+        "connectivity airplane-mode disable") echo 0 > airplane_mode_on ;;
+        *) exit 1 ;;
+    esac
+}
+svc() {
+    case "$*" in
+        "wifi enable") echo 1 > wifi_on ;;
+        "wifi disable") echo 0 > wifi_on ;;
+        *) exit 1 ;;
+    esac
+}
 pm() {
     case "$1" in
         list)
@@ -114,14 +132,59 @@ class ComparisonDeviceTest(unittest.TestCase):
         self.assertFalse((self.root / compare.TESTS).exists())
         self.assertNotIn("instrument", (self.root / "log").read_text())
 
-    def test_interrupted_instrumentation_removes_our_two_installs(self):
+    def switches(self, airplane, wifi, location):
+        for key, value in zip(("airplane_mode_on", "wifi_on", "location"), (airplane, wifi, location)):
+            (self.root / key).write_text(value + "\n")
+
+    def test_interrupted_instrumentation_removes_our_two_installs_and_restores_settings(self):
+        self.switches("0", "1", "false")
         device = compare.Device(None)
-        with self.assertRaises(KeyboardInterrupt), device.session():
-            with device.installed(compare.TESTS, self.runner):
-                with patch.object(device, "instrument", side_effect=KeyboardInterrupt):
-                    device.measure(self.apk)
+
+        def interrupt():
+            self.switches("1", "0", "true")
+            raise KeyboardInterrupt
+
+        with device.session():
+            with self.assertRaises(KeyboardInterrupt), device.preserve_settings():
+                with device.installed(compare.TESTS, self.runner):
+                    with patch.object(device, "instrument", side_effect=interrupt):
+                        device.measure(self.apk)
+            self.assertEqual(("10", False, True, "false"), device.settings())
         self.assertFalse((self.root / compare.APP).exists())
         self.assertFalse((self.root / compare.TESTS).exists())
+
+    def test_location_only_recovery_preserves_wifi_disabled_by_airplane_mode(self):
+        self.switches("1", "3", "false")
+        device = compare.Device(None)
+        with device.session(), device.preserve_settings():
+            self.switches("1", "3", "true")
+        self.assertEqual("false", (self.root / "location").read_text().strip())
+        self.assertEqual("3", (self.root / "wifi_on").read_text().strip())
+
+    def test_runner_replacement_does_not_prevent_settings_recovery(self):
+        self.switches("1", "3", "false")
+        device = compare.Device(None)
+        with device.session():
+            with self.assertRaises(SystemExit), device.preserve_settings():
+                with device.installed(compare.TESTS, self.runner):
+                    self.switches("0", "1", "true")
+                    (self.root / compare.TESTS).write_text("foreign")
+            self.assertEqual(("10", True, False, "false"), device.settings())
+        self.assertEqual("foreign", (self.root / compare.TESTS).read_text())
+
+    def test_recovery_never_touches_a_replacement_device(self):
+        self.switches("0", "1", "false")
+        device = compare.Device(None)
+        with self.assertRaises(SystemExit), device.session(), device.preserve_settings():
+            self.transport.target = self.root / "replacement"
+            self.transport.target.mkdir()
+        self.assertFalse(list(self.transport.target.iterdir()))
+
+    def test_unknown_setting_stops_before_instrumentation(self):
+        self.switches("1", "null", "true")
+        device = compare.Device(None)
+        with device.session(), self.assertRaisesRegex(SystemExit, "Could not read"), device.preserve_settings():
+            self.fail("instrumentation should not start")
 
     def test_selection_must_be_unambiguous(self):
         self.transport.devices += "\nB device transport_id:6"

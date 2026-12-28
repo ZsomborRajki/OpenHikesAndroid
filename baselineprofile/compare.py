@@ -25,6 +25,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUILDS = ROOT / "build" / "baseline-profile-comparison"
@@ -140,6 +141,46 @@ class Device:
             if self.device_shell(f'[ "$(pm path {package} </dev/null)" = {shlex.quote(path)} ] && pm uninstall {package}') != "Success":
                 sys.exit(f"Could not safely remove {package}.")
 
+    def settings(self):
+        # Match JourneySettings. Mobile data stays untouched, even on multi-SIM phones.
+        reply = self.device_shell(
+            'user=$(am get-current-user) && echo "$user" && settings get global airplane_mode_on && '
+            'settings get global wifi_on && cmd location is-location-enabled --user "$user"')
+        match = re.fullmatch(r"([0-9]+)\n([01])\n([0-3])\n(true|false)", reply)
+        if not match:
+            sys.exit("Could not read airplane mode, Wi-Fi and location.")
+        user, airplane, wifi, location = match.groups()
+        return user, airplane == "1", wifi in ("1", "2"), location
+
+    @contextmanager
+    def preserve_settings(self):
+        before = self.settings()
+        user, airplane, wifi, location = before
+        try:
+            yield
+        finally:
+            # Run after runner cleanup, even on Ctrl-C. Its own finally might
+            # never have run. Only the original device may receive these commands.
+            try:
+                current_user, current_mode, current_wifi, current_location = self.settings()
+                commands = []
+                if current_user != user or current_location != location:
+                    commands.append(f"cmd location set-location-enabled {location} --user {user}")
+                if current_mode != airplane:
+                    commands.append("cmd connectivity airplane-mode " + ("enable" if airplane else "disable"))
+                if current_mode != airplane or current_wifi != wifi:
+                    commands.append("svc wifi " + ("enable" if wifi else "disable"))
+                if commands:
+                    self.device_shell("; ".join(commands))
+                    deadline = time.monotonic() + 15
+                    while self.settings() != before:
+                        if time.monotonic() >= deadline:
+                            sys.exit("Could not restore device settings.")
+            except (SystemExit, KeyboardInterrupt, OSError):
+                print(f"Check {self.serial} manually: user {user}, location {location}, "
+                      f"airplane mode {airplane}, Wi-Fi {wifi}.", file=sys.stderr)
+                raise
+
     def measure(self, apk):
         """One run of both tests on a fresh install of `apk`: every value by metric, or None if it failed."""
         with self.installed(APP, apk):
@@ -182,7 +223,7 @@ def main():
         if not options.no_build:
             build()
         device.require_absent(APP, TESTS)
-        with device.installed(TESTS, ROOT / TESTS_APK):
+        with device.preserve_settings(), device.installed(TESTS, ROOT / TESTS_APK):
             compare(device, options.rounds)
 
 

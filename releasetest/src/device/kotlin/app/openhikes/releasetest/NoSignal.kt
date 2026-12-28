@@ -7,7 +7,7 @@ import androidx.test.uiautomator.UiDevice
 
 /**
  * Takes the device out of signal for a journey, as a hiker in the mountains is: airplane mode, with
- * Wi-Fi and mobile data off too, until [close].
+ * Wi-Fi off and location on, until [close].
  *
  * The minified app keeps no test hooks, so nothing can point it at fake servers. Without a network
  * it runs its real no-signal path instead (the tile sources refuse to fetch, and MapLibre draws the
@@ -19,11 +19,12 @@ import androidx.test.uiautomator.UiDevice
  */
 class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
     private val device = UiDevice.getInstance(instrumentation)
+    private val settings = JourneySettings { device.executeShellCommand(it).trim() }
     private val connectivity = instrumentation.targetContext.getSystemService(ConnectivityManager::class.java)
 
     fun start() {
         // The shell prints a refusal rather than failing the call, so keep what it said.
-        val replies = OFFLINE_COMMANDS.associateWith { command -> device.executeShellCommand(command).trim() }
+        val replies = settings.start()
         val offline = device.wait(Condition<UiDevice, Boolean> { connectivity.activeNetwork == null }, TIMEOUT_MILLIS)
         check(offline == true) {
             val network = connectivity.activeNetwork
@@ -36,17 +37,13 @@ class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
     }
 
     override fun close() {
-        device.executeShellCommand("cmd connectivity airplane-mode disable")
-        device.executeShellCommand("svc wifi enable")
-        device.executeShellCommand("svc data enable")
+        settings.close()
+        check(device.wait(Condition<UiDevice, Boolean> { settings.restored() }, TIMEOUT_MILLIS) == true) {
+            "The device did not restore airplane mode, Wi-Fi and location"
+        }
     }
 
     private companion object {
         const val TIMEOUT_MILLIS = 15_000L
-        val OFFLINE_COMMANDS = listOf(
-            "cmd connectivity airplane-mode enable",
-            "svc wifi disable",
-            "svc data disable"
-        )
     }
 }

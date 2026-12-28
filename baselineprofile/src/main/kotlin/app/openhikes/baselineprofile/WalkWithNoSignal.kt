@@ -22,19 +22,19 @@ class WalkWithNoSignal : ExternalResource() {
     val app = OpenHikesDevice(instrumentation, packageName = APP_PACKAGE)
 
     override fun before() {
-        val grants = DeviceGrants(instrumentation)
-        grants.allowTestPackageToMockLocationAndBindWidgets()
-        grants.grantRuntimePermissions(APP_PACKAGE)
-        app.crashLog.clear()
-        // JUnit runs no after() for a before() that fails, and the radios must come back on.
+        // JUnit runs no after() for a before() that fails.
         runCatching {
+            val grants = DeviceGrants(instrumentation)
+            grants.allowTestPackageToMockLocationAndBindWidgets()
+            grants.grantRuntimePermissions(APP_PACKAGE)
+            app.crashLog.clear()
             noSignal.start()
             gps.start()
         }.onFailure { after() }.getOrThrow()
     }
 
     override fun after() {
-        // The radios come back on even when GPS fails to let go.
+        // The device gets its settings back even when GPS fails to let go.
         noSignal.use { gps.close() }
     }
 
