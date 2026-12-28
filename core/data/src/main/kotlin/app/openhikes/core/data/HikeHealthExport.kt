@@ -243,18 +243,15 @@ internal class HealthConnectHikeExport @Inject constructor(
     }
 
     /**
-     * Takes the hike's records out. The link is forgotten only once every kind of record OpenHikes
-     * writes could be removed: deleting the session leaves its distance or climb behind when that
-     * permission was withdrawn since, so the removal stays owed until the hiker grants it again.
+     * Remove standalone records even when the session itself cannot be removed yet. The route
+     * belongs to the session and has no separate client ID or deletion.
      */
     private suspend fun remove(filing: HealthConnectExportEntity) {
-        val types = writableTypes() ?: return
-        val outcome = if (HealthConnectDataType.EXERCISE in types) {
-            gateway.deleteHikeSession(HikeId(filing.hikeId), types)
-        } else {
-            HealthConnectOutcome.REFUSED
-        }
-        if (outcome == HealthConnectOutcome.DONE && types.containsAll(HealthConnectDataType.entries)) forget(filing)
+        val grants = writableTypes() ?: return
+        val removable = grants.intersect(STANDALONE_RECORDS)
+        if (removable.isEmpty()) return
+        val outcome = gateway.deleteHikeSession(HikeId(filing.hikeId), removable)
+        if (outcome == HealthConnectOutcome.DONE && removable == STANDALONE_RECORDS) forget(filing)
     }
 
     /**
@@ -331,3 +328,5 @@ internal class HealthConnectHikeExport @Inject constructor(
         data class Finished(val session: HikeHealthSession?) : Lookup
     }
 }
+
+private val STANDALONE_RECORDS = HealthConnectDataType.entries.toSet() - HealthConnectDataType.EXERCISE_ROUTE

@@ -122,7 +122,16 @@ class FakeHealthConnectGateway @Inject constructor() : HealthConnectGateway {
         deleteCounter.incrementAndGet()
         val outcome = synchronized(pendingDeleteOutcomes) { pendingDeleteOutcomes.removeFirstOrNull() }
             ?: HealthConnectOutcome.DONE
-        if (outcome == HealthConnectOutcome.DONE) sessionsState.update { it - hikeId }
+        if (outcome == HealthConnectOutcome.DONE) {
+            sessionsState.update { held ->
+                val stored = held[hikeId]
+                when {
+                    stored == null -> held
+                    HealthConnectDataType.EXERCISE in types -> held - hikeId
+                    else -> held + (hikeId to stored.copy(types = stored.types - types))
+                }
+            }
+        }
         return outcome
     }
 

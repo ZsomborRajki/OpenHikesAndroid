@@ -312,6 +312,47 @@ class HikeHealthExportTest {
     }
 
     @Test
+    fun metricsAreRemovedWhileExerciseIsWithheldAndTheSessionGoesWhenAccessReturns() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.grantedTypes = setOf(HealthConnectDataType.DISTANCE, HealthConnectDataType.ELEVATION_GAINED)
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+
+        assertThat(gateway.sessions.value.getValue(HIKE).types)
+            .containsExactly(HealthConnectDataType.EXERCISE, HealthConnectDataType.EXERCISE_ROUTE)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE_ROUTE)
+        export.onAppForegrounded().join()
+        assertThat(gateway.deleteCount).isEqualTo(1)
+
+        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
+        export.onAppForegrounded().join()
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
+    fun aMissingRouteGrantDoesNotKeepACompletedDeletionPending() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet() - HealthConnectDataType.EXERCISE_ROUTE)
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+        assertThat(gateway.deleteCount).isEqualTo(1)
+    }
+
+    @Test
     fun aDeletionWhileAPermissionIsWithdrawnStaysOwedUntilEveryRecordCanGo() = runTest {
         val (repository, export) = createRepository()
         switchOn(grant = HealthConnectDataType.entries.toSet())
