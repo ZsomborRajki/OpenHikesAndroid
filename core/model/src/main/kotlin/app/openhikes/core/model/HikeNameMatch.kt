@@ -4,6 +4,17 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
+ * Compose compatibility forms before casing so Turkish Ｉ and 𝐈 lowercase like I (ı), while
+ * I plus a combining dot becomes İ (i) and I plus an acute becomes Í (í). Only then strip accents.
+ * Search removes nonspacing marks only, while library sorting removes all marks.
+ */
+internal fun foldName(name: String, locale: Locale, marks: Regex): String {
+    if (name.all { it <= '\u007F' }) return name.lowercase(locale)
+    val lowercase = Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase(locale)
+    return marks.replace(Normalizer.normalize(lowercase, Normalizer.Form.NFKD), "")
+}
+
+/**
  * Single source of truth for case-, diacritic-, and width-insensitive trail and place name
  * matching with prefix-first ranking.
  *
@@ -21,14 +32,15 @@ object HikeNameMatch {
     /**
      * Reduces [name] to its case-, diacritic-, and width-folded comparison key.
      *
-     * Locale-aware lowercasing runs before NFKD decomposition so dotted Turkish `'İ'` folds to
-     * `'i'` rather than losing its dot and turning into dotless `'ı'`.
+     * Lowercasing alone leaves sharp S distinct from SS and can give a prefix a final sigma
+     * where the name has a medial one. Fold both after lowercasing to cover capital sharp S
+     * and contextual sigma too.
      */
     fun key(name: String, locale: Locale = Locale.getDefault()): String {
         if (name.isEmpty()) return ""
-        val lowercased = name.lowercase(locale)
-        val normalized = Normalizer.normalize(lowercased, Normalizer.Form.NFKD)
-        return DIACRITICS_REGEX.replace(normalized, "").lowercase(Locale.ROOT)
+        return foldName(name, locale, DIACRITICS_REGEX)
+            .replace("ß", "ss")
+            .replace('ς', 'σ')
     }
 
     /**
