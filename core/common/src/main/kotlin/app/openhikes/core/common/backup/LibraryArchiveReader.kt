@@ -108,6 +108,7 @@ object LibraryArchiveReader {
         private var recordCount = 0
         private var photoCount = 0
         private var totalBytes = 0L
+        private var stagedBytes = 0L
 
         fun run(zip: ZipInputStream): LibraryArchiveReadResult {
             var failure: LibraryBackupFailure? = null
@@ -217,7 +218,7 @@ object LibraryArchiveReader {
             maxBytes: Long,
             onStaged: () -> Unit
         ): LibraryBackupFailure? {
-            val failure = target.outputStream().use { out -> copyBounded(zip, out, maxBytes) }
+            val failure = target.outputStream().use { out -> copyBounded(zip, out, maxBytes, stageOnDisk = true) }
             if (failure == null) onStaged() else target.delete()
             return failure
         }
@@ -227,16 +228,20 @@ object LibraryArchiveReader {
             copyBounded(zip, OutputStream.nullOutputStream(), Long.MAX_VALUE)
 
         /**
-         * Count every decompressed byte against both limits, even when skipped. After the staging
-         * budget runs out, stop writing but check the current entry for a fixed limit violation.
-         * Skipped entries have only the archive-wide limit, so never chase that up to 64 GiB.
+         * All decompressed bytes count toward the archive limit. Only files written to disk
+         * consume staging space. Once that runs out, check the rest of the current record or
+         * photo against the fixed limits without writing any more bytes.
          */
-        private fun copyBounded(zip: ZipInputStream, out: OutputStream, maxBytes: Long): LibraryBackupFailure? {
+        private fun copyBounded(
+            zip: ZipInputStream,
+            out: OutputStream,
+            maxBytes: Long,
+            stageOnDisk: Boolean = false
+        ): LibraryBackupFailure? {
             val archiveLimit = minOf(maxBytes, limits.maxTotalBytes - totalBytes)
-            val allowance = stagingBudgetBytes - totalBytes
-            val hasEntryLimit = maxBytes != Long.MAX_VALUE
+            val allowance = if (stageOnDisk) stagingBudgetBytes - stagedBytes else Long.MAX_VALUE
             var consumed = 0L
-            while (consumed <= allowance || hasEntryLimit) {
+            while (true) {
                 val read = zip.read(buffer)
                 if (read < 0) break
                 consumed += read
@@ -244,7 +249,12 @@ object LibraryArchiveReader {
                 if (consumed <= allowance) out.write(buffer, 0, read)
             }
             totalBytes += consumed
-            return if (consumed > allowance) LibraryBackupFailure.INSUFFICIENT_SPACE else null
+            return if (consumed > allowance) {
+                LibraryBackupFailure.INSUFFICIENT_SPACE
+            } else {
+                if (stageOnDisk) stagedBytes += consumed
+                null
+            }
         }
 
         private fun finish(): LibraryArchiveReadResult {

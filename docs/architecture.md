@@ -317,7 +317,8 @@ in Settings → Backup.
     fresh ids. Each hike commits in its own transaction after its photos are
     written. The archive is staged under `cacheDir` by a bounded single-pass
     reader (`LibraryArchiveReader`). It caps entries, hikes, photos, per-entry
-    bytes, and total decompressed bytes, also capped by free space. Records go
+    bytes, and total decompressed bytes, including skipped entries. Free space
+    limits only the records and photos staged on disk. Records go
     through `LibraryArchiveSanitizer`, which applies GPX import's text, point,
     and coordinate bounds.
   - Nothing keeps the process running for a backup or restore: Android may end

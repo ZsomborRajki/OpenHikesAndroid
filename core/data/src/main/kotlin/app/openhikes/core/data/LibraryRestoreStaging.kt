@@ -43,7 +43,7 @@ internal class LibraryRestoreStaging(
     }
 
     /**
-     * Free space is a ceiling on what a zip may decompress to. The staged files are deleted after
+     * Free space limits the records and photos staged on disk. The staged files are deleted after
      * the restore, so there is no need to ask the system to clear other apps' caches.
      */
     @SuppressLint("UsableSpace")
