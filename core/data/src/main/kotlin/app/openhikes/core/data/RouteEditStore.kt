@@ -433,8 +433,12 @@ private object RouteEditEntityMapper {
     fun decodeRouteChunks(chunks: List<HikeRouteChunkEntity>): List<RouteCoordinate> =
         RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
 
-    fun decodeOriginalChunks(chunks: List<HikeOriginalRouteChunkEntity>): List<RouteCoordinate> =
-        RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
+    // Revert promotes these very rows, so a gap matters even when the remaining bytes decode.
+    fun decodeOriginalChunks(chunks: List<HikeOriginalRouteChunkEntity>): List<RouteCoordinate> = try {
+        RouteBlobCodec.decodeIndexedChunksStrict(chunks.map { it.chunkIndex to it.chunkBlob })
+    } catch (_: IllegalArgumentException) {
+        emptyList()
+    }
 
     fun decodeRawChunks(chunks: List<HikeRawRouteChunkEntity>): List<RouteCoordinate> =
         RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })

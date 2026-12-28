@@ -9,10 +9,12 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeLocalStateEntity
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeExportFormat
@@ -185,6 +187,57 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(shared.file.readText()).isEqualTo(GpxExporter.exportXml(hike))
         assertThat(shared.exceedsGpxImportLimits).isFalse()
         assertThat(repo.prepareShareFile(HikeId("missing"), HikeExportFormat.GPX).isFailure).isTrue()
+    }
+
+    @Test
+    fun damagedRoutesRefuseBothFileFormatsEvenWhenTheDamageHappensAfterThePickerOpens() = runTest {
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(
+            LaunchConfigHolder(LaunchConfig(importedGpxFixtureName = TestFixtures.THUMSEE_LOOP_FAST_NAME)),
+            UnconfinedTestDispatcher(testScheduler),
+            photoFileIo = fileIo
+        )
+        val id = repo.seedFixtureIfConfigured()!!
+        val dao = portableDb.hikeDao()
+        val hike = dao.getHikeById(id.value)!!
+        repo.addPickedPhoto(id, createSizedJpeg(16, 16)).getOrThrow()
+        repo.prepareHikeArchiveFileName(id).getOrThrow()
+        val points = repo.observeHike(id).first()!!.route.take(5)
+        val blob = RouteBlobCodec.encode(points)
+        val chunks = RouteBlobCodec.encodeChunked(points, maxChunkBytes = 32)
+            .mapIndexed { index, bytes -> HikeRouteChunkEntity(id.value, index, bytes) }
+        val damaged = listOf(
+            emptyList(),
+            listOf(HikeRouteChunkEntity(id.value, 0, blob.copyOf(blob.size - 1))),
+            chunks.filter { it.chunkIndex != 1 },
+            chunks.dropLast(1),
+            chunks.map { it.copy(chunkIndex = it.chunkIndex + 1) },
+            listOf(HikeRouteChunkEntity(id.value, 0, RouteBlobCodec.encode(points.dropLast(1))))
+        )
+        val request = "11111111-1111-1111-1111-111111111111"
+        val existing = "content://picked/existing.zip"
+        val original = byteArrayOf(1, 2, 3)
+        fileIo.writtenArchiveByUri[existing] = original
+        for (broken in damaged) {
+            dao.replaceHikeWithRoute(hike.copy(routePointCount = points.size), broken)
+            val attempts = listOf(
+                repo.prepareGpxSave(id, request),
+                repo.prepareHikeArchiveFileName(id),
+                repo.prepareShareFile(id, HikeExportFormat.GPX),
+                repo.prepareShareFile(id, HikeExportFormat.PHOTO_ARCHIVE),
+                repo.exportHikeArchiveToUri(id, existing)
+            )
+            attempts.forEach { assertThat(it.exceptionOrNull()).isInstanceOf(HikeExportReadException::class.java) }
+            assertThat(fileIo.writtenArchiveByUri[existing]).isEqualTo(original)
+        }
+        val empty = "content://picked/empty.zip"
+        assertThat(repo.exportHikeArchiveToUri(id, empty).isFailure).isTrue()
+        assertThat(fileIo.deletedUris).containsExactly(empty)
+
+        dao.replaceHikeWithRoute(hike.copy(routePointCount = 0, distanceMeters = 0.0), emptyList())
+        repo.prepareGpxSave(id, request).getOrThrow()
+        repo.discardPreparedGpxSave(request)
+        repo.prepareHikeArchiveFileName(id).getOrThrow()
     }
 
     @Test

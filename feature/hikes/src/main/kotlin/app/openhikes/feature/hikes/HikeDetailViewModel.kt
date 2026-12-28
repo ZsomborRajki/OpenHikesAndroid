@@ -16,6 +16,7 @@ import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.DriveLibraryChanges
 import app.openhikes.core.data.HikeCommonsPhotoSearch
+import app.openhikes.core.data.HikeExportReadException
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.data.HikeRepository
@@ -758,10 +759,10 @@ class HikeDetailViewModel @AssistedInject constructor(
                     )
                 } else {
                     showActionError(
-                        if (error is HikeArchiveTooLargeException) {
-                            HikeDetailError.ARCHIVE_TOO_LARGE
-                        } else {
-                            HikeDetailError.SHARE_FAILED
+                        when (error) {
+                            is HikeExportReadException -> HikeDetailError.EXPORT_UNREADABLE
+                            is HikeArchiveTooLargeException -> HikeDetailError.ARCHIVE_TOO_LARGE
+                            else -> HikeDetailError.SHARE_FAILED
                         }
                     )
                 }
@@ -894,6 +895,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         } else {
             showActionError(
                 when (error) {
+                    is HikeExportReadException -> HikeDetailError.EXPORT_UNREADABLE
                     is HikeExportSnapshotExpiredException -> HikeDetailError.EXPORT_EXPIRED
                     is HikeArchiveTooLargeException -> HikeDetailError.ARCHIVE_TOO_LARGE
                     else -> HikeDetailError.EXPORT_FAILED

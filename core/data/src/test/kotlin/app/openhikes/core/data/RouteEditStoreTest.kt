@@ -124,6 +124,52 @@ class RouteEditStoreTest {
         assertThat(repo.loadRouteEditSources(hikeId)!!.edit?.original).isNull()
     }
 
+    @Test
+    fun damagedOriginalCannotReplaceTheEditEvenIfItWasIntactWhenTheEditorOpened() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val hikeId = HikeId("damaged-original")
+        val dao = portableDb.hikeDao()
+        val route = sampleWalkThenDriveRoute(1_780_000_000_000L)
+        val length = RouteGeometry.routeLengthMeters(route)
+        seedRecordedHikeWithExtraWalk(repo, hikeId, route, length, dispatcher)
+        val chunks = RouteBlobCodec.encodeChunked(route, maxChunkBytes = 150).mapIndexed { index, blob ->
+            HikeRouteChunkEntity(hikeId.value, index, blob)
+        }
+        dao.updateExistingHikeWithRoute(dao.getHikeById(hikeId.value)!!, chunks)
+        val edited = saveEdit(repo, hikeId, range = 0.0..length * 0.8)
+        val opened = repo.loadRouteEditSources(hikeId)!!
+        assertThat(opened.saved).isEqualTo(route)
+        val hike = dao.getHikeById(hikeId.value)
+        val active = dao.getRouteChunks(hikeId.value)
+        val walks = repo.observeWalks(hikeId).first()
+        val original = dao.getOriginalRouteChunks(hikeId.value)
+        assertThat(original.map { it.chunkIndex }).containsExactly(0, 1, 2).inOrder()
+        val (first, middle, last) = original
+
+        for (damaged in listOf(
+            listOf(first, last),
+            listOf(middle, last),
+            listOf(first, middle.copy(chunkBlob = byteArrayOf(1)), last),
+            // A gap is enough to refuse even when the remaining bytes still decode.
+            listOf(first, middle.copy(chunkIndex = 2), last.copy(chunkIndex = 3))
+        )) {
+            dao.replaceOriginalRouteChunks(hikeId.value, damaged)
+            val sources = repo.loadRouteEditSources(hikeId)!!
+            assertThat(sources.isMissingOriginal).isTrue()
+            assertThat(sources.saved).isEqualTo(edited)
+            assertThat(repo.revertRouteEdit(hikeId, opened.current))
+                .isEqualTo(RouteEditOutcome.Refused(RouteEditRefusal.NO_ORIGINAL))
+            assertThat(dao.getHikeById(hikeId.value)).isEqualTo(hike)
+            assertThat(dao.getRouteChunks(hikeId.value)).isEqualTo(active)
+            assertThat(dao.getOriginalRouteChunks(hikeId.value)).isEqualTo(damaged)
+            assertThat(repo.observeWalks(hikeId).first()).isEqualTo(walks)
+        }
+
+        dao.replaceOriginalRouteChunks(hikeId.value, original)
+        assertThat(repo.revertRouteEdit(hikeId, opened.current)).isEqualTo(RouteEditOutcome.Saved(route))
+    }
+
     private fun sampleWalkThenDriveRoute(startMillis: Long): List<RouteCoordinate> = List(12) { index ->
         RouteCoordinate(
             latitude = 47.71842 + index * 0.0009,

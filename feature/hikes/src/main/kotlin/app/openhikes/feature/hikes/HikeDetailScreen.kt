@@ -707,25 +707,28 @@ private fun LazyListScope.addDetailSecondaryItems(uiState: HikeDetailUiState, ca
 }
 
 @Composable
+private fun HikeDetailError.message(): String = when (this) {
+    HikeDetailError.RENAME_FAILED -> stringResource(R.string.hikes_save_failed_error)
+    HikeDetailError.DELETE_FAILED -> stringResource(R.string.hikes_delete_failed_error)
+    HikeDetailError.EXPORT_UNREADABLE -> stringResource(R.string.shared_hike_unreadable_title)
+    HikeDetailError.EXPORT_FAILED -> stringResource(R.string.hikes_export_failed_error)
+    HikeDetailError.EXPORT_EXPIRED -> stringResource(R.string.hikes_export_expired_error)
+    HikeDetailError.SHARE_FAILED -> stringResource(R.string.hikes_share_failed_error)
+    HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
+    HikeDetailError.KEPT_TILES_DELETE_FAILED ->
+        stringResource(R.string.hike_detail_delete_offline_tiles_failed)
+    HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED ->
+        stringResource(CoreUiR.string.community_photos_retry_failed)
+}
+
+@Composable
 private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Unit) {
-    val error = uiState.actionError
-    val permissionIssue = uiState.walkSession.permissionIssue
-    val errorMessage = when {
-        error == HikeDetailError.RENAME_FAILED -> stringResource(R.string.hikes_save_failed_error)
-        error == HikeDetailError.DELETE_FAILED -> stringResource(R.string.hikes_delete_failed_error)
-        error == HikeDetailError.EXPORT_FAILED -> stringResource(R.string.hikes_export_failed_error)
-        error == HikeDetailError.EXPORT_EXPIRED -> stringResource(R.string.hikes_export_expired_error)
-        error == HikeDetailError.SHARE_FAILED -> stringResource(R.string.hikes_share_failed_error)
-        error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
-        error == HikeDetailError.KEPT_TILES_DELETE_FAILED ->
-            stringResource(R.string.hike_detail_delete_offline_tiles_failed)
-        error == HikeDetailError.COMMUNITY_PHOTOS_RETRY_FAILED ->
-            stringResource(CoreUiR.string.community_photos_retry_failed)
-        permissionIssue == TrailWalkPermissionIssue.LOCATION_DENIED ->
+    val errorMessage = uiState.actionError?.message() ?: when (uiState.walkSession.permissionIssue) {
+        TrailWalkPermissionIssue.LOCATION_DENIED ->
             stringResource(R.string.walk_error_location_denied)
-        permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->
+        TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->
             stringResource(R.string.walk_error_precise_location_required)
-        permissionIssue == TrailWalkPermissionIssue.LOCATION_UNAVAILABLE ->
+        TrailWalkPermissionIssue.LOCATION_UNAVAILABLE ->
             stringResource(R.string.walk_error_location_unavailable)
         else -> null
     }
