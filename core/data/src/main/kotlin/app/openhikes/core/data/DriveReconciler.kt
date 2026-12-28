@@ -27,13 +27,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private const val RECOVERED = "recovered:"
+private const val RESTORED = "restored:"
 
-// Record the origin before the stage is installed. A later edit moves the revision but
+// Record the origin in the insert transaction. A later edit moves the revision but
 // keeps this marker. Never replace a surviving portable history when only local storage failed.
-internal suspend fun HikeRevisionDao.markRecovered(id: String) {
+internal suspend fun HikeRevisionDao.markArchiveImport(id: String, recovering: Boolean) {
     track(id)
     val row = checkNotNull(get(id))
-    if (row.appliedRevision == null) rememberSync(id, RECOVERED + row.revision)
+    if (row.appliedRevision == null) {
+        val origin = if (recovering) RECOVERED else RESTORED
+        rememberSync(id, origin + row.revision)
+    }
 }
 
 internal fun interface DriveReconciler {
@@ -66,12 +70,15 @@ internal class RoomDriveReconciler @Inject constructor(
         val remote = files.list(access).groupBy { it.hikeId }
         val saved = checkpoints.forAccount(connection.account.id).associateBy { it.hikeId }
         val local = revisions.all().associateBy { it.hikeId }
+        val witnessed = revisions.remoteDeletions().filter {
+            Receipts(it.appliedRevision, connection).agreed?.deleted == true
+        }.mapTo(hashSetOf()) { it.hikeId }
         val pass = Pass(connection, access)
         var complete = true
         for (id in local.keys + remote.keys) {
             currentCoroutineContext().ensureActive()
             val entry = Entry(id, local[id], saved[id], remote[id].orEmpty())
-            if (entry.needsSync()) {
+            if (entry.needsSync(witnessed)) {
                 try {
                     pass.sync(entry)
                 } catch (_: DriveHikeBusy) {
@@ -105,10 +112,12 @@ internal class RoomDriveReconciler @Inject constructor(
         val saved: DriveCheckpointEntity?,
         val remote: List<DriveFile>
     ) {
-        fun needsSync(): Boolean = when {
+        fun needsSync(witnessed: Set<String>): Boolean = when {
             saved == null -> remote.isNotEmpty() || local?.deleted == false
             remote.singleOrNull()?.id != saved.fileId -> true
-            local == null -> saved.revision.isNotEmpty()
+            // Older builds saved only the empty checkpoint. Read the deletion once to
+            // establish its portable receipt, checking the hike is still absent at commit.
+            local == null -> saved.revision.isNotEmpty() || id !in witnessed
             // A phone can first encounter a deletion without ever having the hike. Both
             // that checkpoint and a later, untracked restore have an empty token.
             else -> local.revision.isEmpty() || local.revision != saved.revision
@@ -123,9 +132,9 @@ internal class RoomDriveReconciler @Inject constructor(
                 entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
             } else {
                 // Older recoveries could keep a checkpoint without the matching library.
-                // Even an empty token (a phone that saw only the deletion) cannot authorize
-                // an archived copy to advance that checkpoint.
-                history.agreed == null && !history.possiblyEvicted
+                // An empty token alone cannot distinguish an ordinary import after
+                // a deletion from a replacement library containing an older copy.
+                history.agreed == null && !history.possiblyEvicted && !history.restoresDeletion(entry)
             }
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
@@ -335,6 +344,16 @@ internal class RoomDriveReconciler @Inject constructor(
 
         val agreed = entries.firstOrNull { it.matches }
         val possiblyEvicted = agreed == null && entries.size >= MAX_RECEIPTS
+
+        // An ordinary import may precede the first sync after upgrade. Only the exact
+        // deletion this account already saw can stand in for its missing receipt.
+        fun restoresDeletion(entry: Entry): Boolean {
+            val saved = entry.saved ?: return false
+            return saved.revision.isEmpty() &&
+                entry.remote.singleOrNull()?.id == saved.fileId &&
+                entries.any { it.value.startsWith(RESTORED) } &&
+                DriveVersion.decode(saved.versionJson).parts.isEmpty()
+        }
 
         fun needsVerifiedPull(staleCheckpoint: Boolean, remote: Collection<DriveHike>) =
             remote.isNotEmpty() && agreed == null && (staleCheckpoint || recovered != null)

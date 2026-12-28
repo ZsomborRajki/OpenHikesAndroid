@@ -142,7 +142,7 @@ internal class LibraryArchiveImporter(
                     false
                 } else {
                     insert(rows)
-                    if (recovering) database.hikeRevisionDao().markRecovered(hike.id)
+                    database.hikeRevisionDao().markArchiveImport(hike.id, recovering)
                     true
                 }
             }

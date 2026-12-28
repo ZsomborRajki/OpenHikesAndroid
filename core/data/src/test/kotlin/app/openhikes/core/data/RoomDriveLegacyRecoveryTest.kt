@@ -1,6 +1,15 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.backup.LibraryArchiveCodec
+import app.openhikes.core.common.backup.LibraryArchiveLimits
+import app.openhikes.core.common.backup.StagedArchiveHike
+import app.openhikes.core.common.sync.DriveHike
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
+import java.io.File
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -11,6 +20,100 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
+    @Test
+    fun firstSyncAfterUpgradeRemembersAnEarlierDeletionBeforeAnOrdinaryRestore() = runTest {
+        val upgraded = legacyWitness()
+        upgraded.sync()
+        assertThat(upgraded.db.portable.hikeRevisionDao().get("hill")?.appliedRevision).isNotNull()
+        assertThat(upgraded.read()).isNull()
+        files.reads.clear()
+        upgraded.sync()
+        assertThat(files.reads).isEmpty()
+        restoreAndSync(upgraded)
+    }
+
+    @Test
+    fun ordinaryRestoreBeforeFirstSyncAfterUpgradeCanAdvanceAnEarlierDeletion() = runTest {
+        restoreAndSync(legacyWitness())
+    }
+
+    @Test
+    fun anOrdinaryImportThatSkipsAnUnmarkedHikeCannotAuthorizeItsUpload() = runTest {
+        val upgraded = legacyWitness()
+        upgraded.seed()
+        upgraded.hikes.updateCustomName("hill", "Offline")
+        upgraded.places.deleteById("hill", "spring")
+        assertThat(importBackup(upgraded).alreadyPresentCount).isEqualTo(1)
+        repeat(2) { upgraded.expectRetry() }
+        assertThat(upgraded.read()?.customName).isEqualTo("Offline")
+        assertThat(upgraded.places.getById("spring")).isNull()
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun anOrdinaryImportCannotAdvanceANewerDeletionThePhoneNeverSaw() = runTest {
+        val upgraded = legacyWitness()
+        assertThat(importBackup(upgraded).restoredHikeCount).isEqualTo(1)
+        val newer = DriveHike.changed("hill", trail, remote().version, "other")
+        val deletion = DriveHike.changed("hill", null, newer.version, "other")
+        val file = files.records.keys.single()
+        files.records.clear()
+        files.records[file.copy(id = "newer")] = codec.encode(deletion)
+
+        repeat(2) { upgraded.expectRetry() }
+        assertThat(upgraded.read()).isNotNull()
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    private suspend fun TestScope.legacyWitness(): Phone {
+        val original = phone()
+        original.seed()
+        original.sync()
+        original.hikes.deleteHikeById("hill")
+        original.sync()
+        val checkpoint = original.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+        val upgraded = phone()
+        upgraded.db.local.driveCheckpointDao().save(checkpoint.copy(revision = ""))
+        return upgraded
+    }
+
+    private suspend fun TestScope.restoreAndSync(upgraded: Phone) {
+        assertThat(importBackup(upgraded).restoredHikeCount).isEqualTo(1)
+        upgraded.hikes.updateCustomName("hill", "Restored")
+        repeat(2) { upgraded.sync() }
+        assertThat(remote().hike?.customName).isEqualTo("Restored")
+        assertThat(remote().hike).isEqualTo(upgraded.read())
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    private suspend fun TestScope.importBackup(upgraded: Phone): LibraryBackupOutcome.Restored {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (dir, store) = createTestPhotoStore(dispatcher)
+        try {
+            val record = File(dir, "hill.json")
+            record.outputStream().use { LibraryArchiveCodec.encodeHike(trail, it) }
+            val importer = LibraryArchiveImporter(
+                upgraded.db.portable,
+                upgraded.hikes,
+                upgraded.places,
+                upgraded.walks,
+                upgraded.photos,
+                HikeLocalStateRepairer(upgraded.hikes, upgraded.local, dispatcher, dispatcher),
+                store,
+                dispatcher
+            )
+            return importer.restore(
+                listOf(StagedArchiveHike(record, emptyMap())),
+                LibraryArchiveLimits(),
+                EnglishHikeTitleWords
+            ) { _, _ -> }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun aPhoneThatSawOnlyADeletionCannotPublishAnArchivedCopyOverIt() = runTest {
         val (original, deleting) = paired()

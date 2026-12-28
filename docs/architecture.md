@@ -268,7 +268,10 @@ in Settings → Backup.
     also recognizes a checkpoint left by an earlier recovery when the portable
     history is missing, including one for a deletion the phone saw before it
     ever had the hike. A phone seeing such a deletion keeps a portable receipt
-    so an intentional later restore in that library can sync. In a replacement
+    so an intentional later restore in that library can sync. On upgrade, sync
+    fills in that receipt if the hike is still absent. An ordinary backup import
+    marks its new rows separately so even before that first sync they can
+    advance the same deletion file the account already saw. In a replacement
     library an unmarked copy can agree with an exact match only. Sync reads the
     listed files first. A single live version can supply additional walks, places or a
     missing custom name if it preserves every local value and the marker shows

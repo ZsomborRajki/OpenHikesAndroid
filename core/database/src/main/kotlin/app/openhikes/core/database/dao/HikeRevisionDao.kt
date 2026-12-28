@@ -17,6 +17,10 @@ interface HikeRevisionDao {
     )
     suspend fun all(): List<HikeRevisionEntity>
 
+    /** Receipts for remote deletions observed without ever storing the hike. */
+    @Query("SELECT * FROM hike_revisions WHERE deleted = 0 AND hike_id NOT IN (SELECT id FROM hikes)")
+    suspend fun remoteDeletions(): List<HikeRevisionEntity>
+
     @Query("SELECT * FROM hike_revisions WHERE hike_id = :id")
     suspend fun get(id: String): HikeRevisionEntity?
 
