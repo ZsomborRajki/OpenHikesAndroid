@@ -611,6 +611,11 @@ class WatchWalkReceiverTest {
         val other = Transfer(transfer.offer.copy(digest = otherDigest), transfer.bytes)
         assertThat(phone.offer(other)).isEqualTo(WatchWalkAnswer.Next(walk.id, otherDigest, 0))
         assertThat(phone.offer(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        // A restart after the note was repaired no longer has the intent to tell the two apart.
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(inbox.hasStored(walk.id, transfer.offer.digest)).isTrue()
+        assertThat(receiver().offer(other)).isEqualTo(WatchWalkAnswer.Next(walk.id, otherDigest, 0))
+        assertThat(inbox.hasStored(walk.id, otherDigest)).isFalse()
         assertThat(storedHikeCount()).isEqualTo(0)
         assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
     }

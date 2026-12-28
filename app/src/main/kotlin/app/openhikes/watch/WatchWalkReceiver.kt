@@ -218,18 +218,24 @@ class WatchWalkReceiver(
 
     /**
      * A v12 import still waiting for its note can be retried before startup settles it.
-     * Use the intent's full digest when available. Without an intent or note we have only
+     * Use the full digest from an intent or from the note that replaces it. Otherwise we have only
      * the old id, so preserve v12 deduplication for those hikes. Two legacy versions whose
      * first 16 digest characters match are then indistinguishable.
      */
     private suspend fun wasStored(offer: WatchWalkOffer): Boolean? {
         val current = wasStored(hikeIdOf(offer))
         if (current != false) return current
-        val legacy = "${offer.walkId}-${offer.digest.take(LEGACY_DIGEST_CHARACTERS)}"
+        val prefix = offer.digest.take(LEGACY_DIGEST_CHARACTERS)
+        val legacy = "${offer.walkId}-$prefix"
         return when (val migrated = wasStored(HikeId(legacy))) {
             true -> withContext(ioDispatcher) {
                 val intents = inbox.pendingStores().filter { it.hikeId == legacy }
-                intents.isEmpty() || PendingStore(offer.walkId, offer.digest, legacy) in intents
+                if (intents.isNotEmpty()) {
+                    PendingStore(offer.walkId, offer.digest, legacy) in intents
+                } else {
+                    // The exact note was checked first. Any note with this prefix is another version.
+                    inbox.hasStoredWithPrefix(offer.walkId, prefix)?.not()
+                }
             }
             else -> migrated
         }

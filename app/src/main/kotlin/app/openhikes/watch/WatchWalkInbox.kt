@@ -10,6 +10,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,6 +53,15 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
     /** Whether the version of [walkId] whose bytes hash to [digest] is in the library, or was. */
     fun hasStored(walkId: String, digest: String): Boolean = File(File(stored, walkId), digest).isFile
+
+    /** Whether a full note identifies the version behind a short legacy receipt. Null if unreadable. */
+    internal fun hasStoredWithPrefix(walkId: String, prefix: String): Boolean? {
+        val notes = File(stored, walkId)
+        if (Files.notExists(notes.toPath())) return false
+        return notes.listFiles()?.any { note ->
+            note.name.startsWith(prefix) && WatchWalkTransfer.isValidDigest(note.name) && note.isFile
+        }
+    }
 
     /**
      * The library already committed this version. Discard its staged track even when the note
