@@ -1155,8 +1155,8 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     fun walkActiveSeconds(): Double = trailWalkController.activeSeconds()
 
-    fun onConsumeEndedWalk() {
-        trailWalkController.consumeLastEndedWalk()
+    fun onConsumeEndedWalk(walkId: String) {
+        trailWalkController.consumeLastEndedWalk(walkId)
     }
 
     fun onWalkAction(
