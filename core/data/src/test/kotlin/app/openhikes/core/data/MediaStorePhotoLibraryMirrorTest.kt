@@ -14,6 +14,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.SyncFailedException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -58,6 +59,19 @@ class MediaStorePhotoLibraryMirrorTest {
         assertThat(identity).isEqualTo(PhotoAssetIdentity.mediaStoreImage(ContentUris.parseId(TestGallery.ROW)))
         assertThat(PhotoBitmapDecoder.canOpen(picture.readBytes())).isTrue()
         assertThat(gallery.calls).containsExactly("insert, pending 1", "update, pending 0").inOrder()
+    }
+
+    @Test
+    fun aCopyThatPublishesNoRowFailsAndAttemptsCleanup() = runTest {
+        gallery.publishedRows = 0
+
+        val failure = mirror().exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(IOException::class.java)
+        assertThat(PhotoBitmapDecoder.canOpen(picture.readBytes())).isTrue()
+        assertThat(gallery.calls).containsExactly("insert, pending 1", "update, pending 0", "delete").inOrder()
+        assertThat(gallery.deleteUri).isEqualTo(TestGallery.ROW)
+        assertThat(stagedCopies()).isEmpty()
     }
 
     /** As on a full phone, which takes every byte and tells only a sync that it had no room for them. */
@@ -121,6 +135,9 @@ class MediaStorePhotoLibraryMirrorTest {
     internal class TestGallery : ContentProvider() {
         lateinit var picture: File
         val calls = mutableListOf<String>()
+        var publishedRows = 1
+        var deleteUri: Uri? = null
+        var onDelete: () -> Unit = {}
         var onInsert: () -> Unit = {}
 
         override fun onCreate(): Boolean = true
@@ -141,11 +158,13 @@ class MediaStorePhotoLibraryMirrorTest {
             selectionArgs: Array<out String>?
         ): Int {
             calls += "update, ${pending(values)}"
-            return 1
+            return publishedRows
         }
 
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
             calls += "delete"
+            deleteUri = uri
+            onDelete()
             return 1
         }
 

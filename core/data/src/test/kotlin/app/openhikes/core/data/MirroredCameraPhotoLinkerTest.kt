@@ -4,6 +4,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.photos.PhotoAssetIdentity
+import app.openhikes.core.data.MediaStorePhotoLibraryMirrorTest.TestGallery
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
@@ -16,6 +18,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -55,6 +58,37 @@ class MirroredCameraPhotoLinkerTest {
             assertThat(photo.assetLocalIdentifier).isNull()
             assertThat(harness.reopenPhotos(hikeId).keys).containsExactly(photo.id)
             assertThat(harness.hasOriginal(photo)).isTrue()
+        }
+    }
+
+    @Test
+    fun failedPublicationAndCleanupLeaveThePrivateCaptureUnlinked() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        withDelayedMirrorRaceHarness(dispatcher, localDb) { harness ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val gallery =
+                Robolectric.setupContentProvider(TestGallery::class.java, PhotoAssetIdentity.MEDIA_STORE_AUTHORITY)
+            gallery.picture = harness.photosDir.resolve("gallery.jpg")
+            gallery.publishedRows = 0
+            gallery.onDelete = { throw SecurityException("Delete denied") }
+            val mirror = MediaStorePhotoLibraryMirror(context, PhotoStagingManager(context, dispatcher), dispatcher)
+            val db = harness.openDb()
+            val repo = harness.createRepo(db, mirror)
+            val hikeId = harness.importFixtureHike(repo)
+
+            val jpeg = SeededPhotoGenerator.generateJpeg(25)
+            val photo = try {
+                repo.addCameraPhoto(hikeId, jpeg, saveToSystemLibrary = true).getOrThrow()
+            } finally {
+                db.close()
+            }
+
+            assertThat(gallery.deleteUri).isEqualTo(TestGallery.ROW)
+            assertThat(photo.assetLocalIdentifier).isNull()
+            val persisted = harness.reopenPhotos(hikeId).getValue(photo.id)
+            assertThat(persisted.assetLocalIdentifier).isNull()
+            val original = harness.photosDir.resolve(persisted.fileName)
+            assertThat(PhotoBitmapDecoder.canOpen(original.readBytes())).isTrue()
         }
     }
 
