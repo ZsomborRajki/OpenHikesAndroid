@@ -245,7 +245,11 @@ interface TrailWalkController {
     /** Selects a detail whose line is not yet available. Only [attachForegroundHike] enables preview. */
     fun selectForegroundHike(hikeId: HikeId)
 
-    fun attachForegroundHike(hike: Hike, profile: RouteProfile)
+    /**
+     * [generation] is the library generation from before the detail began reading [hike].
+     * Back replays that value with the profile. An untagged copy needs verification after a restore.
+     */
+    fun attachForegroundHike(hike: Hike, profile: RouteProfile, generation: Long? = null)
 
     /** The trail whose screen was opened last; kept when the screen closes, cleared when it is deleted. */
     val openedTrail: StateFlow<OpenedTrail?>

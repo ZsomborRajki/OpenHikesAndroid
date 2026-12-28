@@ -134,6 +134,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -273,17 +274,35 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     // ControlSaves owns the single cold read and restarts it after a successful Follow save.
     // Only the other consumers get replay, so an old snapshot can never confirm a new save.
-    private val hikeFlow = MutableSharedFlow<Hike?>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val snapshots =
+        MutableSharedFlow<DetailSnapshot?>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val hikeFlow = snapshots.map { it?.hike }
+
+    // One observer at a time. If a deleted ID returns during this collection, restart it
+    // once for the new row. Even a buffered Room emission can belong to the previous one.
+    private fun observeSnapshots() = flow {
+        do {
+            val generation = hikeRepository.hikeGeneration(hikeId)
+            var restored = false
+            hikeRepository.observeHike(hikeId)
+                .takeWhile {
+                    val current = hikeRepository.hikeGeneration(hikeId)
+                    restored = current != null && current != generation
+                    !restored
+                }
+                .collect { hike -> emit(hike?.let { DetailSnapshot(it, generation) }) }
+        } while (restored)
+    }
 
     // Check snapshot identity in constant time on Main, including when Back replays a prepared line.
-    private fun isCurrent(prepared: PreparedHike?): Boolean = prepared?.hike === hikeFlow.replayCache.lastOrNull()
+    private fun isCurrent(prepared: PreparedHike?): Boolean = prepared?.snapshot === snapshots.replayCache.lastOrNull()
 
     // Keep the hike and its profile together. An edit must never attach the new line with the
     // old profile, even if Back reveals this screen while the line is being measured.
     private val preparedHikeFlow = flow {
         var previous: PreparedHike? = null
-        hikeFlow.collect { hike ->
-            previous = hike?.let { prepareHike(it, previous) }
+        snapshots.collect { snapshot ->
+            previous = snapshot?.let { prepareHike(it, previous) }
             emit(previous)
         }
     }.flowOn(defaultDispatcher)
@@ -304,7 +323,11 @@ class HikeDetailViewModel @AssistedInject constructor(
             // Back can reveal this entry after an edit was read but before its profile is ready.
             val prepared = preparedHikeFlow.replayCache.lastOrNull()
             if (prepared != null && isCurrent(prepared)) {
-                trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile)
+                trailWalkController.attachForegroundHike(
+                    prepared.hike,
+                    prepared.data.profile,
+                    prepared.snapshot.generation
+                )
             } else {
                 trailWalkController.selectForegroundHike(hikeId)
             }
@@ -312,12 +335,13 @@ class HikeDetailViewModel @AssistedInject constructor(
         release = { trailWalkController.detachForegroundHike(hikeId) }
     )
 
-    private fun prepareHike(hike: Hike, previous: PreparedHike?): PreparedHike {
+    private fun prepareHike(snapshot: DetailSnapshot, previous: PreparedHike?): PreparedHike {
+        val hike = snapshot.hike
         val route = hike.route
         val distanceMeters = hike.distanceMeters
         val sameLine = previous?.takeIf { it.hike.route == route }
         if (sameLine != null && sameLine.hike.distanceMeters == distanceMeters) {
-            return PreparedHike(hike, sameLine.data)
+            return PreparedHike(snapshot, sameLine.data)
         }
         val statistics = HikeRouteStatistics.from(distanceMeters, route)
         val segments = RouteSegments.segments(route, distanceMeters)
@@ -329,7 +353,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             routeRevision = TrailWalkRecord.routeRevision(route),
             elevationRevision = RouteElevationRevision.of(route)
         )
-        return PreparedHike(hike, data)
+        return PreparedHike(snapshot, data)
     }
 
     /**
@@ -1305,7 +1329,7 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
-            val follow = hikeRepository.observeHike(hikeId)
+            val follow = observeSnapshots()
                 .retryWhen { cause, _ ->
                     // Keep the last snapshot while storage recovers. Only a successful null read means deletion.
                     when (cause) {
@@ -1317,8 +1341,8 @@ class HikeDetailViewModel @AssistedInject constructor(
                     }
                     true
                 }
-                .onEach(hikeFlow::emit)
-                .mapNotNull { it?.autoFollowEnabled }
+                .onEach(snapshots::emit)
+                .mapNotNull { it?.hike?.autoFollowEnabled }
                 .distinctUntilChanged()
             controlSaves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
         }
@@ -1523,7 +1547,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun fitBounds(bounds: GeoBoundingBox) =
         MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
 
-    private class PreparedHike(val hike: Hike, val data: PreparedDetailData)
+    private class DetailSnapshot(val hike: Hike, val generation: Long?)
+
+    private class PreparedHike(val snapshot: DetailSnapshot, val data: PreparedDetailData) {
+        val hike: Hike get() = snapshot.hike
+    }
 
     private data class PreparedDetailData(
         val profile: RouteProfile,

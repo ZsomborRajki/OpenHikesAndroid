@@ -69,6 +69,7 @@ class HikeDetailForegroundTest {
     private val repo = FakeHikeRepository(listOf(first, second))
     private val walk = FakeTrailWalkController()
     private var foreground: Hike? = null
+    private var foregroundGeneration: Long? = null
     private var profile: RouteProfile? = null
     private val attachments = mutableListOf<HikeId>()
     private var selected: HikeId? = null
@@ -79,7 +80,8 @@ class HikeDetailForegroundTest {
             profile = null
         }
 
-        override fun attachForegroundHike(hike: Hike, profile: RouteProfile) {
+        override fun attachForegroundHike(hike: Hike, profile: RouteProfile, generation: Long?) {
+            foregroundGeneration = generation
             assertThat(profile.coordinates).isEqualTo(hike.route.map { it.coordinate })
             selected = hike.id
             attachments += hike.id
@@ -94,6 +96,35 @@ class HikeDetailForegroundTest {
                 profile = null
             }
         }
+    }
+
+    @Test
+    fun backKeepsTheGenerationThatSuppliedTheProfileUntilTheNewRowIsRead() = runTest {
+        var generation = 1L
+        var subscriptions = 0
+        val counted = object : HikeRepository by repo {
+            override fun hikeGeneration(hikeId: HikeId) = generation
+            override fun observeHike(hikeId: HikeId) = repo.observeHike(hikeId).onStart { subscriptions++ }
+        }
+        coordinator.syncBackStack(listOf(firstKey))
+        val lower = ViewModelStore().apply { put("detail", createViewModel(first, counted)) }
+        advanceUntilIdle()
+        val original = checkNotNull(profile)
+        coordinator.syncBackStack(listOf(firstKey, secondKey))
+        val upper = open(second)
+        advanceUntilIdle()
+        generation++
+        coordinator.syncBackStack(listOf(firstKey))
+        advanceUntilIdle()
+        assertThat(foregroundGeneration).isEqualTo(1L)
+        assertThat(subscriptions).isEqualTo(1)
+        repo.restoreHikeForTest(first.copy(customName = "Restored"))
+        advanceUntilIdle()
+        assertThat(foregroundGeneration).isEqualTo(2L)
+        assertThat(profile).isSameInstanceAs(original)
+        assertThat(subscriptions).isEqualTo(2)
+        upper.clear()
+        lower.clear()
     }
 
     @Test
