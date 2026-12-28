@@ -38,6 +38,63 @@ class ForegroundHikeChangeTest {
     private val library = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike))
 
     @Test
+    fun selectingAnotherTrailWithdrawsAnAutomaticDepartureDuringItsFirstWrite() = inDetail { app, _ ->
+        val gate = CompletableDeferred<Unit>()
+        library.nextPersistGate = gate
+        for (index in 0..3) emitPoint(app, index)
+        assertThat(library.nextPersistGate).isNull()
+        app.walk.selectForegroundHike(HikeId("other"))
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        assertThat(library.openWalk(hike.id)).isNull()
+    }
+
+    @Test
+    fun aSelectionDuringAManualStartDoesNotInterruptThatWalk() = inDetail { app, _ ->
+        val gate = CompletableDeferred<Unit>()
+        library.nextPersistGate = gate
+        val start = async { app.walk.startByHand(hike.id) }
+        runCurrent()
+        assertThat(library.nextPersistGate).isNull()
+        app.walk.selectForegroundHike(HikeId("other"))
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(start.await()).isTrue()
+        assertThat(app.walk.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+        assertThat(app.walk.pause()).isTrue()
+    }
+
+    @Test
+    fun aFixOvertakingTheSelectionJobUsesTheQueuedSelection() = inDetail { app, busy ->
+        for (index in 0..2) emitPoint(app, index)
+        busy.isHolding = true
+        app.walk.selectForegroundHike(HikeId("other"))
+        busy.isHolding = false
+        emitPoint(app, 3)
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        assertThat(app.walk.progressState.value.followMarkerDistanceMeters).isNull()
+        busy.release()
+    }
+
+    @Test
+    fun aFailedVerificationRemainsUncertainAfterClosingUntilAnotherEdit() = inDetail { app, _ ->
+        val edited = hike.copy(route = hike.route.reversed())
+        app.walk.onHikeRouteChanged(hike.id, hike.route)
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        app.walk.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        runCurrent()
+        app.walk.detachForegroundHike(hike.id)
+        app.walk.onAppBackgrounded()
+        runCurrent()
+        assertThat(app.walk.confirmArrival(hike)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        library.replaceHikes(listOf(edited))
+        app.walk.onHikeRouteChanged(hike.id, edited.route)
+        assertThat(app.walk.confirmArrival(hike)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(app.walk.confirmArrival(edited)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
     fun updatingPhotosKeepsTheVisitMarkerAndActiveWalk() = inDetail { app, _ ->
         val controller = app.walk
         assertThat(controller.startByHand(hike.id)).isTrue()

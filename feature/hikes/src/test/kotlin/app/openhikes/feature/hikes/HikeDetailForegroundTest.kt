@@ -71,20 +71,88 @@ class HikeDetailForegroundTest {
     private var foreground: Hike? = null
     private var profile: RouteProfile? = null
     private val attachments = mutableListOf<HikeId>()
+    private var selected: HikeId? = null
     private val controller = object : TrailWalkController by walk {
+        override fun selectForegroundHike(hikeId: HikeId) {
+            selected = hikeId
+            foreground = null
+            profile = null
+        }
+
         override fun attachForegroundHike(hike: Hike, profile: RouteProfile) {
             assertThat(profile.coordinates).isEqualTo(hike.route.map { it.coordinate })
+            selected = hike.id
             attachments += hike.id
             foreground = hike
             this@HikeDetailForegroundTest.profile = profile
         }
 
         override fun detachForegroundHike(hikeId: HikeId) {
+            if (selected == hikeId) selected = null
             if (foreground?.id == hikeId) {
                 foreground = null
                 profile = null
             }
         }
+    }
+
+    @Test
+    fun aShortcutSelectsItsTrailBeforeTheFirstProfileAndBackRestoresTheEarlierSelectionImmediately() = runTest {
+        coordinator.syncBackStack(listOf(firstKey))
+        val lower = open(first)
+        advanceUntilIdle()
+        preparation.hold = true
+        coordinator.syncBackStack(listOf(firstKey, secondKey))
+        val upper = open(second)
+        assertThat(selected).isEqualTo(second.id)
+        advanceUntilIdle()
+        assertThat(selected).isEqualTo(second.id)
+        assertThat(foreground).isNull()
+        coordinator.syncBackStack(listOf(firstKey))
+        assertThat(selected).isEqualTo(first.id)
+        preparation.release()
+        advanceUntilIdle()
+        upper.clear()
+        assertThat(selected).isEqualTo(first.id)
+        assertThat(foreground).isEqualTo(first)
+        lower.clear()
+        assertThat(selected).isNull()
+    }
+
+    @Test
+    fun aClosingDetailCannotReplaceOrReleaseTheNextEntryForTheSameHike() = runTest {
+        coordinator.syncBackStack(listOf(firstKey))
+        val earlier = open(first)
+        advanceUntilIdle()
+        coordinator.syncBackStack(emptyList())
+        coordinator.syncBackStack(listOf(firstKey))
+        preparation.hold = true
+        val reopened = open(first)
+        advanceUntilIdle()
+        assertThat(selected).isEqualTo(first.id)
+        assertThat(foreground).isNull()
+        attachments.clear()
+        repo.replaceRouteForTest(first.id, first.route.reversed())
+        advanceUntilIdle()
+        preparation.release()
+        advanceUntilIdle()
+        assertThat(attachments).containsExactly(first.id)
+        walk.setProgress(
+            TrailWalkProgressState(
+                followMarkerHikeId = first.id,
+                followMarkerRouteRevision = TrailWalkRecord.routeRevision(first.route.reversed()),
+                followMarkerDistanceMeters = 55.0
+            )
+        )
+        advanceUntilIdle()
+        val pin = checkNotNull(highlight.highlight.value)
+        earlier.clear()
+        advanceUntilIdle()
+        assertThat(highlight.highlight.value).isEqualTo(pin)
+        assertThat(selected).isEqualTo(first.id)
+        assertThat(foreground?.route).isEqualTo(first.route.reversed())
+        reopened.clear()
+        assertThat(selected).isNull()
     }
 
     @Test

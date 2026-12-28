@@ -242,6 +242,9 @@ interface TrailWalkController {
      */
     suspend fun restoreAtLaunch()
 
+    /** Selects a detail whose line is not yet available. Only [attachForegroundHike] enables preview. */
+    fun selectForegroundHike(hikeId: HikeId)
+
     fun attachForegroundHike(hike: Hike, profile: RouteProfile)
 
     /** The trail whose screen was opened last; kept when the screen closes, cleared when it is deleted. */

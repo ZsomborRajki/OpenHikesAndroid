@@ -1,0 +1,142 @@
+package app.openhikes.core.location
+
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.testing.TestFixtures
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+internal class TrailSelectionTest : BackgroundTrailFixture() {
+    @Test
+    fun anotherDetailStillLoadingRejectsAnAlreadyReadArrival() = runTest {
+        val controller = deliverAfterSelection {
+            onAppForegrounded()
+            selectForegroundHike(HikeId("other"))
+            detachForegroundHike(hike.id)
+        }
+        val other = hike.copy(id = HikeId("other"), route = hike.route.reversed())
+        controller.attachForegroundHike(other, RouteProfile.from(other.route))
+        assertThat(controller.confirmArrival(other)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
+    fun theSameDetailStillLoadingNeedsAConfirmedLine() = runTest {
+        val controller = deliverAfterSelection {
+            onAppForegrounded()
+            selectForegroundHike(hike.id)
+        }
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
+    fun anEditRejectsTheEarlierLineAfterClosingTheDetail() = runTest {
+        val edited = hike.copy(route = hike.route.reversed())
+        val controller = deliverAfterSelection {
+            onAppForegrounded()
+            attachForegroundHike(hike, profile)
+            hikeRepository.replaceHikes(listOf(edited))
+            onHikeRouteChanged(hike.id, edited.route)
+            detachForegroundHike(hike.id)
+        }
+        assertThat(controller.confirmArrival(edited)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
+    fun anEditRejectsTheEarlierLineAfterPressingHome() = runTest {
+        val edited = hike.copy(route = hike.route.reversed())
+        val controller = deliverAfterSelection {
+            onAppForegrounded()
+            attachForegroundHike(hike, profile)
+            hikeRepository.replaceHikes(listOf(edited))
+            onHikeRouteChanged(hike.id, edited.route)
+            onAppBackgrounded()
+        }
+        assertThat(controller.confirmArrival(edited)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
+    fun openingAnotherDetailEndsAnExistingArrivalBeforeItsProfileIsReady() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        controller.onAppForegrounded()
+        controller.selectForegroundHike(HikeId("other"))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        controller.detachForegroundHike(HikeId("other"))
+        assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+    }
+
+    @Test
+    fun aSelectionWhileAndroidStartsTheServiceDoesNotSpendTheEarlierArrival() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        val reply = CompletableDeferred<Unit>()
+        serviceBridge.onEnsureStarted = { reply.await() }
+        val delivery = async { tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3])) }
+        runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        controller.selectForegroundHike(HikeId("other"))
+        reply.complete(Unit)
+        delivery.await()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(store.stored?.seenAway).isTrue()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aHiddenDetailOnlyConflictsWithAnArrivalWhenItReturnsToTheScreen() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        controller.selectForegroundHike(HikeId("other"))
+        controller.onAppBackgrounded()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        controller.onAppForegrounded()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+    }
+
+    @Test
+    fun aSelectionDuringTheFirstArrivalCheckpointPreventsTheWalk() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val gate = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = gate
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+        controller.onAppForegrounded()
+        controller.selectForegroundHike(HikeId("other"))
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+    }
+
+    private suspend fun TestScope.deliverAfterSelection(
+        select: DefaultTrailWalkController.() -> Unit
+    ): DefaultTrailWalkController {
+        val (controller, tracker) = createArmedTracker()
+        val gate = CompletableDeferred<Unit>()
+        hikeRepository.nextHikeReadGate = gate
+        val delivery = async { tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3])) }
+        runCurrent()
+        assertThat(hikeRepository.nextHikeReadGate).isNull()
+        controller.select()
+        runCurrent()
+        gate.complete(Unit)
+        delivery.await()
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+        return controller
+    }
+}

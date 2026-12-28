@@ -132,6 +132,7 @@ internal class SyncWalkStub(
 ) : TrailWalkController {
     override fun activeSeconds(): Double = 600.0
     override suspend fun restoreAtLaunch() = Unit
+    override fun selectForegroundHike(hikeId: HikeId) = Unit
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
     override fun detachForegroundHike(hikeId: HikeId) = Unit
     override suspend fun startByHand(hikeId: HikeId): Boolean = false

@@ -46,6 +46,7 @@ import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.RouteShadingState
+import app.openhikes.core.map.TrailFollowClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -300,6 +301,19 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
         }
         .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+
+    private val trailFollow = TrailFollowClaim(
+        publish = {
+            // Back can reveal this entry after an edit was read but before its profile is ready.
+            val prepared = preparedHikeFlow.replayCache.lastOrNull()
+            if (prepared != null && isCurrent(prepared)) {
+                trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile)
+            } else {
+                trailWalkController.selectForegroundHike(hikeId)
+            }
+        },
+        release = { trailWalkController.detachForegroundHike(hikeId) }
+    )
 
     private fun prepareHike(hike: Hike, previous: PreparedHike?): PreparedHike {
         val route = hike.route
@@ -605,7 +619,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 routeKey = routeKey,
                 depth = INITIAL_CLAIM_DEPTH,
                 selectedHikeId = hikeId,
-                offersTrailFollow = true
+                trailFollow = trailFollow
             )
         )
         // The map takes a long press as soon as the screen is there; the pins follow once the
@@ -633,17 +647,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            val foreground = mapClaimCoordinator.foregroundTrailKey
-            combine(preparedHikeFlow, foreground) { prepared, key ->
-                prepared.takeIf { key == routeKey }
-            }.distinctUntilChanged().collect { prepared ->
-                // Back can reveal this entry after an edit was read but before its profile is ready.
-                if (prepared != null && foreground.value == routeKey && isCurrent(prepared)) {
-                    trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile)
-                } else {
-                    trailWalkController.detachForegroundHike(hikeId)
-                }
-            }
+            preparedHikeFlow.collect { mapClaimCoordinator.refreshTrail(trailFollow) }
         }
         viewModelScope.launch {
             combine(
@@ -710,12 +714,11 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         onCancelRename()
-        trailWalkController.detachForegroundHike(hikeId)
-        routeHighlightState.clearIfHike(hikeId)
+        pin.clear()
         trailPlacesOverlayState.clearClaim(routeKey)
         trailPhotosOverlayState.clearClaim(routeKey)
         photoCaptureController.releaseSubject(routeKey)
-        mapClaimCoordinator.releaseClaim(routeKey)
+        mapClaimCoordinator.releaseClaim(routeKey, trailFollow)
         onGpxLimitPromptChoice(confirmed = false)
     }
 
@@ -1375,7 +1378,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         scrubDistanceState.value = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
         followPinRevision = null
         showsPin = true
-        val ownsMap = mapClaimCoordinator.activeClaim.value?.routeKey == routeKey
+        val ownsMap = mapClaimCoordinator.activeClaim.value?.trailFollow === trailFollow
         val highlight = pinUnderTracker() ?: return
         if (ownsMap) pin.move(highlight) else pin.follow(highlight)
     }
@@ -1387,7 +1390,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeMapOwnership() {
         viewModelScope.launch {
             mapClaimCoordinator.activeClaim
-                .map { it?.routeKey == routeKey }
+                .map { it?.trailFollow === trailFollow }
                 .distinctUntilChanged()
                 .collect { ownsMap -> if (ownsMap) placePin() }
         }

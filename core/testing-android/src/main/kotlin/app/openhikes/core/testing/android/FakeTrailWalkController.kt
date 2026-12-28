@@ -166,6 +166,7 @@ class FakeTrailWalkController(
         sessionRestoredAtLaunch = null
     }
 
+    override fun selectForegroundHike(hikeId: HikeId) = Unit
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
 
     override fun detachForegroundHike(hikeId: HikeId) = Unit

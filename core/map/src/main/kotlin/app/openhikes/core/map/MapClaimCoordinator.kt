@@ -30,8 +30,14 @@ data class MapClaim(
     val countryOutlines: List<MapCountryOutline>? = null,
     val placeMarker: MapPlaceMarker? = null,
     val previewRoute: MapRouteOverlay? = null,
-    val offersTrailFollow: Boolean = false
+    val trailFollow: TrailFollowClaim? = null
 )
+
+/**
+ * The deepest detail supplies its trail even under a photo, editor or recording. These callbacks
+ * only enqueue work. A handover publishes the new selection directly, with no intervening release.
+ */
+class TrailFollowClaim(val publish: () -> Unit, val release: () -> Unit)
 
 /**
  * Arbitrates map camera, route selection, country outlines, tap delivery, and overlay ownership
@@ -44,14 +50,12 @@ class MapClaimCoordinator @Inject constructor() {
     private val tapIdGenerator = AtomicLong(0L)
     private val claimsByRoute = LinkedHashMap<Any, MapClaim>()
     private val lastKnownDepthByKey = HashMap<Any, Int>()
-    private val foregroundTrailKeyState = MutableStateFlow<Any?>(null)
+    private var foregroundTrail: TrailFollowClaim? = null
     private val activeClaimState = MutableStateFlow<MapClaim?>(null)
     private val pendingCameraCommandState = MutableStateFlow<MapCameraCommand?>(null)
     private val pendingMapTapState = MutableStateFlow<MapTapEvent?>(null)
     private var cameraHeldFor: Any? = null
 
-    /** The deepest hike detail keeps supplying the follow marker under a photo, editor or recording. */
-    val foregroundTrailKey: StateFlow<Any?> = foregroundTrailKeyState.asStateFlow()
     val activeClaim: StateFlow<MapClaim?> = activeClaimState.asStateFlow()
     val pendingCameraCommand: StateFlow<MapCameraCommand?> = pendingCameraCommandState.asStateFlow()
     val pendingMapTap: StateFlow<MapTapEvent?> = pendingMapTapState.asStateFlow()
@@ -83,8 +87,16 @@ class MapClaimCoordinator @Inject constructor() {
         }
     }
 
-    fun releaseClaim(routeKey: Any) {
+    /** A late profile or release belongs only to its own entry, even after reopening the same ID. */
+    fun refreshTrail(claim: TrailFollowClaim) {
         synchronized(lock) {
+            if (foregroundTrail === claim) claim.publish()
+        }
+    }
+
+    fun releaseClaim(routeKey: Any, trailFollow: TrailFollowClaim? = null) {
+        synchronized(lock) {
+            if (trailFollow != null && claimsByRoute[routeKey]?.trailFollow !== trailFollow) return
             if (claimsByRoute.remove(routeKey) != null) {
                 recomputeLocked()
             }
@@ -186,7 +198,7 @@ class MapClaimCoordinator @Inject constructor() {
         var winner: MapClaim? = null
         var trail: MapClaim? = null
         for (claim in claimsByRoute.values) {
-            if (claim.offersTrailFollow && (trail == null || claim.depth >= trail.depth)) {
+            if (claim.trailFollow != null && (trail == null || claim.depth >= trail.depth)) {
                 trail = claim
             }
             val current = winner
@@ -194,7 +206,14 @@ class MapClaimCoordinator @Inject constructor() {
                 winner = claim
             }
         }
-        foregroundTrailKeyState.value = trail?.routeKey
+        // Publish in the same turn as the map change. A flow collector can run after a queued
+        // location delivery, or skip a short-lived selection entirely.
+        val previous = foregroundTrail
+        val next = trail?.trailFollow
+        if (previous !== next) {
+            foregroundTrail = next
+            if (next != null) next.publish() else previous?.release()
+        }
         activeClaimState.value = winner
     }
 
