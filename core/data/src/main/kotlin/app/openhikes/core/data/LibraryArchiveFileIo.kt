@@ -30,10 +30,17 @@ interface LibraryArchiveFileIo {
     /**
      * Opens [uriString] for writing from the start and hands the stream to [block]. Returns once what
      * was written is stored, as far as the provider lets the app find out; what a [block] that throws
-     * has written is not stored first. A [DocumentStillOpenException] means that the document must not
-     * be deleted.
+     * has written is not stored first. A [DocumentStillOpenException] or [UnverifiedDocumentException]
+     * means the document must not be deleted. Only a document [listedEmpty] by [describe] may be
+     * opened without truncation. [onCleanupAllowed] permits deletion only for a failed truncating
+     * write. A cached read can still match a plain write after the URI has changed hands.
      */
-    suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T
+    suspend fun <T> write(
+        uriString: String,
+        listedEmpty: Boolean = false,
+        onCleanupAllowed: (Boolean) -> Unit = {},
+        block: suspend (OutputStream) -> T
+    ): T
 
     /** Opens [uriString] for reading and hands the stream to [block]. */
     suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T
@@ -46,13 +53,6 @@ interface LibraryArchiveFileIo {
 
     /** Removes the document at [uriString], best effort; used to drop a backup that failed half-way. */
     suspend fun delete(uriString: String)
-
-    /**
-     * Removes the document at [uriString] only while it holds no bytes: the empty file the save
-     * picker created for a backup refused before writing began. A file the hiker chose to replace
-     * still has its old contents and is kept, as is one that an earlier write still holds open.
-     */
-    suspend fun deleteIfEmpty(uriString: String)
 }
 
 internal class AndroidLibraryArchiveFileIo @Inject constructor(
@@ -60,8 +60,12 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val documents: ExportDocumentWriter
 ) : LibraryArchiveFileIo {
-    override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T =
-        documents.replace(uriString, orWithoutTruncating = true, block)
+    override suspend fun <T> write(
+        uriString: String,
+        listedEmpty: Boolean,
+        onCleanupAllowed: (Boolean) -> Unit,
+        block: suspend (OutputStream) -> T
+    ): T = documents.replace(uriString, listedEmpty, onCleanupAllowed, block)
 
     override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T = withContext(ioDispatcher) {
         val document = askProvider { context.contentResolver.openInputStream(uriString.toUri()) }
@@ -87,6 +91,4 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     }
 
     override suspend fun delete(uriString: String) = documents.delete(uriString)
-
-    override suspend fun deleteIfEmpty(uriString: String) = documents.deleteIfEmpty(uriString)
 }

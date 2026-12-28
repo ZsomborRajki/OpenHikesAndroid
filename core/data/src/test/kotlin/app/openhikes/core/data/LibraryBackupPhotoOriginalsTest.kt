@@ -38,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -228,6 +229,37 @@ class LibraryBackupPhotoOriginalsTest {
             )
         )
         assertThat(backedUp.photosLeftOut).isEqualTo(3)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aJpegSignatureAloneCountsAsInvalidAndRestoresOnlyThePhotoMetadata() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newPhone(dispatcher)
+        val hikeId = importFixture(source.repository, TestFixtures.thumseeLoopFastGpxBytes(), "Trail.gpx")
+        val photo = source.addPickedPhoto(hikeId, seed = 1)
+        val original = checkNotNull(source.photoStore.originalFile(photo))
+        val signature = original.readBytes().copyOf(3)
+        assertThat(PhotoBitmapDecoder.canOpen(signature)).isFalse()
+        original.writeBytes(signature)
+        assertThat(source.backup.backUp(BACKUP_URI)).isEqualTo(
+            LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 1)
+        )
+
+        val fresh = newPhone(dispatcher)
+        assertThat(fresh.backup.restore(BACKUP_URI)).isEqualTo(
+            LibraryBackupOutcome.Restored(
+                restoredHikeCount = 1,
+                alreadyPresentCount = 0,
+                unreadableCount = 0,
+                missingPhotoCount = 0,
+                invalidPhotoCount = 1
+            )
+        )
+        val restored = fresh.db.hikePhotoDao().getByHikeId(hikeId.value).single().toDomain()
+        assertThat(restored.id).isEqualTo(photo.id)
+        assertThat(restored.isPlaceOnly).isFalse()
+        assertThat(fresh.photoStore.hasOriginalFile(restored)).isFalse()
     }
 
     @Test

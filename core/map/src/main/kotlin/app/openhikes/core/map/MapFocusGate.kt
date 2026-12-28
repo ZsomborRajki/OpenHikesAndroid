@@ -100,6 +100,13 @@ class MapFocusGate @Inject constructor() {
         advance()
     }
 
+    /** Check whether the hiker moved on while a request was being validated, without taking focus. */
+    @Synchronized
+    fun currentRevision(): Long {
+        askShell()
+        return revisionState.value
+    }
+
     /**
      * Records a new choice of the hiker's that wants the map once it is ready, made with [underWay]
      * recording or walking.

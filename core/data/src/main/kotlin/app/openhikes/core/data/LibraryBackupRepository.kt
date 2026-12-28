@@ -111,7 +111,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     hikePhotoDao: HikePhotoDao,
     hikeLocalStateDao: HikeLocalStateDao,
     photoStore: HikePhotoStore,
-    private val fileIo: LibraryArchiveFileIo,
+    fileIo: LibraryArchiveFileIo,
     private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -171,7 +171,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
 
     /**
      * Backup and restore run only on a library this launch opened on disk. On temporary storage
-     * neither touches the library or the document beyond the empty file the save dialog made: a
+     * neither touches the library or the document chosen in the save dialog. A
      * backup of the stand-in written over a backup the hiker picked to replace would lose the real
      * one, and a restore keeps the archive's photo IDs, which name the very files the kept
      * library's photos are in, for a failed or deleted hike to take with it.
@@ -184,7 +184,6 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         if (libraryStorage.isDurable()) {
             journal.interruption() ?: backUp(uriString)
         } else {
-            withContext(NonCancellable) { fileIo.deleteIfEmpty(uriString) }
             libraryUnavailable(LibraryBackupOperation.BACK_UP)
         }
     }

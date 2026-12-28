@@ -56,6 +56,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private val restoreLimitMessages = mapOf(
+    LibraryBackupFailure.TOO_LARGE to
+        "This backup exceeds OpenHikes’ restore limits. Keep the original file and try a smaller, compatible backup.",
+    LibraryBackupFailure.INSUFFICIENT_SPACE to
+        "There isn’t enough room to restore this backup. Free up some space, then try again."
+)
+
 @RunWith(RobolectricTestRunner::class)
 class SettingsScreenTest {
     @get:Rule
@@ -562,11 +569,11 @@ class SettingsScreenTest {
                     "remove the damaged hike, then try again."
             )
 
-        libraryBackup = LibraryBackupState.Finished(
-            LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.TOO_LARGE)
-        )
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
-            .assertTextEquals("This backup is too large to restore. Free up some space, then try again.")
+        for ((reason, message) in restoreLimitMessages) {
+            val failure = LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, reason)
+            libraryBackup = LibraryBackupState.Finished(failure)
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME).assertTextEquals(message)
+        }
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
         assertThat(dismissed).isEqualTo(1)
     }

@@ -162,7 +162,7 @@ class RecordingViewModelReviewPromptTest {
         val viewModel = openScreen()
         startRecordingWithALine(viewModel)
 
-        entryCoordinator.requestStopPrompt()
+        entryCoordinator.requestStopPrompt(checkNotNull(controller.state.value.sessionId))
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
         assertThat(reviewPrompt.asked).isEmpty()
