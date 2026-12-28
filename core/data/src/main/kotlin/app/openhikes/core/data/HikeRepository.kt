@@ -193,7 +193,12 @@ interface HikeRepository {
 
     suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit>
 
-    suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit>
+    /** For a non-null checkpoint, [mayCommit] can veto the write inside its transaction just before commit. */
+    suspend fun saveWalkInProgress(
+        hikeId: HikeId,
+        record: TrailWalkRecord?,
+        mayCommit: (() -> Boolean)? = null
+    ): Result<Unit>
 
     suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>>
 

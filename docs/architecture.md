@@ -655,7 +655,10 @@ decision diverges them:
     screens and the notification say *Location is off* and open Android’s Location
     page on a tap; the widgets, the tile, and the watch’s mirror show the paused
     outing it is. Going on asks for no service start, which Android refuses from
-    the background. After a process death it is an ordinary paused recording or walk.
+    the background. After process death a wait needs the hiker’s Resume. A walk
+    that waited for Location keeps its six-hour abandonment cutoff at launch in
+    case the first attempt to store its ending failed. Pausing by hand during
+    that wait gives it the usual full day.
 - **The hike clock (`HikeClock`, `:core:common`):** Every time a hike is made of
   (its fixes, pauses, Auto-Pause's wait, step counts, a followed walk's active
   time) is on one clock, on the phone and on the watch. A location fix is

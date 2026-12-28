@@ -45,12 +45,16 @@ internal class WalkPersistenceStore(
         .map { row -> row?.toDomain() }
         .flowOn(defaultDispatcher)
 
-    suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> = withContext(ioDispatcher) {
+    suspend fun saveWalkInProgress(
+        hikeId: HikeId,
+        record: TrailWalkRecord?,
+        mayCommit: (() -> Boolean)?
+    ): Result<Unit> = withContext(ioDispatcher) {
         runStorageCatching {
             if (record == null) {
                 hikeLocalStateDao.clearWalkInProgress(hikeId.value)
             } else {
-                hikeLocalStateDao.upsertWalkInProgress(hikeId.value, json.encodeToString(record))
+                hikeLocalStateDao.upsertWalkInProgress(hikeId.value, json.encodeToString(record), mayCommit)
             }
             Result.success(Unit)
         }
