@@ -348,6 +348,48 @@ class AddHikePlaceRestorationTest {
         assertThat(stagedFiles()).isEmpty()
     }
 
+    @Test
+    fun aPickCompletedAfterStateWasSavedRefilesTheExistingPhoto() = runTest {
+        val existing = hikes.addPickedPhoto(HIKE_ID, PICKED_JPEG, "media:7", INITIAL, null, "existing").getOrThrow()
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        photoFileIo.readGate = copying
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+
+        restart()
+        advanceUntilIdle()
+        assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+
+        assertThat(hike().photos.single()).isEqualTo(existing.copy(placeId = hike().places.single().id))
+        assertThat(stagedFiles()).isEmpty()
+    }
+
+    @Test
+    fun aDuplicateCopyLeftOnDiskAfterStateWasSavedIsReleasedOnRestore() = runTest {
+        app = App(deletesFiles = false)
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI, PICKED_URI))
+        savedState.save()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).hasSize(2)
+
+        restart()
+        advanceUntilIdle()
+        assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        assertThat(app.photos.alert.value).isNull()
+        assertThat(stagedFiles()).hasSize(1)
+
+        app.leaveForm()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
     private fun endProcess() {
         savedState.save()
         restart()

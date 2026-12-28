@@ -239,14 +239,31 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             val hike = hikeRepository.observeHike(hikeId).first()
             savedPlace = hike?.places?.firstOrNull { it.id == placeId }?.let(::asWrittenByThisForm)
             val attached = hike?.photos.orEmpty().filter { it.placeId == placeId }
-            val (done, open) = draft.photos.partition { photo -> attached.any(photo::isStoredAs) }
-            val cutOff = open.filterNot { stagedPlacePhotoStore.hasOriginal(it.id) }
+            val originals = draft.photoIds.associateWith { stagedPlacePhotoStore.restore(it) }
+            val restored = draft.photos.map {
+                it.copy(assetLocalIdentifier = originals[it.id]?.assetLocalIdentifier ?: it.assetLocalIdentifier)
+            }
+            val (done, open) = restored.partition { photo -> attached.any(photo::isStoredAs) }
+            val cutOff = open.filter { originals[it.id] == null }
             dropStagedPhotos((done + cutOff).map { it.id })
+            restoreIdentities(restored)
             cutOff.firstOrNull()?.let { reportLeftOut(fromCamera = it.fromCamera) }
             isResumingDraft = false
             refreshStagingBusy()
             drawPreviews(draft.photoIds)
         }
+    }
+
+    /** The process may have ended before a second copy of the same pick was released. */
+    private fun restoreIdentities(restored: List<AddHikePlaceDraft.Photo>) {
+        val identities = restored.associate { it.id to it.assetLocalIdentifier }
+        val seen = mutableSetOf<String>()
+        val photos = uiStateFlow.value.stagedPhotos.map { photo ->
+            identities[photo.id]?.let { photo.copy(assetLocalIdentifier = it) } ?: photo
+        }
+        val duplicates = photos.filter { it.assetLocalIdentifier?.let(seen::add) == false }
+        uiStateFlow.update { it.copy(stagedPhotos = photos) }
+        dropStagedPhotos(duplicates.map { it.id })
     }
 
     private fun asWrittenByThisForm(held: TrailPoint) = TrailPoint(
