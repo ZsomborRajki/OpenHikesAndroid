@@ -378,6 +378,32 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    fun isolatedPointsAcrossPausesInOneOrMoreTracksLeaveNoHikeOrPhotos() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = newDevice(dispatcher).exportArchiveWithAPhoto()
+        val isolated = """
+            <trk>
+                <trkseg><trkpt lat="47.718598" lon="12.831420"/></trkseg>
+                <trkseg><trkpt lat="47.72" lon="12.84"/></trkseg>
+            </trk>
+        """.trimIndent()
+        for (tracks in listOf(isolated, isolated + isolated)) {
+            val bytes = rewriteGpx(archive.bytes) { gpx ->
+                gpx.substringBefore("<trk>") + tracks + gpx.substringAfter("</trk>")
+            }
+            val device = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = bytes)))
+
+            val result = device.repo.importGpxUri(ARCHIVE_URI)
+
+            assertThat(result).isEqualTo(GpxImportResult.Failure(GpxImportFailure.TOO_SHORT))
+            assertThat(device.portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
+            assertThat(device.portableDb.hikePhotoDao().getAll()).isEmpty()
+            assertThat(device.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+            assertThat(device.stagingLeftovers()).isEmpty()
+        }
+    }
+
+    @Test
     fun zipWithoutAGpxIsRefusedAndLeavesNothingBehind() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val notAnArchive = ByteArrayOutputStream().also { out ->

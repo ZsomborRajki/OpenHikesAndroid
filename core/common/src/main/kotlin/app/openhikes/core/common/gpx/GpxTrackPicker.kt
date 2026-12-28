@@ -61,9 +61,7 @@ object GpxTrackPicker {
         limits: GpxImportLimits = GpxImportLimits()
     ): GpxParseResult<GpxTrackPick> {
         val offered = GpxFileContents(
-            tracks = contents.tracks.filter { fileTrack ->
-                fileTrack.track.route.asSequence().drop(1).any { !it.isPauseBoundary }
-            },
+            tracks = contents.tracks.filter { it.track.hasLine() },
             waypointsOffTrack = contents.waypointsOffTrack
         )
         if (offered.tracks.isEmpty()) return GpxParseResult.Failure(GpxImportFailure.TOO_SHORT)
