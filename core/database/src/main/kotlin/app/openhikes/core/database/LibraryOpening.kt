@@ -25,7 +25,7 @@ import java.nio.file.Files
  * a walk under way, a recording draft's owner, or a Health Connect filing against hikes that are
  * only out of reach this launch.
  */
-internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
+internal class LibraryOpening(private val startup: LibraryStartup? = null) {
     private val members = ArrayList<KeepingOpenHelper>(2)
 
     @Volatile
@@ -47,10 +47,11 @@ internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
 
     private fun decide(): LibraryOpenResult {
         val outcomes = try {
-            beforeOpening()
-            openMembers()
+            val results = startup?.checkForLoss() ?: openMembers()
+            if (results.all { it == LibraryFileOpenResult.OPEN }) startup?.markInitialized()
+            results
         } catch (_: IOException) {
-            // An interrupted restore could not be rolled back. Opening any part could change it.
+            // Could not roll back, inspect the files or record a successful initialization.
             emptyList()
         }
         val opensOnDisk = outcomes.isNotEmpty() && outcomes.all { it == LibraryFileOpenResult.OPEN }
@@ -134,7 +135,8 @@ internal class KeepingOpenHelperFactory(
             }
         }
         return KeepingOpenHelper(onDisk, keeping, temporary, opening) {
-            file != null && Files.notExists(file.toPath())
+            // SQLite silently initializes a zero-byte file. Defer that just like creation.
+            file != null && (Files.notExists(file.toPath()) || Files.size(file.toPath()) == 0L)
         }.also(opening::register)
     }
 }

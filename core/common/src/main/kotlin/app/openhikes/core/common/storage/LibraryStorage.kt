@@ -102,7 +102,7 @@ fun interface LibraryStorage {
      */
     suspend fun open(): LibraryStorageState
 
-    /** Whether SQLite reported corruption and recovery from a verified backup is available. */
+    /** Whether corruption or loss was confirmed and recovery from a verified backup is available. */
     suspend fun canRecoverCorruption(): Boolean = false
 
     /**
@@ -113,6 +113,7 @@ fun interface LibraryStorage {
     suspend fun isPhoneFull(): Boolean = false
 
     companion object {
+        const val LINE_DIRECTORY_NAME = "library-lines"
         const val PHOTO_DIRECTORY_NAME = "hike_photos"
 
         /** A library that is always on disk: the default of a component's tests. */

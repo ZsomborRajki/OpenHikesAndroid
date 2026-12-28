@@ -21,9 +21,9 @@ import java.util.UUID
  */
 internal class LibraryRecoveryFiles(
     private val root: File,
-    private val portableFile: File,
-    private val localFile: File,
-    private val photoDirectory: File,
+    val portableFile: File,
+    val localFile: File,
+    val photoDirectory: File,
     private val rename: (File, File) -> Unit = { from, to ->
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
     }
@@ -39,6 +39,15 @@ internal class LibraryRecoveryFiles(
     private val entries = databaseEntries(portableFile, "portable", portable) +
         databaseEntries(localFile, "local", local) +
         Entry(photoDirectory, File(originals, photoDirectory.name), photos)
+
+    val initialized = File(localFile.path + ".initialized")
+
+    /** The marker belongs to the installation and survives a recovery swap. */
+    fun markInitialized() {
+        if (Files.notExists(initialized.toPath()) && initialized.createNewFile()) {
+            syncDirectory(checkNotNull(initialized.parentFile))
+        }
+    }
 
     fun prepare(keepPortable: Boolean, keepLocal: Boolean) {
         rollBackInterrupted()

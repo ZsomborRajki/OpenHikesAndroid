@@ -62,6 +62,45 @@ class LibraryRecoveryRepositoryTest {
     }
 
     @Test
+    fun aTruncatedPortableDatabaseKeepsOldPhotosThroughCleanupAndBackupRecovery() = runTest {
+        seedLibraryThenDamage(portable)
+        portable.writeBytes(byteArrayOf())
+        val original = photos.resolve("photo.jpeg")
+        check(original.setLastModified(1_000L))
+        val before = snapshot()
+        val launch = openLibrary()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val hikes = createTestHikeRepository(
+            context,
+            launch.portable,
+            launch.local,
+            LibraryHikePhotoStore(
+                libraryStorage = launch.storage,
+                durableDirectory = photos,
+                temporaryDirectory = context.cacheDir.resolve("temporary"),
+                ioDispatcher = dispatcher,
+                defaultDispatcher = dispatcher
+            ),
+            dispatcher,
+            clock = TestClock(601_000L)
+        )
+
+        assertThat(hikes.reclaimOrphanedPhotos().getOrThrow()).isEqualTo(0)
+        assertThat(launch.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(launch.storage.canRecoverCorruption()).isTrue()
+        assertThat(snapshot()).isEqualTo(before)
+
+        fileIo.documents[BACKUP_URI] = backup(hike("restored"))
+        assertThat(recover(repository(launch))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val retained = File(context.noBackupFilesDir, "library-recovery").listFiles()!!.single().resolve("originals")
+        assertThat(retained.resolve("hike_photos/photo.jpeg").readBytes()).isEqualTo(ORIGINAL_PHOTO_BYTES)
+        assertThat(retained.resolve("portable/${portable.name}").readBytes()).isEmpty()
+        val next = openLibrary()
+        assertThat(next.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        assertThat(next.portable.hikeDao().getAllFinishedHikes().map { it.id }).containsExactly("restored")
+    }
+
+    @Test
     fun restoresTheBackupAndPhotosForTheNextLaunchAndKeepsTheOriginals() = runTest {
         seedLibraryThenDamage(portable)
         val damagedBytes = portable.readBytes()

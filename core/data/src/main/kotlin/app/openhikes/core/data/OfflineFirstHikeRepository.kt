@@ -564,17 +564,21 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         if (launchConfigHolder.current.value.refusesHikeDeletion) {
             return@writeResult Result.failure(IOException("Hike deletion refused by launch configuration"))
         }
-        val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
-        // The screen that asked closes with the hike, and what is left of the hike still has to go.
-        withContext(NonCancellable) {
-            val deleted = hikeDao.deleteHikeById(hikeId.value)
-            if (deleted > 0) {
-                localStateRepairer.deleteBestEffort(hikeId.value)
-                libraryLineStore.forget(hikeId)
-                photoStore.deleteFiles(photos)
-                Result.success(Unit)
-            } else {
-                Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+        // A restore can reuse these photo IDs as soon as the cascade removes their rows.
+        // Keep the snapshot and file cleanup together under the same lock as the restore.
+        photoStore.withArchiveWrites {
+            val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
+            // The screen that asked closes with the hike, and what is left of the hike still has to go.
+            withContext(NonCancellable) {
+                val deleted = hikeDao.deleteHikeById(hikeId.value)
+                if (deleted > 0) {
+                    localStateRepairer.deleteBestEffort(hikeId.value)
+                    libraryLineStore.forget(hikeId)
+                    photoStore.deleteFiles(photos)
+                    Result.success(Unit)
+                } else {
+                    Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+                }
             }
         }
     }
