@@ -279,25 +279,39 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleTrustedQuickSettingsCommand(pending: PendingQuickSettingsCommand) {
+        // A stale tile command is not a newer choice than a search or import still under way.
+        val target = pending.target as? LiveUpdateActionTarget.Recording
+        if (!matchesRecording(pending.command, target)) return
         mapFocusGate.noteChoice()
         when (pending.command) {
             QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
-                val target = pending.target as? LiveUpdateActionTarget.Recording ?: return
-                // A cold launch can still restore the target. The screen checks again after recovery.
-                val recording = recordingController.state.value
-                if (recording.recoverySettled && recording.sessionId != target.sessionId) return
-                recordingEntryCoordinator.requestStopPrompt(target.sessionId)
+                recordingEntryCoordinator.requestStopPrompt(checkNotNull(target).sessionId)
                 openRecordingRequestCount += 1
             }
             // The recording screen shows the failed save with Retry Save and Discard, or the
             // recording kept for a launch that can save it.
             QuickSettingsCommand.OPEN_SAVE_RETRY,
+            QuickSettingsCommand.OPEN_RECORDING_FAILURE,
             QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequestCount += 1
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
             QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
             QuickSettingsCommand.RESUME_REMINDED -> pending.target?.let(hikeReminderActionHandler::requestResume)
         }
+    }
+
+    private fun matchesRecording(
+        command: QuickSettingsCommand,
+        target: LiveUpdateActionTarget.Recording?
+    ): Boolean = when (command) {
+        QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
+            // A cold launch can still restore the target. The screen checks again after recovery.
+            val recording = recordingController.state.value
+            target != null && (!recording.recoverySettled || recording.sessionId == target.sessionId)
+        }
+        QuickSettingsCommand.OPEN_SAVE_RETRY ->
+            target != null && recordingController.state.value.needsSaveRetry(target.sessionId)
+        else -> true
     }
 
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {

@@ -31,6 +31,9 @@ enum class QuickSettingsCommand(val wireValue: String) {
     STOP_DISCARD_PROMPT("stop_discard_prompt"),
     OPEN_SAVE_RETRY("open_save_retry"),
 
+    /** Shows a failed start or stop that has no save to retry. */
+    OPEN_RECORDING_FAILURE("open_recording_failure"),
+
     /** Opens the recording screen, which says a stopped recording was kept rather than saved. */
     SHOW_KEPT_RECORDING("show_kept_recording"),
     WALK_END_CONFLICT("walk_end_conflict"),

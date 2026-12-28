@@ -86,8 +86,9 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         settleColdRecoveryIfNeeded()
         // Retry Save only opens the failed session the tile showed, even after an unlock.
         if (presentedControlState == HikeRecordingControlState.SAVE_FAILED) {
-            return if (presentedSessionId != null && needsSaveRetry(presentedSessionId)) {
-                QuickSettingsToggleOutcome.NeedsSaveRetry
+            val recording = recordingController.state.value
+            return if (presentedSessionId != null && recording.needsSaveRetry(presentedSessionId)) {
+                QuickSettingsToggleOutcome.NeedsSaveRetry(presentedSessionId)
             } else {
                 QuickSettingsToggleOutcome.RecordingChanged
             }
@@ -157,7 +158,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
                 stopActiveRecording(expectedSessionId = sessionId)
             }
             sessionId == null -> handleInactiveToggle(tapPresentedAsStop, presentedSessionId, state)
-            else -> QuickSettingsToggleOutcome.NeedsSaveRetry
+            else -> QuickSettingsToggleOutcome.NeedsSaveRetry(sessionId)
         }
     }
 
@@ -280,14 +281,10 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         onFailure = { error ->
             when {
                 error is RecordingKeptException -> QuickSettingsToggleOutcome.StoppedKept
-                needsSaveRetry(sessionId) -> QuickSettingsToggleOutcome.NeedsSaveRetry
+                recordingController.state.value.needsSaveRetry(sessionId) ->
+                    QuickSettingsToggleOutcome.NeedsSaveRetry(sessionId)
                 else -> QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
             }
         }
     )
-
-    private fun needsSaveRetry(sessionId: String): Boolean {
-        val state = recordingController.state.value
-        return state.phase == RecordingPhase.FAILED && state.canRetrySave && state.sessionId == sessionId
-    }
 }

@@ -184,7 +184,8 @@ class HikeRecordingTileServiceTest {
         check(blocked.mkdirs())
         try {
             service.clickAndAwait()
-            assertThat(launches.map { it.launchedCommand() }).containsExactly(QuickSettingsCommand.OPEN_SAVE_RETRY)
+            assertThat(launches.map { it.launchedCommand() })
+                .containsExactly(QuickSettingsCommand.OPEN_RECORDING_FAILURE)
             val state = recordingController.state.value
             assertThat(state.sessionId).isEqualTo(sessionId)
             assertThat(state.phase).isEqualTo(RecordingPhase.FAILED)
@@ -226,6 +227,8 @@ class HikeRecordingTileServiceTest {
         service.clickAndAwait()
         assertThat(launches.map { it.launchedCommand() })
             .containsExactly(QuickSettingsCommand.OPEN_SAVE_RETRY, QuickSettingsCommand.OPEN_SAVE_RETRY)
+        assertThat(launches.map { HikeReminderResumeScreen.targetOf(Shadows.shadowOf(it).savedIntent) })
+            .containsExactly(LiveUpdateActionTarget.Recording(sessionId), LiveUpdateActionTarget.Recording(sessionId))
         assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
         assertThat(recordingController.state.value.canRetrySave).isTrue()
 
@@ -235,6 +238,20 @@ class HikeRecordingTileServiceTest {
         service.idleUntil { service.qsTile.state == Tile.STATE_INACTIVE }
         assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
 
+        service.onStopListening()
+    }
+
+    @Test
+    fun aLaterRetryCannotRetargetAnEarlierPendingIntent(): Unit = runBlocking {
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val launches = Shadow.extract<LaunchCapturingShadowTileService>(service).launchedPendingIntents
+
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsSaveRetry("first"))
+        service.handleToggleOutcome(QuickSettingsToggleOutcome.NeedsSaveRetry("second"))
+
+        assertThat(launches.map { HikeReminderResumeScreen.targetOf(Shadows.shadowOf(it).savedIntent) })
+            .containsExactly(LiveUpdateActionTarget.Recording("first"), LiveUpdateActionTarget.Recording("second"))
+            .inOrder()
         service.onStopListening()
     }
 

@@ -183,15 +183,22 @@ class HikeRecordingTileService : TileService() {
                 )
             }
 
-            // OPEN_SAVE_RETRY only opens the recording screen. It shows the recorder's failure
-            // even when Stop failed before a save could be prepared.
-            is QuickSettingsToggleOutcome.Failed,
-            QuickSettingsToggleOutcome.NeedsSaveRetry,
-            QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
+            is QuickSettingsToggleOutcome.NeedsSaveRetry -> {
                 refreshTileFromStore()
                 launchCommandFromTile(
                     command = QuickSettingsCommand.OPEN_SAVE_RETRY,
-                    requestCode = REQUEST_CODE_SAVE_RETRY
+                    requestCode = REQUEST_CODE_SAVE_RETRY,
+                    target = LiveUpdateActionTarget.Recording(outcome.sessionId)
+                )
+            }
+
+            // Even when Stop failed before a save could be prepared, show the recorder's failure.
+            is QuickSettingsToggleOutcome.Failed,
+            QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
+                refreshTileFromStore()
+                launchCommandFromTile(
+                    command = QuickSettingsCommand.OPEN_RECORDING_FAILURE,
+                    requestCode = REQUEST_CODE_RECORDING_FAILURE
                 )
             }
         }
@@ -238,5 +245,6 @@ class HikeRecordingTileService : TileService() {
         const val REQUEST_CODE_STOP_DISCARD = 4103
         const val REQUEST_CODE_SAVE_RETRY = 4104
         const val REQUEST_CODE_SHOW_KEPT_RECORDING = 4105
+        const val REQUEST_CODE_RECORDING_FAILURE = 4106
     }
 }

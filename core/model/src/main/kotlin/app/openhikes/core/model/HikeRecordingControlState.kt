@@ -83,7 +83,7 @@ sealed interface QuickSettingsToggleOutcome {
      * The recording's final save failed and its draft is kept for a retry; the tile opens the
      * recording screen, where the hiker can retry the save or discard the recording.
      */
-    data object NeedsSaveRetry : QuickSettingsToggleOutcome
+    data class NeedsSaveRetry(val sessionId: String) : QuickSettingsToggleOutcome
 
     /**
      * The hiker's discard could not delete the recording's journal or draft; the tile opens the
