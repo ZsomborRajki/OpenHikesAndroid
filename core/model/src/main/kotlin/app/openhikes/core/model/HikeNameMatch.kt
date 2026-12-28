@@ -4,13 +4,14 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Lowercase before removing marks so Turkish İ (including I plus a combining dot) becomes i
- * while I becomes ı. Compatibility decomposition can introduce new capitals, so fold those too.
+ * Compose compatibility forms before casing so Turkish Ｉ and 𝐈 lowercase like I (ı), while
+ * I plus a combining dot becomes İ (i) and I plus an acute becomes Í (í). Only then strip accents.
  * Search removes nonspacing marks only, while library sorting removes all marks.
  */
 internal fun foldName(name: String, locale: Locale, marks: Regex): String {
-    val normalized = Normalizer.normalize(name.lowercase(locale), Normalizer.Form.NFKD)
-    return marks.replace(normalized, "").lowercase(Locale.ROOT)
+    if (name.all { it <= '\u007F' }) return name.lowercase(locale)
+    val lowercase = Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase(locale)
+    return marks.replace(Normalizer.normalize(lowercase, Normalizer.Form.NFKD), "")
 }
 
 /**

@@ -68,6 +68,13 @@ class HikeListSortTest {
     }
 
     @Test
+    fun alphabeticalGroupsFullWidthAndMathematicalIWithTurkishDotlessI() {
+        val turkish = Locale.forLanguageTag("tr-TR")
+        assertThat(alphabetical("Ｉzmir", "𝐈zmir", "Izmir", "Zonguldak", "İzmir", locale = turkish))
+            .containsExactly("İzmir", "Zonguldak", "Izmir", "𝐈zmir", "Ｉzmir").inOrder()
+    }
+
+    @Test
     fun alphabeticalComparesNumbersInNamesByValue() {
         assertThat(alphabetical("Stage 10", "Stage 2", "Stage 1", "Stage 11 b", "Stage 11 a", "Stage", "Stage two"))
             .containsExactly("Stage", "Stage 1", "Stage 2", "Stage 10", "Stage 11 a", "Stage 11 b", "Stage two")

@@ -59,6 +59,15 @@ class HikeNameMatchTest {
     }
 
     @Test
+    fun matchesTurkishPrefixesAcrossWidthsAndStylesBeforeRemovingAccents() {
+        val turkish = Locale.forLanguageTag("tr-TR")
+        val names = listOf("Izmir", "Ｉzmir", "𝐈zmir", "İzmir", "Ｉ\u0307zmir", "Ízmir", "I\u0301zmir")
+
+        assertThat(HikeNameMatch.rankedIndices(names, "ız", turkish)).containsExactly(0, 1, 2).inOrder()
+        assertThat(HikeNameMatch.rankedIndices(names, "iz", turkish)).containsExactly(3, 4, 5, 6).inOrder()
+    }
+
+    @Test
     fun preservesTurkishDottedICasing() {
         val turkish = Locale.forLanguageTag("tr-TR")
 
