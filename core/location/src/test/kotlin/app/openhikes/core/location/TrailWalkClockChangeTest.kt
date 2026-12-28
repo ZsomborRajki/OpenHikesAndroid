@@ -83,11 +83,48 @@ class TrailWalkClockChangeTest {
         val process = process()
         process.controller.attachForegroundHike(hike, profile)
         process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
 
         clock.set(clock.now().minus(Duration.ofHours(1)))
         process.walkAlong(80.0, 120.0, 160.0, 200.0)
 
         assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        process.controller.endWalk()
+        assertThat(hikeRepository.savedWalks().single().startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
+    }
+
+    private suspend fun TestScope.expiredDeparture(): Process {
+        val process = process()
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        process.controller.detachForegroundHike(hike.id)
+        clock.advanceBy(Duration.ofMinutes(40))
+        clock.set(clock.now().minus(Duration.ofHours(1)))
+        return process
+    }
+
+    @Test
+    fun anArrivalAfterAnExpiredDepartureHoldsTheCorrectedClock() = runTest {
+        val process = expiredDeparture()
+        val arrival = clock.now()
+        assertThat(process.controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        clock.set(clock.now().plus(Duration.ofHours(1)))
+
+        assertThat(process.hikeClock.now()).isEqualTo(arrival)
+    }
+
+    @Test
+    fun anExpiredDepartureLetsTheNextWalkStartOnTheCorrectedClock() = runTest {
+        val process = expiredDeparture()
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
+        process.walkAlong(80.0, 120.0, 160.0, 200.0)
+        process.controller.endWalk()
+
+        val walk = hikeRepository.savedWalks().single()
+        assertThat(walk.startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
+        assertThat(walk.endedAtEpochMillis).isEqualTo(clock.now().toEpochMilli())
     }
 
     @Test

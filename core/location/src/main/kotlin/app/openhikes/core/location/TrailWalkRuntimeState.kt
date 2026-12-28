@@ -704,8 +704,7 @@ internal class TrailWalkRuntimeState(
         profile: RouteProfile,
         distanceMeters: Double,
         accuracyMeters: Double,
-        matchedAt: Long,
-        nowEpochMillis: Long
+        matchedAt: Long
     ): TrailWalkRecord? {
         if (!canAutoStart(hike) || profile.totalDistanceMeters <= 0.0) {
             if (pendingStart?.hikeId == hike.id.value) pendingStart = null
@@ -715,8 +714,7 @@ internal class TrailWalkRuntimeState(
         val existing = pendingStart
         val canExtend = existing != null &&
             existing.hikeId == hike.id.value &&
-            existing.record.routeRevision == revision &&
-            !existing.isExpired(nowEpochMillis)
+            existing.record.routeRevision == revision
         val updated = if (canExtend) {
             existing.withRecordedMatch(distanceMeters, matchedAt)
         } else {

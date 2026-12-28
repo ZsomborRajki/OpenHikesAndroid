@@ -386,6 +386,8 @@ internal class DefaultTrailWalkController @Inject constructor(
      * against. Nothing is written: until the hiker sets off there is no walk to keep.
      */
     private suspend fun beginArrivalLocked(hike: Hike, now: Long): TrailArrivalStart {
+        // Let an expired departure go before this arrival takes its own hold.
+        keepClockLocked()
         val beganAtElapsed = clock.monotonicMillis()
         runtime.arrivingHike = hike
         runtime.arrivalId = UUID.randomUUID().toString()
@@ -815,7 +817,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         // A fix is proof enough that Location is back on, should the word of it be late.
         if (!locationFeed.isLocationOff.value) locationCameBackLocked(clock.now().toEpochMilli())
         settleEndedWalksLocked(clock.now().toEpochMilli())
-        // Read once an abandoned walk has let go of the clock: this fix may begin the next one.
+        // Date this fix only once an abandoned walk or expired departure has let go of the clock.
         keepClockLocked()
         val now = clock.now().toEpochMilli()
         val fix = clock.placed(delivered)
@@ -895,8 +897,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         matchedAt: Long,
         now: Long
     ) {
-        val pending = runtime.pendingStart?.takeIf { it.hikeId == hike.id.value && !it.isExpired(now) }
-        val follow = FollowAnchor.advance(runtime.followAnchor.takeIf { pending != null }, profile, fix)
+        val continuing = runtime.pendingStart?.hikeId == hike.id.value
+        val follow = FollowAnchor.advance(runtime.followAnchor.takeIf { continuing }, profile, fix)
         runtime.followAnchor = follow.anchor
         val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
@@ -916,8 +918,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             profile = profile,
             distanceMeters = projection.distanceAlongRouteMeters,
             accuracyMeters = fix.horizontalAccuracyMeters,
-            matchedAt = matchedAt,
-            nowEpochMillis = now
+            matchedAt = matchedAt
         )
         val ready = confirmed != null && restoreOnceLocked() && runtime.canAutoStart(hike)
         if (ready && runtime.location.verifyFinePermission()) {
@@ -1183,6 +1184,8 @@ internal class DefaultTrailWalkController @Inject constructor(
      * that may start: a wall clock changed meanwhile would put them out of order. Lets it go after.
      */
     private fun keepClockLocked() {
+        // Check on the held clock. Once released, a wall clock correction could revive old matches.
+        if (runtime.pendingStart?.isExpired(clock.nowEpochMillis()) == true) runtime.pendingStart = null
         val isWalking = runtime.activeRecord != null
         val maySetOff = !isWalking && (runtime.pendingStart != null || runtime.arrivingHike != null)
         if (isWalking) clock.hold(HikeClockUse.FOLLOWING) else clock.release(HikeClockUse.FOLLOWING)
