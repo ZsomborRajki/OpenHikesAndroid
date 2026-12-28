@@ -5,6 +5,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkEndReason
+import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
@@ -86,6 +87,46 @@ class TrailWalkAbandonmentTest {
             assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
             assertThat(app.engine.serviceBridge.isRunning).isFalse()
             assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+            val saved = hikeRepository.savedWalks().single()
+            assertThat(saved.id).isEqualTo(walk.durableWalkId)
+            assertThat(saved.endReason).isEqualTo(TrailWalkEndReason.ABANDONED)
+            assertThat(saved.endedAtEpochMillis).isEqualTo(lastMatch)
+        }
+    }
+
+    @Test
+    fun aFailedEndingAfterWaitingForLocationIsStillAbandonedAfterRestart() = runTest {
+        val lastMatch = clock.now().toEpochMilli()
+        val walk = TrailWalkRecord(
+            hikeId = hike.id.value,
+            startedAtEpochMillis = lastMatch - 600_000L,
+            lastMatchedAtEpochMillis = lastMatch,
+            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(200.0),
+            routeDistanceMeters = hike.distanceMeters
+        )
+        hikeRepository.seedOpenWalk(walk)
+        inProcess { app ->
+            app.walk.restoreAtLaunch()
+            app.engine.locationFeed.isLocationOn = false
+            clock.advanceBy(Duration.ofSeconds(4))
+            testScheduler.advanceTimeBy(4_000)
+            testScheduler.runCurrent()
+            assertThat(app.walk.sessionState.value.isLocationOff).isTrue()
+            assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single().phase)
+                .isEqualTo(TrailWalkPhase.PAUSED)
+
+            hikeRepository.refusesEndings = true
+            clock.advanceBy(Duration.ofHours(7))
+            app.engine.locationFeed.isLocationOn = true
+            testScheduler.runCurrent()
+            assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+            assertThat(hikeRepository.savedWalks()).isEmpty()
+        }
+
+        hikeRepository.refusesEndings = false
+        inProcess { app ->
+            app.walk.restoreAtLaunch()
+            assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
             val saved = hikeRepository.savedWalks().single()
             assertThat(saved.id).isEqualTo(walk.durableWalkId)
             assertThat(saved.endReason).isEqualTo(TrailWalkEndReason.ABANDONED)

@@ -362,7 +362,9 @@ data class TrailWalkRecord(
     val clockMark: HikeClockMark? = null,
     val warnings: WalkWarnings = WalkWarnings(),
     /** Active time at the match preceding a process gap, before carrying on banks any later time. */
-    private val activeSecondsAtRecoveryMatch: Double? = null
+    private val activeSecondsAtRecoveryMatch: Double? = null,
+    /** A Location outage can end in abandonment sooner than a pause the hiker asked for. */
+    private val pausedForLocation: Boolean = false
 ) {
     /**
      * Durable identifier carried from the in-progress record into portable history so crash
@@ -407,9 +409,11 @@ data class TrailWalkRecord(
         return min(active, elapsed)
     }
 
-    fun pausedAt(nowEpochMillis: Long): TrailWalkRecord {
-        if (phase != TrailWalkPhase.FOLLOWING) return this
+    fun pausedAt(nowEpochMillis: Long, forLocation: Boolean = false): TrailWalkRecord {
+        // Pressing Pause during an outage turns the existing wait into the hiker's own pause.
+        if (phase != TrailWalkPhase.FOLLOWING) return copy(pausedForLocation = false)
         return copy(
+            pausedForLocation = forLocation,
             bankedActiveSeconds = activeSeconds(nowEpochMillis),
             phaseId = TrailWalkPhase.PAUSED.storedId,
             phaseChangedAtEpochMillis = nowEpochMillis,
@@ -421,6 +425,7 @@ data class TrailWalkRecord(
         if (phase != TrailWalkPhase.PAUSED) return this
         return copy(
             phaseId = TrailWalkPhase.FOLLOWING.storedId,
+            pausedForLocation = false,
             phaseChangedAtEpochMillis = nowEpochMillis,
             lastMatchedAtEpochMillis = nowEpochMillis,
             activeSecondsAtRecoveryMatch = null
@@ -458,8 +463,14 @@ data class TrailWalkRecord(
      * A following walk may already have ended while its last write was refused. Apply the same
      * abandonment rule before restoring any service. A hiker's deliberate pause keeps its full day.
      */
-    fun isStaleAtLaunch(nowEpochMillis: Long): Boolean = isAbandoned(nowEpochMillis) ||
-        (nowEpochMillis - lastActivityAtEpochMillis) > TrailWalkPolicy.STALE_AT_LAUNCH_AFTER_MILLIS
+    fun isStaleAtLaunch(nowEpochMillis: Long): Boolean {
+        val maximumGap = if (phase == TrailWalkPhase.FOLLOWING || pausedForLocation) {
+            TrailWalkPolicy.ABANDON_AFTER_MILLIS
+        } else {
+            TrailWalkPolicy.STALE_AT_LAUNCH_AFTER_MILLIS
+        }
+        return nowEpochMillis - lastActivityAtEpochMillis > maximumGap
+    }
 
     fun isAlong(route: List<RouteCoordinate>): Boolean = routeRevision == null || isAlongRevision(routeRevision(route))
 

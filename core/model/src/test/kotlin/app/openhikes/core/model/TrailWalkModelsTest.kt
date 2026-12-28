@@ -140,6 +140,20 @@ class TrailWalkModelsTest {
     }
 
     @Test
+    fun onlyAStillAutomaticWaitExpiresAtSixHoursAcrossRestart() {
+        val walk = TrailWalkRecord(hikeId = "h1", startedAtEpochMillis = 0L, routeDistanceMeters = 1_000.0)
+        val waiting = walk.pausedAt(10_000L, forLocation = true)
+        val restored = Json.decodeFromString<TrailWalkRecord>(Json.encodeToString(waiting))
+        val limit = TrailWalkPolicy.ABANDON_AFTER_MILLIS
+        assertThat(restored.isStaleAtLaunch(limit)).isFalse()
+        assertThat(restored.isStaleAtLaunch(limit + 1)).isTrue()
+        val byHand = restored.pausedAt(20_000L)
+        assertThat(byHand.isStaleAtLaunch(limit + 1)).isFalse()
+        assertThat(byHand.bankedActiveSeconds).isEqualTo(restored.bankedActiveSeconds)
+        assertThat(restored.resumedAt(20_000L).pausedAt(30_000L).isStaleAtLaunch(limit + 60_000L)).isFalse()
+    }
+
+    @Test
     fun aWalkCarriedOnByAnotherProcessCountsNeitherTheTimeNorTheGroundBetween() {
         val t0 = 1_000_000L
         val left = TrailWalkRecord(
