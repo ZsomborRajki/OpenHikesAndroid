@@ -367,6 +367,12 @@ class AddHikePlaceRestorationTest {
         advanceUntilIdle()
 
         assertThat(hike().photos.single()).isEqualTo(existing.copy(placeId = hike().places.single().id))
+        restart()
+        advanceUntilIdle()
+        assertThat(app.photos.alert.value).isNull()
+        assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        savedState.save()
+        advanceUntilIdle()
         assertThat(stagedFiles()).isEmpty()
     }
 
@@ -385,10 +391,12 @@ class AddHikePlaceRestorationTest {
         assertThat(stagingDir.walk().filter { it.isFile && it.length() > 0 }.map { it.name }.toList())
             .containsExactly("original", "asset")
 
-        restart()
-        advanceUntilIdle()
-        assertThat(app.photos.alert.value).isNull()
-        assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        repeat(2) {
+            restart()
+            advanceUntilIdle()
+            assertThat(app.photos.alert.value).isNull()
+            assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        }
         app.leaveForm()
         advanceUntilIdle()
         assertThat(stagedFiles()).isEmpty()
@@ -410,10 +418,12 @@ class AddHikePlaceRestorationTest {
         assertThat(hike().photos.single()).isEqualTo(existing.copy(placeId = hike().places.single().id))
         assertThat(stagingDir.walk().none { it.isFile && it.length() > 0 }).isTrue()
 
-        restart()
-        advanceUntilIdle()
-        assertThat(app.photos.alert.value).isNull()
-        assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        repeat(2) {
+            restart()
+            advanceUntilIdle()
+            assertThat(app.photos.alert.value).isNull()
+            assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        }
         app.leaveForm()
         advanceUntilIdle()
         assertThat(stagedFiles()).isEmpty()
@@ -428,12 +438,14 @@ class AddHikePlaceRestorationTest {
         advanceUntilIdle()
         assertThat(stagedFiles()).hasSize(2)
 
-        restart()
-        advanceUntilIdle()
-        assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
-        assertThat(app.photos.alert.value).isNull()
-        assertThat(stagedFiles()).hasSize(1)
-
+        repeat(2) {
+            restart()
+            advanceUntilIdle()
+            assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+            assertThat(app.photos.alert.value).isNull()
+        }
+        assertThat(stagingDir.walk().filter { it.isFile && it.length() > 0 }.map { it.name }.toList())
+            .containsExactly("original", "asset")
         app.leaveForm()
         advanceUntilIdle()
         assertThat(stagedFiles()).isEmpty()

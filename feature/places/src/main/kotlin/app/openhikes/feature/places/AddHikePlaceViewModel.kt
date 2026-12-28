@@ -152,7 +152,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val photosBeingCopied = mutableListOf<StagedPlacePhoto>()
 
     // Only the latest snapshot can name a pick without knowing its eventual library identity.
-    private var savedWithoutIdentity = emptySet<String>()
+    private var savedWithoutIdentity = restoredDraft?.picksWithoutIdentity().orEmpty()
 
     @Volatile
     private var latestHikePins: List<MapPlacePin> = emptyList()
@@ -221,12 +221,14 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         val obsolete = savedWithoutIdentity - draft.photoIds.toSet()
         ownedStagedIds.removeAll(obsolete)
         stagedPlacePhotoStore.releaseInBackground(obsolete)
-        savedWithoutIdentity = draft.photos.filter { !it.fromCamera && it.assetLocalIdentifier == null }
-            .mapTo(mutableSetOf()) { it.id }
+        savedWithoutIdentity = draft.picksWithoutIdentity()
     }
 
+    private fun AddHikePlaceDraft.picksWithoutIdentity(): Set<String> =
+        photos.filter { !it.fromCamera && it.assetLocalIdentifier == null }.mapTo(mutableSetOf()) { it.id }
+
     /** A saved pick can disappear under a different id. Keep proof until the snapshot is replaced. */
-    private fun releaseCompletedPhoto(id: String, reusedAnotherId: Boolean) {
+    private fun releaseStagedPhoto(id: String, reusedAnotherId: Boolean) {
         val keepCompletion = reusedAnotherId && !isCleared && id in savedWithoutIdentity
         if (keepCompletion) ownedStagedIds.add(id) else ownedStagedIds.remove(id)
         stagedPlacePhotoStore.releaseInBackground(listOf(id), keepCompletion = keepCompletion)
@@ -276,8 +278,12 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             }
             val (done, open) = restored.partition { photo -> attached.any(photo::isStoredAs) }
             val missing = open.filter { originals[it.id] == null }
-            val cutOff = missing.filterNot { stagedPlacePhotoStore.wasCompleted(it.id) }
-            dropStagedPhotos((done + missing).map { it.id })
+            val (completed, cutOff) = missing.partition { stagedPlacePhotoStore.wasCompleted(it.id) }
+            // Android can restore this same snapshot again. Only an attachment under the staged
+            // id can still be recognized without either the original or a completion marker.
+            val (filed, refiled) = done.partition { photo -> attached.any { it.id == photo.id } }
+            dropStagedPhotos((filed + cutOff).map { it.id })
+            dropStagedPhotos((refiled + completed).map { it.id }, reusedAnotherId = true)
             restoreIdentities(restored)
             cutOff.firstOrNull()?.let { reportLeftOut(fromCamera = it.fromCamera) }
             isResumingDraft = false
@@ -295,7 +301,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
         val duplicates = photos.filter { it.assetLocalIdentifier?.let(seen::add) == false }
         uiStateFlow.update { it.copy(stagedPhotos = photos) }
-        dropStagedPhotos(duplicates.map { it.id })
+        dropStagedPhotos(duplicates.map { it.id }, reusedAnotherId = true)
     }
 
     private fun asWrittenByThisForm(held: TrailPoint) = TrailPoint(
@@ -397,7 +403,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         val alreadyStaged = staged.assetLocalIdentifier != null &&
             uiStateFlow.value.stagedPhotos.any { it.assetLocalIdentifier == staged.assetLocalIdentifier }
         if (isCleared || alreadyStaged) {
-            releaseCompletedPhoto(photo.id, reusedAnotherId = alreadyStaged)
+            releaseStagedPhoto(photo.id, reusedAnotherId = alreadyStaged)
             return
         }
         ownedStagedIds.add(photo.id)
@@ -422,12 +428,12 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         dropStagedPhotos(listOf(stagedId))
     }
 
-    private fun dropStagedPhotos(ids: List<String>) {
-        ownedStagedIds.removeAll(ids)
+    private fun dropStagedPhotos(ids: List<String>, reusedAnotherId: Boolean = false) {
+        if (ids.isEmpty()) return
         uiStateFlow.update { current ->
             current.copy(stagedPhotos = current.stagedPhotos.filterNot { it.id in ids })
         }
-        stagedPlacePhotoStore.releaseInBackground(ids)
+        ids.forEach { releaseStagedPhoto(it, reusedAnotherId) }
     }
 
     private fun refreshStagingBusy() {
@@ -600,7 +606,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 )
             }
             if (result.isSuccess) {
-                releaseCompletedPhoto(item.id, reusedAnotherId = result.getOrThrow().id != item.id)
+                releaseStagedPhoto(item.id, reusedAnotherId = result.getOrThrow().id != item.id)
             } else {
                 failed.add(item)
             }

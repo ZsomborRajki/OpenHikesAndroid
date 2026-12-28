@@ -83,7 +83,7 @@ interface StagedPlacePhotoStore {
     /** True when a completed pick was deliberately discarded as a duplicate or filed under another id. */
     suspend fun wasCompleted(id: String): Boolean
 
-    /** [keepCompletion] leaves only an empty marker owned by the draft until its next release. */
+    /** [keepCompletion] replaces the pick with an empty marker if possible, keeping either until release. */
     fun releaseInBackground(ids: Collection<String>, keepCompletion: Boolean = false)
 
     suspend fun sweepAbandoned(): Int
@@ -255,9 +255,11 @@ class DiskStagedPlacePhotoStore(
                 if (keepCompletion && directory.isDirectory) {
                     // Publish before removing either file. A process ending here leaves either the
                     // complete original and identity, or proof that the draft no longer needs them.
-                    runCatching { File(directory, COMPLETED).createNewFile() }
-                    runCatching { File(directory, ORIGINAL).delete() }
-                    runCatching { File(directory, ASSET).delete() }
+                    val marker = File(directory, COMPLETED)
+                    if (runCatching { marker.createNewFile() || marker.isFile }.getOrDefault(false)) {
+                        runCatching { File(directory, ORIGINAL).delete() }
+                        runCatching { File(directory, ASSET).delete() }
+                    }
                     if (!isActive(id)) delete(id)
                 } else {
                     delete(id)

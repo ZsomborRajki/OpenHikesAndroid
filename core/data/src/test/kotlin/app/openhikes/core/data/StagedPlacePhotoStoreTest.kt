@@ -307,6 +307,29 @@ class StagedPlacePhotoStoreTest {
         assertThat(root.list()).isEmpty()
     }
 
+    @Test
+    fun aBlockedCompletionMarkerLeavesThePickRecoverableUntilRelease() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val root = tempFolder.newFolder("staged_pick")
+        val picker = TestPhotoFileIo()
+        val uri = "content://media/picker/0/local/7"
+        picker.pickedByUri[uri] = PickedImagePayload(TINY_JPEG, "media:7")
+        val store = DiskStagedPlacePhotoStore(root, picker, backgroundScope, dispatcher, previewRenderer = { null })
+        val pick = requireNotNull(store.stagePickedUri(newId(), uri))
+        check(File(store.fileForId(pick.id).parentFile, "completed").mkdir())
+
+        store.releaseInBackground(listOf(pick.id), keepCompletion = true)
+        runCurrent()
+        assertThat(store.wasCompleted(pick.id)).isFalse()
+        assertThat(store.sweepAbandoned()).isEqualTo(0)
+        assertThat(store.restore(pick.id)).isEqualTo(pick)
+        assertThat(store.readOriginalBytes(pick.id)).isEqualTo(TINY_JPEG)
+
+        store.releaseInBackground(listOf(pick.id))
+        runCurrent()
+        assertThat(root.list()).isEmpty()
+    }
+
     private fun newId(): String = UUID.randomUUID().toString()
 
     private fun encodeTestJpeg(width: Int, height: Int): ByteArray {
