@@ -62,11 +62,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -147,9 +150,20 @@ class WalkShareViewModel @AssistedInject constructor(
 
         hikeRepository.observeWalk(walkId).distinctUntilChanged().collectLatest { walk ->
             invalidate()
-            hikeRepository.observeHike(hikeId).collectLatest read@{ hike ->
+            val retry = MutableStateFlow(0)
+            val hikes = retry.flatMapLatest {
+                hikeRepository.observeHike(hikeId).distinctUntilChanged()
+            }.flowOn(defaultDispatcher)
+            hikes.collectLatest read@{ hike ->
                 invalidate()
-                if (hikeRepository.observeWalk(walkId).first() != walk) return@read
+                // A new walk normally cancels this read. If it reverts before the outer query
+                // notices, the fresh query sees the return. Check the hike again in that case:
+                // the one we have may belong to the intervening walk.
+                val match = hikeRepository.observeWalk(walkId).withIndex().first { it.value == walk }
+                if (match.index > 0) {
+                    retry.value++
+                    return@read
+                }
                 val snapshot = withContext(defaultDispatcher) {
                     val prepared = if (hike?.route == previous?.hike?.route) previous?.prepared else prepareRoute(hike)
                     snapshot(hike, walk, prepared)
