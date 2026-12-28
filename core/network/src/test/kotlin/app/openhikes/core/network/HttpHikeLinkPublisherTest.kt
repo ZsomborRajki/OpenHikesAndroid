@@ -78,6 +78,29 @@ class HttpHikeLinkPublisherTest {
     }
 
     @Test
+    fun mixedStopsDistinguishGoneLinksFromRefusalsAndTemporaryFailures() = runTest {
+        val site = publisher()
+        val answers = mapOf(
+            410 to HikeLinkAnswer.GONE,
+            403 to HikeLinkAnswer.REFUSED,
+            404 to HikeLinkAnswer.REFUSED,
+            204 to HikeLinkAnswer.DONE,
+            408 to HikeLinkAnswer.UNAVAILABLE,
+            425 to HikeLinkAnswer.UNAVAILABLE,
+            429 to HikeLinkAnswer.BUSY,
+            503 to HikeLinkAnswer.UNAVAILABLE
+        )
+        for ((status, answer) in answers) {
+            val stopKey = checkNotNull(HikeLinkKey.parse(status.toString().padStart(64, '0')))
+            server.enqueue(MockResponse(code = status))
+            assertWithMessage("$status").that(site.stop(stopKey)).isEqualTo(answer)
+            val request = server.takeRequest()
+            assertThat(request.method).isEqualTo("DELETE")
+            assertThat(request.url.encodedPath).isEqualTo("/api/hikes/${stopKey.linkId.value}")
+        }
+    }
+
+    @Test
     fun everyStatusTheSiteAnswersIsRead() = runTest {
         val answers = mapOf(
             200 to HikeLinkAnswer.DONE,

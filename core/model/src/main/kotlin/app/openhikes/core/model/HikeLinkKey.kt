@@ -64,7 +64,7 @@ enum class HikeLinkAnswer {
     /** The link was stopped before, here or by the site's owner, and is never filled again. */
     GONE,
 
-    /** The site will not take this document, now or later. */
+    /** The site refused this document or key. A refused stop does not establish that the link is gone. */
     REFUSED,
 
     /** The site has taken as much from this network as it does in a minute. */

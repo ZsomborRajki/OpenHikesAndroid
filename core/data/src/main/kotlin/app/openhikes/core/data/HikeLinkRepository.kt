@@ -194,9 +194,8 @@ internal class DefaultHikeLinkRepository(
         return when (val answer = publisher.publish(key, document.bytes)) {
             HikeLinkAnswer.DONE -> HikeLinkShare.Shared(key.linkId.url, title)
 
-            // Taken down by the site's owner, and never handed out again.
             HikeLinkAnswer.GONE, HikeLinkAnswer.REFUSED -> {
-                stopInTurn(link)
+                stopAfterPublish(link, answer)
                 null
             }
 
@@ -220,8 +219,18 @@ internal class DefaultHikeLinkRepository(
             linkDao.confirm(link.linkKey)
             return HikeLinkShare.Shared(key.linkId.url, source.title)
         }
-        stopInTurn(link)
+        stopAfterPublish(link, answer)
         return HikeLinkShare.Failed(failureOf(answer))
+    }
+
+    /** A save can itself confirm that the link is permanently gone, without a second request. */
+    private suspend fun stopAfterPublish(link: HikeLinkEntity, answer: HikeLinkAnswer) {
+        if (answer == HikeLinkAnswer.GONE) {
+            linkDao.forget(link.linkKey)
+        } else {
+            linkDao.markStopping(link.linkKey)
+            stopInTurn(link)
+        }
     }
 
     private suspend fun sourceOf(hikeId: HikeId, placeName: (TrailPoint) -> String): HikeLinkSource? {
@@ -269,23 +278,27 @@ internal class DefaultHikeLinkRepository(
     private suspend fun hikesGone(links: List<HikeLinkEntity>): Set<String> =
         links.map { it.hikeId }.distinct().filter { hikes.observeHike(HikeId(it)).first() == null }.toSet()
 
-    /** Stops [links] one after another, up to the first the site could not be asked about. */
+    /** A refused key stays pending but only a connection, policy or service failure pauses the batch. */
     private suspend fun stopAll(links: List<HikeLinkEntity>): HikeLinkAnswer {
         links.forEach { linkDao.markStopping(it.linkKey) }
+        var result = HikeLinkAnswer.DONE
         for (link in links) {
-            val answer = stopInTurn(link)
-            if (answer != HikeLinkAnswer.DONE) return answer
+            when (val answer = stopInTurn(link)) {
+                HikeLinkAnswer.DONE -> Unit
+                HikeLinkAnswer.REFUSED -> result = answer
+                else -> return answer
+            }
         }
-        return HikeLinkAnswer.DONE
+        return result
     }
 
     /** Asks the site to stop [link], and forgets its key once it has. */
     private suspend fun stopInTurn(link: HikeLinkEntity): HikeLinkAnswer {
-        linkDao.markStopping(link.linkKey)
         val key = HikeLinkKey.parse(link.linkKey)
         val answer = if (key == null) HikeLinkAnswer.DONE else publisher.stop(key)
-        if (answer == HikeLinkAnswer.DONE) linkDao.forget(link.linkKey)
-        return answer
+        if (answer != HikeLinkAnswer.DONE && answer != HikeLinkAnswer.GONE) return answer
+        linkDao.forget(link.linkKey)
+        return HikeLinkAnswer.DONE
     }
 
     private fun failureOf(answer: HikeLinkAnswer): HikeLinkFailure = when (answer) {

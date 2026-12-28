@@ -71,6 +71,7 @@ class HttpHikeLinkPublisher @Inject constructor(
 
     private fun answerOf(status: Int): HikeLinkAnswer = when (status) {
         HTTP_OK, HTTP_CREATED, HTTP_NO_CONTENT -> HikeLinkAnswer.DONE
+        HTTP_REQUEST_TIMEOUT, HTTP_TOO_EARLY -> HikeLinkAnswer.UNAVAILABLE
         HTTP_GONE -> HikeLinkAnswer.GONE
         HTTP_TOO_MANY_REQUESTS -> HikeLinkAnswer.BUSY
         in HTTP_CLIENT_ERRORS -> HikeLinkAnswer.REFUSED
@@ -94,7 +95,9 @@ class HttpHikeLinkPublisher @Inject constructor(
         private const val HTTP_OK = 200
         private const val HTTP_CREATED = 201
         private const val HTTP_NO_CONTENT = 204
+        private const val HTTP_REQUEST_TIMEOUT = 408
         private const val HTTP_GONE = 410
+        private const val HTTP_TOO_EARLY = 425
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private val HTTP_CLIENT_ERRORS = 400..499
         private val JSON = "application/json; charset=utf-8".toMediaType()
