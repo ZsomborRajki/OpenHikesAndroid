@@ -1061,7 +1061,10 @@ internal class DefaultTrailWalkController @Inject constructor(
         val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         if (onTrail && hike.autoFollowEnabled && runtime.foregroundHike?.id == hike.id) {
-            runtime.followMarkerDistanceMeters = projection.distanceAlongRouteMeters
+            // A refused ending leaves the walk on its original line after an edit.
+            runtime.followMarkerDistanceMeters = projection.distanceAlongRouteMeters.takeIf {
+                current.routeRevision == runtime.foregroundRevision
+            }
         }
         runtime.evaluateOffTrailAndJunctions(projection.distanceAlongRouteMeters, projection.offRouteMeters, now)
         if (!onTrail) {
