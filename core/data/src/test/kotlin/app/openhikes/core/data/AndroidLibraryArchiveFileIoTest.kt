@@ -173,7 +173,7 @@ class AndroidLibraryArchiveFileIoTest {
 
             fileIo().write(URI, listedEmpty = true) { it.write(BYTES) }
 
-            assertThat(provider.calls).containsExactly("wt", "r", "w").inOrder()
+            assertThat(provider.calls).containsExactly("wt", "r", "w", "r").inOrder()
             assertThat(document.readBytes()).isEqualTo(BYTES)
         }
     }

@@ -39,13 +39,13 @@ internal class LibraryBackupWriter(
      * Writes the backup to [uriString]. A library that cannot fit within the bounds a restore
      * enforces is refused before the document is opened, so only the picker's still-empty file goes
      * and a backup the hiker chose to replace is kept; a backup that fails once writing has started,
-     * up to its last byte being stored, is deleted, never left truncated. Only a document that a write
-     * still holds open is left as it is, this one's or an earlier one's: it may be whole.
+     * up to its last byte being stored, is deleted unless another write might own it. A document
+     * still held open or one that failed verification may contain a whole backup.
      */
     suspend fun write(uriString: String, onProgress: (completed: Int, total: Int?) -> Unit): LibraryBackupOutcome {
         var opened = false
         var holdsSomething = false
-        var isStillOpen = false
+        var mustKeepDocument = false
         var outcome: LibraryBackupOutcome? = null
         try {
             outcome = withContext(ioDispatcher) {
@@ -66,17 +66,17 @@ internal class LibraryBackupWriter(
             }
         } catch (_: DocumentStillOpenException) {
             // Reported below as a failed write.
-            isStillOpen = true
+            mustKeepDocument = true
         } catch (_: UnverifiedDocumentException) {
-            // The read view may still look empty while the write descriptor holds an older backup.
-            holdsSomething = true
+            // The URI may name another backup, even after this write opened it.
+            mustKeepDocument = true
         } catch (_: IOException) {
             // Reported below as a failed write, unless the outcome says why already.
         } catch (_: SQLException) {
             // Reported below as a failed write.
         } finally {
             withContext(NonCancellable) {
-                if (outcome !is LibraryBackupOutcome.BackedUp && !isStillOpen) {
+                if (outcome !is LibraryBackupOutcome.BackedUp && !mustKeepDocument) {
                     when {
                         opened -> fileIo.delete(uriString)
                         // Nothing cancels this: a provider asked for more here could hold up the next backup.

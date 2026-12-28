@@ -35,7 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class DocumentStillOpenException(message: String) : IOException(message)
 
-/** The provider returned a different or unverifiable file for writing. Leave it untouched. */
+/** The provider may have replaced the document before or during a write. Leave it untouched. */
 internal class UnverifiedDocumentException(cause: IOException) : IOException(cause)
 
 /**
@@ -122,14 +122,10 @@ internal class ExportDocumentWriter(
             throw failure
         }
         val result = try {
-            try {
-                output.checkLength()
-            } catch (failure: IOException) {
-                throw UnverifiedDocumentException(failure)
-            }
+            output.checkLength()
             block(output).also { output.flush() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
-            closing(uri, output.document).use { throw failure }
+            releasing(uri).use { closing(output).use { throw failure } }
         }
         storeAndClose(uri, output)
         result
@@ -149,25 +145,26 @@ internal class ExportDocumentWriter(
         withTimeoutOrNull(SYNC_LIMIT) {
             suspendCancellableCoroutine<Unit> { waiting ->
                 storing.execute {
-                    val stored = runCatching {
-                        closing(uri, output.document).use {
-                            sync(output.document)
-                            output.checkLength()
-                        }
-                    }
-                    waiting.resumeWith(stored)
+                    waiting.resumeWith(runCatching { store(uri, output) })
                 }
             }
         } ?: throw DocumentStillOpenException("The provider does not say whether the document is stored")
     }
 
-    private fun closing(uri: Uri, document: OutputStream) = Closeable {
-        try {
-            askProvider { document.close() }
-        } finally {
-            held -= uri
+    private fun store(uri: Uri, output: ProviderOutputStream) = releasing(uri).use {
+        val synced = closing(output).use {
+            // Even if sync failed, a replacement must survive cleanup.
+            val result = runCatching { sync(output.document) }
+            output.checkLength()
+            result
         }
+        output.checkPublished { context.contentResolver.openInputStream(uri) }
+        synced.getOrThrow()
     }
+
+    private fun releasing(uri: Uri) = Closeable { held -= uri }
+
+    private fun closing(output: ProviderOutputStream) = Closeable(output::closeDocument)
 
     /** `Os.fsync` and not `FileDescriptor.sync`, whose exception does not say what went wrong. */
     private fun sync(document: OutputStream) {
@@ -189,10 +186,10 @@ internal class ExportDocumentWriter(
     }
 
     private fun openToReplace(uri: Uri, documentListedEmpty: Boolean): ProviderOutputStream = try {
-        ProviderOutputStream(open(uri, "wt"), verifyLength = false)
+        ProviderOutputStream(open(uri, "wt"), verifyContents = false)
     } catch (refused: IOException) {
         if (!documentListedEmpty || !isEmptyDocument(uri)) throw refused
-        ProviderOutputStream(open(uri, "w"), verifyLength = true)
+        ProviderOutputStream(open(uri, "w"), verifyContents = true)
     }
 
     private fun open(uri: Uri, mode: String): OutputStream =

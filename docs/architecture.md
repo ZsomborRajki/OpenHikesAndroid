@@ -337,9 +337,9 @@ in Settings → Backup.
     began, and nobody waits for an answer. Nor does it tell the hiker to delete
     that file, which may be their next backup by then. It does clear what the
     app staged in its own cache, also when the library could not be opened.
-    While the app runs, a backup that
-    fails deletes the file it opened, as it is still in the middle of writing it.
-  - Opening a picked document empties it, so a backup that replaces a file is
+    While the app runs, a failed write deletes its partial file unless a write
+    still holds it open or verification cannot establish that it is ours.
+  - Opening a picked document for replacement empties it, so a backup that replaces a file is
     built whole in `cacheDir/library_backup.zip` first (`LibraryBackupWriter`)
     and copied over it only then, from a stream opened before the document is.
     The record calls the older file unchanged only until just before it is
@@ -351,10 +351,17 @@ in Settings → Backup.
     a file before it has found room for it, and reports a full phone only to a
     sync. Of its errors, only those that mean that the document cannot be synced
     at all are passed over, as for the pipe of a cloud app. A provider that has
-    not answered the sync after ten minutes counts as failed. Its document alone
-    is not deleted, even if the answer comes a moment later: it may be whole, and
-    the deletion could wait just as long.
-  - Such a document is held until it is closed after all, which the app no longer
+    not answered the sync after ten minutes counts as failed. Its document is
+    kept even if the answer comes a moment later: it may be whole, and the
+    deletion could wait just as long.
+  - When a provider refuses truncation, only a library backup to a verified
+    empty file may use plain write mode. The app checks the same descriptor’s
+    position and size before writing and after sync. After close it reads the
+    picked URI again and compares the byte count and SHA-256 digest with what it
+    wrote, within the same timeout. A sync from another device can change what
+    the URI names without changing the open descriptor. If verification fails,
+    the app reports failure and leaves that document alone.
+  - A timed-out document is held until it is closed and checked, which the app no longer
     waits for. Until then another save to it fails before anything is opened,
     whatever is saved: many providers store a document once it is closed, and the
     older backup could replace one already reported as saved. One

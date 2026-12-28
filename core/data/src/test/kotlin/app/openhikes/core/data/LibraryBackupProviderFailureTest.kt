@@ -132,11 +132,87 @@ class LibraryBackupProviderFailureTest {
     }
 
     @Test
-    fun extraBytesAtSyncFailAPlainWriteAndThePartialBackupIsDeleted() = runTest {
+    fun aCompleteBackupThatArrivesDuringPlainWriteSyncSurvivesEvenIfSyncFails() = runTest {
+        writeTwoHikes()
+        val incoming = document.readBytes()
         provider.listed = "My Hikes.zip" to 0L
         provider.keepsTailOnPlainWrite = true
         provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
-        val phone = launchApp(fsync = { document.appendBytes(byteArrayOf(1)) })
+        for (syncFails in listOf(false, true)) {
+            document.writeBytes(byteArrayOf())
+            provider.calls.clear()
+            val phone = launchApp(
+                fsync = {
+                    document.writeBytes(incoming)
+                    if (syncFails) throw ErrnoException("fsync", OsConstants.EIO)
+                }
+            )
+
+            assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+            assertThat(provider.calls).containsExactly("query", "wt", "r", "w").inOrder()
+            assertThat(document.readBytes()).isEqualTo(incoming)
+            assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
+            assertSaysNothingAtLaunch()
+        }
+    }
+
+    @Test
+    fun aPlainWriteWhoseUriNowNamesAnotherBackupFailsAndKeepsThatBackup() = runTest {
+        writeTwoHikes()
+        val incoming = document.readBytes()
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        for (syncFails in listOf(false, true)) {
+            provider.document = temp.newFile()
+            provider.calls.clear()
+            val phone = launchApp(
+                fsync = {
+                    provider.document = document
+                    if (syncFails) throw ErrnoException("fsync", OsConstants.EIO)
+                }
+            )
+
+            assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+            assertThat(provider.calls).containsExactly("query", "wt", "r", "w", "r").inOrder()
+            assertThat(document.readBytes()).isEqualTo(incoming)
+            assertThat(hikeEntries()).containsExactly("hikes/1/hike.json", "hikes/2/hike.json")
+        }
+    }
+
+    @Test
+    fun aPlainWriteCannotConfirmDifferentBytesOfTheSameLengthOrAnUnreadableResult() = runTest {
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        for (unreadable in listOf(false, true)) {
+            document.writeBytes(byteArrayOf())
+            var synced = false
+            provider.calls.clear()
+            provider.onCall = { mode ->
+                if (mode == "wt" || (mode == "r" && synced && unreadable)) throw UnsupportedOperationException()
+            }
+            val phone = launchApp(
+                fsync = {
+                    synced = true
+                    if (!unreadable) document.writeBytes(document.readBytes().reversedArray())
+                }
+            )
+
+            assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
+
+            assertThat(provider.calls).containsExactly("query", "wt", "r", "w", "r").inOrder()
+            assertThat(document.exists()).isTrue()
+        }
+    }
+
+    @Test
+    fun aPlainWriteThatRunsOutOfSpaceWithoutAReplacementIsStillDeleted() = runTest {
+        provider.listed = "My Hikes.zip" to 0L
+        provider.keepsTailOnPlainWrite = true
+        provider.onCall = { mode -> if (mode == "wt") throw UnsupportedOperationException() }
+        val phone = launchApp(fsync = { throw ErrnoException("fsync", OsConstants.ENOSPC) })
 
         assertThat(phone.backUp()).isEqualTo(WRITE_FAILED)
 
