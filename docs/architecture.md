@@ -264,10 +264,13 @@ in Settings → Backup.
     edit can change the SQLite token while leaving the content unchanged.
     If recovery replaces the portable database, the staged local copy drops all
     Drive checkpoints and pending pulls. The backup has no sync history. The
-    importer marks each newly recovered hike with its revision token. Sync
-    also recognizes a checkpoint left by an earlier recovery when the portable
-    history is missing, including one for a deletion the phone saw before it
-    ever had the hike. A phone seeing such a deletion keeps a portable receipt
+    importer marks each newly recovered hike with its revision token, even
+    when only the local database failed and the portable library still has
+    receipts for a deletion. Only a receipt written after that marker can
+    establish a base for edits on its account. Sync also recognizes a checkpoint
+    left by an earlier recovery when the portable history is missing, including
+    one for a deletion the phone saw before it ever had the hike.
+    A phone seeing such a deletion keeps a portable receipt
     so an intentional later restore in that library can sync. On upgrade, sync
     fills in that receipt if the hike is still absent. An ordinary backup import
     marks its new rows separately so even before that first sync they can

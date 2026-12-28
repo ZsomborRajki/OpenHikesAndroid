@@ -3,7 +3,9 @@ package app.openhikes.core.data
 import app.openhikes.core.common.backup.LibraryArchiveCodec
 import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.StagedArchiveHike
+import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveHike
+import app.openhikes.core.model.DriveConnection
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
@@ -67,6 +69,52 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         assertThat(files.uploads).isEqualTo(2)
     }
 
+    @Test
+    fun aRecoveredCopyCannotUseAnEarlierDeletionAfterSyncingAnotherAccount() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        val deletion = files.records.toMap()
+        val revisions = witness.db.portable.hikeRevisionDao()
+        val receipt = checkNotNull(revisions.get("hill")?.appliedRevision)
+        repeat(2) {
+            if (it > 0) witness.hikes.deleteHikeById("hill")
+            assertThat(importBackup(witness, recovering = true).restoredHikeCount).isEqualTo(1)
+            witness.loseCheckpoints()
+            witness.expectRetry()
+        }
+        files.records.clear()
+        witness.sync(DriveConnection(files.account.copy(id = "other"), "other-writer"))
+        files.records.clear()
+        files.records.putAll(deletion)
+        witness.expectRetry()
+        val history = checkNotNull(revisions.get("hill")?.appliedRevision).lines()
+        assertThat(history).hasSize(3)
+        assertThat(history.last()).isEqualTo(receipt)
+        assertThat(remote().hike).isNull()
+        assertThat(witness.read()).isNotNull()
+    }
+
+    @Test
+    fun aRecoveredCopyVerifiesTheLiveSuccessorEvenWhenItsDeletionIsStillListed() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        importBackup(witness, recovering = true)
+        witness.loseCheckpoints()
+        val newer = checkNotNull(witness.read()).copy(customName = "Later name")
+        val successor = DriveHike.changed("hill", newer, remote().version, "other")
+        files.records[DriveFile("newer", "hill")] = codec.encode(successor)
+
+        witness.sync()
+        assertThat(remote()).isEqualTo(successor)
+        assertThat(witness.read()).isEqualTo(newer)
+        assertThat(files.uploads).isEqualTo(2)
+
+        witness.loseCheckpoints()
+        witness.hikes.updateCustomName("hill", "Offline edit")
+        witness.sync()
+        assertThat(remote().hike?.customName).isEqualTo("Offline edit")
+    }
+
     private suspend fun TestScope.legacyWitness(): Phone {
         val original = phone()
         original.seed()
@@ -88,7 +136,10 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         assertThat(files.uploads).isEqualTo(3)
     }
 
-    private suspend fun TestScope.importBackup(upgraded: Phone): LibraryBackupOutcome.Restored {
+    private suspend fun TestScope.importBackup(
+        upgraded: Phone,
+        recovering: Boolean = false
+    ): LibraryBackupOutcome.Restored {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val (dir, store) = createTestPhotoStore(dispatcher)
         try {
@@ -102,7 +153,8 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
                 upgraded.photos,
                 HikeLocalStateRepairer(upgraded.hikes, upgraded.local, dispatcher, dispatcher),
                 store,
-                dispatcher
+                dispatcher,
+                recovering = recovering
             )
             return importer.restore(
                 listOf(StagedArchiveHike(record, emptyMap())),

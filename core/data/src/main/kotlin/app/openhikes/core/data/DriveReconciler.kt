@@ -34,9 +34,13 @@ private const val RESTORED = "restored:"
 internal suspend fun HikeRevisionDao.markArchiveImport(id: String, recovering: Boolean) {
     track(id)
     val row = checkNotNull(get(id))
-    if (row.appliedRevision == null) {
-        val origin = if (recovering) RECOVERED else RESTORED
-        rememberSync(id, origin + row.revision)
+    if (recovering) {
+        val receipts = row.appliedRevision?.lines().orEmpty().filterNot {
+            it.startsWith(RECOVERED) || it.startsWith(RESTORED)
+        }
+        rememberSync(id, (listOf(RECOVERED + row.revision) + receipts).joinToString("\n"))
+    } else if (row.appliedRevision == null) {
+        rememberSync(id, RESTORED + row.revision)
     }
 }
 
@@ -128,14 +132,7 @@ internal class RoomDriveReconciler @Inject constructor(
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
             val history = Receipts(before.revision?.appliedRevision, connection)
-            val recovering = if (entry.saved == null) {
-                entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
-            } else {
-                // Older recoveries could keep a checkpoint without the matching library.
-                // An empty token alone cannot distinguish an ordinary import after
-                // a deletion from a replacement library containing an older copy.
-                history.agreed == null && !history.possiblyEvicted && !history.restoresDeletion(entry)
-            }
+            val recovering = history.requiresRecovery(entry)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
             val here = if (recovering) {
@@ -340,14 +337,26 @@ internal class RoomDriveReconciler @Inject constructor(
      */
     private class Receipts(value: String?, connection: DriveConnection) {
         private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
-        private val recovered = entries.firstOrNull { it.value.startsWith(RECOVERED) }?.value?.removePrefix(RECOVERED)
+        private val marker = entries.firstOrNull { it.value.startsWith(RECOVERED) }
 
-        val agreed = entries.firstOrNull { it.matches }
-        val possiblyEvicted = agreed == null && entries.size >= MAX_RECEIPTS
+        // A surviving receipt may describe the deletion of the very hike the archive
+        // just inserted. Only receipts newer than the marker can establish a base.
+        val agreed = entries.takeWhile { it != marker }.firstOrNull { it.matches }
+        private val awaitingVerification = marker != null && agreed == null
+        val possiblyEvicted = agreed == null && entries.count { it != marker } >= MAX_RECEIPTS
+
+        fun requiresRecovery(entry: Entry): Boolean = if (entry.saved == null) {
+            entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
+        } else {
+            // Older recoveries could keep a checkpoint without the matching library.
+            // An empty token alone cannot distinguish an ordinary import after
+            // a deletion from a replacement library containing an older copy.
+            awaitingVerification || (agreed == null && !possiblyEvicted && !restoresDeletion(entry))
+        }
 
         // An ordinary import may precede the first sync after upgrade. Only the exact
         // deletion this account already saw can stand in for its missing receipt.
-        fun restoresDeletion(entry: Entry): Boolean {
+        private fun restoresDeletion(entry: Entry): Boolean {
             val saved = entry.saved ?: return false
             return saved.revision.isEmpty() &&
                 entry.remote.singleOrNull()?.id == saved.fileId &&
@@ -356,7 +365,7 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         fun needsVerifiedPull(staleCheckpoint: Boolean, remote: Collection<DriveHike>) =
-            remote.isNotEmpty() && agreed == null && (staleCheckpoint || recovered != null)
+            remote.isNotEmpty() && (awaitingVerification || (staleCheckpoint && agreed == null))
 
         fun verifyPull(local: ArchivedHike, token: String, remote: Collection<DriveHike>) {
             // Different app versions can encode the same compaction twice. Let merge verify
@@ -367,11 +376,15 @@ internal class RoomDriveReconciler @Inject constructor(
             if (local == live) return
             // A missing value may be an offline deletion. Only a recovery marker matching
             // this revision proves the restored copy has not been edited since the import.
-            if (recovered != token || live == null || !live.includes(local)) throw DriveHikeBusy()
+            if (marker?.value != RECOVERED + token || live == null || !live.includes(local)) throw DriveHikeBusy()
         }
 
         fun update(latest: String): String {
-            val others = entries.filterNot { it.matches }.take(MAX_RECEIPTS - 1)
+            val others = entries.filterNot { it.matches }.toMutableList()
+            // The marker must outlive account switches, even after the oldest receipt expires.
+            if (others.count { it != marker } >= MAX_RECEIPTS) {
+                others.removeAt(others.indexOfLast { it != marker })
+            }
             return (listOf(latest) + others.map { it.value }).joinToString("\n")
         }
 

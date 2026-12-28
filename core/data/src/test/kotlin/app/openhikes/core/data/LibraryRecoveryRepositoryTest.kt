@@ -253,11 +253,25 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         }
     }
 
+    @Test
+    fun recoveringOnlyLocalStorageCannotPublishAnArchivedHikeOverItsPortableDeletion() = runTest {
+        val restored = recoverAfterDriveChange(damaged = local) { hikes.deleteHikeById("hill") }
+        val deletion = remote()
+        assertThat(deletion.hike).isNull()
+        repeat(2) {
+            val failure = runCatching { restored.sync(connection) }.exceptionOrNull()
+            assertThat(files.uploads).isEqualTo(2)
+            assertThat(remote()).isEqualTo(deletion)
+            assertThat(failure).isInstanceOf(IOException::class.java)
+        }
+        assertThat(restored.read()).isNotNull()
+    }
+
     private suspend fun TestScope.verifyDivergence(
         beforeSync: suspend Phone.() -> Unit = {},
         change: suspend Phone.() -> Unit
     ) {
-        val restored = recoverAfterDriveChange(change)
+        val restored = recoverAfterDriveChange(change = change)
         restored.beforeSync()
         val cloud = remote()
         val localCopy = restored.read()
@@ -271,7 +285,10 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         }
     }
 
-    private suspend fun TestScope.recoverAfterDriveChange(change: suspend Phone.() -> Unit): Phone {
+    private suspend fun TestScope.recoverAfterDriveChange(
+        damaged: File = portable,
+        change: suspend Phone.() -> Unit
+    ): Phone {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val original = Phone(dispatcher, codec, openLibrary())
         original.seed()
@@ -279,19 +296,21 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         assertThat(repository(original.db).backUp(BACKUP_URI)).isEqualTo(LibraryBackupOutcome.BackedUp(1, 0))
         original.change()
         original.sync(connection)
+        val receipt = checkNotNull(original.db.portable.hikeRevisionDao().get("hill")?.appliedRevision)
         val checkpoints = original.db.local.driveCheckpointDao()
         val previous = checkpoints.forAccount(files.account.id).single()
         checkpoints.prepare(PendingDriveCheckpoint(previous.copy(revision = "interrupted")))
         original.db.portable.close()
         original.db.local.close()
         libraries.remove(original.db)
-        RandomAccessFile(portable, "rw").use { it.write(ByteArray(16) { 0x5A }) }
+        RandomAccessFile(damaged, "rw").use { it.write(ByteArray(16) { 0x5A }) }
 
         assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
         val restored = Phone(dispatcher, codec, openLibrary())
         assertThat(restored.walks.getByHikeId("hill").single().id).isEqualTo("outing")
         val revision = checkNotNull(restored.db.portable.hikeRevisionDao().get("hill"))
-        assertThat(revision.appliedRevision).isEqualTo("recovered:" + revision.revision)
+        val marker = "recovered:" + revision.revision
+        assertThat(revision.appliedRevision).isEqualTo(if (damaged == portable) marker else "$marker\n$receipt")
         assertThat(restored.db.local.driveCheckpointDao().forAccount(files.account.id)).isEmpty()
         assertThat(restored.db.local.driveCheckpointDao().pending()).isEmpty()
         return restored
