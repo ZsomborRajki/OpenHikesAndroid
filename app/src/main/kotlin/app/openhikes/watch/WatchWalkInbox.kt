@@ -112,13 +112,6 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
     private fun intentName(walkId: String, digest: String) = "$walkId$INTENT_SEPARATOR$digest"
 
-    private fun writeSynced(file: File, bytes: ByteArray) {
-        FileOutputStream(file).use { out ->
-            out.write(bytes)
-            out.fd.sync()
-        }
-    }
-
     /**
      * How many chunks of [offer] have arrived whole, after cutting off a torn chunk and letting go
      * of any other version of the walk and of transfers long abandoned.
@@ -202,5 +195,12 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
         /** Between a walk's id (letters, digits, hyphens) and its digest in an intent's name. */
         const val INTENT_SEPARATOR = "_"
+    }
+}
+
+private fun writeSynced(file: File, bytes: ByteArray) {
+    FileOutputStream(file).use { out ->
+        out.write(bytes)
+        out.fd.sync()
     }
 }
