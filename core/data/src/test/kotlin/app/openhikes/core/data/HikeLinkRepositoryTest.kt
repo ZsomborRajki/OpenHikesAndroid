@@ -278,10 +278,21 @@ class HikeLinkRepositoryTest {
 
     @Test
     fun aHikeDeletedWhileItsLinkIsMadeLeavesNoLink() = runTest {
+        deleteDuringShare(repository())
+    }
+
+    @Test
+    fun aHikeDeletedWhileItsLinkIsReusedLeavesNoLink() = runTest {
         val repository = repository()
+        val first = repository.shared()
+        deleteDuringShare(repository)
+        assertThat(site.stopped).containsExactly(SharedHikeLinkId.fromLink(first.url))
+    }
+
+    private suspend fun TestScope.deleteDuringShare(repository: HikeLinkRepository) {
         val gate = CompletableDeferred<Unit>()
         site.gate = gate
-        val share = async { repository.share(HIKE_ID) { "" } }
+        val share = async { repository.share(HIKE_ID) { "Named" } }
         site.awaitHeldSave()
 
         LinkAwareHikeRepository(library, repository).deleteHike(HIKE_ID).getOrThrow()

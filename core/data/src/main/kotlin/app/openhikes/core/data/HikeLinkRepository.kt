@@ -192,7 +192,7 @@ internal class DefaultHikeLinkRepository(
     private suspend fun shareAgain(link: HikeLinkEntity, title: String, document: HikeLinkDocument): HikeLinkShare? {
         val key = HikeLinkKey.parse(link.linkKey) ?: return null
         return when (val answer = publisher.publish(key, document.bytes)) {
-            HikeLinkAnswer.DONE -> HikeLinkShare.Shared(key.linkId.url, title)
+            HikeLinkAnswer.DONE -> published(link, key, title)
 
             HikeLinkAnswer.GONE, HikeLinkAnswer.REFUSED -> {
                 stopAfterPublish(link, answer)
@@ -213,12 +213,7 @@ internal class DefaultHikeLinkRepository(
         )
         linkDao.insert(link)
         val answer = publisher.publish(key, document.bytes)
-        // Read again: the hike may have been deleted while its save was on the way.
-        val isStillThere = hikes.observeHike(hikeId).first() != null
-        if (answer == HikeLinkAnswer.DONE && isStillThere) {
-            linkDao.confirm(link.linkKey)
-            return HikeLinkShare.Shared(key.linkId.url, source.title)
-        }
+        if (answer == HikeLinkAnswer.DONE) return published(link, key, source.title)
         stopAfterPublish(link, answer)
         return HikeLinkShare.Failed(failureOf(answer))
     }
@@ -231,6 +226,16 @@ internal class DefaultHikeLinkRepository(
             linkDao.markStopping(link.linkKey)
             stopInTurn(link)
         }
+    }
+
+    private suspend fun published(link: HikeLinkEntity, key: HikeLinkKey, title: String): HikeLinkShare {
+        // The hike may have been deleted while the site was answering, even for an existing link.
+        if (hikes.observeHike(HikeId(link.hikeId)).first() == null) {
+            stopAfterPublish(link, HikeLinkAnswer.DONE)
+            return HikeLinkShare.Failed(HikeLinkFailure.UNAVAILABLE)
+        }
+        if (!link.isConfirmed) linkDao.confirm(link.linkKey)
+        return HikeLinkShare.Shared(key.linkId.url, title)
     }
 
     private suspend fun sourceOf(hikeId: HikeId, placeName: (TrailPoint) -> String): HikeLinkSource? {
@@ -301,13 +306,6 @@ internal class DefaultHikeLinkRepository(
         return HikeLinkAnswer.DONE
     }
 
-    private fun failureOf(answer: HikeLinkAnswer): HikeLinkFailure = when (answer) {
-        HikeLinkAnswer.OFFLINE -> HikeLinkFailure.OFFLINE
-        HikeLinkAnswer.DATA_SAVER -> HikeLinkFailure.DATA_SAVER
-        HikeLinkAnswer.BUSY -> HikeLinkFailure.BUSY
-        else -> HikeLinkFailure.UNAVAILABLE
-    }
-
     /** Runs a call that needs the databases, answering `null` when they could not be used. */
     private suspend fun <T> storage(block: suspend () -> T): T? = withContext(ioDispatcher) {
         try {
@@ -322,4 +320,11 @@ internal class DefaultHikeLinkRepository(
             null
         }
     }
+}
+
+private fun failureOf(answer: HikeLinkAnswer): HikeLinkFailure = when (answer) {
+    HikeLinkAnswer.OFFLINE -> HikeLinkFailure.OFFLINE
+    HikeLinkAnswer.DATA_SAVER -> HikeLinkFailure.DATA_SAVER
+    HikeLinkAnswer.BUSY -> HikeLinkFailure.BUSY
+    else -> HikeLinkFailure.UNAVAILABLE
 }
