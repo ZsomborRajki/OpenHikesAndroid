@@ -2,6 +2,7 @@ package app.openhikes.core.common.links
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.SharedHike
@@ -135,6 +136,31 @@ class HikeLinkDocumentTest {
     }
 
     @Test
+    fun aMissingHeightBeforeAPauseAddsNoClimbWhenImported() {
+        val route = listOf(point(0, 500.0), point(1, 500.0), point(2), point(3, 800.0, paused = true), point(4, 800.0))
+        val hike = readBack(source(route))
+
+        assertThat(hike.route.map { it.elevationMeters }).containsExactly(500.0, 500.0, 500.0, 800.0, 800.0).inOrder()
+        assertThat(hike.route[3].isPauseBoundary).isTrue()
+        val stats = HikeRouteStatistics.from(checkNotNull(hike.figures.distanceMeters), hike.route)
+        assertThat(stats.elevationGainMeters).isEqualTo(0.0)
+    }
+
+    @Test
+    fun aRunWithoutHeightsCannotBorrowASlopeFromItsNeighbors() {
+        val route = listOf(
+            point(0, 500.0, 0),
+            point(1, paused = true),
+            point(2),
+            point(3, 800.0, 120, paused = true)
+        )
+        val hike = readBack(source(route))
+
+        assertThat(hike.route.map { it.elevationMeters }).containsExactly(null, null, null, null)
+        assertThat(hike.secondsFromStart).containsExactly(0L, 0L, 120L, 120L).inOrder()
+    }
+
+    @Test
     fun nothingTheHikerWasNotAskedForIsSent() {
         val fields = fieldsOf(source(listOf(point(0), point(1))))
         assertThat(fields.getValue("sharedBy")).isEqualTo(JsonNull)
@@ -223,6 +249,27 @@ class HikeLinkDocumentTest {
         assertThat(hike.route.toTrailRuns().pieces).hasSize(route.toTrailRuns().pieces.size)
         assertThat(hike.route.first().latitude).isWithin(1e-6).of(route.first().latitude)
         assertThat(hike.route.last().latitude).isWithin(1e-6).of(route.last().latitude)
+    }
+
+    @Test
+    fun thinningPastARunsOnlyHeightKeepsItsElevation() {
+        val sample = 75_001
+        val route = List(SharedHikeDocument.MAXIMUM_POINTS + 1) { index ->
+            val height = when (index) {
+                0, 1 -> 500.0
+                sample -> 800.0
+                else -> null
+            }
+            point(index, height, paused = index == 2)
+        }
+        val hike = readBack(source(route))
+
+        assertThat(hike.route.size).isAtMost(SharedHikeDocument.MAXIMUM_POINTS)
+        val dropped = SharePolyline.spotOf(route[sample])
+        assertThat(hike.route.none { SharePolyline.spotOf(it) == dropped }).isTrue()
+        assertThat(hike.route[2].isPauseBoundary).isTrue()
+        assertThat(hike.route.take(2).map { it.elevationMeters }).containsExactly(500.0, 500.0)
+        assertThat(hike.route.drop(2).all { it.elevationMeters == 800.0 }).isTrue()
     }
 
     @Test

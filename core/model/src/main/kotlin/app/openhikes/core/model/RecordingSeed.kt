@@ -186,15 +186,14 @@ private object WalkRecordingSeedBuilder {
     private fun buildRuns(coverage: TrailWalkCoverage, profile: RouteProfile): List<Run> {
         val samples = profile.samples
         val covered = ArrayList<Run>()
-        var reached: Double? = null
+        var previousStretch: DirectedStretch? = null
         for (stretch in orderedStretches(coverage)) {
             var pieces = linesCovering(stretch.range, profile, samples)
             if (stretch.back) {
                 pieces = pieces.reversed().map { it.reversed() }
             }
             if (pieces.isEmpty()) continue
-            val startDistance = if (stretch.back) stretch.range.endInclusive else stretch.range.start
-            if (reached != null && abs(reached - startDistance) <= JOIN_TOLERANCE_METERS && covered.isNotEmpty()) {
+            if (previousStretch != null && stretch.joins(previousStretch, profile.pauseDistances)) {
                 val previous = covered.removeAt(covered.lastIndex)
                 covered.add(Run(previous.vertices + pieces.first().drop(1)))
                 pieces = pieces.drop(1)
@@ -202,7 +201,7 @@ private object WalkRecordingSeedBuilder {
             for (piece in pieces) {
                 covered.add(Run(piece))
             }
-            reached = if (stretch.back) stretch.range.start else stretch.range.endInclusive
+            previousStretch = stretch
         }
         return covered.filter { it.meters > 0.0 }
     }
@@ -304,7 +303,19 @@ private object WalkRecordingSeedBuilder {
         }
     )
 
-    private data class DirectedStretch(val range: ClosedFloatingPointRange<Double>, val back: Boolean)
+    private data class DirectedStretch(val range: ClosedFloatingPointRange<Double>, val back: Boolean) {
+        fun joins(previous: DirectedStretch, pauses: List<Double>): Boolean {
+            val reached = if (previous.back) previous.range.start else previous.range.endInclusive
+            val start = if (back) range.endInclusive else range.start
+            if (abs(reached - start) > JOIN_TOLERANCE_METERS) return false
+
+            // A pause has one distance but two places. As in RouteProfile.stretches, a lower
+            // bound on the pause belongs to the segment after it, an upper bound to the one before.
+            val arrivalSegment = pauses.partitionPoint { it < reached || (it == reached && previous.back) }
+            val departureSegment = pauses.partitionPoint { it < start || (it == start && !back) }
+            return arrivalSegment == departureSegment
+        }
+    }
 
     private data class Pacing(val movingSeconds: Double, val perBreakSeconds: Double, val waitSeconds: Double)
 

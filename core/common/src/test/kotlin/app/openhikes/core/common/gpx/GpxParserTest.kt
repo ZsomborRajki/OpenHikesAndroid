@@ -6,6 +6,7 @@ import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.testing.parseSingle
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -578,6 +579,9 @@ class GpxParserTest {
 
         val whole = parseTracks(gpx(fileTime = null, line(placeholder = null))).single()
         val expected = HikeRouteStatistics.from(whole.distanceMeters, whole.route)
+        // The last timed point before the pause is 29, and the next segment's first is 32.
+        val timedMeters = RouteGeometry.routeLengthMeters(whole.route.take(30)) +
+            RouteGeometry.routeLengthMeters(whole.route.drop(32))
         for (placeholder in PLACEHOLDERS) {
             val parsed = parseTracks(gpx(fileTime = null, line(placeholder))).single()
             val stats = HikeRouteStatistics.from(parsed.distanceMeters, parsed.route)
@@ -589,7 +593,9 @@ class GpxParserTest {
             // Nothing says how long the last leg before the pause and the first after it took.
             assertThat(stats.movingDurationSeconds)
                 .isEqualTo(expected.movingDurationSeconds!! - 2 * SECONDS_PER_POINT)
-            assertThat(stats.averageSpeedMps).isWithin(0.01).of(expected.averageSpeedMps!!)
+            assertThat(parsed.distanceMeters).isWithin(0.01).of(whole.distanceMeters)
+            assertThat(stats.averageSpeedMps).isWithin(0.001).of(timedMeters / 900.0)
+            assertThat(stats.movingAverageSpeedMps).isWithin(0.001).of(expected.movingAverageSpeedMps!!)
             assertThat(stats.maxSpeedMps).isWithin(0.01).of(expected.maxSpeedMps!!)
         }
     }
