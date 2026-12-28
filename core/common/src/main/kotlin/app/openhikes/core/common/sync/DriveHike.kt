@@ -49,9 +49,22 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
         fun merge(records: List<DriveHike>): DriveHike {
             require(records.isNotEmpty() && records.all { it.id == records.first().id })
             val current = records.filter { item -> records.none { it.version.succeeds(item.version) } }
-                .distinctBy { it.version }
+                .groupBy { it.version.clock }.values.map(::sameClock)
             require(current.none { it.version.needsBranches })
             return current.singleOrNull() ?: mergeConcurrent(current)
+        }
+
+        // Older builds compacted the same siblings without storing the surviving writes.
+        // Recover those writes before merging any other head: the opaque aggregate's clock
+        // would otherwise supersede them all. Defer any other collision without losing data.
+        private fun sameClock(records: List<DriveHike>): DriveHike {
+            val first = records.first()
+            if (records.all { it == first }) return first
+            val join = requireNotNull(records.firstOrNull { it.version.branches.isNotEmpty() })
+            val opaque = join.copy(version = join.version.copy(branchDigest = null, branches = emptyList()))
+            val legacy = opaque.copy(version = opaque.version.copy(retired = emptySet()))
+            require(records.all { it == join || it == opaque || it == legacy })
+            return join
         }
 
         internal fun mergeConcurrent(current: List<DriveHike>): DriveHike {
