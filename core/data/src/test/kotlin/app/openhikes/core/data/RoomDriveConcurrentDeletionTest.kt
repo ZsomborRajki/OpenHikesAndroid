@@ -23,6 +23,29 @@ internal class RoomDriveConcurrentDeletionTest : RoomDriveFixture() {
     }
 
     @Test
+    fun anOlderAndANewerPhoneCompactingTheSameFilesCanConvergeWithoutASecondUpload() = runTest {
+        val (first, second) = overlappingChanges()
+        first.sync()
+        val joined = remote()
+        // A phone still running the earlier format finished the same merge independently.
+        val legacy = joined.copy(
+            version = joined.version.copy(retired = emptySet(), branchDigest = null, branches = emptyList())
+        )
+        files.records[DriveFile("earlier", "hill")] = codec.encode(legacy)
+        val uploads = files.uploads
+        val fresh = phone()
+        fresh.sync()
+        assertThat(remote()).isEqualTo(joined)
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(fresh.read()).isEqualTo(joined.hike)
+
+        second.sync()
+        assertDeleted(first, second)
+        fresh.sync()
+        assertThat(fresh.read()).isNull()
+    }
+
+    @Test
     fun deletingTheRenameBeforeCompactionHasTheSameOutcome() = runTest {
         val (first, second) = overlappingChanges()
         second.sync()
