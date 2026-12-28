@@ -201,9 +201,8 @@ internal fun SyncShellBackStackEffect(controllers: ShellNavControllers, onSyncBa
 private fun reconcileMapModesDetent(controllers: ShellNavControllers, currentStack: List<Any>, top: Any?) {
     if (MapModesRoute in currentStack) return
     val previousDetent = controllers.detentBeforeMapModes ?: return
-    if (top !is OfflineMapsRoute) {
-        controllers.sheetDetent = previousDetent
-    }
+    // The country picker needs the map in view even if Map Modes was expanded.
+    controllers.sheetDetent = if (top is OfflineMapsRoute && top.overMap) SheetDetent.HALF else previousDetent
     controllers.detentBeforeMapModes = null
 }
 

@@ -243,12 +243,17 @@ class MapModesJourneyTest {
             // Jumping to Offline Maps from Map Modes replaces Map Modes so Back returns to Hike Detail.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN))
+            val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET)
+            val halfTop = sheet.getUnclippedBoundsInRoot().top
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+            assertThat(sheet.getUnclippedBoundsInRoot().top).isLessThan(halfTop)
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("offline-maps")
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_OFFLINE_MAPS).performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
+            assertThat(sheet.getUnclippedBoundsInRoot().top).isEqualTo(halfTop)
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
         }
