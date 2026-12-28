@@ -76,7 +76,11 @@ class OfflineCountryTappedDownloadTest {
             OfflineFileRole.TRAILS,
             OfflineFileRole.PLACES
         )
-        val (base, detail, trails, places) = country.files
+        val files = country.files.associateBy { it.role }
+        val base = files.getValue(OfflineFileRole.BASEMAP)
+        val detail = files.getValue(OfflineFileRole.DETAIL)
+        val trails = files.getValue(OfflineFileRole.TRAILS)
+        val places = files.getValue(OfflineFileRole.PLACES)
         val store = device.store
         store.prepare()
         val roles = country.files.map { it.role }
