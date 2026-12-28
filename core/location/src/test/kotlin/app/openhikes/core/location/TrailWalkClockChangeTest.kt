@@ -151,6 +151,22 @@ class TrailWalkClockChangeTest {
     }
 
     @Test
+    fun aRecordingRefusedBeforePublishingItsSessionCannotPreserveAnExpiredDeparture() = runTest {
+        val process = expiredDeparture()
+        // The journal refused the write before a recording claim could be published.
+        process.hikeClock.hold(HikeClockUse.RECORDING)
+        process.hikeClock.release(HikeClockUse.RECORDING)
+
+        process.controller.attachForegroundHike(hike, profile)
+        process.walkAlong(0.0, 40.0)
+        val departure = clock.now()
+        process.walkAlong(80.0, 120.0, 160.0, 200.0)
+        assertThat(process.controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        process.controller.endWalk()
+        assertThat(hikeRepository.savedWalks().single().startedAtEpochMillis).isEqualTo(departure.toEpochMilli())
+    }
+
+    @Test
     fun aFixStampedBeforeTheClockWasPutBackStillCounts() = runTest {
         val process = process()
         process.controller.attachForegroundHike(hike, profile)

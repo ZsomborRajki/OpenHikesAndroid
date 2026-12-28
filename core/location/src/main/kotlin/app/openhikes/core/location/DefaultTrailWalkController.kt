@@ -156,6 +156,9 @@ internal class DefaultTrailWalkController @Inject constructor(
     @Volatile
     private var widgetMapsOnPhone = true
 
+    /** The held clock that dated the first departure match. Never saved across a process restart. */
+    private var departureEpochAtBootMillis: Long? = null
+
     override val sessionState: StateFlow<TrailWalkSessionState> = sessionStateFlow.asStateFlow()
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
     override val openedTrail: StateFlow<OpenedTrail?> = openedTrailFlow.asStateFlow()
@@ -1214,11 +1217,17 @@ internal class DefaultTrailWalkController @Inject constructor(
      */
     private fun keepClockLocked() {
         // Check on the held clock. Once released, a wall clock correction could revive old matches.
-        if (runtime.pendingStart?.isExpired(clock.nowEpochMillis()) == true) runtime.pendingStart = null
+        // The recorder can reanchor the clock even if opening its journal then fails, before a
+        // recording claim is published. Matches from different clock bases cannot form one walk.
+        val changedClock = departureEpochAtBootMillis?.let { it != clock.epochMillisAt(0L) } == true
+        if (changedClock || runtime.pendingStart?.isExpired(clock.nowEpochMillis()) == true) {
+            runtime.pendingStart = null
+        }
         val isWalking = runtime.activeRecord != null
         val maySetOff = !isWalking && (runtime.pendingStart != null || runtime.arrivingHike != null)
         if (isWalking) clock.hold(HikeClockUse.FOLLOWING) else clock.release(HikeClockUse.FOLLOWING)
         if (maySetOff) clock.hold(HikeClockUse.SETTING_OFF) else clock.release(HikeClockUse.SETTING_OFF)
+        departureEpochAtBootMillis = runtime.pendingStart?.let { departureEpochAtBootMillis ?: clock.epochMillisAt(0L) }
     }
 
     private fun publishFlowsLocked(nowEpochMillis: Long) {
