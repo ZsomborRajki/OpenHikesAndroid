@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingFixtures
@@ -263,18 +264,21 @@ class WatchRecordingReadOutTest {
             scrollBy(scrolled)
             readOut()
 
-            waiting = waiting.copy(rejectedDigests = mapOf("walk-1" to "walk-1"))
+            waiting = waiting.copy(rejectedVersions = mapOf("walk-1" to WatchWalkVersion("walk-1", "walk-1")))
             assertThat(readOut()).containsExactly(rejectedNote)
             // Another hike is refused too: nothing new about this one.
             waiting = waiting.copy(
                 waitingIds = listOf("walk-0", "walk-1"),
-                rejectedDigests = mapOf("walk-0" to "walk-0", "walk-1" to "walk-1")
+                rejectedVersions = mapOf(
+                    "walk-0" to WatchWalkVersion("walk-0", "walk-0"),
+                    "walk-1" to WatchWalkVersion("walk-1", "walk-1")
+                )
             )
             assertThat(readOut()).isEmpty()
 
             scrollBy(scrolled)
             readOut()
-            waiting = waiting.copy(rejectedDigests = emptyMap())
+            waiting = waiting.copy(rejectedVersions = emptyMap())
             assertThat(readOut()).containsExactly("Waiting for your phone. It’ll go across on its own.")
         }
     }

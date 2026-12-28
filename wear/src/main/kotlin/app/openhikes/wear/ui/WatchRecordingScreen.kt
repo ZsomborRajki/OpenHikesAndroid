@@ -36,6 +36,7 @@ import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
@@ -135,10 +136,14 @@ fun WatchRecordingScreen(
 }
 
 /** The rejected walk captured when the hiker tapped Discard, kept across recreation. */
-private data class RejectedDiscardTarget(val walkId: String, val startedAtEpochMillis: Long?, val digest: String) {
+private data class RejectedDiscardTarget(
+    val walkId: String,
+    val startedAtEpochMillis: Long?,
+    val version: WatchWalkVersion
+) {
     fun isCurrentIn(waiting: WaitingWalks): Boolean = waiting.isLoaded &&
         walkId in waiting.waitingIds &&
-        waiting.rejectedDigests[walkId] == digest &&
+        waiting.rejectedVersions[walkId] == version &&
         (startedAtEpochMillis == null || waiting.startedAtById[walkId] == startedAtEpochMillis)
 }
 
@@ -146,16 +151,16 @@ private class RecordConfirmState(
     initialKind: String?,
     initialRejectedWalkId: String?,
     initialRejectedStartedAt: Long?,
-    initialDigest: String?,
+    initialVersion: WatchWalkVersion?,
     private val onKindChange: (String?) -> Unit,
     private val onRejectedWalkIdChange: (String?) -> Unit,
-    private val onDigestChange: (String?) -> Unit,
+    private val onVersionChange: (WatchWalkVersion?) -> Unit,
     private val onRejectedStartedAtChange: (Long?) -> Unit
 ) {
     val kind: String? = initialKind
     val rejectedTarget: RejectedDiscardTarget? =
-        if (initialKind == CONFIRM_DISCARD_REJECTED && initialRejectedWalkId != null && initialDigest != null) {
-            RejectedDiscardTarget(initialRejectedWalkId, initialRejectedStartedAt, initialDigest)
+        if (initialKind == CONFIRM_DISCARD_REJECTED && initialRejectedWalkId != null && initialVersion != null) {
+            RejectedDiscardTarget(initialRejectedWalkId, initialRejectedStartedAt, initialVersion)
         } else {
             null
         }
@@ -177,14 +182,14 @@ private class RecordConfirmState(
     fun askDiscardRejected(waiting: WaitingWalks) {
         val walkId = waiting.discardTarget ?: return
         onKindChange(CONFIRM_DISCARD_REJECTED)
-        onDigestChange(waiting.rejectedDigests.getValue(walkId))
+        onVersionChange(waiting.rejectedVersions.getValue(walkId))
         onRejectedWalkIdChange(walkId)
         onRejectedStartedAtChange(waiting.startedAtById[walkId])
     }
 
     fun clear() {
         onKindChange(null)
-        onDigestChange(null)
+        onVersionChange(null)
         onRejectedWalkIdChange(null)
         onRejectedStartedAtChange(null)
     }
@@ -195,10 +200,10 @@ private fun rememberRecordConfirmState(): RecordConfirmState {
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectedWalkId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectedStartedAt by rememberSaveable { mutableStateOf<Long?>(null) }
-    var digest by rememberSaveable { mutableStateOf<String?>(null) }
+    var version by rememberSaveable { mutableStateOf<List<String>?>(null) }
     return RecordConfirmState(
-        initialDigest = digest,
-        onDigestChange = { digest = it },
+        initialVersion = version?.let { WatchWalkVersion(it[0], it[1]) },
+        onVersionChange = { value -> version = value?.let { listOf(it.entryKey, it.digest) } },
         initialKind = kind,
         initialRejectedWalkId = rejectedWalkId,
         initialRejectedStartedAt = rejectedStartedAt,
@@ -252,7 +257,7 @@ private fun DiscardRejectedConfirmDialog(
     confirm: RecordConfirmState,
     state: WatchRecordingState,
     waiting: WaitingWalks,
-    onDiscardRejected: (String, String) -> Unit,
+    onDiscardRejected: (String, WatchWalkVersion) -> Unit,
     formatTime: (Long) -> String
 ) {
     val target = confirm.rejectedTarget
@@ -280,7 +285,7 @@ private fun DiscardRejectedConfirmDialog(
         dismissTag = WatchTestTags.RECORD_DISCARD_REJECTED_DISMISS,
         onConfirm = {
             confirm.clear()
-            if (targetStillCurrent) onDiscardRejected(target.walkId, target.digest)
+            if (targetStillCurrent) onDiscardRejected(target.walkId, target.version)
         },
         onDismiss = confirm::clear
     )

@@ -3,6 +3,8 @@ package app.openhikes.core.testing
 import app.openhikes.core.common.watch.WaitingWalk
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
+import app.openhikes.core.common.watch.WatchWalkPayload
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.common.watch.putWatchWalk
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkRejection
@@ -40,6 +42,10 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         walks[walkId]?.second
     }
 
+    override fun readForTransfer(walkId: String): WatchWalkPayload? = synchronized(walks) {
+        read(walkId)?.let { WatchWalkPayload(checkNotNull(key(walkId)), it) }
+    }
+
     override fun put(walk: WatchWalk): String = synchronized(walks) {
         putWatchWalk(
             walk = walk,
@@ -67,30 +73,43 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         }
     }
 
-    override fun removeIfUnchanged(walkId: String, digest: String): Boolean = synchronized(walks) {
-        val bytes = walks[walkId]?.second
-        (bytes != null && WatchWalkCodec.digest(bytes) == digest).also { unchanged -> if (unchanged) remove(walkId) }
+    override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean = synchronized(walks) {
+        val entry = walks[walkId] ?: return@synchronized false
+        if (key(walkId) != version.entryKey || WatchWalkCodec.digest(entry.second) != version.digest) {
+            return@synchronized false
+        }
+        remove(walkId)
+        true
     }
+
+    private fun key(walkId: String): String? = walks[walkId]?.let { WaitingWalk(walkId, it.first).entryKey }
+
+    private fun matches(walkId: String, entryKey: String?) =
+        walkId in walks && (entryKey == null || key(walkId) == entryKey)
 
     private val rejections = mutableMapOf<String, WatchWalkRejection>()
 
-    override fun rejection(walkId: String): WatchWalkRejection? = synchronized(walks) { rejections[walkId] }
-
-    override fun markRejected(walkId: String, rejection: WatchWalkRejection) {
-        if (failWrites) throw IOException("full")
-        synchronized(walks) { if (walkId in walks) rejections[walkId] = rejection }
+    override fun rejection(walkId: String, entryKey: String?): WatchWalkRejection? = synchronized(walks) {
+        rejections[walkId].takeIf { matches(walkId, entryKey) }
     }
 
-    override fun clearRejection(walkId: String) {
-        synchronized(walks) { rejections.remove(walkId) }
+    override fun markRejected(walkId: String, rejection: WatchWalkRejection, entryKey: String?) {
+        if (failWrites) throw IOException("full")
+        synchronized(walks) { if (matches(walkId, entryKey)) rejections[walkId] = rejection }
+    }
+
+    override fun clearRejection(walkId: String, entryKey: String?) {
+        synchronized(walks) { if (matches(walkId, entryKey)) rejections.remove(walkId) }
     }
 
     private val retryCounts = mutableMapOf<String, WatchWalkRetryCount>()
 
-    override fun retryCount(walkId: String): WatchWalkRetryCount? = synchronized(walks) { retryCounts[walkId] }
+    override fun retryCount(walkId: String, entryKey: String?): WatchWalkRetryCount? = synchronized(walks) {
+        retryCounts[walkId].takeIf { matches(walkId, entryKey) }
+    }
 
-    override fun markRetryCount(walkId: String, count: WatchWalkRetryCount) {
+    override fun markRetryCount(walkId: String, count: WatchWalkRetryCount, entryKey: String?) {
         if (failWrites) throw IOException("full")
-        synchronized(walks) { if (walkId in walks) retryCounts[walkId] = count }
+        synchronized(walks) { if (matches(walkId, entryKey)) retryCounts[walkId] = count }
     }
 }

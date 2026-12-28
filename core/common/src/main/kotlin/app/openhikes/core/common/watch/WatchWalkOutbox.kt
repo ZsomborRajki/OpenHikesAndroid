@@ -7,15 +7,26 @@ import app.openhikes.core.model.WatchWalkTransfer
 import java.io.IOException
 
 /** A stopped walk the watch keeps until the phone has stored it. */
-data class WaitingWalk(val walkId: String, val startedAtEpochMillis: Long, val byteCount: Long? = null) {
+data class WaitingWalk(
+    val walkId: String,
+    val startedAtEpochMillis: Long,
+    val byteCount: Long? = null,
+    val entryKey: String = "$startedAtEpochMillis-$walkId"
+) {
     /** Listing hint only. Check the actual payload before marking a walk as damaged. */
     val invalidSize: Boolean
         get() = byteCount != null && byteCount !in 1L..WatchWalkTransfer.MAX_WALK_BYTES.toLong()
 }
 
+/** The local entry and its contents. Two files may have both the same walk id and identical bytes. */
+data class WatchWalkVersion(val entryKey: String, val digest: String)
+
 /** The full file's digest, with its bytes only when small enough to transfer. */
-class WatchWalkPayload(val digest: String, val bytes: ByteArray?) {
-    constructor(bytes: ByteArray) : this(
+class WatchWalkPayload(entryKey: String, val digest: String, val bytes: ByteArray?) {
+    val version = WatchWalkVersion(entryKey, digest)
+
+    constructor(entryKey: String, bytes: ByteArray) : this(
+        entryKey,
         WatchWalkCodec.digest(bytes),
         bytes.takeIf { it.size <= WatchWalkTransfer.MAX_WALK_BYTES }
     )
@@ -24,6 +35,7 @@ class WatchWalkPayload(val digest: String, val bytes: ByteArray?) {
 /**
  * The stopped walks this watch keeps for its phone, each written whole before anything tries to
  * send it, and deleted only once the phone says it stored it or the hiker confirms a discard.
+ * A marker's entryKey names the exact local file, defaulting to the current selection.
  * Blocking, and failing with [IOException], like the watch's recording journal.
  */
 interface WatchWalkOutbox {
@@ -37,7 +49,7 @@ interface WatchWalkOutbox {
     fun read(walkId: String): ByteArray?
 
     /** Reads one version, bounding memory even when a damaged file exceeds the transfer limit. */
-    fun readForTransfer(walkId: String): WatchWalkPayload? = read(walkId)?.let(::WatchWalkPayload)
+    fun readForTransfer(walkId: String): WatchWalkPayload?
 
     /**
      * Keeps [walk], whole or not at all, and returns the walk id it is waiting under.
@@ -56,30 +68,29 @@ interface WatchWalkOutbox {
     fun remove(walkId: String)
 
     /**
-     * [remove]s [walkId] only while its bytes are still the version whose
-     * [WatchWalkCodec.digest] is [digest], checked and deleted as one step against [put]: the
-     * phone's answer for one version never deletes another that took its place meanwhile.
+     * Removes only the named file with the same bytes as [version]. Check and deletion are one step
+     * against [put], so the phone’s answer never deletes a replacement.
      * Answers whether it was removed.
      */
-    fun removeIfUnchanged(walkId: String, digest: String): Boolean
+    fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean
 
     /** What the watch remembers of rejecting [walkId], or `null`. */
-    fun rejection(walkId: String): WatchWalkRejection?
+    fun rejection(walkId: String, entryKey: String? = null): WatchWalkRejection?
 
     /** Remembers, across restarts, the rejection of [walkId]. */
-    fun markRejected(walkId: String, rejection: WatchWalkRejection)
+    fun markRejected(walkId: String, rejection: WatchWalkRejection, entryKey: String? = null)
 
     /** Forgets the rejection of [walkId], so it is offered again. */
-    fun clearRejection(walkId: String)
+    fun clearRejection(walkId: String, entryKey: String? = null)
 
     /**
      * The background attempts spent on [walkId] ([app.openhikes.core.model.WatchWalkBackgroundRetry]),
      * or `null` when none were written down.
      */
-    fun retryCount(walkId: String): WatchWalkRetryCount?
+    fun retryCount(walkId: String, entryKey: String? = null): WatchWalkRetryCount?
 
     /** Writes down, whole or not at all and across restarts, the attempts spent on [walkId]. */
-    fun markRetryCount(walkId: String, count: WatchWalkRetryCount)
+    fun markRetryCount(walkId: String, count: WatchWalkRetryCount, entryKey: String? = null)
 }
 
 /**
@@ -103,11 +114,13 @@ fun WatchWalkOutbox.coveringWalkId(walk: WatchWalk, allowingReplayGaps: Boolean 
 
 /**
  * Stores [walk] using [readExisting] and [writeWalk] according to [WatchWalkOutbox.put]'s
- * conflict rules, returning the walk id it is waiting under.
+ * conflict rules, returning the walk id it is waiting under. When another entry occupies the
+ * destination, [canReplace] refuses the overwrite and the same divergent-copy rules apply.
  */
 fun putWatchWalk(
     walk: WatchWalk,
     readExisting: (walkId: String) -> ByteArray?,
+    canReplace: (WatchWalk) -> Boolean = { true },
     writeWalk: (walk: WatchWalk, replacing: Boolean) -> Unit
 ): String {
     fun store(candidate: WatchWalk, visited: Set<String>): String {
@@ -118,6 +131,8 @@ fun putWatchWalk(
         }
         val existing = WatchWalkCodec.decode(existingBytes)
         return when {
+            existing?.id == candidate.id && existing.covers(candidate) -> candidate.id
+            !canReplace(candidate) -> storeDivergent(candidate, visited + candidate.id, ::store)
             existing == null -> {
                 writeWalk(candidate, true)
                 candidate.id
@@ -131,7 +146,6 @@ fun putWatchWalk(
                 writeWalk(candidate, true)
                 candidate.id
             }
-            existing.covers(candidate) -> candidate.id
             candidate.covers(existing) -> {
                 writeWalk(candidate, true)
                 candidate.id

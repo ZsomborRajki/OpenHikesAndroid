@@ -64,7 +64,7 @@ class WatchWalkSenderDiscardTest {
 
         // The rejection was cleared on disk without the cached state seeing it yet.
         outbox.clearRejection("walk-1")
-        sender.discardRejected("walk-1", sender.waiting.value.rejectedDigests.getValue("walk-1"))
+        sender.discardRejected("walk-1", sender.waiting.value.rejectedVersions.getValue("walk-1"))
         runCurrent()
 
         assertThat(outbox.walkIds).containsExactly("walk-1")
@@ -82,7 +82,7 @@ class WatchWalkSenderDiscardTest {
         assertThat(sender.waiting.value.startedAtById).containsEntry("walk-1", walk.startedAtEpochMillis)
 
         outbox.failRemovals = true
-        sender.discardRejected("walk-1", sender.waiting.value.rejectedDigests.getValue("walk-1"))
+        sender.discardRejected("walk-1", sender.waiting.value.rejectedVersions.getValue("walk-1"))
         runCurrent()
 
         assertThat(outbox.walkIds).containsExactly("walk-1")
@@ -106,7 +106,7 @@ class WatchWalkSenderDiscardTest {
         assertThat(sender.waiting.value.discardFailedWalkId).isEqualTo("walk-1")
 
         outbox.failRemovals = false
-        sender.discardRejected("walk-1", sender.waiting.value.rejectedDigests.getValue("walk-1"))
+        sender.discardRejected("walk-1", sender.waiting.value.rejectedVersions.getValue("walk-1"))
         runCurrent()
         assertThat(outbox.walkIds).isEmpty()
         assertThat(sender.waiting.value.rejectedIds).isEmpty()
@@ -123,17 +123,17 @@ class WatchWalkSenderDiscardTest {
         val events = mutableListOf<String>()
         var onCheck: (() -> Unit)? = null
         val gated = object : WatchWalkOutbox by outbox {
-            override fun rejection(walkId: String): WatchWalkRejection? {
+            override fun rejection(walkId: String, entryKey: String?): WatchWalkRejection? {
                 onCheck?.also { onCheck = null }?.invoke()
                 return outbox.rejection(walkId)
             }
 
-            override fun removeIfUnchanged(walkId: String, digest: String): Boolean {
+            override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean {
                 events += "remove:$walkId"
-                return outbox.removeIfUnchanged(walkId, digest)
+                return outbox.removeIfUnchanged(walkId, version)
             }
 
-            override fun clearRejection(walkId: String) {
+            override fun clearRejection(walkId: String, entryKey: String?) {
                 events += "clear:$walkId"
                 outbox.clearRejection(walkId)
             }
@@ -148,7 +148,7 @@ class WatchWalkSenderDiscardTest {
                 WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(8L))
             )
         }
-        sender.discardRejected("walk-1", sender.waiting.value.rejectedDigests.getValue("walk-1"))
+        sender.discardRejected("walk-1", sender.waiting.value.rejectedVersions.getValue("walk-1"))
         runCurrent()
 
         // The discard, confirmed while the rejection stood, ends before the request lets it go.

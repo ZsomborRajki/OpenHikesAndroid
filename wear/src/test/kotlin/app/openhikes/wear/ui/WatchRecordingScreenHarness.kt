@@ -40,7 +40,7 @@ open class WatchRecordingScreenHarness {
         onDiscard = { calls += "discard" },
         onAcknowledge = { calls += "acknowledge" },
         onRetryRejected = { calls += "retryRejected" },
-        onDiscardRejected = { id, digest -> calls += "discardRejected:$id:$digest" },
+        onDiscardRejected = { id, version -> calls += "discardRejected:$id:${version.digest}" },
         onOpenLocationSettings = { calls += "locationSettings" }
     )
     protected var isLocationOff by mutableStateOf(false)

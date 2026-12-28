@@ -5,6 +5,7 @@ import app.openhikes.core.common.watch.WaitingWalk
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkPayload
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.common.watch.putWatchWalk
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkRejection
@@ -39,10 +40,19 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
     @Inject
     constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, DIRECTORY))
 
+    private val markers = Markers()
+
     override fun waiting(): List<WaitingWalk> = entries()
         .groupBy { it.walk.walkId }
         .values
-        .mapNotNull { it.selected()?.walk }
+        .map { versions ->
+            try {
+                checkNotNull(versions.selected()).walk
+            } catch (_: IOException) {
+                // Keep the id visible. Reading it still fails closed until storage recovers.
+                versions.minBy { it.file.name }.walk
+            }
+        }
         .sortedWith(compareBy<WaitingWalk> { it.startedAtEpochMillis }.thenBy { it.walkId })
 
     override fun read(walkId: String): ByteArray? = readForTransfer(walkId)?.let { it.bytes ?: byteArrayOf() }
@@ -53,27 +63,31 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         putWatchWalk(
             walk = walk,
             readExisting = ::read,
-            writeWalk = { toWrite, replacing -> writeWalkFile(toWrite, clearSidecars = replacing) }
+            canReplace = { candidate ->
+                val destination = target(candidate)
+                !destination.exists() || entries(candidate.id).selected()?.file == destination
+            },
+            writeWalk = { toWrite, _ -> writeWalkFile(toWrite) }
         )
     }
 
     override fun remove(walkId: String) {
         synchronized(WRITE_LOCK) {
-            entries(walkId).forEach { deleteWalk(it.file) }
-            deleteFile(sidecar(walkId, REJECTED_SUFFIX))
-            deleteFile(sidecar(walkId, RETRIES_SUFFIX))
+            entries(walkId).forEach {
+                deleteWalk(it.file)
+                markers.clear(it.file.name)
+            }
+            markers.clear(walkId)
         }
     }
 
-    override fun removeIfUnchanged(walkId: String, digest: String): Boolean = synchronized(WRITE_LOCK) {
+    override fun removeIfUnchanged(walkId: String, version: WatchWalkVersion): Boolean = synchronized(WRITE_LOCK) {
         val versions = entries(walkId)
         val file = versions.selected()?.file ?: return@synchronized false
-        if (file.readPayload().digest != digest) return@synchronized false
-
+        if (file.name != version.entryKey || file.readPayload().version != version) return@synchronized false
         deleteWalk(file)
-        // The sidecars are named by id, but may belong to a surviving version.
-        if (versions.size == 1 || rejection(walkId)?.digest == digest) deleteFile(sidecar(walkId, REJECTED_SUFFIX))
-        if (versions.size == 1 || retryCount(walkId)?.digest == digest) deleteFile(sidecar(walkId, RETRIES_SUFFIX))
+        markers.clear(file.name)
+        if (versions.size == 1) markers.clear(walkId)
         true
     }
 
@@ -81,8 +95,8 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         if (!deleteFile(file) && file.exists()) throw IOException("The walk could not be removed")
     }
 
-    override fun rejection(walkId: String): WatchWalkRejection? {
-        val lines = runCatching { sidecar(walkId, REJECTED_SUFFIX).readLines() }.getOrNull() ?: return null
+    override fun rejection(walkId: String, entryKey: String?): WatchWalkRejection? {
+        val lines = markers.read(walkId, entryKey, REJECTED_SUFFIX) ?: return null
         val digest = lines.getOrNull(0)
         val source = lines.getOrNull(1)
         val phoneVersion = source?.toLongOrNull()
@@ -95,43 +109,40 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         }
     }
 
-    override fun markRejected(walkId: String, rejection: WatchWalkRejection) {
-        if (entries(walkId).isEmpty()) return
+    override fun markRejected(walkId: String, rejection: WatchWalkRejection, entryKey: String?) {
         val source = rejection.phoneVersion?.toString() ?: LOCAL
-        val text = listOf(rejection.digest, source, rejection.watchVersion).joinToString("\n")
-        writeAtomicBytes(sidecar(walkId, REJECTED_SUFFIX), text.encodeToByteArray())
+        markers.write(walkId, entryKey, REJECTED_SUFFIX, rejection.digest, "$source\n${rejection.watchVersion}")
     }
 
-    override fun clearRejection(walkId: String) {
-        sidecar(walkId, REJECTED_SUFFIX).delete()
+    override fun clearRejection(walkId: String, entryKey: String?) {
+        synchronized(WRITE_LOCK) {
+            markers.clearRejection(walkId, entryKey)
+        }
     }
 
-    override fun retryCount(walkId: String): WatchWalkRetryCount? {
-        val lines = runCatching { sidecar(walkId, RETRIES_SUFFIX).readLines() }.getOrNull() ?: return null
+    override fun retryCount(walkId: String, entryKey: String?): WatchWalkRetryCount? {
+        val lines = markers.read(walkId, entryKey, RETRIES_SUFFIX) ?: return null
         val digest = lines.getOrNull(0)
         val attempts = lines.getOrNull(1)?.toIntOrNull()
         return if (digest != null && attempts != null) WatchWalkRetryCount(digest, attempts) else null
     }
 
-    override fun markRetryCount(walkId: String, count: WatchWalkRetryCount) {
-        if (entries(walkId).isEmpty()) return
-        writeAtomicBytes(sidecar(walkId, RETRIES_SUFFIX), "${count.digest}\n${count.attempts}".encodeToByteArray())
+    override fun markRetryCount(walkId: String, count: WatchWalkRetryCount, entryKey: String?) {
+        markers.write(walkId, entryKey, RETRIES_SUFFIX, count.digest, count.attempts.toString())
     }
 
-    private fun writeWalkFile(walk: WatchWalk, clearSidecars: Boolean) {
+    private fun target(walk: WatchWalk) = File(directory, "${walk.startedAtEpochMillis}$SEPARATOR${walk.id}$SUFFIX")
+
+    private fun writeWalkFile(walk: WatchWalk) {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No outbox directory")
-        val target = File(directory, "${walk.startedAtEpochMillis}$SEPARATOR${walk.id}$SUFFIX")
-        // A rename onto the same name already replaces one version. A repair under a new
-        // name supersedes only the one we read, never every other file sharing its id.
-        val old = if (target.exists()) null else entries(walk.id).selected()?.file
+        val target = target(walk)
+        val versions = entries(walk.id)
+        val old = versions.selected()?.file
+        if (target.exists() && target != old) throw IOException("Another walk occupies the destination")
         writeAtomicBytes(target, WatchWalkCodec.encode(walk), tempName = "${walk.id}.tmp")
-        if (old != null && old.exists() && !old.delete()) {
-            throw IOException("The replaced walk could not be removed")
-        }
-        if (clearSidecars) {
-            sidecar(walk.id, REJECTED_SUFFIX).delete()
-            sidecar(walk.id, RETRIES_SUFFIX).delete()
-        }
+        if (old != null && old != target) deleteWalk(old)
+        if (old != null) markers.clear(old.name)
+        if (versions.size <= 1) markers.clear(walk.id)
         try {
             FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
         } catch (_: IOException) {
@@ -150,8 +161,66 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
         }
     }
 
-    /** The small file beside [walkId]'s walk ending in [suffix]. */
-    private fun sidecar(walkId: String, suffix: String) = File(directory, "$walkId$suffix")
+    /** Each file owns its rejection and retry count, including after interrupted replacements. */
+    private inner class Markers {
+        fun clear(key: String) {
+            deleteFile(sidecar(key, REJECTED_SUFFIX))
+            deleteFile(sidecar(key, RETRIES_SUFFIX))
+        }
+
+        private fun entry(walkId: String, entryKey: String?, digest: String? = null): File? {
+            if (entryKey == null) {
+                val versions = entries(walkId)
+                return if (digest == null || versions.size <= 1) {
+                    versions.selected()?.file
+                } else {
+                    // Without a captured key, only an unambiguous digest identifies the intended file.
+                    versions.singleOrNull { it.file.readPayload().digest == digest }?.file
+                }
+            }
+            return File(directory, entryKey).takeIf {
+                it.name == entryKey && parse(entryKey)?.walkId == walkId && it.exists()
+            }
+        }
+
+        /** Old releases shared one marker per id. Only its matching bytes inherit it. */
+        private fun legacyMarker(walkId: String, file: File, suffix: String): File? {
+            val legacy = sidecar(walkId, suffix)
+            if (!legacy.exists()) return null
+            return legacy.takeIf { it.readLines().firstOrNull() == file.readPayload().digest }
+        }
+
+        fun read(walkId: String, entryKey: String?, suffix: String): List<String>? = runCatching {
+            synchronized(WRITE_LOCK) {
+                val file = entry(walkId, entryKey) ?: return null
+                val current = sidecar(file.name, suffix)
+                if (current.exists()) return current.readLines()
+                // Migrate once so a listing need not repeatedly hash a large legacy entry.
+                val legacy = legacyMarker(walkId, file, suffix) ?: return null
+                if (legacy.renameTo(current)) current.readLines() else legacy.readLines()
+            }
+        }.getOrNull()
+
+        fun write(walkId: String, entryKey: String?, suffix: String, digest: String, text: String) {
+            synchronized(WRITE_LOCK) {
+                val file = entry(walkId, entryKey, digest) ?: return
+                val marker = sidecar(file.name, suffix)
+                // A late answer must not replace a marker already written for a repair at the same path.
+                val competing = marker.exists() && marker.readLines().firstOrNull() != digest
+                if (competing && file.readPayload().digest != digest) return
+                writeAtomicBytes(marker, "$digest\n$text".encodeToByteArray())
+            }
+        }
+
+        /** The small file beside [walkId]'s walk ending in [suffix]. */
+        private fun sidecar(walkId: String, suffix: String) = File(directory, "$walkId$suffix")
+
+        fun clearRejection(walkId: String, entryKey: String?) {
+            val file = entry(walkId, entryKey) ?: return
+            sidecar(file.name, REJECTED_SUFFIX).delete()
+            legacyMarker(walkId, file, REJECTED_SUFFIX)?.delete()
+        }
+    }
 
     private companion object {
         const val DIRECTORY = "walks"
@@ -176,7 +245,11 @@ class FileWatchWalkOutbox internal constructor(private val directory: File, priv
             val stem = name.removeSuffix(SUFFIX)
             val startedAt = stem.substringBefore(SEPARATOR).toLongOrNull()
             val walkId = stem.substringAfter(SEPARATOR, missingDelimiterValue = "")
-            return if (startedAt != null && WatchWalk.isValidId(walkId)) WaitingWalk(walkId, startedAt) else null
+            return if (startedAt != null && WatchWalk.isValidId(walkId)) {
+                WaitingWalk(walkId, startedAt, entryKey = name)
+            } else {
+                null
+            }
         }
     }
 }
@@ -207,11 +280,11 @@ private fun File.readPayload(): WatchWalkPayload = inputStream().use { input ->
     if (size <= WatchWalkTransfer.MAX_WALK_BYTES) {
         val bytes = ByteArray(size.toInt())
         DataInputStream(input).readFully(bytes)
-        WatchWalkPayload(bytes)
+        WatchWalkPayload(name, bytes)
     } else {
         val digest = MessageDigest.getInstance("SHA-256")
         DigestInputStream(input, digest).transferTo(OutputStream.nullOutputStream())
-        WatchWalkPayload(HexFormat.of().formatHex(digest.digest()), bytes = null)
+        WatchWalkPayload(name, HexFormat.of().formatHex(digest.digest()), bytes = null)
     }
 }
 

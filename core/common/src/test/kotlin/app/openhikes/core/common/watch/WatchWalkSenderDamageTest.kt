@@ -25,7 +25,7 @@ class WatchWalkSenderDamageTest {
         phone.nearby = false
         val sender = fixture.started(this)
         sender.reload()
-        val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val digest = sender.waiting.value.rejectedVersions.getValue("damaged")
         assertThat(sender.waiting.value.unsendableIds).containsExactly("damaged")
         phone.nearby = true
         sender.send()
@@ -44,7 +44,7 @@ class WatchWalkSenderDamageTest {
     fun aNewPhoneRejectionOfARepairWithTheSameIdAndStartDoesNotAuthorizeAnOldDiscard() = runTest {
         val sender = fixture.started(this)
         sender.reload()
-        val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val digest = sender.waiting.value.rejectedVersions.getValue("damaged")
         val repaired = WatchWalkFixtures.walk(id = "damaged", startedAt = WatchWalkFixtures.START_MILLIS - 1L)
         outbox.put(repaired)
         phone.verdict = { fixture.rejected(it, 7L) }
@@ -52,7 +52,7 @@ class WatchWalkSenderDamageTest {
         runCurrent()
 
         assertThat(sender.waiting.value.unsendableIds).isEmpty()
-        val current = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val current = sender.waiting.value.rejectedVersions.getValue("damaged")
         assertThat(current).isNotEqualTo(digest)
         sender.discardRejected("damaged", digest).join()
         assertThat(outbox.walk("damaged")).isEqualTo(repaired)
@@ -73,7 +73,7 @@ class WatchWalkSenderDamageTest {
 
         assertThat(phone.stored).hasSize(6)
         assertThat(reads).isEqualTo(1)
-        val digest = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val digest = sender.waiting.value.rejectedVersions.getValue("damaged")
         sender.recordingEnded()
         runCurrent()
         assertThat(sender.retryInBackground().situation).isEqualTo(WatchWalkRetrySituation.NOTHING_TO_OFFER)
@@ -84,7 +84,7 @@ class WatchWalkSenderDamageTest {
         sender.retryRejected().join()
         runCurrent()
         assertThat(reads).isEqualTo(2)
-        assertThat(sender.waiting.value.rejectedDigests.getValue("damaged")).isNotEqualTo(digest)
+        assertThat(sender.waiting.value.rejectedVersions.getValue("damaged")).isNotEqualTo(digest)
         sender.discardRejected("damaged", digest).join()
         assertThat(outbox.walkIds).containsExactly("damaged")
     }
@@ -93,18 +93,18 @@ class WatchWalkSenderDamageTest {
     fun automaticChecksReadChangedSizesAndDiscardRechecksEvenAnUnchangedSize() = runTest {
         val sender = fixture.started(this)
         sender.reload()
-        val empty = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val empty = sender.waiting.value.rejectedVersions.getValue("damaged")
         val bytes = ByteArray(WatchWalkTransfer.MAX_WALK_BYTES + 1)
         outbox.putRaw("damaged", WatchWalkFixtures.START_MILLIS - 1L, bytes)
         sender.recordingEnded()
         runCurrent()
 
-        val oversized = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val oversized = sender.waiting.value.rejectedVersions.getValue("damaged")
         assertThat(oversized).isNotEqualTo(empty)
         bytes[bytes.lastIndex] = 1
         sender.discardRejected("damaged", oversized).join()
         assertThat(outbox.walkIds).containsExactly("damaged")
-        val changed = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val changed = sender.waiting.value.rejectedVersions.getValue("damaged")
         assertThat(changed).isNotEqualTo(oversized)
         sender.discardRejected("damaged", changed).join()
         assertThat(outbox.walkIds).isEmpty()
@@ -142,7 +142,7 @@ class WatchWalkSenderDamageTest {
         val restarted = fixture.started(this)
         restarted.reload()
         assertThat(restarted.waiting.value.discardTarget).isEqualTo("damaged")
-        restarted.discardRejected("damaged", restarted.waiting.value.rejectedDigests.getValue("damaged")).join()
+        restarted.discardRejected("damaged", restarted.waiting.value.rejectedVersions.getValue("damaged")).join()
         assertThat(outbox.walkIds).isEmpty()
     }
 
@@ -172,7 +172,7 @@ class WatchWalkSenderDamageTest {
 
         val repaired = WatchWalkFixtures.walk(id = "damaged")
         outbox.put(repaired)
-        sender.discardRejected("damaged", sender.waiting.value.rejectedDigests.getValue("damaged")).join()
+        sender.discardRejected("damaged", sender.waiting.value.rejectedVersions.getValue("damaged")).join()
         assertThat(outbox.walk("damaged")).isEqualTo(repaired)
         assertThat(sender.waiting.value.unsendableIds).isEmpty()
 

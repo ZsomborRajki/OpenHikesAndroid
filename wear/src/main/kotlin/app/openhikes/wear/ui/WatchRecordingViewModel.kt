@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecorder
@@ -90,7 +91,7 @@ class WatchRecordingViewModel @Inject constructor(
     }
 
     /** Deletes a walk the phone rejected, once the hiker confirmed. */
-    fun discardRejected(walkId: String, digest: String) {
-        sender.discardRejected(walkId, digest)
+    fun discardRejected(walkId: String, version: WatchWalkVersion) {
+        sender.discardRejected(walkId, version)
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
@@ -26,7 +27,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b"),
-            rejectedDigests = mapOf("b" to "b", "a" to "a"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b"), "a" to WatchWalkVersion("a", "a")),
             unsendableIds = setOf("a")
         )
         show(WatchRecordingState.Idle())
@@ -38,7 +39,14 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
 
     @Test
     fun walksWaitingForThePhoneAreCounted() {
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b"), rejectedDigests = mapOf("b" to "b"))
+        waiting =
+            WaitingWalks(
+                isLoaded = true,
+                waitingIds = listOf("a", "b"),
+                rejectedVersions = mapOf(
+                    "b" to WatchWalkVersion("b", "b")
+                )
+            )
         show(WatchRecordingState.Idle())
 
         scrollTo(hasTestTag(WatchTestTags.RECORD_WAITING))
@@ -56,7 +64,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedDigests = mapOf("c" to "c", "b" to "b"),
+            rejectedVersions = mapOf("c" to WatchWalkVersion("c", "c"), "b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         show(WatchRecordingState.Idle())
@@ -77,7 +85,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "c"),
-            rejectedDigests = mapOf("c" to "c"),
+            rejectedVersions = mapOf("c" to WatchWalkVersion("c", "c")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "c" to cStart)
         )
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
@@ -89,11 +97,31 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
     }
 
     @Test
+    fun identicalBytesUnderAnotherFilenameNeedAFreshConfirmation() {
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("b"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("01_b.walk", "same")),
+            unsendableIds = setOf("b"),
+            startedAtById = mapOf("b" to 1L)
+        )
+        show(WatchRecordingState.Idle())
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertIsDisplayed()
+
+        waiting = waiting.copy(rejectedVersions = mapOf("b" to WatchWalkVersion("1_b.walk", "same")))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        assertThat(calls).isEmpty()
+    }
+
+    @Test
     fun aRepairedWalkRejectedByThePhoneNeedsItsOwnConfirmation() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("b"),
-            rejectedDigests = mapOf("b" to "damaged"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "damaged")),
             unsendableIds = setOf("b"),
             startedAtById = mapOf("b" to WatchRecordingFixtures.START_MILLIS)
         )
@@ -102,7 +130,8 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertIsDisplayed()
 
-        waiting = waiting.copy(rejectedDigests = mapOf("b" to "repaired"), unsendableIds = emptySet())
+        waiting =
+            waiting.copy(rejectedVersions = mapOf("b" to WatchWalkVersion("b", "repaired")), unsendableIds = emptySet())
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
         assertThat(calls).isEmpty()
@@ -120,7 +149,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedDigests = mapOf("b" to "b", "c" to "c"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b"), "c" to WatchWalkVersion("c", "c")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         show(WatchRecordingState.Idle())
@@ -133,7 +162,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "c"),
-            rejectedDigests = mapOf("c" to "c"),
+            rejectedVersions = mapOf("c" to WatchWalkVersion("c", "c")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "c" to cStart)
         )
         composeRule.waitForIdle()
@@ -144,7 +173,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedDigests = mapOf("b" to "b", "c" to "c"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b"), "c" to WatchWalkVersion("c", "c")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         composeRule.waitForIdle()
@@ -159,7 +188,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedDigests = mapOf("b" to "b", "c" to "c"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b"), "c" to WatchWalkVersion("c", "c")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         show(WatchRecordingState.Idle())
@@ -172,7 +201,11 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "a", "b", "c"),
-            rejectedDigests = mapOf("x" to "x", "b" to "b", "c" to "c"),
+            rejectedVersions = mapOf(
+                "x" to WatchWalkVersion("x", "x"),
+                "b" to WatchWalkVersion("b", "b"),
+                "c" to WatchWalkVersion("c", "c")
+            ),
             startedAtById = mapOf(
                 "x" to xStart,
                 "a" to WatchRecordingFixtures.START_MILLIS,
@@ -195,7 +228,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b", "c"),
-            rejectedDigests = mapOf("b" to "b", "c" to "c"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b"), "c" to WatchWalkVersion("c", "c")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
         )
         val restorationTester = StateRestorationTester(composeRule)
@@ -209,7 +242,11 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "a", "b", "c"),
-            rejectedDigests = mapOf("x" to "x", "b" to "b", "c" to "c"),
+            rejectedVersions = mapOf(
+                "x" to WatchWalkVersion("x", "x"),
+                "b" to WatchWalkVersion("b", "b"),
+                "c" to WatchWalkVersion("c", "c")
+            ),
             startedAtById = mapOf(
                 "x" to xStart,
                 "a" to WatchRecordingFixtures.START_MILLIS,
@@ -230,7 +267,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b"),
-            rejectedDigests = mapOf("b" to "b"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
         )
         val restorationTester = StateRestorationTester(composeRule)
@@ -248,7 +285,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "a", "b"),
-            rejectedDigests = mapOf("x" to "x", "b" to "b"),
+            rejectedVersions = mapOf("x" to WatchWalkVersion("x", "x"), "b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("x" to xStart, "a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
         )
         composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
@@ -263,7 +300,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("b"),
-            rejectedDigests = mapOf("b" to "b"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("b" to bStart)
         )
         show(WatchRecordingState.Idle())
@@ -275,7 +312,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("x", "b"),
-            rejectedDigests = mapOf("x" to "x", "b" to "b"),
+            rejectedVersions = mapOf("x" to WatchWalkVersion("x", "x"), "b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("x" to xStart, "b" to bStart),
             discardFailedWalkId = "b",
             discardFailed = true
@@ -294,7 +331,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("a", "b"),
-            rejectedDigests = mapOf("b" to "b"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
         )
         show(WatchRecordingState.Idle())
@@ -312,7 +349,7 @@ class WatchWaitingWalksScreenTest : WatchRecordingScreenHarness() {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("b"),
-            rejectedDigests = mapOf("b" to "b"),
+            rejectedVersions = mapOf("b" to WatchWalkVersion("b", "b")),
             startedAtById = mapOf("b" to WatchRecordingFixtures.START_MILLIS),
             discardFailed = true
         )

@@ -64,14 +64,14 @@ class FileWatchWalkOutboxTest {
         val full = WatchRecordingFixtures.walk(points = 5)
         val shorter = full.copy(endedAtEpochMillis = full.points[2].timestampEpochMillis, points = full.points.take(3))
         outbox.put(shorter)
-        val shorterDigest = WatchWalkCodec.digest(outbox.read(shorter.id)!!)
+        val shorterDigest = outbox.readForTransfer(shorter.id)!!.version
         outbox.put(full)
 
         assertThat(outbox.removeIfUnchanged(full.id, shorterDigest)).isFalse()
         assertThat(WatchWalkCodec.decode(outbox.read(full.id)!!)).isEqualTo(full)
 
-        val fullDigest = WatchWalkCodec.digest(outbox.read(full.id)!!)
-        outbox.markRetryCount(full.id, WatchWalkRetryCount(fullDigest, 1))
+        val fullDigest = outbox.readForTransfer(full.id)!!.version
+        outbox.markRetryCount(full.id, WatchWalkRetryCount(fullDigest.digest, 1))
         assertThat(outbox.removeIfUnchanged(full.id, fullDigest)).isTrue()
         assertThat(outbox.waiting()).isEmpty()
         assertThat(outbox.retryCount(full.id)).isNull()
@@ -200,12 +200,12 @@ class FileWatchWalkOutboxTest {
             it.seek(size - 1L)
             it.write(1)
         }
-        assertThat(outbox.removeIfUnchanged("damaged", payload.digest)).isFalse()
+        assertThat(outbox.removeIfUnchanged("damaged", payload.version)).isFalse()
         assertThat(file.length()).isEqualTo(size)
 
         val repaired = WatchRecordingFixtures.walk(id = "damaged")
         outbox.put(repaired)
-        assertThat(outbox.removeIfUnchanged("damaged", payload.digest)).isFalse()
+        assertThat(outbox.removeIfUnchanged("damaged", payload.version)).isFalse()
         assertThat(WatchWalkCodec.decode(outbox.read("damaged")!!)).isEqualTo(repaired)
     }
 

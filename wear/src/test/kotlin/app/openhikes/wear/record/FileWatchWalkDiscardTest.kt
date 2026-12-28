@@ -27,17 +27,18 @@ class FileWatchWalkDiscardTest {
         folder.newFile("1_damaged.walk")
         val larger = folder.newFile("2_damaged.walk")
         RandomAccessFile(larger, "rw").use { it.setLength(WatchWalkTransfer.MAX_WALK_BYTES + 1L) }
-        val digest = checkNotNull(outbox.readForTransfer("damaged")).digest
+        val version = checkNotNull(outbox.readForTransfer("damaged")).version
+        val digest = version.digest
         outbox.markRejected("damaged", WatchWalkRejection(digest, null, 1L))
         outbox.markRetryCount("damaged", WatchWalkRetryCount(digest, 2))
 
-        assertThat(outbox.removeIfUnchanged("damaged", digest)).isTrue()
+        assertThat(outbox.removeIfUnchanged("damaged", version)).isTrue()
         val reopened = FileWatchWalkOutbox(folder.root)
         assertThat(reopened.waiting().single().walkId).isEqualTo("damaged")
         assertThat(reopened.readForTransfer("damaged")?.digest).isNotEqualTo(digest)
         assertThat(reopened.retryCount("damaged")).isNull()
         assertThat(reopened.rejection("damaged")).isNull()
-        assertThat(reopened.removeIfUnchanged("damaged", digest)).isFalse()
+        assertThat(reopened.removeIfUnchanged("damaged", version)).isFalse()
     }
 
     @Test
@@ -55,16 +56,16 @@ class FileWatchWalkDiscardTest {
             backgroundScope
         )
         sender.reload()
-        val first = sender.waiting.value.rejectedDigests.getValue("damaged")
+        val first = sender.waiting.value.rejectedVersions.getValue("damaged")
         sender.discardRejected("damaged", first).join()
         sender.discardRejected("damaged", first).join()
 
         val waiting = sender.waiting.value
         assertThat(waiting.unsendableIds).containsExactly("damaged")
-        val next = waiting.rejectedDigests.getValue("damaged")
+        val next = waiting.rejectedVersions.getValue("damaged")
         assertThat(next).isNotEqualTo(first)
-        assertThat(waiting.startedAtById).containsEntry("damaged", if (next == emptyDigest) 1L else 2L)
-        assertThat(outbox.rejection("damaged")?.digest).isEqualTo(next)
+        assertThat(waiting.startedAtById).containsEntry("damaged", if (next.digest == emptyDigest) 1L else 2L)
+        assertThat(outbox.rejection("damaged")?.digest).isEqualTo(next.digest)
         sender.discardRejected("damaged", next).join()
         assertThat(sender.waiting.value.waitingIds).isEmpty()
     }
@@ -74,12 +75,13 @@ class FileWatchWalkDiscardTest {
         val full = WatchRecordingFixtures.walk(id = "damaged")
         val prefix = full.copy(points = full.points.take(5), endedAtEpochMillis = full.points[4].timestampEpochMillis)
         outbox.put(prefix)
+        val saved = outbox.readForTransfer(full.id)!!.version
         val old = folder.newFile("1_damaged.walk")
 
         outbox.put(full)
         assertThat(outbox.read(full.id)).isEqualTo(WatchWalkCodec.encode(full))
-        assertThat(outbox.removeIfUnchanged(full.id, WatchWalkCodec.digest(WatchWalkCodec.encode(prefix)))).isFalse()
-        assertThat(outbox.removeIfUnchanged(full.id, WatchWalkCodec.digest(WatchWalkCodec.encode(full)))).isTrue()
+        assertThat(outbox.removeIfUnchanged(full.id, saved)).isFalse()
+        assertThat(outbox.removeIfUnchanged(full.id, outbox.readForTransfer(full.id)!!.version)).isTrue()
         assertThat(old.exists()).isTrue()
     }
 
@@ -93,13 +95,14 @@ class FileWatchWalkDiscardTest {
 
         assertThat(outbox.waiting().single().startedAtEpochMillis).isEqualTo(later.startedAtEpochMillis)
         assertThat(outbox.read("walk")).isEqualTo(bytes)
-        assertThat(outbox.removeIfUnchanged("walk", WatchWalkCodec.digest(bytes))).isTrue()
+        assertThat(outbox.removeIfUnchanged("walk", outbox.readForTransfer("walk")!!.version)).isTrue()
         assertThat(outbox.read("walk")).isEqualTo(WatchWalkCodec.encode(earlier))
     }
 
     @Test
     fun interruptedReplacementListsTheSelectedWalkAndPreservesTheOtherVersionsRetryCount() {
         folder.newFile("1_damaged.walk")
+        val damaged = outbox.readForTransfer("damaged")!!.version
         val walk = WatchRecordingFixtures.walk(id = "damaged")
         val bytes = WatchWalkCodec.encode(walk)
         folder.newFile("${walk.startedAtEpochMillis}_damaged.walk").writeBytes(bytes)
@@ -111,8 +114,8 @@ class FileWatchWalkDiscardTest {
         val selected = outbox.waiting().single()
         assertThat(selected.startedAtEpochMillis).isEqualTo(walk.startedAtEpochMillis)
         assertThat(selected.byteCount).isEqualTo(bytes.size.toLong())
-        assertThat(outbox.removeIfUnchanged("damaged", emptyDigest)).isFalse()
-        assertThat(outbox.removeIfUnchanged("damaged", WatchWalkCodec.digest(bytes))).isTrue()
+        assertThat(outbox.removeIfUnchanged("damaged", damaged)).isFalse()
+        assertThat(outbox.removeIfUnchanged("damaged", outbox.readForTransfer("damaged")!!.version)).isTrue()
         assertThat(outbox.read("damaged")).isEqualTo(byteArrayOf())
         assertThat(outbox.retryCount("damaged")).isEqualTo(count)
         assertThat(outbox.rejection("damaged")).isEqualTo(rejection)
