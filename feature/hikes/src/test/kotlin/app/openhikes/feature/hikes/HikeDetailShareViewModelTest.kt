@@ -6,6 +6,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
+import app.openhikes.core.data.HikeExportReadException
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -131,6 +132,32 @@ class HikeDetailShareViewModelTest {
             assertThat(confirmed.gpxLimitPrompt).isNull()
             assertThat(confirmed.share.ready).isSameInstanceAs(fullFile)
             assertThat(repo.preparedShareFiles).containsExactly(fullFile)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun anUnreadableHikeReportsAReadFailureForBothSaveAndShare() = runTest {
+        val hike = sampleDetailHike()
+        val repo = FakeHikeRepository(listOf(hike))
+        val viewModel = createViewModel(hike, repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            repo.nextExportFailure = HikeExportReadException()
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().actionError).isEqualTo(HikeDetailError.EXPORT_UNREADABLE)
+            assertThat(repo.preparedGpxSaves).isEmpty()
+
+            viewModel.onDismissMessages()
+            advanceUntilIdle()
+            repo.nextShareFailure = HikeExportReadException()
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.GPX))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().actionError).isEqualTo(HikeDetailError.EXPORT_UNREADABLE)
+            assertThat(repo.preparedShareFiles).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }

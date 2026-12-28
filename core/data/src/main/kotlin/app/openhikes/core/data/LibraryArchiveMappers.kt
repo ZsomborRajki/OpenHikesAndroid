@@ -119,7 +119,7 @@ internal fun LibraryHikeSnapshot.toArchivedHikeOrNull(photoFiles: Map<String, St
 }
 
 private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): DecodedBackupRoutes? {
-    val current = decodeCurrentRouteForBackup(hike.routePointCount, routeChunks)
+    val current = decodeCurrentRouteForExport(hike.routePointCount, routeChunks)
     val original = decodeAuxiliaryRouteForBackup(
         chunks = originalRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
         required = routeEdit?.original != null
@@ -130,7 +130,7 @@ private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): Decod
             chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
             required = false
         )
-        else -> decodeCountedRouteForBackup(
+        else -> decodeCountedRouteForExport(
             expectedPointCount = expectedRawPoints,
             chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob }
         )
@@ -149,15 +149,15 @@ private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): Decod
     return if (valid) DecodedBackupRoutes(current = current, original = original, raw = raw) else null
 }
 
-private fun decodeCurrentRouteForBackup(
+internal fun decodeCurrentRouteForExport(
     expectedPointCount: Int,
     chunks: List<HikeRouteChunkEntity>
-): List<RouteCoordinate>? = decodeCountedRouteForBackup(
+): List<RouteCoordinate>? = decodeCountedRouteForExport(
     expectedPointCount = expectedPointCount,
     chunks = chunks.map { it.chunkIndex to it.chunkBlob }
 )
 
-private fun decodeCountedRouteForBackup(
+private fun decodeCountedRouteForExport(
     expectedPointCount: Int,
     chunks: List<Pair<Int, ByteArray>>
 ): List<RouteCoordinate>? = when {

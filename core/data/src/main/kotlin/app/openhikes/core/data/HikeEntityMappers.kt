@@ -57,6 +57,18 @@ internal fun HikeEntity.toDomain(
     routeChunks: List<HikeRouteChunkEntity>,
     trailPoints: List<TrailPointEntity>,
     photos: List<HikePhotoEntity> = emptyList()
+): Hike = toDomainWithRoute(
+    route = RouteBlobCodec.decodeChunksOrEmpty(
+        routeChunks.sortedBy { it.chunkIndex }.map { it.chunkBlob }
+    ),
+    trailPoints = trailPoints,
+    photos = photos
+)
+
+internal fun HikeEntity.toDomainWithRoute(
+    route: List<RouteCoordinate>,
+    trailPoints: List<TrailPointEntity>,
+    photos: List<HikePhotoEntity>
 ): Hike = Hike(
     id = HikeId(id),
     title = title,
@@ -73,9 +85,7 @@ internal fun HikeEntity.toDomain(
     trackDescription = trackDescription,
     author = author,
     keywords = keywords,
-    route = RouteBlobCodec.decodeChunksOrEmpty(
-        routeChunks.sortedBy { it.chunkIndex }.map { it.chunkBlob }
-    ),
+    route = route,
     places = trailPoints.map { it.toDomain() },
     photos = photos.map { it.toDomain() },
     surfaceMetersByCategory = decodeBreakdownMeters(surfaceMetersJson),

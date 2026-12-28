@@ -18,7 +18,10 @@ import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.LibraryHikeKeyRow
 import app.openhikes.core.database.dao.TrailPointDao
+import app.openhikes.core.database.entity.HikeEntity
+import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
@@ -349,9 +352,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     // The provider's name only: a URI's last segment is often an ID (msf:1234) that means nothing to a hiker.
     override suspend fun documentDisplayName(uriString: String): String? = documentImporter.displayName(uriString)
 
-    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> = withHike(hikeId) {
-        gpxSaveSnapshots.prepare(it, requestId)
-    }
+    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> =
+        withExportHike(hikeId) { gpxSaveSnapshots.prepare(it, requestId) }
 
     override suspend fun writePreparedGpxSave(requestId: String, uriString: String): Result<Unit> =
         gpxSaveSnapshots.write(requestId, uriString)
@@ -785,7 +787,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun prepareHikeArchiveFileName(
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String>
-    ): Result<HikeArchiveSavePlan> = withHike(hikeId) {
+    ): Result<HikeArchiveSavePlan> = withExportHike(hikeId) {
         hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds)
     }
 
@@ -794,20 +796,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         uriString: String,
         allowedMissingPhotoIds: Set<String>,
         requiredPhotoIds: Set<String>
-    ): Result<Unit> {
-        val hike = observeHike(hikeId).first()
-        if (hike == null) {
-            deleteEmptyExportDocument(uriString)
-            return Result.failure(NoSuchElementException("Hike not found: $hikeId"))
-        }
-        return hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString, allowedMissingPhotoIds, requiredPhotoIds)
+    ): Result<Unit> = withExportHike(hikeId, uriString) { hike ->
+        hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString, allowedMissingPhotoIds, requiredPhotoIds)
     }
 
     override suspend fun prepareShareFile(
         hikeId: HikeId,
         format: HikeExportFormat,
         allowedMissingPhotoIds: Set<String>
-    ): Result<PreparedShareFile> = withHike(hikeId) {
+    ): Result<PreparedShareFile> = withExportHike(hikeId) {
         hikePhotoImportStore.prepareShareFile(it, format, allowedMissingPhotoIds)
     }
 
@@ -826,9 +823,44 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
-    private suspend fun <T> withHike(hikeId: HikeId, block: suspend (Hike) -> Result<T>): Result<T> =
-        observeHike(hikeId).first()?.let { block(it) }
-            ?: Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+    /** Read one version of the hike, then validate the exact line going into the file outside Room. */
+    private suspend fun <T> withExportHike(
+        hikeId: HikeId,
+        destination: String? = null,
+        block: suspend (Hike) -> Result<T>
+    ): Result<T> {
+        val hike = readExportHike(hikeId.value).getOrElse { failure ->
+            if (destination != null) deleteEmptyExportDocument(destination)
+            return Result.failure(failure)
+        }
+        return block(hike)
+    }
+
+    private suspend fun readExportHike(id: String): Result<Hike> = withContext(defaultDispatcher) {
+        try {
+            val rows = database.withTransaction {
+                val hike = hikeDao.getHikeById(id) ?: return@withTransaction null
+                ExportRows(
+                    hike = hike,
+                    chunks = hikeDao.getRouteChunks(id),
+                    places = trailPointDao.getByHikeId(id),
+                    photos = hikePhotoDao.getByHikeId(id)
+                )
+            } ?: return@withContext Result.failure(NoSuchElementException("Hike not found: $id"))
+            val route = decodeCurrentRouteForExport(rows.hike.routePointCount, rows.chunks)
+                ?: return@withContext Result.failure(HikeExportReadException())
+            Result.success(rows.hike.toDomainWithRoute(route, rows.places, rows.photos))
+        } catch (failure: SQLException) {
+            Result.failure(HikeExportReadException(failure))
+        }
+    }
+
+    private class ExportRows(
+        val hike: HikeEntity,
+        val chunks: List<HikeRouteChunkEntity>,
+        val places: List<TrailPointEntity>,
+        val photos: List<HikePhotoEntity>
+    )
 
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()
 
