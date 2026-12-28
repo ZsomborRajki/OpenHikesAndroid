@@ -48,7 +48,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -59,17 +58,13 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,7 +82,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * for a map that is slow to come). A map once drawn is kept for its shape while the editor is open,
  * so a new highlight or a return from a photograph can reuse the same ground under the line.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = WalkShareViewModel.Factory::class)
 class WalkShareViewModel @AssistedInject constructor(
     @Assisted(ASSISTED_HIKE_ID) rawHikeId: String,
@@ -132,45 +126,26 @@ class WalkShareViewModel @AssistedInject constructor(
     }
 
     /**
-     * Drive can replace both rows in one commit, but either query can answer first. Each new walk
-     * starts a fresh hike read. Conversely, check the walk again after reading the hike, so a hike
-     * delivered first cannot be drawn with the previous walk. Keep the last profile for edits that
-     * leave the line alone, and withdraw Share while either read or the new profile is pending.
+     * Drive may replace and revert both rows before an observer sees either change. Only a
+     * transaction can tell which walk belongs with a given hike. Withdraw Share while preparing
+     * a changed snapshot, retaining the profile for edits that leave the line alone.
      */
-    private val libraryContent = channelFlow<DomainSnapshot> {
+    private val libraryContent = channelFlow {
         var previous: DomainSnapshot? = null
-
-        suspend fun invalidate() {
-            previous?.takeIf { it.isRouteReady }?.let {
-                val pending = it.copy(isRouteReady = false, figures = null)
+        hikeRepository.observeWalkWithHike(hikeId, walkId).collectLatest { pair ->
+            val last = previous
+            if (last != null && last.isRouteReady) {
+                val pending = last.copy(isRouteReady = false, figures = null)
                 previous = pending
                 send(pending)
             }
-        }
-
-        hikeRepository.observeWalk(walkId).distinctUntilChanged().collectLatest { walk ->
-            invalidate()
-            val retry = MutableStateFlow(0)
-            val hikes = retry.flatMapLatest {
-                hikeRepository.observeHike(hikeId).distinctUntilChanged()
-            }.flowOn(defaultDispatcher)
-            hikes.collectLatest read@{ hike ->
-                invalidate()
-                // A new walk normally cancels this read. If it reverts before the outer query
-                // notices, the fresh query sees the return. Check the hike again in that case:
-                // the one we have may belong to the intervening walk.
-                val match = hikeRepository.observeWalk(walkId).withIndex().first { it.value == walk }
-                if (match.index > 0) {
-                    retry.value++
-                    return@read
-                }
-                val snapshot = withContext(defaultDispatcher) {
-                    val prepared = if (hike?.route == previous?.hike?.route) previous?.prepared else prepareRoute(hike)
-                    snapshot(hike, walk, prepared)
-                }
-                previous = snapshot
-                send(snapshot)
+            val snapshot = withContext(defaultDispatcher) {
+                val hike = pair?.hike
+                val prepared = if (hike?.route == last?.hike?.route) last?.prepared else prepareRoute(hike)
+                snapshot(hike, pair?.walk, prepared)
             }
+            previous = snapshot
+            send(snapshot)
         }
     }
 
