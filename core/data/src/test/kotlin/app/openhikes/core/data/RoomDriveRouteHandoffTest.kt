@@ -1,0 +1,59 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.common.backup.ArchivedRoutePoint
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteEditOutcome
+import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+internal class RoomDriveRouteHandoffTest : RoomDriveFixture() {
+    @Test
+    fun aLocalEditCanLandBeforeDriveNotifiesTheWalkOfTheEarlierEdit() = runTest {
+        val (first, second) = paired()
+        val repo = createTestLibrary(
+            second.db.portable,
+            second.db.local,
+            TestClock(),
+            StandardTestDispatcher(testScheduler),
+            second.routeCommits
+        )
+        val id = HikeId(trail.id)
+        val changed = trail.copy(route = trail.route + ArchivedRoutePoint(43.5, 17.6, 24.0, 9000L))
+        val rows = changed.toRestoredRows(emptyMap())
+        first.hikes.replaceHikeWithRoute(rows.hike, rows.routeChunks)
+        first.sync()
+        val original = TrailWalkRecord.routeRevision(trail.route.map(ArchivedRoutePoint::toRouteCoordinate))
+        val incoming = changed.route.map(ArchivedRoutePoint::toRouteCoordinate)
+        val updated = TrailWalkRecord.routeRevision(incoming)
+        val edit = trimmedEdit(incoming, endIndex = 1)
+        val start = TrailWalkRecord(id.value, 11L, routeDistanceMeters = 400.0, routeRevision = original)
+        second.afterPortableChange = {
+            assertThat(second.reroutes).isEmpty()
+            assertThat(repo.isRouteSuperseded(id, original)).isTrue()
+            assertThat(repo.isRouteSuperseded(id, updated)).isFalse()
+            assertThat(repo.saveWalkInProgress(id, start) { true }.isFailure).isTrue()
+            assertThat(repo.getOpenWalksInProgress().getOrThrow()).isEmpty()
+            assertThat(repo.applyRouteEdit(id, incoming, edit)).isEqualTo(RouteEditOutcome.Saved(edit.route))
+        }
+        second.sync()
+        assertThat(second.reroutes).isEmpty()
+        assertThat(repo.isRouteSuperseded(id, updated)).isTrue()
+        assertThat(repo.isRouteSuperseded(id, edit.revision)).isFalse()
+        assertThat(repo.saveWalkInProgress(id, start.copy(routeRevision = edit.revision)) { true }.isSuccess).isTrue()
+        repo.saveWalkInProgress(id, null).getOrThrow()
+        assertThat(repo.revertRouteEdit(id, edit.route)).isEqualTo(RouteEditOutcome.Saved(incoming))
+        assertThat(repo.isRouteSuperseded(id, edit.revision)).isTrue()
+        assertThat(repo.isRouteSuperseded(id, updated)).isFalse()
+        repo.deleteHike(id).getOrThrow()
+        assertThat(repo.isRouteSuperseded(id, edit.revision)).isFalse()
+    }
+}

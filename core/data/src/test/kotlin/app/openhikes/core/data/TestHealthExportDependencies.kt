@@ -83,7 +83,8 @@ internal fun createTestLibrary(
     portableDb: OpenHikesDatabase,
     localDb: OpenHikesLocalDatabase,
     clock: TestClock,
-    dispatcher: CoroutineDispatcher
+    dispatcher: CoroutineDispatcher,
+    routeCommits: TrailRouteCommits = TrailRouteCommits()
 ): OfflineFirstHikeRepository {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -109,6 +110,7 @@ internal fun createTestLibrary(
         launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
         clock = clock,
         ioDispatcher = dispatcher,
-        defaultDispatcher = dispatcher
+        defaultDispatcher = dispatcher,
+        routeCommits = routeCommits
     )
 }

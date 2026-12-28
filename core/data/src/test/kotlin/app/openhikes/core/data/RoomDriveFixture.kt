@@ -89,7 +89,9 @@ internal open class RoomDriveFixture {
             onRerouted = { _, route -> reroutes.add(route) },
             commitFollow = { _, enabled, commit -> commit().also { if (it) follow.add(enabled) } }
         )
-        private val library = DriveLibrary(db, reader, this, controller, changes, dispatcher, dispatcher)
+        val routeCommits = TrailRouteCommits()
+        var afterPortableChange: suspend () -> Unit = {}
+        private val library = DriveLibrary(db, reader, this, controller, changes, dispatcher, dispatcher, routeCommits)
         private val reconciler = RoomDriveReconciler(db, library, files, reader, dispatcher, dispatcher)
 
         suspend fun seed(archive: ArchivedHike = trail) {
@@ -123,7 +125,8 @@ internal open class RoomDriveFixture {
             assertThat(runCatching { sync() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         }
 
-        override suspend fun applyChange(id: HikeId, change: suspend () -> Boolean) = change()
+        override suspend fun applyChange(id: HikeId, change: suspend () -> Boolean) =
+            change().also { if (it) afterPortableChange() }
 
         override suspend fun deleted(id: HikeId) {
             deleted.add(id)

@@ -118,7 +118,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     },
     libraryStorage: LibraryStorage = LibraryStorage.Durable,
     private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher),
-    photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher)
+    photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher),
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -195,6 +196,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher
     )
     private val routeEditStore = RouteEditStore(
+        routeCommits = routeCommits,
         database = database,
         hikeDao = hikeDao,
         hikeWalkDao = hikeWalkDao,
@@ -306,6 +308,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     ) { _, _, _ ->
         totalsRevisionCounter.incrementAndGet()
     }
+
+    override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
+        routeCommits.superseded(hikeId, revision)
 
     override fun observeHike(hikeId: HikeId): Flow<Hike?> = combine(
         hikeDao.observeHikeWithRoute(hikeId.value),
@@ -552,7 +557,13 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeId: HikeId,
         record: TrailWalkRecord?,
         mayCommit: (() -> Boolean)?
-    ): Result<Unit> = walkPersistenceStore.saveWalkInProgress(hikeId, record, mayCommit)
+    ): Result<Unit> = if (record != null && mayCommit != null) {
+        walkPersistenceStore.saveWalkInProgress(hikeId, record) {
+            routeCommits.mayStart(hikeId, record.routeRevision) && mayCommit()
+        }
+    } else {
+        walkPersistenceStore.saveWalkInProgress(hikeId, record, mayCommit)
+    }
 
     override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> =
         walkPersistenceStore.getOpenWalksInProgress()
@@ -573,7 +584,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
             // The screen that asked closes with the hike, and what is left of the hike still has to go.
             withContext(NonCancellable) {
-                val deleted = hikeDao.deleteHikeById(hikeId.value)
+                val deleted = routeCommits.write(hikeId, removed = { count: Int -> count > 0 }) {
+                    hikeDao.deleteHikeById(hikeId.value)
+                }
                 if (deleted > 0) {
                     localStateRepairer.deleteBestEffort(hikeId.value)
                     libraryLineStore.forget(hikeId)

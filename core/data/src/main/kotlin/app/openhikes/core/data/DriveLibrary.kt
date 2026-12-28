@@ -10,6 +10,8 @@ import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeRevisionEntity
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailWalkRecord
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,7 +36,8 @@ internal class DriveLibrary @Inject constructor(
     private val controller: DriveWalks,
     private val changes: DriveLibraryChanges,
     @IoDispatcher io: CoroutineDispatcher,
-    @DefaultDispatcher private val cpu: CoroutineDispatcher
+    @DefaultDispatcher private val cpu: CoroutineDispatcher,
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
     private val database = databases.portable
     private val localState = databases.local.hikeLocalStateDao()
@@ -82,7 +85,7 @@ internal class DriveLibrary @Inject constructor(
         val id = HikeId(before.id)
         val rows = incoming?.let { withContext(cpu) { it.toRestoredRows(emptyMap()) } }
         checkAvailable(before.id)
-        val commit: suspend () -> Boolean = {
+        val transaction: suspend () -> Boolean = {
             database.withTransaction {
                 val existing = hikes.getHikeById(before.id)
                 checkUnchanged(before, existing)
@@ -94,6 +97,21 @@ internal class DriveLibrary @Inject constructor(
                 }
                 check(revisions.markApplied(before.id, token, receipt(!applied)) == 1)
                 applied
+            }
+        }
+        val changedRoute = incoming?.takeIf { it.route != before.hike?.route }?.let {
+            withContext(cpu) { it.route.map(ArchivedRoutePoint::toRouteCoordinate) }
+        }
+        val commit: suspend () -> Boolean = {
+            if (changedRoute == null && rows != null) {
+                transaction()
+            } else {
+                routeCommits.write(
+                    id,
+                    route = { changedRoute },
+                    removed = { it && rows == null },
+                    transaction = transaction
+                )
             }
         }
         val ordered: suspend () -> Boolean = {
@@ -110,9 +128,8 @@ internal class DriveLibrary @Inject constructor(
                     controller.onDeleted(id)
                     repair.deleteBestEffort(before.id)
                     effects.deleted(id)
-                } else {
-                    val saved = checkNotNull(incoming)
-                    if (before.hike?.route != saved.route) refreshLocalState(before, rows, saved)
+                } else if (changedRoute != null) {
+                    refreshLocalState(before, rows, changedRoute)
                 }
             }
         }
@@ -137,7 +154,14 @@ internal class DriveLibrary @Inject constructor(
         }
     }
 
-    private suspend fun refreshLocalState(before: LocalDriveHike, rows: RestoredHikeRows, incoming: ArchivedHike) {
+    private suspend fun refreshLocalState(
+        before: LocalDriveHike,
+        rows: RestoredHikeRows,
+        route: List<RouteCoordinate>
+    ) {
+        val id = HikeId(before.id)
+        val revision = TrailWalkRecord.routeRevision(route)
+        if (routeCommits.superseded(id, revision)) return
         val state = rows.localState
         repair.upsertElevationMetricsBestEffort(
             before.id,
@@ -145,9 +169,7 @@ internal class DriveLibrary @Inject constructor(
             state.descentMeters,
             state.elevationRouteRevision
         )
-        if (before.hike != null) {
-            val id = HikeId(before.id)
-            val route = incoming.route.map(ArchivedRoutePoint::toRouteCoordinate)
+        if (before.hike != null && !routeCommits.superseded(id, revision)) {
             controller.onRerouted(id, route)
             effects.rerouted(id, route)
         }

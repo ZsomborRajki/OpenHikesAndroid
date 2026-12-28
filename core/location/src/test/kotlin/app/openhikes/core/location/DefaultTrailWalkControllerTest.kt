@@ -900,6 +900,16 @@ class DefaultTrailWalkControllerTest {
             hikesFlow.value = hikes
         }
 
+        private val committedLines = mutableMapOf<HikeId, String>()
+
+        fun commitRoute(hike: Hike) {
+            committedLines[hike.id] = TrailWalkRecord.routeRevision(hike.route)
+            replaceHikes(listOf(hike))
+        }
+
+        override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
+            committedLines[hikeId]?.let { it != revision } == true
+
         override fun observeLocalState(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(null)
 
         override fun observeWalks(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(

@@ -1,0 +1,54 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailWalkRecord
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+class TrailRouteCommitsTest {
+    private val id = HikeId("trail")
+    private val line = listOf(RouteCoordinate(44.0, 7.0), RouteCoordinate(44.1, 7.1))
+    private val revision = TrailWalkRecord.routeRevision(line)
+    private val reversed = TrailWalkRecord.routeRevision(line.reversed())
+    private val commits = TrailRouteCommits()
+
+    @Test
+    fun anUnfinishedEditOnlyHoldsOffAFirstCheckpointForItsOwnHike() = runTest {
+        val writing = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val edit = async {
+            commits.write(id, route = { line }) {
+                writing.complete(Unit)
+                finish.await()
+            }
+        }
+        writing.await()
+        assertThat(commits.mayStart(id, revision)).isFalse()
+        assertThat(commits.mayStart(id, reversed)).isFalse()
+        assertThat(commits.mayStart(HikeId("neighbour"), reversed)).isTrue()
+        finish.complete(Unit)
+        edit.await()
+        assertThat(commits.mayStart(id, revision)).isTrue()
+        assertThat(commits.mayStart(id, reversed)).isFalse()
+    }
+
+    @Test
+    fun rolledBackAndRefusedWritesLeaveTheLastCommittedLineAuthoritative() = runTest {
+        commits.write(id, route = { line }) { true }
+        val error = IOException("Commit refused")
+        val failed = runCatching { commits.write<Boolean>(id, route = { line.reversed() }) { throw error } }
+        assertThat(failed.exceptionOrNull()).isSameInstanceAs(error)
+        commits.write(id, route = { null }) { false }
+        commits.write(id, removed = { it }) { false }
+        assertThat(commits.mayStart(id, revision)).isTrue()
+        assertThat(commits.mayStart(id, reversed)).isFalse()
+        commits.write(id, route = { line.reversed() }) { true }
+        assertThat(commits.superseded(id, revision)).isTrue()
+        assertThat(commits.mayStart(id, reversed)).isTrue()
+    }
+}

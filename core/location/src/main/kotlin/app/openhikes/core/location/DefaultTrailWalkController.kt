@@ -353,8 +353,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (runtime.arrivingHike?.let { it.id != hike.id } == true) endArrivalLocked(clock.now().toEpochMilli())
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hike.id }
         cancelVerificationLocked()
-        if (hike.id !in editedRevisions || editedRevisions[hike.id] == TrailWalkRecord.routeRevision(hike.route)) {
-            attachLocked(choices.applyTo(hike), change.profile)
+        val revision = revisionOf(hike)
+        if (!hikeRepository.isRouteSuperseded(hike.id, revision) &&
+            (hike.id !in editedRevisions || editedRevisions[hike.id] == revision)
+        ) {
+            attachLocked(choices.applyTo(hike), change.profile, revision)
             return
         }
 
@@ -378,12 +381,13 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun applyVerificationLocked(change: ForegroundChange.Checked) {
         val request = change.request
         if (pendingVerification !== request) return
-        if (change.saved.isFailure) {
+        val saved = change.saved.getOrNull()
+        val expired = saved != null && hikeRepository.isRouteSuperseded(saved.hike.id, revisionOf(saved.hike))
+        if (change.saved.isFailure || expired) {
             request.failed = true
             if (!request.retry && runtime.isAppInForeground) retryVerificationLocked(request)
             return
         }
-        val saved = change.saved.getOrNull()
         confirmLineLocked(request.attachment.hike.id, saved?.hike)
         if (saved != null) attachLocked(choices.applyTo(saved.hike), saved.profile)
     }
@@ -419,14 +423,16 @@ internal class DefaultTrailWalkController @Inject constructor(
         pendingVerification = null
     }
 
-    private suspend fun attachLocked(hike: Hike, profile: RouteProfile) {
+    private fun revisionOf(hike: Hike): String =
+        runtime.foregroundRevision?.takeIf { runtime.foregroundHike?.route === hike.route }
+            ?: TrailWalkRecord.routeRevision(hike.route)
+
+    private suspend fun attachLocked(hike: Hike, profile: RouteProfile, revision: String = revisionOf(hike)) {
         locationFeed.refreshPermissionStatus()
         val now = clock.now().toEpochMilli()
         openedTrailFlow.value = OpenedTrail(hike, openedVisit)
         // Cache the marker's line at attachment. Metadata changes keep its distance, and
         // neither fixes nor progress ticks need to hash a long trail.
-        val revision = runtime.foregroundRevision?.takeIf { runtime.foregroundHike?.route === hike.route }
-            ?: TrailWalkRecord.routeRevision(hike.route)
         if (runtime.arrivalConfirmation?.let { it.hikeId != hike.id || it.routeRevision != revision } == true) {
             endArrivalLocked(now)
         }
@@ -468,6 +474,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             // Start may win the lock after the editor closes. A cancelled Start still owes
             // the foreground changes it took from the application queue.
             withContext(NonCancellable) { applyForegroundChangesLocked() }
+            if (runtime.activeRecord != null) return@withLock false
             val hike = resolveHikeLocked(hikeId)
             val profile = hike?.let { resolveProfileLocked(it) }
             val ready = hike != null && profile != null && runtime.canStartByHand(hike)
@@ -865,9 +872,10 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun routeChangedLocked(hikeId: HikeId, newRoute: List<RouteCoordinate>) {
         // The editor leaves the same detail in the foreground. Until it has measured the saved
         // line, Start must read from the library. Keep an already updated attachment intact.
+        val revision = TrailWalkRecord.routeRevision(newRoute)
+        if (hikeRepository.isRouteSuperseded(hikeId, revision)) return
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hikeId }
         cancelVerificationLocked(hikeId)
-        val revision = TrailWalkRecord.routeRevision(newRoute)
         editedRevisions[hikeId] = revision
         val foreground = runtime.foregroundHike
         if (foreground?.id == hikeId && TrailWalkRecord.routeRevision(foreground.route) != revision) {
@@ -1392,11 +1400,14 @@ internal class DefaultTrailWalkController @Inject constructor(
         pendingForegroundChanges.any { it is ForegroundChange.Edited && it.hikeId.value == hikeId }
 
     private suspend fun resolveHikeLocked(hikeId: HikeId, retry: Boolean = true): Hike? {
-        runtime.foregroundHike?.takeIf { it.id == hikeId }?.let { return it }
+        // The portable write can precede both the detail's next profile and the editor's
+        // notification. Start confirms the stored line even when a preview is attached.
         val read = hikeRepository.readTrailForWalk(hikeId)
         // Start can hold this lock while a save commits. Drain that edit before trusting
         // the read. Try once more on the new line, refusing a continually changing one.
-        return if (hasPendingEdit(hikeId.value)) {
+        val line = read.getOrNull()
+        val expired = line != null && hikeRepository.isRouteSuperseded(hikeId, revisionOf(line))
+        return if (expired || hasPendingEdit(hikeId.value)) {
             withContext(NonCancellable) { applyForegroundChangesLocked() }
             if (retry) resolveHikeLocked(hikeId, retry = false) else null
         } else {
@@ -1407,16 +1418,21 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun acceptStartReadLocked(hikeId: HikeId, read: Result<Hike?>): Hike? {
         val stored = read.getOrNull()
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hikeId }
-        if (read.isSuccess && hikeId in editedRevisions) confirmLineLocked(hikeId, stored)
-        val hike = stored?.let(choices::applyTo)
-        if (waiting != null && hike != null) {
-            attachLocked(hike, waiting.profileFor(hike) ?: RouteProfile.from(hike.route))
+        val preview = runtime.foregroundHike?.takeIf { it.id == hikeId }
+        val updated = preview != null && preview.route != stored?.route
+        if (read.isSuccess && (updated || hikeId in editedRevisions)) confirmLineLocked(hikeId, stored)
+        // The detail can already have a new name. Reuse its metadata and profile only
+        // when storage confirms the same line and recording state.
+        val current = preview?.takeIf { !updated && stored?.isRecording == it.isRecording } ?: stored
+        val hike = current?.let(choices::applyTo)
+        if ((waiting != null || updated) && hike != null) {
+            attachLocked(hike, waiting?.profileFor(hike) ?: RouteProfile.from(hike.route))
         }
         return hike
     }
 
     private fun resolveProfileLocked(hike: Hike): RouteProfile =
-        runtime.foregroundProfile?.takeIf { runtime.foregroundHike === hike }
+        runtime.foregroundProfile?.takeIf { runtime.foregroundHike?.route == hike.route }
             ?: RouteProfile.from(hike.route)
 
     /** Numbers [haptic] for the phone to feel once, and publishes it. */
