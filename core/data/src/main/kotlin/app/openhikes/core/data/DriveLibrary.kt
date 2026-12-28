@@ -84,26 +84,12 @@ internal class DriveLibrary @Inject constructor(
         val id = HikeId(before.id)
         val rows = incoming?.let { withContext(cpu) { it.toRestoredRows(emptyMap()) } }
         checkAvailable(before.id)
-        val transaction: suspend () -> Boolean = {
-            database.withTransaction {
-                val existing = hikes.getHikeById(before.id)
-                checkUnchanged(before, existing)
-                val applied = if (rows == null) {
-                    if (photos.hasPhotos(before.id)) false else hikes.deleteHikeById(before.id) > 0
-                } else {
-                    save(rows, existing, before.hike, checkNotNull(incoming))
-                    true
-                }
-                check(revisions.markApplied(before.id, token, receipt(!applied)) == 1)
-                applied
-            }
-        }
+        val transaction: suspend () -> Boolean = { storeDownload(before, incoming, rows, token, receipt) }
         val changedRoute = if (incoming?.route != before.hike?.route) rows?.route else null
+        val followChanged = incoming != null && incoming.autoFollowEnabled != before.hike?.autoFollowEnabled
         val commit: suspend () -> Boolean = {
-            if (changedRoute == null && rows != null) {
-                transaction()
-            } else {
-                routeCommits.write(
+            when {
+                changedRoute != null || rows == null -> routeCommits.write(
                     id,
                     route = { changedRoute },
                     removed = { it && rows == null },
@@ -113,10 +99,14 @@ internal class DriveLibrary @Inject constructor(
                     },
                     transaction = transaction
                 )
+                // Route writes protect the transaction after acquiring the writer. With no
+                // route change the Follow lock alone admits this write.
+                followChanged -> withContext(NonCancellable) { transaction() }
+                else -> transaction()
             }
         }
         val ordered: suspend () -> Boolean = {
-            if (incoming != null && incoming.autoFollowEnabled != before.hike?.autoFollowEnabled) {
+            if (followChanged) {
                 controller.commitFollow(id, incoming.autoFollowEnabled, commit)
             } else {
                 commit()
@@ -138,6 +128,25 @@ internal class DriveLibrary @Inject constructor(
         if (routeCommits.generation(id) != null) return
         controller.onDeleted(id)
         effects.deleted(id)
+    }
+
+    private suspend fun storeDownload(
+        before: LocalDriveHike,
+        incoming: ArchivedHike?,
+        rows: RestoredHikeRows?,
+        token: String,
+        receipt: (retained: Boolean) -> String
+    ): Boolean = database.withTransaction {
+        val existing = hikes.getHikeById(before.id)
+        checkUnchanged(before, existing)
+        val applied = if (rows == null) {
+            if (photos.hasPhotos(before.id)) false else hikes.deleteHikeById(before.id) > 0
+        } else {
+            save(rows, existing, before.hike, checkNotNull(incoming))
+            true
+        }
+        check(revisions.markApplied(before.id, token, receipt(!applied)) == 1)
+        applied
     }
 
     private suspend fun checkAvailable(id: String) {

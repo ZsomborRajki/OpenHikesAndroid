@@ -829,22 +829,24 @@ internal class DefaultTrailWalkController @Inject constructor(
         expectedWalkId.isNotBlank() && matches(expectedWalk) && durableWalkId == expectedWalkId
 
     override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean =
-        storeFollow(hikeId, enabled) { hikeRepository.trySetAutoFollowEnabled(hikeId, enabled) }
+        storeFollow(hikeId, enabled) {
+            try {
+                hikeRepository.trySetAutoFollowEnabled(hikeId, enabled)
+            } catch (cancelled: CancellationException) {
+                // A local write may have landed without returning. Let the next read decide.
+                choices.forgetFollow(hikeId)
+                throw cancelled
+            }
+        }
 
     override suspend fun commitSyncedFollow(hikeId: HikeId, enabled: Boolean, commit: suspend () -> Boolean): Boolean =
-        storeFollow(hikeId, enabled) { withContext(NonCancellable) { commit() } }
+        storeFollow(hikeId, enabled, commit)
 
     private suspend fun storeFollow(hikeId: HikeId, enabled: Boolean, write: suspend () -> Boolean): Boolean =
         withContext(engineContext) {
             // The write and its applying are one step, so the walk remembers the value stored last.
             autoFollowWriteMutex.withLock {
-                val stored = try {
-                    write()
-                } catch (cancelled: CancellationException) {
-                    // Cancelled with the row written or not: remember no choice, so the next read decides.
-                    choices.forgetFollow(hikeId)
-                    throw cancelled
-                }
+                val stored = write()
                 if (!stored) return@withLock false
                 // Once stored, remembering it cannot be cancelled: a choice older than the store would win.
                 withContext(NonCancellable) { applyStoredAutoFollow(hikeId, enabled) }

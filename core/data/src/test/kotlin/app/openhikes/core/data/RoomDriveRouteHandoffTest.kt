@@ -8,6 +8,7 @@ import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -47,6 +48,48 @@ internal class RoomDriveRouteHandoffTest : RoomDriveFixture() {
         assertThat(second.forgotten).isEmpty()
         assertThat(second.deleted).isEmpty()
         assertThat(second.stoppedLinks).containsExactly(id)
+    }
+
+    @Test
+    fun disconnectWhileAnotherHikeOwnsTheWriterLeavesTheDownloadUnapplied() = runTest {
+        val device = phone()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val waiting = CompletableDeferred<Unit>()
+        val hooks = DriveWalks(
+            isActive = { false },
+            onDeleted = {},
+            onRerouted = { _, _ -> },
+            commitFollow = { _, _, commit ->
+                waiting.complete(Unit)
+                commit()
+            }
+        )
+        val library = DriveLibrary(
+            device.db,
+            codec,
+            device,
+            hooks,
+            device.changes,
+            dispatcher,
+            dispatcher,
+            device.routeCommits
+        )
+        val before = library.read(trail.id)
+        val release = CompletableDeferred<Unit>()
+        val editor = launch(start = CoroutineStart.UNDISPATCHED) {
+            device.routeCommits.write(HikeId("another")) { release.await() }
+        }
+        val download = launch { library.apply(before, trail, "first") { "first receipt" } }
+        waiting.await()
+        download.cancel()
+        release.complete(Unit)
+        editor.join()
+        download.join()
+
+        assertThat(device.read()).isNull()
+        assertThat(device.db.portable.hikeRevisionDao().get(trail.id)).isNull()
+        library.apply(before, trail, "retry") { "retry receipt" }
+        assertThat(device.read()?.route).isEqualTo(trail.route)
     }
 
     @Test

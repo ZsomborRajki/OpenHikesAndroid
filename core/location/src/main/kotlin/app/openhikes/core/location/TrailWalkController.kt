@@ -334,7 +334,11 @@ interface TrailWalkController {
      */
     suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean
 
-    /** Commit a downloaded hike under the same lock as a local Follow change. */
+    /**
+     * Commit a download under the same lock as a local Follow change. The caller can cancel
+     * while [commit] waits for the route writer. Once admitted, [commit] finishes its transaction
+     * and returns the result even on disconnect, so the walk can apply the stored choice.
+     */
     suspend fun commitSyncedFollow(hikeId: HikeId, enabled: Boolean, commit: suspend () -> Boolean): Boolean
 
     fun onHikeDeleted(hikeId: HikeId)

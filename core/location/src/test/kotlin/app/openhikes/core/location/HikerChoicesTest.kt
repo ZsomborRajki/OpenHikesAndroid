@@ -29,14 +29,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +110,60 @@ class HikerChoicesTest {
         controller.attachForegroundHike(hike, profile)
         walkOntoTheTrail()
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+    }
+
+    @Test
+    fun disconnectWhileAReadiedDownloadWaitsForTheRouteWriterCannotCommitIt() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
+        val writer = Mutex(locked = true)
+        val waiting = CompletableDeferred<Unit>()
+        var committed = false
+        val download = launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.commitSyncedFollow(hike.id, false) {
+                waiting.complete(Unit)
+                writer.withLock {
+                    committed = true
+                    true
+                }
+            }
+        }
+        waiting.await()
+        download.cancel()
+        writer.unlock()
+        download.join()
+
+        assertThat(committed).isFalse()
+        // The rejected download cannot make an earlier screen read override our stored choice.
+        controller.attachForegroundHike(hike.copy(autoFollowEnabled = false), profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
+    fun disconnectAfterAdmissionStillAppliesTheFollowChoiceThatWasWritten() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
+        val admitted = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val download = launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.commitSyncedFollow(hike.id, false) {
+                withContext(NonCancellable) {
+                    admitted.complete(Unit)
+                    finish.await()
+                    hikeRepository.setAutoFollowEnabled(hike.id, false).isSuccess
+                }
+            }
+        }
+        admitted.await()
+        download.cancel()
+        finish.complete(Unit)
+        download.join()
+
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isFalse()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(locationFeed.activeProfile.value).isNull()
     }
 
     @Test
