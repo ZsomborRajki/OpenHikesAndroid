@@ -59,7 +59,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
-import app.openhikes.core.ui.components.rememberTypedText
+import app.openhikes.core.ui.components.TypedText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
@@ -137,9 +137,11 @@ internal fun HomeSheetHost(
     )
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (scope.showsInlineSearch) {
+        val resultsScope = if (scope.showsInlineSearch) {
+            val typed = rememberHomeSearchQuery(scope)
             HomeDockedHeader(
                 scope = scope,
+                typed = typed,
                 showChips = !isSearching,
                 tipsStateFlow = tipsStateFlow,
                 onDismissTip = onDismissTip,
@@ -156,12 +158,14 @@ internal fun HomeSheetHost(
                 },
                 searchFocusRequester = takeOver.focusRequester
             )
+            remember(scope, typed) { scope.copy(onSearchQueryChange = typed::replace) }
         } else {
             ExpandedSheetChipTipSlot(scope = scope, tipsStateFlow = tipsStateFlow, onDismissTip = onDismissTip)
+            scope
         }
         if (isSearching) {
             val results = remember(searchViewModel, search) { homeSearchResults(searchViewModel, search) }
-            results(scope)
+            results(resultsScope)
         } else {
             HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
         }
@@ -276,7 +280,8 @@ internal fun HomeDockedHeader(
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
-    searchFocusRequester: FocusRequester
+    searchFocusRequester: FocusRequester,
+    typed: TypedText = rememberHomeSearchQuery(scope)
 ) {
     Column(
         modifier = Modifier
@@ -284,8 +289,7 @@ internal fun HomeDockedHeader(
             .padding(horizontal = HomeHorizontalPadding)
     ) {
         DockedSearchField(
-            searchText = { scope.searchQueryState.value.let { scope.currentSearchQuery() } },
-            onSearchQueryChange = scope.onSearchQueryChange,
+            typed = typed,
             onClearSearch = onClearSearch,
             onSubmitSearch = onSubmitSearch,
             onSearchFocusChanged = onSearchFocusChanged,
@@ -381,15 +385,13 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
 
 @Composable
 private fun DockedSearchField(
-    searchText: () -> String,
-    onSearchQueryChange: (String) -> Unit,
+    typed: TypedText,
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
-    val typed = rememberTypedText(ownerText = searchText, onTextChange = onSearchQueryChange)
     Surface(
         color = MaterialTheme.colorScheme.mapControlSurface,
         shape = CircleShape,

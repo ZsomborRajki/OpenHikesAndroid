@@ -113,7 +113,7 @@ internal fun MapTopSearchBar(
     currentQuery: () -> String,
     content: ShellTopSearchContent,
     modifier: Modifier = Modifier,
-    query: TypedText = rememberTopSearchQuery(scope, currentQuery),
+    query: TypedText = rememberHomeSearchQuery(scope, currentQuery),
     isCoveredByRoute: () -> Boolean = { true },
     onExtentChanged: (Dp) -> Unit = {}
 ) {
@@ -127,8 +127,8 @@ internal fun MapTopSearchBar(
     val collapse: () -> Unit = { coroutineScope.launch { searchBarState.animateToCollapsed() } }
     // Remembered, so the bar opening or closing does not rebuild every callback the fields and
     // the results hold.
-    val expandedScope = remember(scope, collapse) {
-        scope.collapsingOnNavigation {
+    val expandedScope = remember(scope, query, collapse) {
+        scope.collapsingOnNavigation(query) {
             session.keepsQueryOnClose = true
             collapse()
         }
@@ -137,7 +137,10 @@ internal fun MapTopSearchBar(
         query = query,
         searchBarState = searchBarState,
         onSubmit = { content.onSubmit(expandedScope) },
-        onClear = { content.onClear(scope) }
+        onClear = {
+            query.clear()
+            content.onClear(scope)
+        }
     )
 
     ReportTopSearchExpansion(searchBarState, session, scope, content, isCoveredByRoute)
@@ -181,7 +184,10 @@ internal fun MapTopSearchBar(
 
 /** Observe the shell's collected state for changes, but always read its latest query. */
 @Composable
-internal fun rememberTopSearchQuery(scope: ShellHomeScope, currentQuery: () -> String): TypedText = rememberTypedText(
+internal fun rememberHomeSearchQuery(
+    scope: ShellHomeScope,
+    currentQuery: () -> String = scope.currentSearchQuery
+): TypedText = rememberTypedText(
     ownerText = { scope.searchQueryState.value.let { currentQuery() } },
     onTextChange = scope.onSearchQueryChange
 )
@@ -249,7 +255,8 @@ private fun ReportTopSearchExpansion(
  * Closes the full-screen search before any result takes the hiker somewhere else, so the
  * destination (a hike, a preview, or a place) is what they see next.
  */
-private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHomeScope = copy(
+private fun ShellHomeScope.collapsingOnNavigation(query: TypedText, collapse: () -> Unit): ShellHomeScope = copy(
+    onSearchQueryChange = query::replace,
     onOpenHike = { hikeId ->
         collapse()
         onOpenHike(hikeId)

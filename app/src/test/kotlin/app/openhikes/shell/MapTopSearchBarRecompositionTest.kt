@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -41,6 +42,57 @@ class MapTopSearchBarRecompositionTest {
     private val isSearchActive = mutableStateOf(false)
 
     private lateinit var fieldState: TextFieldState
+    private lateinit var resultsScope: ShellHomeScope
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun clearAfterUndoDiscardsThePendingQuery() {
+        showSearchBar()
+        openSearch()
+        val field = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+        composeRule.runOnIdle { resultsScope.onSearchQueryChange("Rid") }
+        field.performTextInput("ge")
+        composeRule.onNodeWithText("Results for Ridge").assertIsDisplayed()
+        val clear = composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON)
+            .fetchSemanticsNode().config[SemanticsActions.OnClick]
+
+        composeRule.runOnIdle {
+            fieldState.undoState.undo()
+            assertThat(fieldState.text.toString()).isEqualTo("Rid")
+            clear.action?.invoke()
+            assertThat(fieldState.text.toString()).isEmpty()
+        }
+
+        composeRule.onNodeWithText("Results for ").assertIsDisplayed()
+        assertThat(query.value).isEmpty()
+        composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
+    }
+
+    @Test
+    fun choosingAPlaceAfterUndoReplacesThePendingQuery() = chooseAfterUndo("Ridge Lake")
+
+    @Test
+    fun choosingThePreviousQueryAfterUndoRestoresIt() = chooseAfterUndo("Ridge")
+
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun chooseAfterUndo(title: String) {
+        showSearchBar()
+        openSearch()
+        composeRule.runOnIdle { resultsScope.onSearchQueryChange("Rid") }
+        val field = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+        field.performTextInput("ge")
+        composeRule.onNodeWithText("Results for Ridge").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            fieldState.undoState.undo()
+            assertThat(fieldState.text.toString()).isEqualTo("Rid")
+            resultsScope.onSearchQueryChange(title)
+        }
+
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(title)))
+        composeRule.onNodeWithText("Results for $title").assertIsDisplayed()
+        assertThat(query.value).isEqualTo(title)
+    }
 
     @OptIn(ExperimentalFoundationApi::class)
     @Test
@@ -135,10 +187,13 @@ class MapTopSearchBarRecompositionTest {
             onOpenHike = {},
             onHikeDeleted = {}
         )
-        val content = ShellTopSearchContent(results = { ResultsProbe(it) })
+        val content = ShellTopSearchContent(results = {
+            resultsScope = it
+            ResultsProbe(it)
+        })
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                val typed = rememberTopSearchQuery(scope) { query.value }
+                val typed = rememberHomeSearchQuery(scope) { query.value }
                 fieldState = typed.state
                 MapTopSearchBar(
                     scope = scope,

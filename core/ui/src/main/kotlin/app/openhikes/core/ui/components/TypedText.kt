@@ -25,10 +25,11 @@ import kotlinx.coroutines.flow.StateFlow
  * A field that shows the owner's text as it comes back through the screen's state goes back to the
  * text before a key press until that state is built, and the next letter is typed into the old text.
  * So the field owns what is typed in it: hand it [state] and [report], which tells the owner of each
- * edit in the same call. A button beside the field finds the last letter with the owner.
+ * keystroke in the same call. Undo and redo bypass that transformation and settle separately.
  *
- * After such an edit the two hold the same text, so a difference between them is a change the owner
- * made by itself, such as a search cleared from the map, and the field takes it. See [rememberTypedText].
+ * A change the owner makes, such as a search cleared from the map, takes precedence over an undo
+ * still waiting to settle. Use [replace] for a choice that can repeat the text the owner already
+ * holds, since the field cannot observe a write of the same value. See [rememberTypedText].
  */
 @Stable
 class TypedText internal constructor(
@@ -51,18 +52,25 @@ class TypedText internal constructor(
         tellOwner("")
     }
 
+    /** A choice such as a search result replaces even a pending undo of that very text. */
+    fun replace(text: String) {
+        setFieldText(text)
+        onTextChange(text)
+    }
+
     internal fun settle() {
-        val text = state.text.toString()
-        if (text != sharedText) {
-            // Undo and redo change the text without asking [report].
-            tellOwner(text)
-            return
-        }
         val kept = ownerText()
-        if (kept != text) {
-            sharedText = kept
-            state.setTextAndPlaceCursorAtEnd(kept)
+        if (kept != sharedText) {
+            setFieldText(kept)
+        } else {
+            // Undo and redo bypass [report]. Forward them only if the owner hasn't moved on.
+            tellOwner(state.text.toString())
         }
+    }
+
+    private fun setFieldText(text: String) {
+        sharedText = text
+        if (state.text.toString() != text) state.setTextAndPlaceCursorAtEnd(text)
     }
 
     private fun tellOwner(text: String) {
