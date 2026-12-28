@@ -2,6 +2,7 @@ package app.openhikes.core.common.gpx
 
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
+import app.openhikes.core.common.places.CommonsLicense
 import app.openhikes.core.model.GpxFileContents
 import app.openhikes.core.model.GpxFileTrack
 import app.openhikes.core.model.GpxPhotoWaypoint
@@ -131,35 +132,36 @@ internal object GpxTrackAssembler {
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
         if (!GpxWaypointKind.isPhotograph(raw) || !raw.isTimed) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
+            val (author, license) = photoCredit(raw)
             GpxPhotoWaypoint(
                 coordinate = point.coordinate,
                 capturedAtEpochMillis = raw.timestampEpochMillis,
-                authorName = extractPhotoAuthor(raw.note),
+                authorName = BoundedText.bounded(author, TextBound.CREDIT),
                 sourceUrl = raw.firstHttpsLinkHref,
-                licenseName = extractPhotoLicense(raw.note),
+                licenseName = BoundedText.bounded(license, TextBound.CREDIT),
                 archiveHref = raw.firstRelativeLinkHref
             )
         }
     }
 
-    private fun extractPhotoAuthor(note: String?): String? {
-        val trimmed = note?.trim()?.takeIf { it.startsWith(CREDIT_AUTHOR_PREFIX) }
-        return trimmed?.let {
-            BoundedText.bounded(
-                it.removePrefix(CREDIT_AUTHOR_PREFIX).substringBefore(CREDIT_SEPARATOR).trim(),
-                TextBound.CREDIT
-            )
+    /**
+     * Only the last dot can introduce a license. OpenHikes writes a source link with a license,
+     * but older files can also name a Commons license without a link. Recognize even restricted
+     * variants here so archive restore can reject a credit it cannot keep.
+     */
+    private fun photoCredit(raw: RawGpxPoint): Pair<String?, String?> {
+        val note = raw.note.orEmpty().trim()
+        return when {
+            note.startsWith(CREDIT_LICENSE_PREFIX) -> null to note.removePrefix(CREDIT_LICENSE_PREFIX)
+            note.startsWith(CREDIT_AUTHOR_PREFIX) -> {
+                val byline = note.removePrefix(CREDIT_AUTHOR_PREFIX)
+                val suffix = byline.substringAfterLast(CREDIT_SEPARATOR, "").trim()
+                val licensed = suffix.isNotEmpty() &&
+                    (raw.firstHttpsLinkHref != null || CommonsLicense.recognizes(suffix))
+                if (licensed) byline.substringBeforeLast(CREDIT_SEPARATOR) to suffix else byline to null
+            }
+            else -> null to null
         }
-    }
-
-    /** The license a credit line (`Photo by <author> · <license>` or `Photo · <license>`) names, if any. */
-    private fun extractPhotoLicense(note: String?): String? {
-        val trimmed = note?.trim()?.takeIf { credit ->
-            val isCredit = credit.startsWith(CREDIT_AUTHOR_PREFIX) ||
-                credit.startsWith(CREDIT_LICENSE_PREFIX)
-            isCredit && credit.contains(CREDIT_SEPARATOR)
-        }
-        return trimmed?.let { BoundedText.bounded(it.substringAfterLast(CREDIT_SEPARATOR).trim(), TextBound.CREDIT) }
     }
 
     private fun buildRoute(segments: List<List<ValidatedGpxPoint>>): List<RouteCoordinate> {
