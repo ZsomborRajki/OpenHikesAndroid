@@ -181,13 +181,10 @@ fun TrailMakerScreen(
     stopSearch: () -> TrailStopSearchUiState? = { null }
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        // A drawing on temporary storage or an unconfirmed change can be lost when leaving, so
-        // system Back asks or writes it first; composed before the dialogs and sheets so their own
-        // Back still wins while they are open.
-        RouteBackHandler(
-            enabled = uiState.isDrawingUnstored || (uiState.isTemporaryStorage && !uiState.isEmpty),
-            onBack = onBack
-        )
+        // Back can arrive in the same frame as an edit. Ask about the current drawing even when
+        // the last frame showed a stored one. HoldBackWhileBusy covers a save or close, and the
+        // dialogs and sheets composed below still get first refusal.
+        RouteBackHandler(enabled = !uiState.holdsBack, onBack = onBack)
         Column(modifier = Modifier.fillMaxSize()) {
             TrailMakerTopBar(
                 drawing = uiState.drawing,
