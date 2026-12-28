@@ -3,10 +3,10 @@ package app.openhikes.feature.walks
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import kotlin.math.max
 
 /**
  * What a walk's summary says in words that are worked out rather than written: the day it was
@@ -25,7 +25,8 @@ internal object WalkSummaryWords {
      * well once it ended on another than it began on, where two times alone would read as a walk of
      * an hour or two.
      *
-     * A walk a clock put back ended before it began: its start alone.
+     * Only a nonpositive interval shows the start alone. A change of offset can
+     * make the end look earlier even when the walk has a positive duration.
      */
     fun hours(
         startedAtEpochMillis: Long,
@@ -34,18 +35,42 @@ internal object WalkSummaryWords {
         zoneId: ZoneId,
         is24Hour: Boolean? = null
     ): String {
-        val ended = max(startedAtEpochMillis, endedAtEpochMillis)
-        val startDay = Instant.ofEpochMilli(startedAtEpochMillis).atZone(zoneId).toLocalDate()
-        val endDay = Instant.ofEpochMilli(ended).atZone(zoneId).toLocalDate()
-        val format: (Long) -> String = if (startDay == endDay) {
-            { HikeMetricsFormatter.formatTimeOfDay(it, locale, zoneId, is24Hour) }
-        } else {
-            { HikeMetricsFormatter.formatDateTime(it, locale, zoneId, is24Hour) }
+        if (endedAtEpochMillis <= startedAtEpochMillis) {
+            return HikeMetricsFormatter.formatTimeOfDay(startedAtEpochMillis, locale, zoneId, is24Hour)
         }
-        return if (ended == startedAtEpochMillis) {
-            format(startedAtEpochMillis)
-        } else {
-            "${format(startedAtEpochMillis)} – ${format(ended)}"
+        val (start, end) = timestamps(
+            startedAtEpochMillis,
+            endedAtEpochMillis,
+            locale,
+            zoneId,
+            is24Hour,
+            compact = true
+        )
+        return "$start – $end"
+    }
+
+    /** The detail rows always include dates. Both rows and heading show offsets only when they differ. */
+    fun timestamps(
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        locale: Locale,
+        zoneId: ZoneId,
+        is24Hour: Boolean?,
+        compact: Boolean = false
+    ): Pair<String, String> {
+        val start = Instant.ofEpochMilli(startedAtEpochMillis).atZone(zoneId)
+        val end = Instant.ofEpochMilli(endedAtEpochMillis).atZone(zoneId)
+        val timeOnly = compact && start.toLocalDate() == end.toLocalDate()
+        val offsetFormat = if (start.offset != end.offset) DateTimeFormatter.ofPattern("OOOO", locale) else null
+
+        fun label(epochMillis: Long, offset: ZoneOffset): String {
+            val text = if (timeOnly) {
+                HikeMetricsFormatter.formatTimeOfDay(epochMillis, locale, zoneId, is24Hour)
+            } else {
+                HikeMetricsFormatter.formatDateTime(epochMillis, locale, zoneId, is24Hour)
+            }
+            return if (offsetFormat == null) text else "$text ${offsetFormat.format(offset)}"
         }
+        return label(startedAtEpochMillis, start.offset) to label(endedAtEpochMillis, end.offset)
     }
 }

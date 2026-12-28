@@ -72,6 +72,21 @@ abstract class HikeRepositoryContract {
     }
 
     @Test
+    fun walkSnapshotIncludesItsOwnTrailAndDisappearsWithIt() = onLibrary { library ->
+        library.finishRecording()
+        val walk = library.walks().single()
+        library.addPlace(hikeId, place("Bench")).getOrThrow()
+        library.addPickedPhoto(hikeId, twoByTwoBmp(), photoId = PHOTO_ID).getOrThrow()
+        val snapshots = library.observeWalkWithHike(hikeId, walk.id)
+        assertThat(snapshots.first()).isEqualTo(WalkWithHike(library.hike(), walk))
+        assertThat(library.observeWalkWithHike(HikeId("other"), walk.id).first()).isNull()
+        assertThat(library.observeWalkWithHike(hikeId, "missing").first()).isNull()
+
+        library.deleteHike(hikeId).getOrThrow()
+        assertThat(snapshots.first()).isNull()
+    }
+
+    @Test
     fun finishingARecordingAgainChangesNothing() = onLibrary { library ->
         library.finishRecording()
         val hike = library.hike()
@@ -331,7 +346,7 @@ abstract class HikeRepositoryContract {
         case(emptyLibrary(UnconfinedTestDispatcher(testScheduler)))
     }
 
-    private suspend fun HikeRepository.finishRecording(): Hike {
+    protected suspend fun HikeRepository.finishRecording(): Hike {
         createOrClaimRecordingDraft(hikeId, STARTED_AT, "Morning Hike").getOrThrow()
         return finalizeRecordingDraft(hikeId, "Morning Hike", null, STARTED_AT, endedAt, prepared).getOrThrow()
     }
