@@ -96,6 +96,28 @@ internal class RoomDriveConcurrentDeletionTest : RoomDriveFixture() {
     }
 
     @Test
+    fun aPendingDeletionWaitsForItsMissingBaseWithoutOverwritingANewerEdit() = runTest {
+        val (first, second) = overlappingChanges()
+        first.sync()
+        val joined = files.records.toMap()
+        first.hikes.updateCustomName("hill", "New trail")
+        first.sync()
+        val newer = remote()
+        second.loseCheckpoints()
+        val deletion = second.db.portable.hikeRevisionDao().get("hill")
+        repeat(2) {
+            second.expectRetry()
+            assertThat(second.read()).isNull()
+            assertThat(second.db.portable.hikeRevisionDao().get("hill")).isEqualTo(deletion)
+            assertThat(remote()).isEqualTo(newer)
+        }
+        files.records.putAll(joined)
+        second.sync()
+        assertThat(remote().hike?.customName).isEqualTo("New trail")
+        assertThat(second.read()).isEqualTo(first.read())
+    }
+
+    @Test
     fun deletingTheRenameBeforeCompactionHasTheSameOutcome() = runTest {
         val (first, second) = overlappingChanges()
         second.sync()

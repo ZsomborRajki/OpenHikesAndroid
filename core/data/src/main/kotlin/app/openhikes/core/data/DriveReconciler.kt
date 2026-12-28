@@ -214,7 +214,12 @@ internal class RoomDriveReconciler @Inject constructor(
             return when {
                 agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
                 ancestor != null -> record(ancestor, agreed.token, fork())
-                hike == null -> null
+                hike == null -> {
+                    // A pull would erase the unsent deletion. Without its exact base we
+                    // cannot tell which live writes it saw, so preserve both sides.
+                    if (revision?.deleted == true && history.pendingDeletion(remote)) throw DriveHikeBusy()
+                    null
+                }
                 history.needsVerifiedPull(staleCheckpoint, remote) -> {
                     // A backup is not a concurrent writer. An old place, note or walk might
                     // have been removed deliberately. Pull only if no local value is lost.
@@ -271,7 +276,7 @@ internal class RoomDriveReconciler @Inject constructor(
             require(entry.remote.size <= MAX_CONCURRENT_FILES)
             val local = known?.completeCopy()
             val versions = linkedMapOf<DriveFile, DriveHike>()
-            val reader = codec.Reader(entry.id, local) { recovery?.observe(it) }
+            val reader = codec.Reader(entry.id, local, recovery?.let { it::observe })
             for (file in entry.remote.sortedBy { it.id }) {
                 if (local != null && file.id == entry.saved?.fileId) {
                     // This immutable file is either our copy, or an ancestor of a local change.
@@ -387,6 +392,9 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             return (listOf(latest) + others.map { it.value }).joinToString("\n")
         }
+
+        fun pendingDeletion(remote: Collection<DriveHike>): Boolean =
+            (agreed?.deleted == false || possiblyEvicted) && remote.any { it.hike != null }
 
         fun ambiguous(remote: Collection<DriveHike>): Boolean =
             remote.isNotEmpty() && (agreed != null || possiblyEvicted || remote.all { it.hike == null })

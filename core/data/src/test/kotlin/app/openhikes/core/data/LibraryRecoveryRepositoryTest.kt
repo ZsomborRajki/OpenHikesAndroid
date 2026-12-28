@@ -254,6 +254,44 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
     }
 
     @Test
+    fun losingOnlyLocalStorageStillDeletesTheRenameInsideADriveMerge() = runTest {
+        val first = phone()
+        first.seed()
+        first.sync()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val second = Phone(dispatcher, codec, openLibrary())
+        second.sync(connection)
+        first.hikes.deleteHikeById("hill")
+        second.hikes.updateCustomName("hill", "Summit")
+        files.beforeCreate = {
+            files.beforeCreate = {}
+            second.sync(connection)
+        }
+        first.sync()
+        second.hikes.deleteHikeById("hill")
+        val deletion = checkNotNull(second.db.portable.hikeRevisionDao().get("hill"))
+        assertThat(deletion.deleted).isTrue()
+        first.sync()
+        assertThat(remote().hike?.customName).isEqualTo("Summit")
+
+        second.db.portable.close()
+        second.db.local.close()
+        libraries.remove(second.db)
+        RandomAccessFile(local, "rw").use { it.write(ByteArray(16) { 0x5A }) }
+        fileIo.documents[BACKUP_URI] = backup(hike("unrelated"))
+        assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val restored = Phone(dispatcher, codec, openLibrary())
+        assertThat(restored.db.portable.hikeRevisionDao().get("hill")).isEqualTo(deletion)
+        assertThat(restored.db.local.driveCheckpointDao().forAccount(files.account.id)).isEmpty()
+        restored.sync(connection)
+        assertThat(restored.read()).isNull()
+        first.sync()
+        assertThat(first.read()).isNull()
+        val hill = files.records.entries.single { it.key.hikeId == "hill" }
+        assertThat(codec.decode("hill", hill.value).hike).isNull()
+    }
+
+    @Test
     fun recoveringOnlyLocalStorageCannotPublishAnArchivedHikeOverItsPortableDeletion() = runTest {
         val restored = recoverAfterDriveChange(damaged = local) { hikes.deleteHikeById("hill") }
         val deletion = remote()
