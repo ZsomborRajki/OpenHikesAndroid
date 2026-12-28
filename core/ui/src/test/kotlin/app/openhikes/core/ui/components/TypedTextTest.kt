@@ -142,6 +142,45 @@ class TypedTextTest {
 
     @OptIn(ExperimentalFoundationApi::class)
     @Test
+    fun anOwnerClearAfterUndoWinsBeforeTheFieldReportsIt() {
+        owner.value = "A"
+        composeRule.setContent { Field() }
+        type("B")
+
+        composeRule.runOnIdle {
+            typed.state.undoState.undo()
+            assertThat(typed.state.text.toString()).isEqualTo("A")
+            owner.value = ""
+        }
+
+        field().assertTextEquals("")
+        assertThat(owner.value).isEmpty()
+        assertThat(told).containsExactly("AB")
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun anOwnerChangeMatchingUndoKeepsTheCursorAndDoesNotEcho() {
+        owner.value = "AB"
+        composeRule.setContent { Field() }
+        field().performTextInputSelection(TextRange(1))
+        type("x")
+
+        composeRule.runOnIdle {
+            typed.state.undoState.undo()
+            owner.value = "AB"
+        }
+
+        field().assertTextEquals("AB")
+        assertThat(typed.state.selection).isEqualTo(TextRange(1))
+        assertThat(told).containsExactly("AxB")
+        composeRule.runOnIdle { typed.state.undoState.redo() }
+        field().assertTextEquals("AxB")
+        assertThat(owner.value).isEqualTo("AxB")
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
     fun undoAndRedoTellTheOwner() {
         composeRule.setContent { Field() }
         type("ridge")
