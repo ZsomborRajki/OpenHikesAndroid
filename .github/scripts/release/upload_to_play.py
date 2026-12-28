@@ -91,6 +91,19 @@ class Failed(Exception):
         self.state = state
 
 
+def _reject_constant(_value):
+    # Python otherwise accepts NaN and infinities as JSON numbers.
+    raise ValueError("Invalid JSON constant")
+
+
+def _unique_object(pairs):
+    # A second releases field must never hide an earlier one from the rollback check.
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return result
+
+
 class Play:
     def __init__(self, root, token, package, retry_base_seconds=2.0, sleep=time.sleep):
         self.root = root.rstrip("/")
@@ -154,6 +167,9 @@ class Play:
         finally:
             if handle is not None:
                 handle.close()
+        # A pending operation (202) can already carry the right track or edit id.
+        if (method in ("GET", "PUT") or path.endswith(":commit")) and status != 200:
+            raise PlayError(f"{call} answered {status} instead of 200.")
         if method == "DELETE" and not payload:
             return {}
         if content_type.partition(";")[0].strip().lower() != "application/json":
@@ -162,7 +178,7 @@ class Play:
                 "not the JSON Play's API returns, so it was likely not Play that answered."
             )
         try:
-            answer = json.loads(payload)
+            answer = json.loads(payload, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
         except ValueError:
             raise PlayError(f"{call} answered {status} with a body that is not valid JSON ({len(payload)} bytes).") from None
         if not isinstance(answer, dict):

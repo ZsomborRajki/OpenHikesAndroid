@@ -37,19 +37,19 @@ class Fault:
     `status` answers with an error status and JSON error, `html` answers 200 with an HTML page,
     `drop` closes the connection without answering and without acting on the call, and
     `drop-after` acts on the call and then closes the connection without answering.
-    `reply` and `reply-after` substitute a 200 response before or after acting.
+    `reply` and `reply-after` substitute a response (default 200) before or after acting.
     """
 
-    def __init__(self, method, pattern, kind, on=None, status=500, message="Internal error.", retry_after="0",
+    def __init__(self, method, pattern, kind, on=None, status=None, message="Internal error.", retry_after="0",
                  payload=b"", content_type="application/json"):
         self.method = method
         self.pattern = re.compile(pattern)
         self.kind = kind
         self.on = on
-        self.status = status
+        self.status = status if status is not None else (500 if kind == "status" else 200)
         self.message = message
         self.retry_after = retry_after
-        self.reply = (200, content_type, payload, {})
+        self.reply = (self.status, content_type, payload, {})
         self.seen = 0
 
     def matches(self, method, path):
@@ -377,6 +377,8 @@ class UploadToPlayTest(unittest.TestCase):
             ("application/json", b"{}"),
             ("application/json", b'{"track":"wear:internal"}'),
             ("application/json", b'{"track":"internal","releases":{}}'),
+            ("application/json", b'{"track":"internal","releases":[{"versionCodes":["60"]}],"releases":[]}'),
+            ("application/json", b'{"track":"internal","releases":[{"versionCodes":["60"],"versionCodes":["1"]}]}'),
             ("application/json", b'{"track":"internal","releases":[{"versionCodes":"60"}]}'),
         ):
             fault = Fault("GET", "/tracks/internal$", "reply", payload=payload, content_type=content_type)
@@ -384,6 +386,15 @@ class UploadToPlayTest(unittest.TestCase):
                 result = self.upload(play)
                 self.assert_not_committed(play, result, "The edit was deleted.")
                 self.assertFalse(any(method == "PUT" for method, _ in play.summary()))
+
+    def test_pending_track_responses_never_authorize_a_commit(self):
+        for method, payload in (
+            ("GET", b'{"track":"internal"}'),
+            ("PUT", b'{"track":"internal","releases":[{"versionCodes":["57"]}]}'),
+        ):
+            fault = Fault(method, "/tracks/internal$", "reply", status=202, payload=payload)
+            with self.subTest(method=method), FakePlay(faults=[fault]) as play:
+                self.assert_not_committed(play, self.upload(play), "answered 202")
 
     def test_a_named_track_without_releases_can_receive_its_first_release(self):
         with FakePlay(tracks={name: {"track": name} for name in ("internal", "wear:internal")}) as play:
@@ -459,6 +470,11 @@ class UploadToPlayTest(unittest.TestCase):
             Fault("POST", ":commit$", "reply-after", payload=b"{"),
             Fault("POST", ":commit$", "reply-after", payload=b"{}"),
             Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-99"}'),
+            Fault("POST", ":commit$", "reply-after", status=202, payload=b'{"id":"edit-1"}'),
+            Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-99","id":"edit-1"}'),
+            Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-1","expiryTimeSeconds":NaN}'),
+            Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-1","expiryTimeSeconds":Infinity}'),
+            Fault("POST", ":commit$", "reply-after", payload=b'{"id":"edit-1","expiryTimeSeconds":-Infinity}'),
         ):
             with self.subTest(kind=fault.kind, reply=fault.reply), FakePlay(faults=[fault]) as play:
                 self.assert_confirmed_from_tracks(play, self.upload(play))
