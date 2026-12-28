@@ -22,7 +22,9 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -139,6 +141,59 @@ class HikeNavigationRecreationTest {
             detail.onWalkAction(HikeWalkAction.ConfirmEndWalk) { _, _ -> error("Old activity") }
         }
         recreateAndFinish(DetailKey(hike.id), WalkSummaryRoute(hike.id, walkId))
+    }
+
+    @Test
+    fun aManualEndBelongsToItsCallerEvenWhenTheSessionReachesDetailsFirst() {
+        walks.emitStartNotice(hike.id, hike.title)
+        val walkId = checkNotNull(walks.sessionState.value.walkId)
+        showDetail()
+        // The controller publishes the session before returning to the caller that owns navigation.
+        // Leave that result unconsumed until details has seen the session.
+        runBlocking { walks.endWalk() }
+        composeRule.waitUntil(5_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            detail.uiState.value.walkSession.lastEndedWalk?.id == walkId ||
+                navigators.last().currentRoute == WalkSummaryRoute(hike.id, walkId)
+        }
+        composeRule.runOnIdle {
+            assertThat(navigators.last().currentRoute).isEqualTo(DetailKey(hike.id))
+            detail.onConsumeEndedWalk("earlier-walk")
+            assertThat(walks.sessionState.value.lastEndedWalk?.id).isEqualTo(walkId)
+        }
+    }
+
+    @Test
+    fun reachingTheEndOpensTheSummaryFromTheSession() {
+        showDetail()
+        val finished = HikeWalk(
+            id = "finished",
+            hikeId = hike.id,
+            startedAtEpochMillis = 0L,
+            endedAtEpochMillis = 600_000L,
+            distanceMeters = hike.distanceMeters,
+            durationSeconds = 600.0,
+            endReason = TrailWalkEndReason.REACHED_END
+        )
+        walks.setSession(walks.sessionState.value.copy(lastEndedWalk = finished))
+        awaitSummary(finished.id)
+    }
+
+    @Test
+    fun aWalkEndedByARouteChangeStillOpensItsSummaryFromTheSession() {
+        walks.emitStartNotice(hike.id, hike.title)
+        val walkId = checkNotNull(walks.sessionState.value.walkId)
+        showDetail()
+        walks.onHikeRouteChanged(hike.id, emptyList())
+        awaitSummary(walkId)
+    }
+
+    private fun awaitSummary(walkId: String) {
+        composeRule.waitUntil(5_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            navigators.last().currentRoute == WalkSummaryRoute(hike.id, walkId)
+        }
+        assertThat(walks.sessionState.value.lastEndedWalk).isNull()
     }
 
     @Test

@@ -31,6 +31,7 @@ import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.RoutedStretchWay
+import app.openhikes.core.model.replacementEndpoints
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.RouteEditRoute
@@ -104,6 +105,7 @@ class RouteEditViewModel @AssistedInject constructor(
         }
 
         override fun onBeginPull(coordinate: GeoCoordinate, reachMeters: Double): Boolean {
+            if (!ownsRouteOverlay) return false
             val started = session.beginPull(coordinate, reachMeters)
             if (started) {
                 feedback.signal(InteractionHaptic.TARGET_HIT)
@@ -113,13 +115,13 @@ class RouteEditViewModel @AssistedInject constructor(
         }
 
         override fun onMovePull(coordinate: GeoCoordinate) {
-            if (session.movePull(coordinate)) publishOverlay()
+            if (ownsRouteOverlay && session.movePull(coordinate)) publishOverlay()
         }
 
         override fun onEndPull(coordinate: GeoCoordinate, movedEnough: Boolean) {
             val pull = session.activePull
-            if (pull == null || !movedEnough) {
-                if (session.cancelPull()) publishOverlay()
+            if (!ownsRouteOverlay || pull == null || !movedEnough) {
+                onCancelPull()
                 return
             }
             reroutePull(pull, coordinate)
@@ -152,8 +154,9 @@ class RouteEditViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
-        routeEditOverlayState.clearIfHike(hikeId)
-        mapClaimCoordinator.releaseClaim(routeKey)
+        routeEditOverlayState.clearIfHandler(mapInteractionHandler)
+        // A reopened editor has the same route key, so its claim must survive this visit.
+        if (routeEditOverlayState.boundHikeId != hikeId) mapClaimCoordinator.releaseClaim(routeKey)
     }
 
     fun onAction(action: RouteEditAction) {
@@ -308,7 +311,7 @@ class RouteEditViewModel @AssistedInject constructor(
             }
             is RouteEditOutcome.Saved -> {
                 trailWalkController.onHikeRouteChanged(hikeId, outcome.route)
-                routeEditOverlayState.clearIfHike(hikeId)
+                routeEditOverlayState.clearIfHandler(mapInteractionHandler)
                 session.saveCompleted = true
             }
         }
@@ -465,13 +468,16 @@ class RouteEditViewModel @AssistedInject constructor(
     }
 
     private fun followTrailsAcrossStretch() {
-        val from = session.spotOf(RouteTrimHandle.START)
-        val to = session.spotOf(RouteTrimHandle.END)
         val canFollow = routeStretchRouter.supportsMappedRouting && session.isSelectingStretch && session.canMakeSteps
-        if (!canFollow || from == null || to == null) return
+        if (!canFollow) return
         holdingSteps {
+            val line = session.line ?: return@holdingSteps
             val asked = session.stepGround
-            val way = lookUpWay(from, to)
+            val endpoints = withContext(defaultDispatcher) {
+                line.replacementEndpoints(asked.startMeters, asked.endMeters)
+            }
+            if (endpoints == null || session.stepGround != asked) return@holdingSteps
+            val way = lookUpWay(endpoints.first, endpoints.second)
             if (way == null || session.stepGround != asked) return@holdingSteps
             if (!way.isMapped) {
                 session.refusal = RouteEditRefusal.NO_MAPPED_WAY
@@ -675,7 +681,12 @@ class RouteEditViewModel @AssistedInject constructor(
         publishOverlay()
     }
 
+    private val ownsRouteOverlay: Boolean
+        get() = routeEditOverlayState.interactionHandler === mapInteractionHandler
+
     private fun publishOverlay() {
+        // A detached gesture still cancels its own pull, even after another editor took the map.
+        if (!ownsRouteOverlay) return
         session.buildMapOverlay()?.let { routeEditOverlayState.show(it) }
     }
 

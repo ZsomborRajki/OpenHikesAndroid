@@ -23,12 +23,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,7 +51,6 @@ import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.link.rememberLinkOpener
-import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private const val ITEMS_ABOVE_SECTIONS = 2
@@ -75,20 +72,14 @@ fun PlacesAroundRoute(
 ) {
     InteractionHapticsEffect(viewModel.haptics)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val openLink = rememberLinkOpener()
-
-    LaunchedEffect(uiState.pendingLongPressCoordinate) {
-        val coord = uiState.pendingLongPressCoordinate ?: return@LaunchedEffect
-        viewModel.consumeLongPressCoordinate()
-        onAddOwnPlace(coord)
-    }
-
-    LaunchedEffect(uiState.pendingShare) {
-        if (uiState.pendingShare == null) return@LaunchedEffect
-        val pending = viewModel.claimShare() ?: return@LaunchedEffect
-        viewModel.onShareSheetResult(openShareSheet(context, pending))
-    }
+    val cards = viewModel.cards
+    PlaceCardEffects(
+        cards = cards,
+        coordinate = uiState.pendingLongPressCoordinate,
+        pendingShare = uiState.pendingShare,
+        onAddOwnPlace = onAddOwnPlace,
+        openShareSheet = openShareSheet
+    )
 
     PlacesAroundScreen(
         uiState = uiState,
@@ -101,20 +92,14 @@ fun PlacesAroundRoute(
         onOpenPlace = viewModel::onSelectPlace,
         onAddPlace = viewModel::onAddPlace,
         onCloseCard = viewModel::onCloseCard,
-        onShareCard = viewModel::onRequestShareCard,
-        onOpenUrl = openLink,
-        onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
-        onDismissShareFailure = viewModel::onDismissShareFailure,
-        onTakeCardPhoto = {
-            val place = uiState.selectedCard?.row?.place ?: return@PlacesAroundScreen
-            viewModel.onTakeCardPhoto(place.id, place.coordinate)
-        },
-        onAddCardPhotos = {
-            val place = uiState.selectedCard?.row?.place ?: return@PlacesAroundScreen
-            viewModel.onAddCardPhotos(place.id, place.coordinate)
-        },
+        onShareCard = { cards.requestShare(uiState.selectedCard, it) },
+        onOpenUrl = rememberLinkOpener(),
+        onDismissSaveRefusal = cards::dismissSaveRefusal,
+        onDismissShareFailure = cards::dismissShareFailure,
+        onTakeCardPhoto = { cards.takePhoto(uiState.selectedCard) },
+        onAddCardPhotos = { cards.addPhotos(uiState.selectedCard) },
         onOpenPhoto = onOpenPhoto,
-        loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
+        loadPhotoThumbnailBytes = cards::loadPhotoThumbnailBytes,
         modifier = modifier
     )
 }
@@ -147,41 +132,31 @@ fun PlacesAroundScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PLACES_AROUND_SCREEN)
     ) {
-        val selected = uiState.selectedCard
-        val listReturn = rememberPlaceListReturn()
-        if (selected != null) {
-            // While another screen fades in over this one, Back is for that screen already.
-            RouteBackHandler(onBack = onCloseCard)
-            PlaceAroundCardOverlay(
-                row = selected.row,
-                isOnHike = selected.isOnHike,
-                distanceUnit = uiState.distanceUnit,
-                wikidataPlace = selected.wikidataPlace,
-                onAdd = { onAddPlace(selected.row.id) },
-                onShare = onShareCard,
-                onClose = onCloseCard,
-                onOpenUrl = onOpenUrl,
-                photos = selected.photos,
-                loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
-                onTakePhoto = onTakeCardPhoto,
-                onAddPhotos = onAddCardPhotos,
-                onOpenPhoto = onOpenPhoto
+        PlaceCardOrList(
+            selected = uiState.selectedCard,
+            distanceUnit = uiState.distanceUnit,
+            itemOf = uiState::listItemOf,
+            onAddPlace = onAddPlace,
+            onShareCard = onShareCard,
+            onCloseCard = onCloseCard,
+            onOpenUrl = onOpenUrl,
+            loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
+            onTakeCardPhoto = onTakeCardPhoto,
+            onAddCardPhotos = onAddCardPhotos,
+            onOpenPhoto = onOpenPhoto
+        ) { listReturn ->
+            PlacesAroundListContent(
+                uiState = uiState,
+                listReturn = listReturn,
+                onBack = onBack,
+                onSelectReach = onSelectReach,
+                onToggleSymbol = onToggleSymbol,
+                onRetryFilterSave = onRetryFilterSave,
+                onDismissFilterSaveError = onDismissFilterSaveError,
+                onRetrySearch = onRetrySearch,
+                onOpenPlace = onOpenPlace,
+                onAddPlace = onAddPlace
             )
-        } else {
-            ReturningPlaceList(listReturn, itemOf = uiState::listItemOf) {
-                PlacesAroundListContent(
-                    uiState = uiState,
-                    listReturn = listReturn,
-                    onBack = onBack,
-                    onSelectReach = onSelectReach,
-                    onToggleSymbol = onToggleSymbol,
-                    onRetryFilterSave = onRetryFilterSave,
-                    onDismissFilterSaveError = onDismissFilterSaveError,
-                    onRetrySearch = onRetrySearch,
-                    onOpenPlace = onOpenPlace,
-                    onAddPlace = onAddPlace
-                )
-            }
         }
     }
 

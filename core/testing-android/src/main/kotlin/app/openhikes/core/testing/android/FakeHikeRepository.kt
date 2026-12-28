@@ -18,6 +18,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedGpxSave
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.data.RecordedHike
+import app.openhikes.core.data.WalkWithHike
 import app.openhikes.core.data.mayCommitGpxImport
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
@@ -328,6 +329,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
 
     override fun observeWalk(walkId: String): Flow<HikeWalk?> =
         walksState.map { list -> list.firstOrNull { it.id == walkId } }
+
+    override fun observeWalkWithHike(hikeId: HikeId, walkId: String): Flow<WalkWithHike?> =
+        combine(hikesState, walksState) { _, _ ->
+            val hike = hikesState.value.firstOrNull { it.id == hikeId } ?: return@combine null
+            val walk = walksState.value.firstOrNull { it.id == walkId && it.hikeId == hikeId } ?: return@combine null
+            WalkWithHike(hike, walk)
+        }.distinctUntilChanged()
 
     override suspend fun importGpxBytes(
         bytes: ByteArray,

@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
  * No other hike's route is read for that.
  *
  * Every save of the selected or a pinned trail asks under the store's lock whether the library has
- * the hike ([libraryHikeIds]), and that list moves before a prune does, so a save under way while its
+ * the hike ([libraryMembership]), and that list moves before a prune does, so a save under way while its
  * hike is deleted either lands first and is pruned or is refused: no save made here brings a deleted
  * hike's route back.
  *
@@ -81,8 +81,8 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     /** The hikes placed widgets are pinned to, whether or not the library holds them. */
     private val installedPins = MutableStateFlow<Set<HikeId>>(emptySet())
 
-    /** The finished hikes in the library, as [reconcileSnapshots] last saw it. */
-    private val libraryHikeIds = MutableStateFlow<Set<HikeId>>(emptySet())
+    /** Only current members keep their token. A restore after a prune gets a fresh one. */
+    private val libraryMembership = MutableStateFlow<Map<HikeId, Membership>>(emptyMap())
     private val fontScaleState = AtomicReference<Float?>(null)
 
     fun start() {
@@ -156,7 +156,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     /** [hikeId]'s hike while it is finished and in the library, `null` while it is not. */
     private fun observeLibraryHike(hikeId: HikeId): Flow<Hike?> = combine(
         hikeRepository.observeHike(hikeId),
-        libraryHikeIds.map { hikeId in it }.distinctUntilChanged()
+        libraryMembership.map { hikeId in it }.distinctUntilChanged()
     ) { hike, isInLibrary -> hike?.takeIf { isInLibrary && !it.isRecording } }
         .distinctUntilChanged()
 
@@ -192,6 +192,41 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         }
     }
 
+    /**
+     * A new pin needs its snapshot before it appears in [installedPins]. Check the same durable
+     * membership as the observers under the store lock, even when the prune found no file.
+     */
+    internal suspend fun preparePin(hikeId: HikeId): Boolean {
+        // At launch or after an import the route can arrive first. Stop waiting if it disappears.
+        // Read the route afresh once listed, so a delayed result cannot inherit a restore's token.
+        val membership = if (libraryStorage.isDurable()) {
+            libraryMembership.value[hikeId] ?: hikeRepository.awaitMembership(hikeId, libraryMembership)
+        } else {
+            null
+        } ?: return false
+
+        suspend fun save(expected: Membership): Boolean {
+            val before = snapshotStore.loadPinnedTrail(hikeId)
+            val hike = hikeRepository.observeHike(hikeId).first()?.takeUnless { it.isRecording } ?: return false
+            val snapshot = SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = clock.nowEpochMillis())
+            return snapshotStore.updatePinnedTrail(hikeId) { current ->
+                when {
+                    libraryMembership.value[hikeId] !== expected -> null
+                    current == null -> snapshot
+                    // Keep intervening route changes. A walk update alone still permits a refresh.
+                    before == null || !current.hasSameTrailContent(before) -> current
+                    else -> snapshot.retainingProgressOf(current)
+                }
+            }
+        }
+
+        // A first pin has no installed observer to replace a deleted snapshot. Retry once for
+        // a restore already in the list, never wait for a deleted hike to come back.
+        val saved = save(membership)
+        val restored = libraryMembership.value[hikeId]
+        return saved || (restored != null && restored !== membership && save(restored))
+    }
+
     private fun observeLibraryChanges() {
         applicationScope.launch {
             hikeRepository.hikes
@@ -222,7 +257,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         // next pass finds the route already saved and an idle widget keeps the old drawing.
         withContext(NonCancellable) {
             val selectedSaved = snapshotStore.updateSelectedTrail { current ->
-                if (selectedHikeIdState.value != hike.id || hike.id !in libraryHikeIds.value) {
+                if (selectedHikeIdState.value != hike.id || hike.id !in libraryMembership.value) {
                     return@updateSelectedTrail null
                 }
                 val existing = current?.takeIf { it.hikeId == hike.id }
@@ -255,23 +290,22 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         onlyIfMissing: Boolean = false
     ): Boolean = snapshotStore.updatePinnedTrail(candidate.hikeId) { current ->
         val isWanted = if (current == null) candidate.hikeId in installedPins.value else !onlyIfMissing
-        if (isWanted && candidate.hikeId in libraryHikeIds.value) candidate.withRouteContentOver(current) else null
+        if (isWanted && candidate.hikeId in libraryMembership.value) candidate.withRouteContentOver(current) else null
     }
 
     /** Removes the snapshots of hikes that are not in [validIds], then writes those placed widgets lack. */
     private suspend fun reconcileSnapshots(validIds: Set<HikeId>) {
         // Before anything is read or removed: from here on no save writes a deleted hike's snapshot.
-        libraryHikeIds.value = validIds
+        val previous = libraryMembership.value
+        libraryMembership.value = validIds.associateWith { previous[it] ?: Membership() }
         val pinnedBefore = snapshotStore.listPinnedHikeIds()
         val changed = run {
             var removedAny = false
             val selected = snapshotStore.loadSelectedTrail()
             if (selected != null && selected.hikeId !in validIds) {
-                snapshotStore.clearSelectedTrail()
-                if (selectedHikeIdState.value == selected.hikeId) {
-                    selectedHikeIdState.value = null
-                }
-                removedAny = true
+                // A new selection can reach memory or disk while the prune waits for the store.
+                removedAny = snapshotStore.clearSelectedTrail(selected.hikeId)
+                selectedHikeIdState.compareAndSet(selected.hikeId, null)
             }
             val stalePinned = pinnedBefore - validIds
             if (stalePinned.isNotEmpty()) {
@@ -293,23 +327,32 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
             }
         }
     }
+}
 
-    /**
-     * This snapshot's route content laid over [current], keeping [current]'s live fix and walk
-     * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
-     * route was being rebuilt is never undone. Answers `null` when [current] already shows this
-     * route, so nothing is written.
-     *
-     * Kept progress keeps the moment it was written, too: a walk's arrival and how long it reads as
-     * live count from that moment, so a rewrite of the route alone, such as the one at start after
-     * an upgrade, must not make a walk that stopped writing (its process died) read as live again,
-     * nor push its arrival back by the time since.
-     */
-    private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
-        current == null -> this
-        current.hasSameTrailContent(this) -> null
-        else -> retainingProgressOf(current)
-    }
+private class Membership
+
+private suspend fun HikeRepository.awaitMembership(
+    hikeId: HikeId,
+    membership: Flow<Map<HikeId, Membership>>
+): Membership? = combine(observeHike(hikeId), membership) { route, members ->
+    route?.takeUnless { it.isRecording } to members[hikeId]
+}.first { (route, listed) -> route == null || listed != null }.second
+
+/**
+ * This snapshot's route content laid over [current], keeping [current]'s live fix and walk
+ * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
+ * route was being rebuilt is never undone. Answers `null` when [current] already shows this
+ * route, so nothing is written.
+ *
+ * Kept progress keeps the moment it was written, too: a walk's arrival and how long it reads as
+ * live count from that moment, so a rewrite of the route alone, such as the one at start after
+ * an upgrade, must not make a walk that stopped writing (its process died) read as live again,
+ * nor push its arrival back by the time since.
+ */
+private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
+    current == null -> this
+    current.hasSameTrailContent(this) -> null
+    else -> retainingProgressOf(current)
 }
 
 private fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {

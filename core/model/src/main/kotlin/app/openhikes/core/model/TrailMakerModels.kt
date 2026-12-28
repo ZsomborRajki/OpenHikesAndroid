@@ -236,7 +236,8 @@ data class TrailLegPath(
 )
 
 /**
- * Persisted hiker preference for an alternative path between two leg endpoints.
+ * [arrivingAtId] distinguishes visits to the same pair of positions. Older drafts only
+ * recorded the endpoints, so they open with their old choice on every matching leg.
  */
 @Serializable
 data class TrailLegChoice(
@@ -245,7 +246,8 @@ data class TrailLegChoice(
     val coordinates: List<GeoCoordinate>,
     val distanceMeters: Double,
     val travelTimeSeconds: Double? = null,
-    val hasUncheckedAccess: Boolean = false
+    val hasUncheckedAccess: Boolean = false,
+    val arrivingAtId: String? = null
 ) {
     val ends: TrailLegEnds
         get() = TrailLegEnds(start, end)
@@ -260,10 +262,20 @@ data class TrailLegChoice(
             coordinates = leg.coordinates,
             distanceMeters = leg.distanceMeters,
             travelTimeSeconds = leg.travelTimeSeconds,
+            arrivingAtId = leg.id,
             hasUncheckedAccess = leg.snap == TrailLegSnap.Unmapped(TrailLegGap.ENDPOINT_OFF_NETWORK)
         )
     }
 }
+
+/** Only a router answer shared by all visits to the same positions has no arrival id. */
+internal data class TrailLegVisit(val ends: TrailLegEnds, val arrivingAtId: String?) {
+    companion object {
+        fun between(from: TrailWaypoint, to: TrailWaypoint) = TrailLegVisit(TrailLegEnds.between(from, to), to.id)
+    }
+}
+
+internal val TrailLeg.visit get() = TrailLegVisit(ends, id)
 
 /**
  * Resolved stretch running between two consecutive stops in [TrailDraftEngine].
@@ -373,16 +385,16 @@ data class TrailLegRoute(
  * Bounded insertion-order memo remembering settled leg shapes during a Trail Maker session.
  */
 class TrailLegMemo {
-    private val shapes = LinkedHashMap<TrailLegEnds, TrailLeg>()
+    private val shapes = LinkedHashMap<TrailLegVisit, TrailLeg>()
 
     val size: Int
         get() = shapes.size
 
     fun isEmpty(): Boolean = shapes.isEmpty()
 
-    fun remember(leg: TrailLeg) {
+    fun remember(leg: TrailLeg, chosen: Boolean = false) {
         if (!isWorthRemembering(leg.snap)) return
-        shapes[leg.ends] = leg
+        shapes[if (chosen) leg.visit else TrailLegVisit(leg.ends, null)] = leg
         evictOldest()
     }
 
@@ -390,7 +402,8 @@ class TrailLegMemo {
         for (leg in legs) remember(leg)
     }
 
-    fun leg(ends: TrailLegEnds, arrivingAtId: String): TrailLeg? = shapes[ends]?.copy(id = arrivingAtId)
+    fun leg(ends: TrailLegEnds, arrivingAtId: String): TrailLeg? =
+        shapes[TrailLegVisit(ends, arrivingAtId)] ?: shapes[TrailLegVisit(ends, null)]?.copy(id = arrivingAtId)
 
     fun forget(predicate: (TrailLeg) -> Boolean) {
         shapes.values.removeAll(predicate)

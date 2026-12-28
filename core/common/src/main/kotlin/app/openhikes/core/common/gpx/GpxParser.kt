@@ -116,28 +116,47 @@ object GpxParser {
     }
 
     private fun extractTracks(document: ParsedGpxDocument, limits: GpxImportLimits): GpxParseResult<GpxFileContents> {
-        val hasTrackPoints = document.trackSegments.any { it.points.isNotEmpty() }
-        val hasRoutePoints = document.routeSegments.any { it.points.isNotEmpty() }
-        val hasGeometryOfItsOwn = hasTrackPoints || hasRoutePoints
-
-        val (sourceSegments, wordsMap) = when {
-            hasTrackPoints -> document.trackSegments to document.trackWords
-            hasRoutePoints -> document.routeSegments to document.routeWords
-            else -> listOf(ParsedSegment(0, document.waypoints)) to document.trackWords
+        val hasGeometryOfItsOwn = document.trackSegments.any { it.points.isNotEmpty() } ||
+            document.routeSegments.any { it.points.isNotEmpty() }
+        val tracks = cleanedContainers(document.trackSegments, isRecordedTrack = true)
+        val (containers, wordsMap) = when {
+            !hasGeometryOfItsOwn -> {
+                val waypoints = listOf(ParsedSegment(0, document.waypoints))
+                cleanedContainers(waypoints, isRecordedTrack = false) to document.trackWords
+            }
+            tracks.any(::hasLine) -> tracks to document.trackWords
+            else -> {
+                val routes = cleanedContainers(document.routeSegments, isRecordedTrack = false)
+                // Keep lone points when neither source has a line so the picker can report TOO_SHORT.
+                if (tracks.isEmpty() || routes.any(::hasLine)) {
+                    routes to document.routeWords
+                } else {
+                    tracks to document.trackWords
+                }
+            }
         }
-
-        val usableSegments = sourceSegments.mapNotNull { segment ->
-            val validated = segment.points.mapNotNull(GpxPlaceholderFilter::toValidatedPoint)
-            val cleaned = GpxPlaceholderFilter.dropPlaceholders(validated, isRecordedTrack = hasTrackPoints)
-            if (cleaned.isEmpty()) null else segment.containerIndex to cleaned
-        }
-        val grouped = withoutStrayPoints(GpxTrackAssembler.groupSegmentsByContainer(usableSegments))
+        val grouped = withoutStrayPoints(containers)
         return when {
-            usableSegments.isEmpty() -> GpxParseResult.Failure(GpxImportFailure.NO_USABLE_POINTS)
+            grouped.isEmpty() -> GpxParseResult.Failure(GpxImportFailure.NO_USABLE_POINTS)
             grouped.size > limits.maxTrackCount -> GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
             else -> buildContents(document, wordsMap, grouped, hasGeometryOfItsOwn, limits)
         }
     }
+
+    private fun cleanedContainers(
+        segments: List<ParsedSegment>,
+        isRecordedTrack: Boolean
+    ): List<Pair<Int, List<List<ValidatedGpxPoint>>>> {
+        val usableSegments = segments.mapNotNull { segment ->
+            val validated = segment.points.mapNotNull(GpxPlaceholderFilter::toValidatedPoint)
+            val cleaned = GpxPlaceholderFilter.dropPlaceholders(validated, isRecordedTrack)
+            if (cleaned.isEmpty()) null else segment.containerIndex to cleaned
+        }
+        return GpxTrackAssembler.groupSegmentsByContainer(usableSegments)
+    }
+
+    private fun hasLine(container: Pair<Int, List<List<ValidatedGpxPoint>>>): Boolean =
+        container.second.any { it.size >= MINIMUM_LINE_POINTS }
 
     private fun buildContents(
         document: ParsedGpxDocument,
@@ -184,17 +203,12 @@ object GpxParser {
     }
 
     /**
-     * Leaves out a container of a single point beside one with a line, which some devices write:
-     * the file is then a lone track, keeping the file's own words and every place, rather than
-     * a split that asks about a track that could never become a hike.
+     * Only lines compete for waypoints and names. Keep the original containers if none has
+     * a line so the picker can distinguish a too-short file from one with no usable points.
      */
     private fun withoutStrayPoints(
         containers: List<Pair<Int, List<List<ValidatedGpxPoint>>>>
-    ): List<Pair<Int, List<List<ValidatedGpxPoint>>>> {
-        fun pointCount(container: Pair<Int, List<List<ValidatedGpxPoint>>>) = container.second.sumOf { it.size }
-        val hasLine = containers.any { pointCount(it) >= MINIMUM_LINE_POINTS }
-        return if (hasLine) containers.filter { pointCount(it) >= MINIMUM_LINE_POINTS } else containers
-    }
+    ): List<Pair<Int, List<List<ValidatedGpxPoint>>>> = containers.filter(::hasLine).ifEmpty { containers }
 
     private fun createSafeSaxFactory(): SAXParserFactory {
         val factory = SAXParserFactory.newInstance()

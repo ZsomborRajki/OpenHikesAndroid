@@ -63,6 +63,9 @@ data class PreparedGpxSave(val fileName: String, val exceedsImportLimits: Boolea
  */
 data class HikeArchiveSavePlan(val fileName: String, val photoIds: Set<String>)
 
+/** A walk and its parent from the same library snapshot. */
+data class WalkWithHike(val hike: Hike, val walk: HikeWalk)
+
 /**
  * Main-safe repository owning the local hike library, GPX import/export, and route styling.
  */
@@ -102,6 +105,9 @@ interface HikeRepository {
     fun observeWalks(hikeId: HikeId): Flow<List<HikeWalk>>
 
     fun observeWalk(walkId: String): Flow<HikeWalk?>
+
+    /** Null when either row is missing or the walk belongs to another hike. */
+    fun observeWalkWithHike(hikeId: HikeId, walkId: String): Flow<WalkWithHike?>
 
     /**
      * Emits how many Wikimedia Commons photos a community import of [hikeId] still owes it, so

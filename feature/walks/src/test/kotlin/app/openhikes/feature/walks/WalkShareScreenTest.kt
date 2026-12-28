@@ -61,6 +61,7 @@ import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.WalkShareWidgetPlacement
 import app.openhikes.core.testing.android.RecordingHapticFeedback
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
@@ -96,6 +97,22 @@ class WalkShareScreenTest {
         message.assertDoesNotExist()
         state = state.copy(isMissingWalk = true)
         message.assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_CLOSE).performClick()
+        assertThat(closed).isTrue()
+    }
+
+    @Test
+    fun anUnavailableLibraryShowsTheNoticeAndOnlyOffersClose() {
+        val state = WalkShareUiState(HikeId("trail"), "walk", isLibraryUnavailable = true)
+        var closed = false
+        composeRule.setContent {
+            OpenHikesTheme {
+                WalkShareScreen(state, { null }, {}, {}, { closed = true })
+            }
+        }
+        composeRule.onNodeWithTag(LibraryStorageTestTags.LIBRARY_UNAVAILABLE_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithText("This hike summary is no longer available.").assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_CLOSE).performClick()
         assertThat(closed).isTrue()
     }

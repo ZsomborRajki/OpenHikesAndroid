@@ -44,7 +44,8 @@ import org.maplibre.compose.util.MaplibreComposable
 internal fun HikingRoutesLayers(
     provider: HikingRoutesTileProvider,
     lines: HikingRoutesLinePlan,
-    details: MapDetailLoading? = null
+    details: MapDetailLoading? = null,
+    retries: LiveMapTileRetries? = null
 ) {
     val source = rememberCustomGeometrySource(
         options = CustomGeometrySourceOptions {
@@ -56,7 +57,7 @@ internal fun HikingRoutesLayers(
         },
         provider = remember(provider, details) { details?.schedule(provider) ?: provider }
     )
-    HikingRoutesInvalidationEffect(source = source, provider = provider)
+    if (retries != null) HikingRoutesInvalidationEffect(source, provider, retries)
     // Every casing comes before every stroke, so each band's casing lies under all its lines. Keyed
     // by id, so switching between a light and a dark map only adds and takes away layers.
     for (casing in lines.casings) key(casing.id) { CasingLineLayer(casing = casing, source = source) }
@@ -149,11 +150,15 @@ internal fun HikingRouteSignImagesEffect(mapState: MapState, provider: HikingRou
 }
 
 @Composable
-private fun HikingRoutesInvalidationEffect(source: CustomGeometrySource, provider: HikingRoutesTileProvider) {
+private fun HikingRoutesInvalidationEffect(
+    source: CustomGeometrySource,
+    provider: HikingRoutesTileProvider,
+    retries: LiveMapTileRetries
+) {
     val mapState = LocalMapState.current
-    LaunchedEffect(mapState, source, provider) {
+    LaunchedEffect(mapState, source, provider, retries) {
         val activeMap = mapState ?: return@LaunchedEffect
-        provider.collectInvalidations { tile ->
+        provider.collectInvalidations(retries) { tile ->
             activeMap.style.sources[source]?.invalidateTile(TileCoordinate(tile.z, tile.x.toLong(), tile.y.toLong()))
         }
     }

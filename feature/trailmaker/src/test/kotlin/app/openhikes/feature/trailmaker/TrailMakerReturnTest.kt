@@ -52,6 +52,8 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.commitBack
+import app.openhikes.core.ui.navigation.withRouteBackHandlers
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -109,6 +111,126 @@ class TrailMakerReturnTest {
     @After
     fun tearDown() {
         writeScope.cancel()
+    }
+
+    @Test
+    fun headerBackWaitsForTheLatestEditAndOffersRetryWhenItFails() {
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                gate.await()
+                return drafts.saveDraft(draft)
+            }
+        }
+        openTrailMaker(slowDrafts)
+        drafts.writeFailure = IOException("Disk full")
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.DeleteStop("b")) }
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_BACK).performClick()
+        assertTrailMakerIsOpen()
+        assertThat(viewModel.uiState.value.isClosing).isTrue()
+
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.closeFailure == TrailDraftCloseFailure.KEEP_FOR_LATER }
+        assertTrailMakerIsOpen()
+        assertThat(drafts.currentStoredDraft.waypoints).hasSize(2)
+        assertThat(viewModel.uiState.value.rows.count { !it.isOpen }).isEqualTo(1)
+
+        drafts.writeFailure = null
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.waypoints.single().id).isEqualTo("a")
+    }
+
+    @Test
+    fun aStoredDrawingPreviewsTheRecordingAndOnlyLeavesOnCommit() {
+        openTrailMaker()
+        val recording = composeRule.onNodeWithText("Recording")
+        recording.assertDoesNotExist()
+        previewBack()
+        recording.assertExists()
+        assertTrailMakerIsOpen()
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        assertTrailMakerIsOpen()
+        recording.assertDoesNotExist()
+
+        previewBack()
+        recording.assertExists()
+        pressBack()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, RecordingRoute).inOrder()
+        pressBack()
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute)
+    }
+
+    @Test
+    fun systemBackInTheFrameOfAnEditCannotLeaveBeforeTheWriteIsDurable() {
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                gate.await()
+                return drafts.saveDraft(draft)
+            }
+        }
+        openTrailMaker(slowDrafts)
+        drafts.writeFailure = IOException("Disk full")
+        composeRule.runOnIdle {
+            viewModel.onAction(TrailMakerAction.DeleteStop("b"))
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        assertTrailMakerIsOpen()
+        gate.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.closeFailure == TrailDraftCloseFailure.KEEP_FOR_LATER }
+        assertTrailMakerIsOpen()
+        assertThat(drafts.currentStoredDraft.waypoints).hasSize(2)
+    }
+
+    @Test
+    fun systemBackRetriesARefusedClearEvenThoughTheDrawingIsEmpty() {
+        openTrailMaker()
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.DeleteStop("b")) }
+        waitUntilShown { drafts.currentStoredDraft.waypoints.size == 1 }
+        drafts.writeFailure = IOException("Disk full")
+        composeRule.runOnIdle { viewModel.onAction(TrailMakerAction.DeleteStop("a")) }
+        assertThat(viewModel.uiState.value.isEmpty).isTrue()
+        pressBack()
+
+        waitUntilShown { viewModel.uiState.value.closeFailure == TrailDraftCloseFailure.DISCARD }
+        assertTrailMakerIsOpen()
+        assertThat(drafts.currentStoredDraft.waypoints).hasSize(1)
+
+        drafts.writeFailure = null
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun anEarlierWriteCannotReleaseARequestWhileTheLastStopIsBeingCleared() {
+        val firstWrite = CompletableDeferred<Unit>()
+        val slowDrafts = object : TrailDraftRepository by drafts {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                firstWrite.await()
+                return drafts.saveDraft(draft)
+            }
+
+            override suspend fun clearDraft(): Result<Unit> {
+                gate.await()
+                return drafts.clearDraft()
+            }
+        }
+        openTrailMaker(slowDrafts)
+        composeRule.runOnIdle {
+            viewModel.onAction(TrailMakerAction.DeleteStop("b"))
+            viewModel.onAction(TrailMakerAction.DeleteStop("a"))
+        }
+        firstWrite.complete(Unit)
+        waitUntilShown { drafts.currentStoredDraft.waypoints.size == 1 }
+        composeRule.runOnIdle { navigator.returnTo(RecordingRoute) }
+        assertTrailMakerIsOpen()
+        assertThat(navigator.backRequestedOn).isEqualTo(TrailMakerRoute)
+        assertThat(viewModel.uiState.value.isClosing).isTrue()
+
+        gate.complete(Unit)
+        waitUntilShown { backStack.lastOrNull() == RecordingRoute }
+        assertThat(drafts.currentStoredDraft.isEmpty).isTrue()
     }
 
     @Test
@@ -569,12 +691,12 @@ class TrailMakerReturnTest {
         composeRule.setContent {
             NavDisplay(
                 backStack = backStack,
-                onBack = { navigator.pop() },
+                onBack = { navigator.commitBack() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
                 ),
-                entryProvider = entryProvider {
+                entryProvider = entryProvider<NavKey> {
                     entry<MapHomeRoute> { Text("Home") }
                     entry<RecordingRoute> { Text("Recording") }
                     entry<HikeDetailRoute> { Text("Hike") }
@@ -590,7 +712,7 @@ class TrailMakerReturnTest {
                             viewModel = viewModel { createViewModel(draftRepository) }
                         )
                     }
-                }
+                }.withRouteBackHandlers(navigator)
             )
         }
         waitUntilShown { viewModel.uiState.value.isReady() }

@@ -151,6 +151,7 @@ private fun RouteEditBodyList(
                 tintHex = uiState.tintHex,
                 distanceUnit = uiState.distanceUnit,
                 isSelectingStretch = uiState.isSelectingStretch,
+                enabled = !uiState.isSaving,
                 rangeStateFlow = rangeStateFlow,
                 onMoveHandle = { isStart, meters -> onAction(RouteEditAction.MoveHandle(isStart, meters)) },
                 onAdjustHandle = { isStart, direction -> onAction(RouteEditAction.AdjustHandle(isStart, direction)) }

@@ -194,7 +194,7 @@ class WalkShareGestureRunsTest {
                         val session = WalkShareSessionData(
                             picture = state.picture,
                             pictureSize = state.pictureSize,
-                            mapFormat = state.mapFormat,
+                            map = state.mapFormat?.let { MapSubject.of(state, it) },
                             photoFrame = state.photoFrame,
                             selectedWidget = state.selectedWidget,
                             canvasSize = state.canvasSize

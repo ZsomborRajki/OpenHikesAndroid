@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -118,5 +119,9 @@ class OfflineMapsHoldingsErrorScreenTest {
 
         uiState = uiState.copy(isRetryingHoldingsRead = true)
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsNotEnabled()
+        uiState = uiState.copy(isRetryingHoldingsRead = false, isRetryingCatalogRefresh = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsNotEnabled()
+        uiState = uiState.copy(isRetryingCatalogRefresh = false)
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsEnabled()
     }
 }

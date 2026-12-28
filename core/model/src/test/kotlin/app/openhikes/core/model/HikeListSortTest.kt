@@ -54,6 +54,27 @@ class HikeListSortTest {
     }
 
     @Test
+    fun alphabeticalGroupsTurkishDottedSpellingsByDateAndKeepsDotlessISeparate() {
+        val turkish = Locale.forLanguageTag("tr-TR")
+        val (oldest, newest, middle) = sampleHikes()
+        val hikes = listOf(oldest.copy(title = "izmir"), newest.copy(title = "İzmir"), middle.copy(title = "Zonguldak"))
+
+        assertThat(HikeListOrder.arrange(hikes, null, HikeListSort.ALPHABETICAL, turkish).map { it.title })
+            .containsExactly("İzmir", "izmir", "Zonguldak").inOrder()
+        assertThat(HikeListSort.foldTitle("I\u0307zmir", turkish)).isEqualTo("izmir")
+        assertThat(HikeListSort.foldTitle("Izmir", turkish)).isEqualTo("ızmir")
+        assertThat(alphabetical("izmir 10", "İzmir 2", locale = turkish))
+            .containsExactly("İzmir 2", "izmir 10").inOrder()
+    }
+
+    @Test
+    fun alphabeticalGroupsFullWidthAndMathematicalIWithTurkishDotlessI() {
+        val turkish = Locale.forLanguageTag("tr-TR")
+        assertThat(alphabetical("Ｉzmir", "𝐈zmir", "Izmir", "Zonguldak", "İzmir", locale = turkish))
+            .containsExactly("İzmir", "Zonguldak", "Izmir", "𝐈zmir", "Ｉzmir").inOrder()
+    }
+
+    @Test
     fun alphabeticalComparesNumbersInNamesByValue() {
         assertThat(alphabetical("Stage 10", "Stage 2", "Stage 1", "Stage 11 b", "Stage 11 a", "Stage", "Stage two"))
             .containsExactly("Stage", "Stage 1", "Stage 2", "Stage 10", "Stage 11 a", "Stage 11 b", "Stage two")
@@ -92,13 +113,13 @@ class HikeListSortTest {
             .inOrder()
     }
 
-    private fun alphabetical(vararg titles: String): List<String> = HikeListOrder.arrange(
+    private fun alphabetical(vararg titles: String, locale: Locale = Locale.US): List<String> = HikeListOrder.arrange(
         hikes = titles.map { title ->
             HikeSummary(id = HikeId(title), title = title, distanceMeters = 1_000.0, dateEpochMillis = baseEpoch)
         },
         activeHikeId = null,
         sort = HikeListSort.ALPHABETICAL,
-        locale = Locale.US
+        locale = locale
     ).map { it.title }
 
     @Test

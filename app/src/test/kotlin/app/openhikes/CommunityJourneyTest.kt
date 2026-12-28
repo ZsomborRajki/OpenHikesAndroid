@@ -299,6 +299,16 @@ class CommunityJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
+            // The seeded country coverage can arrive after the colors. Let it redraw the
+            // detail once before measuring the work caused by a finger on the chart.
+            val detail = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+            detail.performScrollToKey("actions")
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON),
+                JOURNEY_WAIT_MILLIS
+            )
+            detail.performScrollToKey("elevation")
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
             // Its graph takes the map's colors once the map has measured the line.
             composeRule.waitUntil(JOURNEY_WAIT_MILLIS) { GRADE_WORDS.containsMatchIn(spokenChartPosition()) }
             val onSavedHike = scrubOnceAcrossTheChart(renderer)
