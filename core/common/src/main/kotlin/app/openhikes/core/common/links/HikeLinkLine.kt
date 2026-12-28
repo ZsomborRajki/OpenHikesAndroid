@@ -25,7 +25,6 @@ import kotlinx.serialization.json.putJsonArray
 internal object HikeLinkLine {
     private const val DECIMETERS_PER_METER = 10.0
     private const val MILLIS_PER_SECOND = 1_000.0
-    private val HEIGHTS_ON_EARTH = -1_000.0..10_000.0
 
     /**
      * A run has turned back when its two ends are closer together than this share of the way from
@@ -150,25 +149,6 @@ internal object HikeLinkLine {
         }
     }
 
-    /**
-     * Extend the original run's nearest heights to its ends before dropping interior samples.
-     * Even a run kept by just one endpoint keeps a reading, without spending another anchor.
-     * Each run is scanned at most once from each end.
-     */
-    private fun pointWithEndHeight(index: Int, route: List<RouteCoordinate>, piece: IntRange): RouteCoordinate {
-        val point = route[index]
-        if (point.usableHeight() != null) return point
-        val inward = when (index) {
-            piece.first -> piece
-            piece.last -> piece.reversed()
-            else -> return point
-        }
-        val height = inward.firstNotNullOfOrNull { route[it].usableHeight() } ?: return point
-        return point.copy(elevationMeters = height)
-    }
-
-    private fun RouteCoordinate.usableHeight(): Double? = elevationMeters?.takeIf { it in HEIGHTS_ON_EARTH }
-
     /** A run without a usable height leaves the whole stream out since the format has no missing value. */
     private fun decimeters(route: List<RouteCoordinate>, distances: DoubleArray): List<Long> {
         val heights = route.map { it.usableHeight() }
@@ -222,3 +202,23 @@ internal object HikeLinkLine {
         return result.asList()
     }
 }
+
+private val HEIGHTS_ON_EARTH = -1_000.0..10_000.0
+
+/**
+ * Extend the original run's nearest heights to its ends before dropping interior samples.
+ * Even a run kept by just one endpoint keeps a reading, without spending another anchor.
+ * Each run is scanned at most once from each end.
+ */
+private fun pointWithEndHeight(index: Int, route: List<RouteCoordinate>, piece: IntRange): RouteCoordinate {
+    val point = route[index]
+    val inward = when (index) {
+        piece.first -> piece
+        piece.last -> piece.reversed()
+        else -> return point
+    }
+    val height = inward.firstNotNullOfOrNull { route[it].usableHeight() }
+    return if (height == null || point.elevationMeters == height) point else point.copy(elevationMeters = height)
+}
+
+private fun RouteCoordinate.usableHeight(): Double? = elevationMeters?.takeIf { it in HEIGHTS_ON_EARTH }
