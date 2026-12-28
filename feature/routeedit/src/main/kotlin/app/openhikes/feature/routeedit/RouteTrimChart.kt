@@ -2,6 +2,8 @@ package app.openhikes.feature.routeedit
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalPointerSlopOrCancellation
@@ -24,16 +26,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -45,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
@@ -89,6 +100,7 @@ internal fun RouteTrimChart(
     distanceUnit: DistanceUnit,
     isSelectingStretch: Boolean,
     rangeStateFlow: StateFlow<RouteTrimRangeState>,
+    enabled: Boolean,
     onMoveHandle: (isStart: Boolean, meters: Double) -> Unit,
     onAdjustHandle: (isStart: Boolean, direction: Int) -> Unit,
     modifier: Modifier = Modifier
@@ -121,6 +133,7 @@ internal fun RouteTrimChart(
                     accentColor = accentColor,
                     distanceUnit = distanceUnit,
                     isSelectingStretch = isSelectingStretch,
+                    enabled = enabled,
                     onMoveHandle = onMoveHandle,
                     onAdjustHandle = onAdjustHandle,
                     modifier = Modifier.fillMaxSize()
@@ -169,6 +182,7 @@ private fun RouteTrimRangeOverlay(
     accentColor: Color,
     distanceUnit: DistanceUnit,
     isSelectingStretch: Boolean,
+    enabled: Boolean,
     onMoveHandle: (isStart: Boolean, meters: Double) -> Unit,
     onAdjustHandle: (isStart: Boolean, direction: Int) -> Unit,
     modifier: Modifier = Modifier
@@ -202,6 +216,7 @@ private fun RouteTrimRangeOverlay(
             isSelectingStretch = isSelectingStretch,
             accentColor = accentColor,
             hitWidthPx = hitWidthPx,
+            enabled = enabled,
             onMove = onMoveHandle,
             onAdjust = { dir -> onAdjustHandle(true, dir) }
         )
@@ -212,6 +227,7 @@ private fun RouteTrimRangeOverlay(
             isSelectingStretch = isSelectingStretch,
             accentColor = accentColor,
             hitWidthPx = hitWidthPx,
+            enabled = enabled,
             onMove = onMoveHandle,
             onAdjust = { dir -> onAdjustHandle(false, dir) }
         )
@@ -284,9 +300,11 @@ private fun TrimmerHandle(
     isSelectingStretch: Boolean,
     accentColor: Color,
     hitWidthPx: Float,
+    enabled: Boolean,
     onMove: (Boolean, Double) -> Unit,
     onAdjust: (Int) -> Unit
 ) {
+    var focused by remember { mutableStateOf(false) }
     val latestPlacement = rememberUpdatedState(placement)
     val latestOnMove = rememberUpdatedState(onMove)
     val latestOnAdjust by rememberUpdatedState(onAdjust)
@@ -302,12 +320,18 @@ private fun TrimmerHandle(
             .offset { IntOffset(x = placement.handleLeft(isStart, hitWidthPx), y = 0) }
             .width(HandleHitWidth)
             .height(TrimmerHeight)
-            .pointerInput(isStart, feedback, hitWidthPx) {
-                dragTrimHandle(isStart, hitWidthPx, latestPlacement, feedback, latestOnMove)
+            .onFocusChanged { focused = it.isFocused }
+            .trimKeys(enabled, onAdjust)
+            .pointerInput(isStart, feedback, hitWidthPx, enabled) {
+                if (enabled) dragTrimHandle(isStart, hitWidthPx, latestPlacement, feedback, latestOnMove)
             }
             .semantics {
                 contentDescription = label
                 stateDescription = HikeMetricsFormatter.formatDistance(placement.positionMeters(isStart), distanceUnit)
+                if (!enabled) {
+                    disabled()
+                    return@semantics
+                }
                 customActions = listOf(
                     CustomAccessibilityAction(forwardLabel) {
                         latestOnAdjust(1)
@@ -321,9 +345,22 @@ private fun TrimmerHandle(
             }
             .testTag(tag)
     ) {
-        TrimmerHandleGrip(isStart = isStart, accentColor = accentColor)
+        TrimmerHandleGrip(isStart = isStart, accentColor = accentColor, focused = focused)
     }
 }
+
+private fun Modifier.trimKeys(enabled: Boolean, onAdjust: (Int) -> Unit): Modifier = this
+    .onKeyEvent { event ->
+        if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+        when (event.key) {
+            Key.DirectionLeft -> onAdjust(-1)
+            Key.DirectionRight -> onAdjust(1)
+            else -> return@onKeyEvent false
+        }
+        // Consume even at a limit so the arrow cannot move focus to the other grip.
+        true
+    }
+    .focusable(enabled)
 
 private suspend fun PointerInputScope.dragTrimHandle(
     isStart: Boolean,
@@ -364,7 +401,7 @@ private fun trimmerHandleLabel(isStart: Boolean, isSelectingStretch: Boolean): S
 }
 
 @Composable
-private fun TrimmerHandleGrip(isStart: Boolean, accentColor: Color) {
+private fun TrimmerHandleGrip(isStart: Boolean, accentColor: Color, focused: Boolean) {
     val shape = if (isStart) {
         RoundedCornerShape(topStart = HandleOuterCorner, bottomStart = HandleOuterCorner)
     } else {
@@ -376,12 +413,13 @@ private fun TrimmerHandleGrip(isStart: Boolean, accentColor: Color) {
             .width(HandleVisualWidth)
             .height(TrimmerHeight)
             .clip(shape)
-            .background(accentColor)
+            .background(if (focused) MaterialTheme.colorScheme.onSurface else accentColor)
+            .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.surface, shape) else Modifier)
     ) {
         Icon(
             painter = painterResource(if (isStart) OpenHikesIcons.ChevronLeft else OpenHikesIcons.ChevronRight),
             contentDescription = null,
-            tint = Color.White,
+            tint = if (focused) MaterialTheme.colorScheme.surface else Color.White,
             modifier = Modifier.size(HandleIconSize)
         )
     }
