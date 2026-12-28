@@ -111,16 +111,32 @@ internal class WarningNotifications(
         val now = clock.nowEpochMillis()
         if (last.warning.isListedBy(reading, now) != true) return
         val history = last.history.ifEmpty { listOf(last.warning.grade) }.associateBy { it.id }.toMutableMap()
-        for (part in reading.snapshot.standingIssuesOf(last.warning, now)) {
-            if (part.id != current.id && part.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) continue
+        // A milder branch can name only its own previous issue, long after the split.
+        // Keep the authority's order, leaving other severe issues to their own notification pass.
+        val related = last.warning.issueIds + history.keys
+        for (part in reading.snapshot.standingAlertsAt(now)?.summaries.orEmpty()) {
+            val milder = part.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
+            val revision = part.id in history || part.replacesIds.any(related::contains)
+            if (part.id != current.id && !(milder && revision)) continue
             val grade = WeatherIssueGrade(part.id, part.severity)
             if (history.put(part.id, grade) != grade) remember(grade, watches)
         }
-        val recent = history.values.toList().takeLast(WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT)
-        keep(last.copy(warning = current, history = recent))
+        // Evicting the standing issue would restore it *after* a newer branch, reversing a merge.
+        val excess = history.size - WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
+        if (excess > 0) history.keys.filterNot { it == current.id }.take(excess).forEach(history::remove)
+        keep(last.copy(warning = current, history = history.values.toList()))
     }
 
-    fun newWatch(): WeatherAlertWatch = WeatherAlertWatch().also { opened.forEach(it::opened) }
+    fun newWatch(): WeatherAlertWatch = WeatherAlertWatch().also { watch ->
+        // A long run of milder revisions can also push the standing issue out of the tap log.
+        val standing = posted?.takeIf { it.isRead }?.warning
+        if (standing != null && opened.none { it.id == standing.id }) {
+            watch.opened(standing)
+            opened.takeLast(WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT - 1).forEach(watch::opened)
+        } else {
+            opened.forEach(watch::opened)
+        }
+    }
 
     /**
      * Whether [alert], or an issue it updates, was opened at its grade or a worse one after the first

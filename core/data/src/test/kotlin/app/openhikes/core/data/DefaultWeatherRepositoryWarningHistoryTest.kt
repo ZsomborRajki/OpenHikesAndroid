@@ -87,6 +87,71 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
     }
 
     @Test
+    fun aMergeUpgradesTheRevisedMilderPartAfterTheForecastMovesOnAndTheProcessRestarts() = runTest {
+        val merged = mergeRevisedSplitAfterRestart(reviseSevereLast = false)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, merged).inOrder()
+        assertThat(store.storedWarning?.isRead).isFalse()
+    }
+
+    @Test
+    fun aMergeStaysQuietAfterRestartWhenTheSeverePartWasRevisedLast() = runTest {
+        val merged = mergeRevisedSplitAfterRestart(reviseSevereLast = true)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(merged)
+        assertThat(store.storedWarning?.isRead).isTrue()
+    }
+
+    private suspend fun TestScope.mergeRevisedSplitAfterRestart(reviseSevereLast: Boolean): WeatherAlertSummary {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        val north = tapped.alert.copy(id = "north", replacesIds = listOf(tapped.id))
+        val south = advisory("south", replacing = tapped.id)
+        checkAgain(repo, north, south)
+        val revised = advisory("south-2", replacing = south.id)
+        val latest = if (reviseSevereLast) north.copy(id = "north-2", replacesIds = listOf(north.id)) else north
+        checkAgain(repo, revised, latest, advisory("unrelated", replacing = "other"))
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        warnOf(latest, advisory("elsewhere", replacing = revised.id))
+        repo.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+        assertThat(store.stored?.subject?.coordinate).isEqualTo(budapest)
+        if (reviseSevereLast) {
+            assertThat(checkNotNull(store.storedWarning).history.map { it.id })
+                .containsExactly(tapped.id, north.id, south.id, revised.id, latest.id).inOrder()
+        }
+        val merged = tapped.alert.copy(id = "merged", replacesIds = listOf(latest.id, revised.id))
+        warnOf(merged)
+        walkUnder(repository(backgroundScope))
+        return merged
+    }
+
+    @Test
+    fun manyMilderRevisionsKeepTheSevereIssueInItsOriginalPositionWithinTheLimit() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        val north = tapped.alert.copy(id = "north", replacesIds = listOf(tapped.id))
+        var south = advisory("south", replacing = tapped.id)
+        checkAgain(repo, north, south)
+        val limit = WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
+        repeat(limit) { index ->
+            south = advisory("south-$index", replacing = south.id)
+            checkAgain(repo, north, south)
+        }
+        val expected = listOf(north.id) + (1 until limit).map { "south-$it" }
+        val history = checkNotNull(store.storedWarning).history
+        assertThat(history.map { it.id }).containsExactlyElementsIn(expected).inOrder()
+        repo.updateAlertSession(WeatherAlertSession.Recording)
+        repo.pinToHiker(trailhead)
+        runCurrent()
+        assertThat(notifier.postedAlerts).hasSize(1)
+    }
+
+    @Test
     fun aMergeWhileBrowsingEscalatesAtTheStartOfTheNextWalk() = runTest {
         val merged = mergeOpenedSplit(severeFirst = true, browsing = true)
         assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, merged).inOrder()
