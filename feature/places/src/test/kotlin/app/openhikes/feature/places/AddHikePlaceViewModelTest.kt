@@ -3,6 +3,8 @@ package app.openhikes.feature.places
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
@@ -14,6 +16,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -22,6 +25,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -179,6 +183,72 @@ class AddHikePlaceViewModelTest {
         advanceUntilIdle()
 
         assertThat(repo.observeHike(hikeId).first()!!.places.single().coordinate).isEqualTo(reticlePoint)
+    }
+
+    @Test
+    fun aPendingWriteLocksTheDraftAndARefusalReopensItAtTheOriginalPin() = runTest {
+        val hikeId = HikeId("h-lock")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val repo = ridgeRepository(hikeId)
+        val overlay = TrailPlacesOverlayState()
+        val camera = MapCameraTracker()
+        val coordinator = MapClaimCoordinator()
+        val write = CompletableDeferred<Unit>()
+        val pending = object : HikeRepository by repo {
+            override suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean> {
+                write.await()
+                return repo.addPlace(hikeId, place)
+            }
+        }
+        val form = createViewModel(
+            pending,
+            hikeId,
+            initial,
+            overlayState = overlay,
+            cameraTracker = camera,
+            coordinator = coordinator
+        )
+        form.onNameChange("Windy Col", "Viewpoint")
+        form.onNoteChange("Exposed")
+        form.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG, KNOWN_ASSET)))
+        advanceUntilIdle()
+        val staged = form.uiState.value.stagedPhotos.single()
+        val handler = requireNotNull(overlay.claims.value.values.single().handler)
+        coordinator.consumeCameraCommand(requireNotNull(coordinator.pendingCameraCommand.value).id)
+
+        // Callbacks already queued when Add was pressed can arrive before the first write runs.
+        repo.nextPlaceSaveFailure = IOException("Disk full")
+        form.onConfirmAdd()
+        form.onNameChange("Late", "Viewpoint")
+        form.onNoteChange("")
+        form.onSymbolChange(null)
+        form.onStageCameraPhoto(NEW_JPEG, 12_000L)
+        advanceUntilIdle()
+        camera.update(MapCameraState(center = ELSEWHERE, zoom = 16.0))
+        advanceUntilIdle()
+
+        assertThat(form.coordinate.value).isEqualTo(initial)
+        handler.onPlacementCoordinateChanged(ELSEWHERE)
+        write.complete(Unit)
+        advanceUntilIdle()
+        assertThat(form.uiState.value.showSaveRefusal).isTrue()
+        assertThat(form.uiState.value.stagedPhotos).containsExactly(staged)
+        assertThat(form.uiState.value.symbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(form.nameDraft.value.text).isEqualTo("Windy Col")
+        assertThat(form.noteDraft.value).isEqualTo("Exposed")
+        assertThat(form.coordinate.value).isEqualTo(initial)
+        assertThat((coordinator.pendingCameraCommand.value as MapCameraCommand.MoveTo).center).isEqualTo(initial)
+        assertThat(overlay.claims.value.values.single().overlay.showCenterPlacementPin).isTrue()
+
+        form.onDismissSaveRefusal()
+        form.onNameChange("Spring", "Viewpoint")
+        form.onNoteChange("Below the pass")
+        form.onSymbolChange(TrailPlaceSymbol.WATER)
+        form.onConfirmAdd()
+        advanceUntilIdle()
+        val saved = requireNotNull(repo.observeHike(hikeId).first())
+        assertThat(saved.places.single().name).isEqualTo("Spring")
+        assertThat(saved.photos.single().assetLocalIdentifier).isEqualTo(KNOWN_ASSET)
     }
 
     @Test
@@ -612,20 +682,24 @@ class AddHikePlaceViewModelTest {
     )
 
     private fun createViewModel(
-        repo: FakeHikeRepository,
+        repo: HikeRepository,
         hikeId: HikeId,
         initial: GeoCoordinate,
         photoController: PhotoCaptureController = PhotoCaptureController(),
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
-        store: DiskStagedPlacePhotoStore = stagedPhotoStore
+        store: DiskStagedPlacePhotoStore = stagedPhotoStore,
+        coordinator: MapClaimCoordinator = MapClaimCoordinator(),
+        cameraTracker: MapCameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = initial, zoom = 15.0))
+        }
     ) = AddHikePlaceViewModel(
         rawHikeId = hikeId.value,
         initialLatitude = initial.latitude,
         initialLongitude = initial.longitude,
         hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
-        mapClaimCoordinator = MapClaimCoordinator(),
-        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
+        mapClaimCoordinator = coordinator,
+        mapCameraTracker = cameraTracker,
         trailPlacesOverlayState = overlayState,
         photoCaptureController = photoController,
         stagedPlacePhotoStore = store,

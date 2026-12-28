@@ -61,7 +61,8 @@ import kotlinx.coroutines.flow.first
 internal fun TrailPlaceKindPickerRow(
     selected: TrailPlaceSymbol?,
     onSelect: (TrailPlaceSymbol?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     // Retained, not saved: the kinds stay open as the phone is turned, but an edit ends with the process,
     // and a saved value would open them unasked in the next one.
@@ -78,7 +79,7 @@ internal fun TrailPlaceKindPickerRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = PlaceRowMinHeight)
-            .clickable(role = Role.Button) { showPickerDialog = true }
+            .clickable(enabled = enabled, role = Role.Button) { showPickerDialog = true }
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {}
             .testTag(OpenHikesTestTags.TRAIL_PLACE_KIND_PICKER)
@@ -106,7 +107,7 @@ internal fun TrailPlaceKindPickerRow(
         }
     }
 
-    if (showPickerDialog) {
+    if (enabled && showPickerDialog) {
         TrailPlaceKindPickerDialog(
             selected = selected,
             onSelect = { kind ->

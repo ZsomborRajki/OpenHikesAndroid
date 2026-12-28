@@ -91,7 +91,7 @@ fun AddHikePlaceRoute(
     // The photos of a place being added are attached one by one, and a camera photo may exist
     // nowhere else: leaving before the last one would lose it.
     HoldBackWhileBusy(
-        isBusy = uiState.isSaving || uiState.addedPlaceId != null || (isBackRequested && uiState.isStagingPhoto),
+        isBusy = !uiState.canEdit || (isBackRequested && uiState.isStagingPhoto),
         hasChanges = isBackRequested &&
             (
                 name().isNameTyped ||
@@ -123,8 +123,8 @@ fun AddHikePlaceRoute(
         onRetryFailedPhotos = viewModel::onConfirmAdd,
         onContinueWithoutFailedPhotos = viewModel::onContinueWithoutFailedPhotos,
         onDismissPhotoAttachError = viewModel::onDismissPhotoAttachError,
-        onTakePhoto = photoLaunchers.onTakePhoto,
-        onAddPhotos = photoLaunchers.onAddPhotos,
+        onTakePhoto = { if (form().canConfirmAdd) photoLaunchers.onTakePhoto() },
+        onAddPhotos = { if (form().canConfirmAdd) photoLaunchers.onAddPhotos() },
         onRemoveStagedPhoto = viewModel::onRemoveStagedPhoto,
         modifier = modifier
     )
@@ -243,7 +243,7 @@ fun AddHikePlaceScreen(
     ) {
         AddPlaceTopBar(
             canAdd = uiState.canConfirmAdd,
-            isSaving = uiState.isSaving,
+            canEdit = uiState.canEdit,
             onCancel = onCancel,
             onAdd = onAdd
         )
@@ -345,7 +345,7 @@ private fun AddPlaceFormContent(
             modifier = Modifier.testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_HINT)
         )
         AddPlaceDetailsCard(
-            symbol = uiState.symbol,
+            uiState = uiState,
             nameProvider = nameProvider,
             noteProvider = noteProvider,
             namePlaceholder = namePlaceholder,
@@ -355,8 +355,8 @@ private fun AddPlaceFormContent(
         )
         StagedPlacePhotosSection(
             stagedPhotos = uiState.stagedPhotos,
-            isBusy = uiState.isSaving || uiState.isStagingPhoto,
-            canRemove = !uiState.isSaving,
+            isBusy = !uiState.canConfirmAdd,
+            canRemove = uiState.canEdit,
             onTakePhoto = onTakePhoto,
             onAddPhotos = onAddPhotos,
             onRemoveStagedPhoto = onRemoveStagedPhoto
@@ -393,13 +393,13 @@ private fun AddPlaceLocationSection(coordinateProvider: () -> GeoCoordinate) {
  * while a save is under way.
  */
 @Composable
-private fun AddPlaceTopBar(canAdd: Boolean, isSaving: Boolean, onCancel: () -> Unit, onAdd: () -> Unit) {
+private fun AddPlaceTopBar(canAdd: Boolean, canEdit: Boolean, onCancel: () -> Unit, onAdd: () -> Unit) {
     SheetHeader(
         title = stringResource(R.string.places_screen_title_new_place),
         navigation = SheetHeaderNavigation.BACK,
         onNavigate = onCancel,
         navigationTestTag = OpenHikesTestTags.HIKE_PLACE_ADDER_CANCEL,
-        navigationEnabled = !isSaving,
+        navigationEnabled = canEdit,
         navigationDescription = stringResource(R.string.places_action_cancel)
     ) {
         Button(
@@ -416,7 +416,7 @@ private fun AddPlaceTopBar(canAdd: Boolean, isSaving: Boolean, onCancel: () -> U
 
 @Composable
 private fun AddPlaceDetailsCard(
-    symbol: TrailPlaceSymbol?,
+    uiState: AddHikePlaceUiState,
     nameProvider: () -> String,
     noteProvider: () -> String,
     namePlaceholder: String,
@@ -426,14 +426,16 @@ private fun AddPlaceDetailsCard(
 ) {
     PlaceSectionCard(title = stringResource(R.string.places_section_details)) {
         PlaceTextField(
+            enabled = uiState.canEdit,
             typed = rememberTypedText(nameProvider, onNameChange),
             namePlaceholder = namePlaceholder,
             tag = OpenHikesTestTags.HIKE_PLACE_ADDER_NAME
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        TrailPlaceKindPickerRow(selected = symbol, onSelect = onSymbolChange)
+        TrailPlaceKindPickerRow(selected = uiState.symbol, onSelect = onSymbolChange, enabled = uiState.canEdit)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         PlaceTextField(
+            enabled = uiState.canEdit,
             typed = rememberTypedText(noteProvider, onNoteChange),
             tag = OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE
         )
