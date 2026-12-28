@@ -2,8 +2,10 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaim
@@ -14,6 +16,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.testing.FakeAppReviewPrompt
@@ -34,6 +37,8 @@ import app.openhikes.core.testing.android.FakeWatchTrailSender
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -164,15 +169,63 @@ class HikeDetailForegroundTest {
         lower.clear()
     }
 
+    @Test
+    fun detailAndForegroundShareOneObservationAndOneProfilePerLine() = runTest {
+        var subscriptions = 0
+        var completions = 0
+        val counted = object : HikeRepository by repo {
+            override fun observeHike(hikeId: HikeId) = repo.observeHike(hikeId)
+                .onStart { subscriptions++ }
+                .onCompletion { completions++ }
+        }
+        coordinator.syncBackStack(listOf(firstKey))
+        val detail = createViewModel(first, counted)
+        val store = ViewModelStore().apply { put("detail", detail) }
+        detail.uiState.test {
+            advanceUntilIdle()
+            val original = checkNotNull(expectMostRecentItem().profile)
+            assertThat(subscriptions).isEqualTo(1)
+            assertThat(profile).isSameInstanceAs(original)
+
+            val photo = HikePhoto(id = "summit", hikeId = first.id, capturedAtEpochMillis = 100L)
+            repo.restoreHikeForTest(first.copy(photos = listOf(photo)))
+            advanceUntilIdle()
+            val updated = expectMostRecentItem()
+            assertThat(updated.orderedPhotos).containsExactly(photo)
+            assertThat(updated.profile).isSameInstanceAs(original)
+            assertThat(profile).isSameInstanceAs(original)
+
+            val elevated = first.route.mapIndexed { i, point -> point.copy(elevationMeters = 500.0 + i) }
+            repo.replaceRouteForTest(first.id, elevated)
+            advanceUntilIdle()
+            val filled = expectMostRecentItem()
+            assertThat(filled.profile?.samples).hasSize(2)
+            assertThat(filled.profile).isNotSameInstanceAs(original)
+            assertThat(profile).isSameInstanceAs(filled.profile)
+
+            repo.deleteHike(first.id).getOrThrow()
+            advanceUntilIdle()
+            val deleted = expectMostRecentItem()
+            assertThat(deleted.hike).isNull()
+            assertThat(deleted.profile).isNull()
+            assertThat(foreground).isNull()
+            assertThat(subscriptions).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+        store.clear()
+        advanceUntilIdle()
+        assertThat(completions).isEqualTo(1)
+    }
+
     private fun open(hike: Hike) = ViewModelStore().apply { put("detail", createViewModel(hike)) }
 
-    private fun createViewModel(hike: Hike) = HikeDetailViewModel(
+    private fun createViewModel(hike: Hike, repository: HikeRepository = repo) = HikeDetailViewModel(
         savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         keptTileStore = FakeKeptTileStore(),
         appReviewPrompt = FakeAppReviewPrompt(),
-        hikeRepository = repo,
+        hikeRepository = repository,
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),
         trailWalkController = controller,

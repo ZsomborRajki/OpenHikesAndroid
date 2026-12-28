@@ -108,7 +108,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -126,6 +128,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -262,53 +266,55 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     )
 
-    private val hikeFlow = hikeRepository.observeHike(hikeId).onEach { hike ->
-        if (hike != null) {
-            latestTintHex = hike.tintHex
-        }
-    }
+    // ControlSaves owns the single cold read and restarts it after a successful Follow save.
+    // Only the other consumers get replay, so an old snapshot can never confirm a new save.
+    private val hikeFlow = MutableSharedFlow<Hike?>(replay = 1)
 
     // Keep the hike and its profile together. An edit must never attach the new line with the
     // old profile, even if Back reveals this screen while the line is being measured.
     private val preparedHikeFlow = flow {
         var previous: PreparedHike? = null
-        hikeFlow.collect { hike ->
+        hikeFlow.distinctUntilChanged().collect { hike ->
             previous = hike?.let { prepareHike(it, previous) }
             emit(previous)
         }
     }.flowOn(defaultDispatcher)
         .onEach { prepared ->
+            latestTintHex = prepared?.hike?.tintHex.orEmpty()
             latestProfile = prepared?.data?.profile
             val bounds = prepared?.data?.profile?.boundingBox
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
                 mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
             }
         }
+        .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
 
     private fun prepareHike(hike: Hike, previous: PreparedHike?): PreparedHike {
         val route = hike.route
         val distanceMeters = hike.distanceMeters
-        if (previous != null && previous.hike.distanceMeters == distanceMeters && previous.hike.route == route) {
-            return PreparedHike(hike, previous.data)
+        val sameLine = previous?.takeIf { it.hike.route == route }
+        if (sameLine != null && sameLine.hike.distanceMeters == distanceMeters) {
+            return PreparedHike(hike, sameLine.data)
         }
-        val data = PreparedDetailData(
+        val statistics = HikeRouteStatistics.from(distanceMeters, route)
+        val segments = RouteSegments.segments(route, distanceMeters)
+        val data = sameLine?.data?.copy(statistics = statistics, segments = segments) ?: PreparedDetailData(
             profile = RouteProfile.from(route),
             shape = RouteShape.of(route),
-            statistics = HikeRouteStatistics.from(distanceMeters, route),
-            segments = RouteSegments.segments(route, distanceMeters),
+            statistics = statistics,
+            segments = segments,
             routeRevision = TrailWalkRecord.routeRevision(route),
             elevationRevision = RouteElevationRevision.of(route)
         )
         return PreparedHike(hike, data)
     }
 
-    private val preparedFlow = preparedHikeFlow.map { it?.data }.distinctUntilChanged()
-
     /**
      * The line as prepared, and the colours the map draws it in for the chart: none while *Color By*
      * is off, and none from an edit until the map has measured the new line.
      */
-    private val preparedAndShadesFlow = combine(preparedFlow, routeShadingState.shading) { prepared, shading ->
+    private val preparedAndShadesFlow = combine(preparedHikeFlow, routeShadingState.shading) { entry, shading ->
+        val prepared = entry?.data
         val chartShading = shading
             ?.takeIf { prepared != null && it.describes(hikeId, prepared.routeRevision, prepared.elevationRevision) }
             ?.let { measured ->
@@ -317,7 +323,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                     shades = measured.stretches.map { ElevationChartShade(meters = it.meters, shade = it.shade) }
                 )
             }
-        prepared to chartShading
+        entry to chartShading
     }.distinctUntilChanged()
 
     private val editUiStateFlow = combine(
@@ -388,7 +394,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private val routeCoverageFlow = combine(
-        hikeRepository.observeHike(hikeId).map { it?.route }.distinctUntilChanged(),
+        hikeFlow.map { it?.route }.distinctUntilChanged(),
         offlineCountryRepository.state.map { it.catalogRevision to it.listedCountries }.distinctUntilChanged()
     ) { route, (_, countries) ->
         if (route.isNullOrEmpty() || countries.isEmpty()) {
@@ -398,7 +404,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }.flowOn(defaultDispatcher)
 
-    private val placeRowsFlow = hikeRepository.observeHike(hikeId)
+    private val placeRowsFlow = hikeFlow
         .map { hike -> hike?.let { it.places to it.route } }
         .distinctUntilChanged()
         .mapLatest { pair ->
@@ -411,7 +417,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         .flowOn(defaultDispatcher)
 
     private val photosSummaryFlow = combine(
-        hikeRepository.observeHike(hikeId).map { hike -> hike?.let { it.photos to it.route } }.distinctUntilChanged(),
+        hikeFlow.map { hike -> hike?.let { it.photos to it.route } }.distinctUntilChanged(),
         hikeRepository.observeWalks(hikeId).distinctUntilChanged()
     ) { hikePair, walks ->
         if (hikePair == null) {
@@ -481,12 +487,13 @@ class HikeDetailViewModel @AssistedInject constructor(
     )
 
     val uiState: StateFlow<HikeDetailUiState> = combine(
-        hikeFlow,
         preparedAndShadesFlow,
         settingsKeptTilesAndStorage,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle ->
+    ) { (entry, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle ->
+        val hike = entry?.hike
+        val prepared = entry?.data
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
@@ -627,7 +634,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId).map { it?.autoFollowEnabled ?: true }.distinctUntilChanged(),
+                preparedHikeFlow.map { it?.hike?.autoFollowEnabled ?: true }.distinctUntilChanged(),
                 trailWalkController.progressState
                     .map { progress ->
                         if (progress.followMarkerHikeId == hikeId) progress.followMarkerDistanceMeters else null
@@ -643,7 +650,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId).map { it?.places.orEmpty() }.distinctUntilChanged(),
+                hikeFlow.map { it?.places.orEmpty() }.distinctUntilChanged(),
                 userSettingsRepository.userSettings
                     .catch { exception ->
                         if (exception is IOException) emit(UserSettings()) else throw exception
@@ -949,11 +956,11 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private fun observeTrailBreakdowns() {
         viewModelScope.launch {
-            hikeRepository.observeHike(hikeId)
-                .map { hike ->
-                    hike?.takeIf { it.route.size > 1 }?.let {
+            preparedHikeFlow
+                .map { entry ->
+                    entry?.hike?.takeIf { it.route.size > 1 }?.let {
                         TrailBreakdownObservation(
-                            revision = TrailWalkRecord.routeRevision(it.route),
+                            revision = entry.data.routeRevision,
                             needsBreakdowns = it.needsTrailBreakdowns,
                             route = it.route
                         )
@@ -1000,7 +1007,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeElevationFill() {
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId),
+                preparedHikeFlow,
                 offlineCountryRepository.state
                     .map { state ->
                         state.installed.entries.associate { (id, record) ->
@@ -1008,10 +1015,10 @@ class HikeDetailViewModel @AssistedInject constructor(
                         }
                     }
                     .distinctUntilChanged()
-            ) { hike, installedFiles ->
-                hike?.let {
+            ) { entry, installedFiles ->
+                entry?.hike?.let {
                     ElevationFillObservation(
-                        lineRevision = RouteElevationRevision.of(it.route),
+                        lineRevision = entry.data.elevationRevision,
                         canFill = HikeElevationFill.canFill(it),
                         installedFilesKey = installedFiles,
                         route = it.route
@@ -1019,6 +1026,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 }
             }
                 .distinctUntilChanged(::sameElevationFillTrigger)
+                .flowOn(defaultDispatcher)
                 .collectLatest { observation ->
                     val token = ++activeElevationRequestToken
                     if (observation == null || !observation.canFill || !routeElevationSource.isAvailable) {
@@ -1049,11 +1057,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeCommonsPhotos() {
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId)
-                    .map { hike ->
-                        hike?.let {
+                preparedHikeFlow
+                    .map { entry ->
+                        entry?.hike?.let {
                             HikeCommonsLine(
-                                revision = HikeCommonsPhotos.lineRevision(it.route),
+                                revision = entry.data.routeRevision,
                                 route = it.route,
                                 isOwed = HikeCommonsPhotos.isOwed(it)
                             )
@@ -1090,7 +1098,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observePhotoPins() {
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId)
+                hikeFlow
                     .map { hike -> hike?.let { it.photos to it.tintHex } }
                     .distinctUntilChanged(),
                 clockPreferenceState
@@ -1294,9 +1302,15 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeStoredControlValues() {
         viewModelScope.launch {
             val follow = hikeRepository.observeHike(hikeId)
+                .retryWhen { cause, _ ->
+                    // Keep the last snapshot while storage recovers. Only a successful null read means deletion.
+                    if (cause !is IOException) return@retryWhen false
+                    delay(HIKE_READ_RETRY_MILLIS)
+                    true
+                }
+                .onEach(hikeFlow::emit)
                 .mapNotNull { it?.autoFollowEnabled }
                 .distinctUntilChanged()
-                .catch { exception -> if (exception !is IOException) throw exception }
             controlSaves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
         }
         viewModelScope.launch {
@@ -1568,6 +1582,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     )
 
     private companion object {
+        const val HIKE_READ_RETRY_MILLIS = 5_000L
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val INITIAL_CLAIM_DEPTH = 1
     }

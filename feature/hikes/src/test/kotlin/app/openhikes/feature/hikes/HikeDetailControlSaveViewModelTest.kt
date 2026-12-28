@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -173,6 +174,44 @@ class HikeDetailControlSaveViewModelTest {
     }
 
     @Test
+    fun aFailedHikeReadKeepsTheLastSnapshotAndResumesWithoutAnotherTap() = runTest {
+        val failRead = CompletableDeferred<Unit>()
+        var attempts = 0
+        val viewModel = createViewModel(
+            hikeRepository = object : HikeRepository by repo {
+                override fun observeHike(hikeId: HikeId) = flow {
+                    when (++attempts) {
+                        1 -> throw IOException("Unavailable at open")
+                        2 -> {
+                            emit(hike)
+                            failRead.await()
+                            throw IOException("Interrupted after loading")
+                        }
+                        else -> emitAll(repo.observeHike(hikeId))
+                    }
+                }
+            }
+        )
+        viewModel.uiState.test {
+            runCurrent()
+            assertThat(viewModel.uiState.value.isLoaded).isFalse()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().hike).isEqualTo(hike)
+
+            failRead.complete(Unit)
+            runCurrent()
+            assertThat(viewModel.uiState.value.hike).isEqualTo(hike)
+            repo.setAutoFollowEnabled(hike.id, false).getOrThrow()
+            advanceUntilIdle()
+            val recovered = expectMostRecentItem()
+            assertThat(recovered.hike?.autoFollowEnabled).isFalse()
+            assertThat(recovered.followSwitchShows()).isFalse()
+            assertThat(attempts).isEqualTo(3)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aDelayedOffReadCannotUndoFollowAfterItHasBeenTurnedBackOn() = runTest {
         val reads = HeldReads<Hike?>()
         val viewModel = createViewModel(
@@ -186,6 +225,7 @@ class HikeDetailControlSaveViewModelTest {
             viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
             advanceUntilIdle()
             assertThat(expectMostRecentItem().followSwitchShows()).isFalse()
+            assertThat(reads.openCount).isEqualTo(1)
             val deliverOff = reads.capture()
 
             viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(true)) { _, _ -> }
@@ -193,6 +233,7 @@ class HikeDetailControlSaveViewModelTest {
             assertThat(expectMostRecentItem().followSwitchShows()).isTrue()
             assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
 
+            assertThat(reads.openCount).isEqualTo(1)
             deliverOff()
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.followSwitchShows()).isTrue()
@@ -467,6 +508,8 @@ private class HeldReads<T> {
     private class Read<T>(val copy: MutableStateFlow<T>, val latest: suspend () -> T)
 
     private val open = CopyOnWriteArrayList<Read<T>>()
+
+    val openCount: Int get() = open.size
 
     /** A read that starts with what [latest] says now and moves on only in [catchUp]. */
     fun of(latest: suspend () -> T): Flow<T> = flow {
