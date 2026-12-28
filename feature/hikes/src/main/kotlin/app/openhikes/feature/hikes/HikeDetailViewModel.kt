@@ -379,7 +379,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val routeCoverageFlow = combine(
         hikeRepository.observeHike(hikeId).map { it?.route }.distinctUntilChanged(),
-        offlineCountryRepository.state.map { it.catalogRevision to it.listedCountries }.distinctUntilChanged()
+        offlineCountryRepository.state.map { it.catalogRevision to it.coverageCountries }.distinctUntilChanged()
     ) { route, (_, countries) ->
         if (route.isNullOrEmpty() || countries.isEmpty()) {
             OfflineRouteCoverage()
@@ -598,7 +598,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         observeCommonsPhotos()
         viewModelScope.launch {
             val snapshot = offlineCountryRepository.state.value
-            if (snapshot.listPhase == OfflineListPhase.IDLE && snapshot.listedCountries.isEmpty()) {
+            if (snapshot.listPhase == OfflineListPhase.IDLE && snapshot.coverageCountries.isEmpty()) {
                 offlineCountryRepository.refreshCatalog()
             }
         }

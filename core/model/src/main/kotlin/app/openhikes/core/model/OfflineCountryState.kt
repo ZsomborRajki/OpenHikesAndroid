@@ -187,22 +187,33 @@ data class OfflineCountriesState(
     val includesDetail: Boolean = UserSettings.DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL,
     val includesElevation: Boolean = UserSettings.DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA
 ) {
+    /** Only offered or installed maps can contribute to a hike’s route coverage. */
+    val coverageCountries: List<OfflineCountry>
+        get() = offeredAndInstalled().values.toList()
+
     /**
-     * All areas displayed in Offline Maps: offered areas merged with any installed areas no longer listed.
+     * Offline Maps also keeps a first download accessible for cancellation if the catalog is
+     * missing or no longer offers the area. A returning offer always supplies the row again.
      */
     val listedCountries: List<OfflineCountry>
         get() {
-            val byId = LinkedHashMap<String, OfflineCountry>(offered.size + installed.size)
-            for (country in offered) {
-                byId[country.id] = country
-            }
-            for ((id, record) in installed) {
-                if (id !in byId) {
-                    byId[id] = record.country
-                }
+            val byId = offeredAndInstalled()
+            for ((id, download) in downloads) {
+                byId.putIfAbsent(id, download.country)
             }
             return byId.values.toList()
         }
+
+    private fun offeredAndInstalled(): LinkedHashMap<String, OfflineCountry> {
+        val byId = LinkedHashMap<String, OfflineCountry>(offered.size + installed.size)
+        for (country in offered) {
+            byId[country.id] = country
+        }
+        for ((id, record) in installed) {
+            byId.putIfAbsent(id, record.country)
+        }
+        return byId
+    }
 
     val installedByteCount: Long
         get() = installed.values.sumOf { it.byteCount }

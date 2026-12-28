@@ -84,6 +84,27 @@ class OfflineMapsRemovalViewModelTest {
     }
 
     @Test
+    fun cancelClearsAnUnfinishedFirstDownloadEvenWithoutACatalog() = runTest {
+        repo.setState(repo.state.value.copy(offered = emptyList(), installed = emptyMap()))
+        repo.failNextRefresh = true
+        val viewModel = createViewModel()
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val offline = expectMostRecentItem()
+            assertThat(offline.showsCountriesList).isTrue()
+            assertThat(offline.unfinished.map { it.country }).containsExactly(germany)
+
+            viewModel.onCancel(offline.unfinished.single().country.id)
+            advanceUntilIdle()
+            val cancelled = expectMostRecentItem()
+            assertThat(repo.cancelledIds).containsExactly("DE")
+            assertThat(cancelled.downloads).isEmpty()
+            assertThat(cancelled.hasAnyEntries).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun refusedCancelSaysWhetherTheDownloadGoesOnAndIsDroppedOnceItHasFinished() = runTest {
         val viewModel = createViewModel()
         viewModel.uiState.test {
