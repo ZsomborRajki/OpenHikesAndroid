@@ -29,7 +29,8 @@ data class MapClaim(
     val hiddenRouteHikeId: HikeId? = null,
     val countryOutlines: List<MapCountryOutline>? = null,
     val placeMarker: MapPlaceMarker? = null,
-    val previewRoute: MapRouteOverlay? = null
+    val previewRoute: MapRouteOverlay? = null,
+    val offersTrailFollow: Boolean = false
 )
 
 /**
@@ -43,11 +44,14 @@ class MapClaimCoordinator @Inject constructor() {
     private val tapIdGenerator = AtomicLong(0L)
     private val claimsByRoute = LinkedHashMap<Any, MapClaim>()
     private val lastKnownDepthByKey = HashMap<Any, Int>()
+    private val foregroundTrailKeyState = MutableStateFlow<Any?>(null)
     private val activeClaimState = MutableStateFlow<MapClaim?>(null)
     private val pendingCameraCommandState = MutableStateFlow<MapCameraCommand?>(null)
     private val pendingMapTapState = MutableStateFlow<MapTapEvent?>(null)
     private var cameraHeldFor: Any? = null
 
+    /** The deepest hike detail keeps supplying the follow marker under a photo, editor or recording. */
+    val foregroundTrailKey: StateFlow<Any?> = foregroundTrailKeyState.asStateFlow()
     val activeClaim: StateFlow<MapClaim?> = activeClaimState.asStateFlow()
     val pendingCameraCommand: StateFlow<MapCameraCommand?> = pendingCameraCommandState.asStateFlow()
     val pendingMapTap: StateFlow<MapTapEvent?> = pendingMapTapState.asStateFlow()
@@ -180,12 +184,17 @@ class MapClaimCoordinator @Inject constructor() {
 
     private fun recomputeLocked() {
         var winner: MapClaim? = null
+        var trail: MapClaim? = null
         for (claim in claimsByRoute.values) {
+            if (claim.offersTrailFollow && (trail == null || claim.depth >= trail.depth)) {
+                trail = claim
+            }
             val current = winner
             if (current == null || claim.depth >= current.depth) {
                 winner = claim
             }
         }
+        foregroundTrailKeyState.value = trail?.routeKey
         activeClaimState.value = winner
     }
 

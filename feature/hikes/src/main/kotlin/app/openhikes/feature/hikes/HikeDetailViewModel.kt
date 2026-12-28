@@ -118,6 +118,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -267,35 +268,41 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private val preparedFlow = hikeRepository.observeHike(hikeId)
-        .map { hike -> hike?.let { it.distanceMeters to it.route } }
-        .distinctUntilChanged()
-        .mapLatest { pair ->
-            if (pair == null) {
-                null
-            } else {
-                val (distanceMeters, route) = pair
-                val profile = RouteProfile.from(route)
-                val stats = HikeRouteStatistics.from(distanceMeters, route)
-                val segments = RouteSegments.segments(route, distanceMeters)
-                PreparedDetailData(
-                    profile = profile,
-                    shape = RouteShape.of(route),
-                    statistics = stats,
-                    segments = segments,
-                    routeRevision = TrailWalkRecord.routeRevision(route),
-                    elevationRevision = RouteElevationRevision.of(route)
-                )
-            }
+    // Keep the hike and its profile together. An edit must never attach the new line with the
+    // old profile, even if Back reveals this screen while the line is being measured.
+    private val preparedHikeFlow = flow {
+        var previous: PreparedHike? = null
+        hikeFlow.collect { hike ->
+            previous = hike?.let { prepareHike(it, previous) }
+            emit(previous)
         }
-        .flowOn(defaultDispatcher)
+    }.flowOn(defaultDispatcher)
         .onEach { prepared ->
-            latestProfile = prepared?.profile
-            val bounds = prepared?.profile?.boundingBox
+            latestProfile = prepared?.data?.profile
+            val bounds = prepared?.data?.profile?.boundingBox
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
                 mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
             }
         }
+
+    private fun prepareHike(hike: Hike, previous: PreparedHike?): PreparedHike {
+        val route = hike.route
+        val distanceMeters = hike.distanceMeters
+        if (previous != null && previous.hike.distanceMeters == distanceMeters && previous.hike.route == route) {
+            return PreparedHike(hike, previous.data)
+        }
+        val data = PreparedDetailData(
+            profile = RouteProfile.from(route),
+            shape = RouteShape.of(route),
+            statistics = HikeRouteStatistics.from(distanceMeters, route),
+            segments = RouteSegments.segments(route, distanceMeters),
+            routeRevision = TrailWalkRecord.routeRevision(route),
+            elevationRevision = RouteElevationRevision.of(route)
+        )
+        return PreparedHike(hike, data)
+    }
+
+    private val preparedFlow = preparedHikeFlow.map { it?.data }.distinctUntilChanged()
 
     /**
      * The line as prepared, and the colours the map draws it in for the chart: none while *Color By*
@@ -578,7 +585,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             MapClaim(
                 routeKey = routeKey,
                 depth = INITIAL_CLAIM_DEPTH,
-                selectedHikeId = hikeId
+                selectedHikeId = hikeId,
+                offersTrailFollow = true
             )
         )
         // The map takes a long press as soon as the screen is there; the pins follow once the
@@ -606,11 +614,14 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            combine(hikeFlow, preparedFlow) { hike, prepared ->
-                if (hike != null && prepared != null) hike to prepared.profile else null
-            }.collect { pair ->
-                if (pair != null) {
-                    trailWalkController.attachForegroundHike(pair.first, pair.second)
+            val foreground = mapClaimCoordinator.foregroundTrailKey
+            combine(preparedHikeFlow, foreground) { prepared, key ->
+                prepared.takeIf { key == routeKey }
+            }.distinctUntilChanged().collect { prepared ->
+                if (prepared != null && foreground.value == routeKey) {
+                    trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile)
+                } else {
+                    trailWalkController.detachForegroundHike(hikeId)
                 }
             }
         }
@@ -1471,6 +1482,8 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private fun fitBounds(bounds: GeoBoundingBox) =
         MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
+
+    private class PreparedHike(val hike: Hike, val data: PreparedDetailData)
 
     private data class PreparedDetailData(
         val profile: RouteProfile,
