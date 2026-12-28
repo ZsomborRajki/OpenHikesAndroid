@@ -840,6 +840,7 @@ class DefaultTrailWalkControllerTest {
         var nextOpenWalksFailure: Throwable? = null
         var nextHistoryReadFailure: Throwable? = null
         var nextHikeReadFailure: Throwable? = null
+        var nextHikeReadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var hikeReads = 0
             private set
 
@@ -879,6 +880,7 @@ class DefaultTrailWalkControllerTest {
 
         override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> = hikesFlow.map { hikes ->
             hikeReads++
+            nextHikeReadGate?.also { nextHikeReadGate = null }?.await()
             nextHikeReadFailure?.also { nextHikeReadFailure = null }?.let { throw it }
             hikes.firstOrNull { it.id == hikeId }
         }

@@ -9,7 +9,9 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -38,19 +40,7 @@ class ForegroundHikeChangeTest {
     fun updatingPhotosKeepsTheVisitMarkerAndActiveWalk() = inDetail { app, _ ->
         val controller = app.walk
         assertThat(controller.startByHand(hike.id)).isTrue()
-        val point = TestFixtures.TRAIL_POINTS.first()
-        clock.advanceBy(Duration.ofSeconds(2))
-        app.engine.locationFeed.emitFix(
-            LocationFix(
-                latitude = point.latitude,
-                longitude = point.longitude,
-                timestampEpochMillis = clock.now().toEpochMilli(),
-                horizontalAccuracyMeters = 6.0,
-                elevationMeters = 535.0,
-                speedMps = 1.4
-            )
-        )
-        runCurrent()
+        emitPoint(app, 0)
         val marker = checkNotNull(controller.progressState.value.followMarkerDistanceMeters)
         val key = checkNotNull(controller.sessionState.value.activeWalkKey)
         val visit = checkNotNull(controller.openedTrail.value).visit
@@ -237,6 +227,116 @@ class ForegroundHikeChangeTest {
         runCurrent()
         assertThat(controller.openedTrail.value?.hike?.photos).containsExactly(photo)
         assertThat(library.hikeReads).isEqualTo(reads)
+    }
+
+    @Test
+    fun aFailedCheckStopsTheOldLinesPreviewAndAutoStart() = inDetail { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        runCurrent()
+        emitPoint(app, 0)
+        emitPoint(app, 1)
+        val newer = hike.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(newer))
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(newer, RouteProfile.from(newer.route))
+        runCurrent()
+        emitPoint(app, 2)
+        emitPoint(app, 3)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.progressState.value.followMarkerDistanceMeters).isNull()
+        assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+    }
+
+    @Test
+    fun startResolvesTheUncertainLineBeforeALateOldAttachment() = inDetail { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        val newer = hike.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(newer))
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(newer, RouteProfile.from(newer.route))
+        runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        library.nextHikeReadGate = gate
+        val start = async { controller.startByHand(hike.id) }
+        runCurrent()
+        assertThat(start.isCompleted).isFalse()
+        controller.attachForegroundHike(hike, profile)
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(start.await()).isTrue()
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(library.openWalk(hike.id)?.isAlong(newer.route)).isTrue()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(newer)
+    }
+
+    @Test
+    fun aQueuedOldLineCannotCancelVerificationOrInheritDepartureEvidence() = inDetail { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        runCurrent()
+        emitPoint(app, 0)
+        emitPoint(app, 1)
+        val newer = hike.copy(route = hike.route.dropLast(1))
+        library.replaceHikes(listOf(newer))
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(newer, RouteProfile.from(newer.route))
+        runCurrent()
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(newer)
+        emitPoint(app, 2)
+        emitPoint(app, 3)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.progressState.value.followMarkerDistanceMeters).isNotNull()
+    }
+
+    @Test
+    fun anUnverifiedAttachmentDoesNotEndAnActiveWalk() = inDetail { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        runCurrent()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val key = checkNotNull(controller.sessionState.value.activeWalkKey)
+        val other = hike.copy(route = hike.route.reversed())
+        library.nextHikeReadFailure = IOException("Storage unavailable")
+        controller.attachForegroundHike(other, RouteProfile.from(other.route))
+        runCurrent()
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+        assertThat(app.engine.locationFeed.activeProfile.value).isNotNull()
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(key)
+    }
+
+    @Test
+    fun aMissingLineCannotBeReattachedFromAnOldRead() = inDetail { app, _ ->
+        val controller = app.walk
+        controller.onHikeRouteChanged(hike.id, hike.route)
+        library.replaceHikes(emptyList())
+        val other = hike.copy(route = hike.route.reversed())
+        controller.attachForegroundHike(other, RouteProfile.from(other.route))
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.startByHand(hike.id)).isFalse()
+        assertThat(app.engine.locationFeed.activeProfile.value).isNull()
+    }
+
+    private suspend fun TestScope.emitPoint(app: HikeReminderLaunch, index: Int) {
+        val point = TestFixtures.TRAIL_POINTS[index]
+        clock.advanceBy(Duration.ofSeconds(2))
+        app.engine.locationFeed.emitFix(
+            LocationFix(
+                latitude = point.latitude,
+                longitude = point.longitude,
+                timestampEpochMillis = clock.now().toEpochMilli(),
+                horizontalAccuracyMeters = 6.0,
+                elevationMeters = 535.0,
+                speedMps = 1.4
+            )
+        )
+        runCurrent()
     }
 
     private fun inDetail(
