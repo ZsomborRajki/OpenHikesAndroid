@@ -31,8 +31,11 @@ internal class SyncWidgetStore : WidgetSnapshotStore {
     override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) {
         selected = snapshot
     }
-    override suspend fun clearSelectedTrail() {
+    override suspend fun clearSelectedTrail(expectedHikeId: HikeId?): Boolean {
+        val current = selected ?: return false
+        if (expectedHikeId != null && current.hikeId != expectedHikeId) return false
         selected = null
+        return true
     }
     override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = pinned[hikeId]
     override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit> {

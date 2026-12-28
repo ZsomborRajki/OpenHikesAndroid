@@ -168,7 +168,7 @@ class WidgetWeatherPublisherTest {
         private var weather: SharedWeatherReading? = null
         override suspend fun loadSelectedTrail(): SharedTrailSnapshot? = null
         override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = Unit
-        override suspend fun clearSelectedTrail() = Unit
+        override suspend fun clearSelectedTrail(expectedHikeId: HikeId?) = false
         override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = null
         override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit> = Result.success(Unit)
         override suspend fun removePinnedTrail(hikeId: HikeId) = Unit

@@ -50,9 +50,12 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
             true
         }
 
-    override suspend fun clearSelectedTrail() = mutex.withLock {
+    override suspend fun clearSelectedTrail(expectedHikeId: HikeId?): Boolean = mutex.withLock {
+        val current = selectedTrail ?: return@withLock false
+        if (expectedHikeId != null && current.hikeId != expectedHikeId) return@withLock false
         selectedTrail = null
         snapshotVersionState.update { it + 1L }
+        true
     }
 
     override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = mutex.withLock {

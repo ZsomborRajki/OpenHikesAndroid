@@ -292,11 +292,9 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
             var removedAny = false
             val selected = snapshotStore.loadSelectedTrail()
             if (selected != null && selected.hikeId !in validIds) {
-                snapshotStore.clearSelectedTrail()
-                if (selectedHikeIdState.value == selected.hikeId) {
-                    selectedHikeIdState.value = null
-                }
-                removedAny = true
+                // A new selection can reach memory or disk while the prune waits for the store.
+                removedAny = snapshotStore.clearSelectedTrail(selected.hikeId)
+                selectedHikeIdState.compareAndSet(selected.hikeId, null)
             }
             val stalePinned = pinnedBefore - validIds
             if (stalePinned.isNotEmpty()) {
