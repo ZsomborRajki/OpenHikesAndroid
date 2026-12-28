@@ -301,8 +301,10 @@ in Settings → Backup.
     break ties. An edit concurrent with a deletion survives.
     A live version lists retired writer ticks by writer ID in `retired`. A
     merged record keeps its surviving concurrent writes in `branches`, each
-    relative to the displayed hike, within the same record limit. Each keeps
-    its own clock so a late deletion removes only the content it observed.
+    relative to the displayed hike, within the same record limit. The first
+    writer with a different line stores that line and its own recording walk.
+    Others with that same line reference it by digest. Each keeps its own
+    clock so a late deletion removes only the content it observed.
     A new local edit or deletion replaces the branches. Place conflicts
     still follow the rule above. The checkpoint retains just `branchDigest`
     for this history. If an unchanged join needs to merge again, the reader

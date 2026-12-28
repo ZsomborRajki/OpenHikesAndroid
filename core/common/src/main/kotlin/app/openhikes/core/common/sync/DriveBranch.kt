@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
  * Shared lines and walks are usually by far the largest fields. Keep only a different
  * line (including its recording walk) and refer to other walks by ID. Preserve the
  * writer's place order and marks even if another write hid or removed some of them.
+ * When several writers used the same older line, the first includes it and the others
+ * name its digest. Only an earlier full line may supply a reference.
  */
 @Serializable
 data class DriveBranch(
@@ -22,30 +24,37 @@ data class DriveBranch(
     val places: List<ArchivedPlace>? = null,
     val marks: Map<String, PlaceMark>? = null,
     val walks: List<String>? = null,
-    val line: ArchivedHike? = null
+    val line: ArchivedHike? = null,
+    val lineRef: String? = null
 ) {
-    internal fun expand(join: DriveHike): DriveHike {
+    internal fun expand(join: DriveHike, lines: MutableMap<String, ArchivedHike>): DriveHike {
         val shown = requireNotNull(join.hike)
-        val available = shown.walks.associateBy { it.id } + line?.walks.orEmpty().associateBy { it.id }
-        val hike = (line ?: shown).copy(
+        require(line == null || lineRef == null)
+        val alternate = line ?: lineRef?.let { requireNotNull(lines[it]) }
+        val available = shown.walks.associateBy { it.id } + alternate?.walks.orEmpty().associateBy { it.id }
+        val hike = (alternate ?: shown).copy(
             customName = customName,
             style = style,
             autoFollowEnabled = follow,
             places = places ?: shown.places,
             walks = walks?.map { requireNotNull(available[it]) } ?: shown.walks
         )
-        if (line == null) require(hike.line().walks == shown.line().walks)
-        val shared = join.version.lineDigest().takeIf { line == null }
+        if (line == null) require(hike.line().walks == (alternate ?: shown).line().walks)
+        val shared = lineRef ?: join.version.lineDigest().takeIf { line == null }
         val parts = hike.fingerprints(shared).mapValues { (part, digest) ->
             PartVersion(orders[part] ?: join.version.parts.getValue(part).order, digest)
         }
-        return DriveHike(join.format, join.id, DriveVersion(clock, parts, marks ?: join.version.places, retired), hike)
+        val version = DriveVersion(clock, parts, marks ?: join.version.places, retired)
+        if (line != null) require(lines.put(version.lineDigest(), line) == null)
+        return DriveHike(join.format, join.id, version, hike)
     }
 }
 
-internal fun DriveHike.relativeTo(join: DriveHike): DriveBranch {
+internal fun DriveHike.relativeTo(join: DriveHike, lines: MutableSet<String>): DriveBranch {
     val source = checkNotNull(hike)
     val shown = checkNotNull(join.hike)
+    val digest = version.lineDigest().takeUnless { it == join.version.lineDigest() }
+    val includeLine = digest != null && lines.add(digest)
     return DriveBranch(
         clock = version.clock.toSortedMap(),
         orders = version.parts.filter { (part, stamp) -> stamp.order != join.version.parts.getValue(part).order }
@@ -57,7 +66,8 @@ internal fun DriveHike.relativeTo(join: DriveHike): DriveBranch {
         places = source.places.takeUnless { it == shown.places },
         marks = version.places.takeUnless { it == join.version.places },
         walks = source.walks.takeUnless { it == shown.walks }?.map { it.id },
-        line = if (version.lineDigest() == join.version.lineDigest()) null else source.line()
+        line = if (includeLine) source.line() else null,
+        lineRef = if (includeLine) null else digest
     )
 }
 

@@ -123,11 +123,12 @@ class DriveHikeCodec(
 
     private fun validateBranches(record: DriveHike) {
         val version = record.version
+        val lines = mutableMapOf<String, ArchivedHike>()
         for (branch in version.branches) {
             require(version.clock.succeeds(branch.clock))
             branch.walks?.let { require(it.size <= limits.maxWalksPerHike && uniqueIds(it)) }
             require(branch.places == null || branch.places.size <= limits.maxPlacesPerHike)
-            val source = branch.expand(record)
+            val source = branch.expand(record, lines)
             val hike = requireNotNull(source.hike)
             validateClock(source.version)
             validatePlaces(hike, source.version)

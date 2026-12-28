@@ -26,7 +26,10 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
     internal fun sources(): List<DriveHike> = when {
         hike == null -> emptyList()
         version.branches.isEmpty() -> listOf(this)
-        else -> version.branches.map { it.expand(this) }
+        else -> {
+            val lines = mutableMapOf<String, ArchivedHike>()
+            version.branches.map { it.expand(this, lines) }
+        }
     }
 
     companion object {
@@ -92,9 +95,10 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             val result = DriveHike(FORMAT, joined.id, DriveVersion(clock, stamps, marks, retired), joined)
             val digest = MessageDigest.getInstance("SHA-256")
             for (key in ordered.keys) digest.update(key.encodeToByteArray())
+            val lines = mutableSetOf<String>()
             val version = result.version.copy(
                 branchDigest = digest.digest().toHexString(),
-                branches = live.map { it.relativeTo(result) }
+                branches = live.map { it.relativeTo(result, lines) }
             )
             return result.copy(version = version)
         }
