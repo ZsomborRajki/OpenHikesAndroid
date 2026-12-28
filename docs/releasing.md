@@ -494,10 +494,12 @@ internal tracks, including for beta tags. Never give it production access.
 
    - Add the OpenHikes tile and allow watch notifications. Pause and resume
      a phone recording from the watch. Return to the watch face. Check that
-     the tile and ongoing activity both show the phone recording. With the
-     watch display off, pause on the phone. Wake the watch without reopening
-     the app and confirm that both show the paused phone hike. Resume on the
-     phone and check that both update again.
+     the tile and ongoing activity both show the phone recording. Return to
+     the watch face and turn the display off. Pause on the phone. Wake the
+     watch without reopening the app. Check the ongoing notification for
+     the paused phone hike **before** swiping to the tile, since the tile
+     can ask the phone for a fresh reading. Check the tile too. Resume on
+     the phone and check both again in that order.
    - End the phone recording. Send a synthetic trail and follow it on the
      watch. Turn the watch display off and back on and check that the ongoing
      activity still shows the trail.
