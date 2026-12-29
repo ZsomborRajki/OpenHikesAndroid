@@ -1,6 +1,7 @@
 package app.openhikes.weather
 
 import android.os.Bundle
+import androidx.annotation.MainThread
 import app.openhikes.MainActivity
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.weather.WeatherWarningCodec
@@ -39,6 +40,7 @@ class WeatherWarningRelay @Inject constructor(
         }
     }
 
+    private var hasHandledTap = false
     private val pendingState = MutableStateFlow<Handoff?>(null)
     internal val pending: StateFlow<Handoff?> = pendingState.asStateFlow()
 
@@ -46,7 +48,9 @@ class WeatherWarningRelay @Inject constructor(
      * Tells the repository before this returns, so nothing the app does as it comes up announces
      * the warning again. One that is over opens no forecast: the app stays on what it shows.
      */
+    @MainThread
     fun post(warning: OpenedWeatherWarning) {
+        hasHandledTap = true
         val tap = Handoff(warning)
         pendingState.value = tap
         resolve(tap)
@@ -63,11 +67,22 @@ class WeatherWarningRelay @Inject constructor(
         pendingState.value?.let { state.putString(KEY_TAPPED_WARNING, WeatherWarningCodec.encode(it.original)) }
     }
 
-    /** Takes up a warning an ended process had not shown yet. */
+    /**
+     * Only a new process needs the saved tap. Here the hiker may have tapped again since the save,
+     * and even an empty relay can mean that newer tap was already shown or withdrawn.
+     *
+     * Before the new shell sees an answer, check that it still stands. Leave a lookup already
+     * under way alone, including one just started by [WeatherWarningActivity].
+     */
+    @MainThread
     fun restoreFrom(state: Bundle?) {
-        val warning = WeatherWarningCodec.decode(state?.getString(KEY_TAPPED_WARNING)) ?: return
-        val tap = Handoff(warning)
-        if (pendingState.compareAndSet(null, tap)) resolve(tap)
+        val current = pendingState.value
+        if (!hasHandledTap) {
+            WeatherWarningCodec.decode(state?.getString(KEY_TAPPED_WARNING))?.let(::post)
+        } else if (current?.request != null) {
+            val tap = Handoff(current.original)
+            if (pendingState.compareAndSet(current, tap)) resolve(tap)
+        }
     }
 
     private companion object {

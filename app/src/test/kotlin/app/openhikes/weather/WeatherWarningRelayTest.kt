@@ -79,6 +79,43 @@ class WeatherWarningRelayTest {
     }
 
     @Test
+    fun rotationRechecksTheCurrentOriginalTapEvenWithAnOlderBundleAndARevisedAnswer() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        relay.post(storm.copy(placeName = "Earlier tap"))
+        val saved = Bundle().also(relay::saveTo)
+        repository.openWarningAnswer = { revision }
+        relay.post(storm)
+        val earlier = checkNotNull(relay.pending.value?.request)
+
+        val extension = revision.copy(alert = revision.alert.copy(endsAtEpochMillis = revision.endEpochMillis + 1))
+        repository.openWarningAnswer = { if (it == storm) extension else null }
+        relay.restoreFrom(saved)
+        earlier.onShown()
+        assertThat(relay.pending.value?.request?.warning).isEqualTo(extension)
+
+        repository.openWarningAnswer = { null }
+        relay.restoreFrom(Bundle().also(relay::saveTo))
+        assertThat(relay.pending.value).isNull()
+        assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
+    }
+
+    @Test
+    fun aFreshActivityWaitsForRevalidationAndALateAnswerCannotReplaceANewerTap() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        relay.post(storm)
+        val answer = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { answer.await() }
+        relay.restoreFrom(null)
+        assertThat(relay.pending.value?.request).isNull()
+
+        repository.openWarningAnswer = { it }
+        relay.post(revision)
+        answer.complete(storm)
+        runCurrent()
+        assertThat(relay.pending.value?.request?.warning).isEqualTo(revision)
+    }
+
+    @Test
     fun restoringOlderSavedStateCannotDisplaceANewerTapWaitingForAnAnswer() = runTest {
         val relay = WeatherWarningRelay(repository, backgroundScope)
         relay.post(storm)
@@ -91,6 +128,8 @@ class WeatherWarningRelayTest {
         assertThat(repository.openedWarnings).containsExactly(storm, revision).inOrder()
         answer.complete(null)
         runCurrent()
+        repository.openWarningAnswer = { it }
+        relay.restoreFrom(saved)
         assertThat(relay.pending.value).isNull()
         assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
     }

@@ -40,6 +40,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
+import java.time.Duration
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -137,6 +138,31 @@ class WeatherWarningTapJourneyTest {
 
             waitForScreen(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)
             assertThat(weatherWarningRelay.pending.value).isNull()
+        }
+    }
+
+    @Test
+    fun aWarningThatEndsBeforeRotationLeavesTheFormOpen() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            startRecordingAndNameAPlace()
+            composeRule.mainClock.autoAdvance = false
+            val warning = OpenedWeatherWarning(
+                alert = WeatherTestFixtures.severeAlert(
+                    "vienna",
+                    endsAtEpochMillis = clock.nowEpochMillis() + HOUR_MILLIS
+                ),
+                origin = WeatherAlertOrigin(WeatherTestFixtures.VIENNA_COORDINATE, clock.nowEpochMillis())
+            )
+            tapNotificationOf(warning)
+            composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value?.request != null }
+
+            clock.advanceBy(Duration.ofHours(2))
+            scenario.recreate()
+            composeRule.mainClock.autoAdvance = true
+            waitUntilTapIsAnswered()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN).assertDoesNotExist()
+            assertTheFormAndTheRecordingAreUntouched()
         }
     }
 
