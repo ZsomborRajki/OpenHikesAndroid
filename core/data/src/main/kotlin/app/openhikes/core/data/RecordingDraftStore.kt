@@ -4,6 +4,7 @@ import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.dao.ElevationMetricsRowUpdate
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
@@ -170,12 +171,8 @@ internal class RecordingDraftStore(
     private suspend fun rememberCommit(saved: FinalizedRecording, prepared: PreparedRecording) {
         val header = saved.hike.copy(route = emptyList(), places = emptyList(), photos = emptyList(), routeEdit = null)
         lastCommit = FinalizedRecording(header, saved.generation)
-        // The local read is as optional as the write. Finish both before a queued delete or
-        // restore can reuse the ID, so the new row never receives this session's elevation.
-        runStorageCatching {
-            upsertFinalizedLocalState(header.id.value, prepared)
-            Result.success(Unit)
-        }
+        // Finish the optional write before a queued delete or restore can reuse the ID.
+        upsertFinalizedLocalState(header.id.value, prepared)
     }
 
     /**
@@ -303,19 +300,16 @@ internal class RecordingDraftStore(
     }
 
     private suspend fun upsertFinalizedLocalState(hikeId: String, prepared: PreparedRecording) {
-        val currentLocal = hikeLocalStateDao.getByHikeId(hikeId)
-        localStateRepairer.upsertBestEffort(
-            HikeLocalStateEntity(
-                hikeId = hikeId,
-                listOrder = currentLocal?.listOrder,
-                climbMeters = prepared.elevationGainMeters,
-                descentMeters = prepared.elevationLossMeters,
-                elevationRouteRevision = RouteElevationRevision.of(prepared.route),
-                ownsRecordingDraft = false,
-                autoSavedTileKeysJson = currentLocal?.autoSavedTileKeysJson ?: "[]",
-                walkInProgressJson = currentLocal?.walkInProgressJson
-            )
+        val update = ElevationMetricsRowUpdate(
+            hikeId = hikeId,
+            climbMeters = prepared.elevationGainMeters,
+            descentMeters = prepared.elevationLossMeters,
+            elevationRouteRevision = RouteElevationRevision.of(prepared.route)
         )
+        runStorageCatching {
+            hikeLocalStateDao.upsertFinalizedRecording(update)
+            Result.success(Unit)
+        }
     }
 
     suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> = withContext(ioDispatcher) {

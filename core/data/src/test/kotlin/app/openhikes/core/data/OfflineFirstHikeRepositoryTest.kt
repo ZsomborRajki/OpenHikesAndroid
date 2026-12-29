@@ -22,6 +22,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.TrailWalkRecord
@@ -388,9 +389,26 @@ class OfflineFirstHikeRepositoryTest {
         suspend fun save() = repo.finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared)
 
         repo.createOrClaimRecordingDraft(id, 12_000L, "Recorded").getOrThrow()
+        val claimed = checkNotNull(local.getByHikeId(id.value)).copy(
+            listOrder = 7,
+            descentMeters = 42.0,
+            autoSavedTileKeysJson = "[1]",
+            walkInProgressJson = "checkpoint"
+        )
+        local.upsert(claimed)
         failRead = true
         val committed = checkNotNull(save().getOrThrow().generation)
-        assertThat(failRead).isFalse()
+        // Finalization never needed a read. The first one still fails, then the saved row is intact.
+        val failure = runCatching { failing.getByHikeId(id.value) }.exceptionOrNull()
+        assertThat(failure).isInstanceOf(SQLiteException::class.java)
+        assertThat(failing.getByHikeId(id.value)).isEqualTo(
+            claimed.copy(
+                ownsRecordingDraft = false,
+                climbMeters = prepared.elevationGainMeters,
+                descentMeters = prepared.elevationLossMeters,
+                elevationRouteRevision = RouteElevationRevision.of(prepared.route)
+            )
+        )
         assertThat(repo.observeHike(id).first()?.isRecording).isFalse()
         assertThat(repo.hikeGeneration(id)).isEqualTo(committed)
         repo.deleteHike(id).getOrThrow()

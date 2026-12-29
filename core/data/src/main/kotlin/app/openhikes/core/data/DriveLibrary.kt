@@ -166,7 +166,10 @@ internal class DriveLibrary @Inject constructor(
 
     private suspend fun checkAvailable(id: String) {
         val state = localState.getByHikeId(id)
-        if (inUse(id) || state?.walkInProgressJson != null || state?.ownsRecordingDraft == true) throw DriveHikeBusy()
+        if (inUse(id) || state?.walkInProgressJson != null) throw DriveHikeBusy()
+        // Start claims the ID before inserting its draft. Only a finished portable row proves
+        // the claim stale if Stop committed but the separate device database write failed.
+        if (state?.ownsRecordingDraft == true && hikes.getHikeById(id)?.isRecording != false) throw DriveHikeBusy()
     }
 
     private fun inUse(id: String) = controller.isActive(HikeId(id)) || changes.isEditing(HikeId(id))
