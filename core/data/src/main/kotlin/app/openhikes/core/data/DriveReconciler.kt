@@ -147,7 +147,7 @@ internal class RoomDriveReconciler @Inject constructor(
         }
     }
 
-    // A compact checkpoint or a repair of an obsolete walk needs the file or a successor.
+    // A required checkpoint needs its file or a successor before accepting a pull.
     // Once the local revision has moved, only an exact match can settle a walk mismatch.
     private class LocalVersion(
         val here: DriveHike?,
@@ -280,11 +280,15 @@ internal class RoomDriveReconciler @Inject constructor(
                     LocalVersion(null, mustMatch = checkNotNull(hike))
                 }
             }
-            return if (candidate?.version?.needsBranches == true) {
-                LocalVersion(null, candidate.version)
-            } else {
-                LocalVersion(candidate)
-            }
+            return localVersion(candidate, base)
+        }
+
+        private fun localVersion(candidate: DriveHike?, base: DriveVersion?) = when {
+            // A phone that only saw the deletion has no local write to merge.
+            // Its checkpoint still rules out a listing of the original alone.
+            candidate == null && base?.parts?.isEmpty() == true -> LocalVersion(null, base)
+            candidate?.version?.needsBranches == true -> LocalVersion(null, candidate.version)
+            else -> LocalVersion(candidate)
         }
 
         private fun LocalDriveHike.record(

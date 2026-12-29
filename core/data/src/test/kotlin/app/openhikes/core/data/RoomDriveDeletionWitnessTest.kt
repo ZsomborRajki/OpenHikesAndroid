@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveHike
+import app.openhikes.core.model.DriveConnection
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -106,6 +107,23 @@ internal class RoomDriveDeletionWitnessTest : RoomDriveRestoreFixture() {
     }
 
     @Test
+    fun aRemoteWitnessCannotPullTheOriginalWithItsCheckpoint() = runTest {
+        verifyAbsent(loseCheckpoint = false) { _, _ -> phone().also { it.sync() } }
+    }
+
+    @Test
+    fun aRemoteWitnessStillChecksItsCheckpointAfterOtherAccountsEvictTheReceipt() = runTest {
+        verifyAbsent(loseCheckpoint = false) { _, _ ->
+            val witness = phone()
+            witness.sync()
+            repeat(8) {
+                witness.sync(DriveConnection(files.account.copy(id = "account-$it"), "writer-$it"))
+            }
+            witness
+        }
+    }
+
+    @Test
     fun deletingThePhotoProtectedCopyCannotBringBackTheOriginalAfterCheckpointLoss() = runTest {
         verifyAbsent { _, other ->
             other.photos.insert(photo())
@@ -116,14 +134,18 @@ internal class RoomDriveDeletionWitnessTest : RoomDriveRestoreFixture() {
         }
     }
 
-    private suspend fun TestScope.verifyAbsent(witness: suspend (Phone, Phone) -> Phone) {
+    private suspend fun TestScope.verifyAbsent(
+        loseCheckpoint: Boolean = true,
+        witness: suspend (Phone, Phone) -> Phone
+    ) {
         val (original, other) = paired()
         val stale = files.records.toMap()
         original.hikes.deleteHikeById("hill")
         original.sync()
         val absent = witness(original, other)
-        absent.loseCheckpoints()
+        if (loseCheckpoint) absent.loseCheckpoints()
         rejectStale(absent, stale)
+        repeat(2) { absent.sync() }
         assertThat(absent.read()).isNull()
         restoreAndSync(original)
         absent.sync()
