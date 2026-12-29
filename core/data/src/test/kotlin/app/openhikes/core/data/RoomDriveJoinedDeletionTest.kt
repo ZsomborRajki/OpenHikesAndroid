@@ -15,6 +15,59 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveJoinedDeletionTest : RoomDriveRestoreFixture() {
     @Test
+    fun aFailedJoinRetriesAlongsideAConcurrentRename() = runTest {
+        verifyConcurrentRename(extraDeletion = false)
+    }
+
+    @Test
+    fun aFailedJoinRetriesAlongsideAConcurrentRenameAndAnotherDeletion() = runTest {
+        verifyConcurrentRename(extraDeletion = true)
+    }
+
+    private suspend fun TestScope.verifyConcurrentRename(extraDeletion: Boolean) {
+        val (writer, peer) = paired()
+        val base = remote()
+        val sibling = DriveHike.changed("hill", null, base.version, "sibling")
+        files.records[DriveFile("sibling", "hill")] = codec.encode(sibling)
+        writer.hikes.deleteHikeById("hill")
+        files.beforeCreate = { throw IOException("Offline") }
+        writer.expectRetry()
+        files.beforeCreate = {}
+        writer.loseCheckpoints()
+        if (!extraDeletion) {
+            // An earlier receipt recorded only the joined proposal.
+            val revisions = writer.db.portable.hikeRevisionDao()
+            val receipt = checkNotNull(revisions.get("hill")?.appliedRevision)
+            revisions.rememberSync("hill", receipt.substringBefore('+'))
+        }
+        val renamed = checkNotNull(base.hike).copy(customName = "Afternoon")
+        val edit = DriveHike.changed("hill", renamed, base.version, "other")
+        files.records[DriveFile("edit", "hill")] = codec.encode(edit)
+        if (extraDeletion) {
+            val extra = DriveHike.changed("hill", null, base.version, "extra")
+            files.records[DriveFile("extra", "hill")] = codec.encode(extra)
+        }
+        var retried = false
+        files.beforeCreate = {
+            retried = true
+            throw IOException("Offline")
+        }
+        writer.expectRetry()
+        assertThat(retried).isTrue()
+        files.beforeCreate = {}
+        writer.loseCheckpoints()
+        repeat(2) { writer.sync() }
+        peer.sync()
+        assertThat(remote().hike).isEqualTo(renamed)
+        assertThat(remote().version.clock).containsEntry("phone-0", 2L)
+        assertThat(remote().version.clock).containsKey("sibling")
+        if (extraDeletion) assertThat(remote().version.clock).containsKey("extra")
+        assertThat(writer.read()).isEqualTo(renamed)
+        assertThat(peer.read()).isEqualTo(renamed)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun failedJoinsFromTheOriginalKeepTheDeletionThatAnotherPhoneRestored() = runTest {
         verifyJoin(accepted = false)
     }

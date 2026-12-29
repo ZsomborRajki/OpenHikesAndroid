@@ -15,6 +15,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveFollowUpTest : RoomDriveRestoreFixture() {
     @Test
+    fun deletingALostRestoreAcceptsTheDeletionThatSawItAfterCheckpointLoss() = runTest {
+        val (writer, peer) = interrupted()
+        writer.hikes.deleteHikeById("hill")
+        writer.loseCheckpoints()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val deletion = remote()
+        repeat(2) { writer.sync() }
+        assertThat(writer.read()).isNull()
+        assertThat(deletion.hike).isNull()
+        assertThat(remote()).isEqualTo(deletion)
+    }
+
+    @Test
     fun aRenameOverTheStaleDeletionKeepsTheRestoredPlaceRemoved() = runTest {
         verifyRename(restore = true, stale = true)
     }

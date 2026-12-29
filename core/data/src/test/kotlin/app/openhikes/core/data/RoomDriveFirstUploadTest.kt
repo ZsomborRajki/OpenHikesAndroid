@@ -15,6 +15,32 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveFirstUploadTest : RoomDriveRestoreFixture() {
     @Test
+    fun deletingALostFirstUploadRequiresADeletionThatSawIt() = runTest {
+        val writer = lostFirstReply()
+        val accepted = files.records.toMap()
+        files.records.clear()
+        val peer = phone()
+        peer.seed()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val sibling = remote()
+        writer.hikes.deleteHikeById("hill")
+        writer.loseCheckpoints()
+        repeat(2) { writer.expectRetry() }
+        assertThat(remote()).isEqualTo(sibling)
+        files.records.putAll(accepted)
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val deletion = remote()
+        repeat(2) { writer.sync() }
+        assertThat(writer.read()).isNull()
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(deletion.hike).isNull()
+    }
+
+    @Test
     fun aPeerRenameAloneConfirmsTheLostFirstReplyAfterCheckpointLoss() = runTest {
         val source = lostFirstReply()
         source.loseCheckpoints()

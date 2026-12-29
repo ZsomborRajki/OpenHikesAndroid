@@ -1,5 +1,7 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveHike
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.test.TestScope
@@ -12,6 +14,72 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 internal class RoomDriveAttemptTest : RoomDriveFixture() {
+    @Test
+    fun aCompactedDeletionSettlesTheRenameWithoutLosingAConcurrentEdit() = runTest {
+        val writer = lostRename()
+        val base = codec.decode("hill", files.records.values.first())
+        val peer = phone()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val renamed = checkNotNull(base.hike).copy(customName = "Afternoon")
+        val edit = DriveHike.changed("hill", renamed, base.version, "other")
+        files.records[DriveFile("edit", "hill")] = codec.encode(edit)
+        peer.sync()
+        val join = remote()
+        repeat(2) { writer.sync() }
+        assertThat(writer.read()).isEqualTo(renamed)
+        assertThat(remote()).isEqualTo(join)
+    }
+
+    @Test
+    fun aSiblingDeletionCannotSettleTheDeletionOfAHiddenRename() = runTest {
+        val (writer, peer) = paired()
+        writer.hikes.updateCustomName("hill", "Morning")
+        files.afterCreate = { throw IOException("Lost reply") }
+        writer.expectRetry()
+        files.afterCreate = {}
+        val accepted = files.records.entries.last().toPair()
+        files.records.remove(accepted.first)
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        writer.hikes.deleteHikeById("hill")
+        writer.loseCheckpoints()
+        val revisions = writer.db.portable.hikeRevisionDao()
+        val before = revisions.get("hill")
+        val sibling = files.records.toMap()
+        files.records.clear()
+        writer.expectRetry()
+        files.records.putAll(sibling)
+        repeat(2) {
+            writer.expectRetry()
+            assertThat(revisions.get("hill")).isEqualTo(before)
+            assertThat(files.records).isEqualTo(sibling)
+            assertThat(writer.db.local.driveCheckpointDao().forAccount(files.account.id)).isEmpty()
+        }
+        files.records += accepted
+        repeat(2) { writer.sync() }
+        peer.sync()
+        assertThat(writer.read()).isNull()
+        assertThat(peer.read()).isNull()
+        assertThat(remote().hike).isNull()
+        assertThat(remote().version.covers(codec.decode("hill", accepted.second).version)).isTrue()
+    }
+
+    @Test
+    fun aDeletionCoveringTheHiddenRenameCanSettleBothDeletions() = runTest {
+        val writer = lostRename()
+        val peer = phone()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val deletion = remote()
+        repeat(2) { writer.sync() }
+        assertThat(writer.read()).isNull()
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
     @Test
     fun aRepeatedAttemptChecksForEditsDuringDownloadBeforeSending() = runTest {
         val (first, second) = paired()

@@ -283,19 +283,25 @@ in Settings → Backup.
     If neither works, the edit waits. Competing place notes can still fork
     from the agreement when the fork repeats no attempted changes.
     A later local deletion can retire the attempted write if Drive still lists
-    it, even inside a join. For edits to a live hike the receipt also keeps
-    a digest of the attempted clock. If only the agreement remains, sync can
-    verify its next tick against that digest and retire the attempt even
-    after checkpoint loss. A different live version without the attempted
-    write leaves the deletion pending. So does an empty listing after checkpoint
-    loss if the account had a live agreement or an unconfirmed first upload.
+    it, even inside a join. The receipt keeps the attempted writer counters
+    under hashed identifiers. A tombstone or a live join can settle the deletion
+    only if its retired clock covers the attempt. A sibling that deleted just
+    the earlier agreement leaves it pending. For edits to a live hike the
+    receipt also keeps a digest of the attempted clock. If only the agreement
+    remains, sync can verify its next tick against that digest and retire the
+    attempt even after checkpoint loss. A different live version without proof
+    of the attempted write leaves the deletion pending. So does an empty listing
+    after checkpoint loss if the account had a live agreement or an unconfirmed
+    first upload.
     Before sending a deletion, sync adds its digest to the account’s portable
     receipt alongside the live agreement and attempted edit. A retry can join
     another phone’s deletion. Either proposal may have landed, so sync keeps
-    up to eight distinct digests and defers a ninth send until a pass can
-    resolve the earlier proposals. After checkpoint loss it can replay an
-    exact proposal, including a join reproduced from the original hike and
-    listed deletions. Only a matching deletion or its complete retired clock
+    up to eight distinct proposals and defers a ninth send until a pass can
+    resolve the earlier proposals. For a join it also keeps the digest of
+    the local deletion. After checkpoint loss that digest permits an exact
+    replay alongside new edits and deletions. Older receipts can verify the
+    join from the original hike and listed deletions, leaving live edits for
+    the merge. Only a matching deletion or its complete retired clock
     in a single validated file can confirm a proposal. A deliberate reimport
     still requires one matching deletion as the sole head and binds any
     subsequent restore retry to that parent alone.
