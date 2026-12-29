@@ -14,6 +14,35 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveRecoveryTest : RoomDriveFixture() {
     @Test
+    fun aSurvivingReceiptCannotAgreeWithAnOlderListingAfterCheckpointLoss() = runTest {
+        val first = phone()
+        first.seed()
+        first.sync()
+        val stale = files.records.toMap()
+        first.places.deleteById("hill", "spring")
+        first.sync()
+        val latest = files.records.toMap()
+        first.loseCheckpoints()
+        val revisions = first.db.portable.hikeRevisionDao()
+        val receipt = checkNotNull(revisions.get("hill")?.appliedRevision)
+        files.records.clear()
+        first.expectRetry()
+        files.records.putAll(stale)
+        first.expectRetry()
+        assertThat(first.places.getById("spring")).isNull()
+        assertThat(revisions.get("hill")?.appliedRevision).isEqualTo(receipt)
+        assertThat(files.records).isEqualTo(stale)
+
+        // Older phones recorded only the content and version digests.
+        revisions.rememberSync("hill", receipt.substringBefore('|') + ":" + receipt.substringAfterLast(':'))
+        first.expectRetry()
+        files.records.putAll(latest)
+        repeat(2) { first.sync() }
+        assertThat(files.records).isEqualTo(latest)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun losingTheFirstUploadReplyAndCheckpointsCannotBringBackARemovedPlace() = runTest {
         val first = phone()
         val second = phone()

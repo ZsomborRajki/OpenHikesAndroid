@@ -10,6 +10,7 @@ import app.openhikes.core.common.backup.LibraryArchiveManifest
 import app.openhikes.core.common.backup.LibraryArchiveWriteResult
 import app.openhikes.core.common.backup.LibraryArchiveWriter
 import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.database.MigrationPolicy
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
@@ -302,7 +303,8 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         seedLibraryThenDamage(portable) { database ->
             val checkpoints = database.driveCheckpointDao()
             checkpoints.save(inactive)
-            checkpoints.save(valid)
+            checkpoints.save(valid.copy(accountId = "known"))
+            checkpoints.prepare(PendingDriveCheckpoint(pending.copy(accountId = "known")))
             checkpoints.prepare(PendingDriveCheckpoint(pending))
         }
         fileIo.documents[BACKUP_URI] = backup(trail to null)
@@ -310,6 +312,8 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         val restored = Phone(StandardTestDispatcher(testScheduler), codec, openLibrary())
         val saved = restored.db.local.driveCheckpointDao()
         assertThat(saved.pending()).isEmpty()
+        assertThat(saved.forAccount("known"))
+            .containsExactly(valid.copy(accountId = "known", revision = "", fileId = ""))
         assertThat(saved.forAccount("inactive")).containsExactly(inactive.copy(revision = "", fileId = ""))
         assertThat(saved.forAccount(files.account.id)).containsExactly(pending.copy(revision = "", fileId = ""))
 
@@ -324,6 +328,85 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         assertThat(repaired).isEqualTo(valid.copy(revision = repaired.revision))
         restored.sync(connection)
         assertThat(files.reads).containsExactly(listing.keys.single())
+        assertThat(files.uploads).isEqualTo(1)
+    }
+
+    @Test
+    fun aPartialListingCannotTurnAnArchiveIntoAWriterConcurrentWithAnotherPhonesDeletion() = runTest {
+        val restored = recoverAfterDriveChange {}
+        val peer = phone()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        verifyRecoveryDefersAfterGap(restored, emptyMap())
+    }
+
+    @Test
+    fun portableRecoveryRejectsTheOriginalAloneAfterSyncingAPlaceRemoval() = runTest {
+        var original = emptyMap<DriveFile, ByteArray>()
+        val restored = recoverAfterDriveChange {
+            original = files.records.toMap()
+            places.deleteById("hill", "spring")
+        }
+        verifyRecoveryDefersAfterGap(restored, original)
+    }
+
+    private suspend fun verifyRecoveryDefersAfterGap(restored: Phone, original: Map<DriveFile, ByteArray>) {
+        val latest = files.records.toMap()
+        restored.rejectIncompleteListing(emptyMap())
+        if (original.isNotEmpty()) restored.rejectIncompleteListing(original)
+        restored.rejectIncompleteListing(latest)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aReceiptBeforeTheRecoveryMarkerRequiresTheKnownWalkOrItsSuccessor() = runTest {
+        var original = emptyMap<DriveFile, ByteArray>()
+        val restored = recoverAfterDriveChange(damaged = local, beforeDamage = { hikes.deleteHikeById("hill") }) {
+            original = files.records.toMap()
+            walks.insert(walk("later"))
+        }
+        val peer = phone()
+        peer.sync()
+        peer.walks.insert(walk("newest"))
+        peer.sync()
+        val latest = files.records.toMap()
+        restored.rejectIncompleteListing(emptyMap())
+        restored.rejectIncompleteListing(original)
+        files.records.clear()
+        files.records.putAll(latest)
+        repeat(2) { restored.sync(connection) }
+        assertThat(restored.read()).isEqualTo(peer.read())
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    private suspend fun Phone.rejectIncompleteListing(listing: Map<DriveFile, ByteArray>) {
+        val localCopy = checkNotNull(read())
+        val revision = db.portable.hikeRevisionDao().get("hill")
+        files.records.clear()
+        files.records.putAll(listing)
+        repeat(2) {
+            expectSyncRetry()
+            assertThat(files.records).isEqualTo(listing)
+            assertThat(read()).isEqualTo(localCopy)
+            assertThat(db.portable.hikeRevisionDao().get("hill")).isEqualTo(revision)
+        }
+    }
+
+    @Test
+    fun aFirstSendThatFailedBeforeCreationCanRetryAfterPortableRecovery() = runTest {
+        val source = phone()
+        source.seed()
+        files.beforeCreate = { throw IOException("Offline") }
+        source.expectRetry()
+        files.beforeCreate = {}
+        val attempt = source.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+        seedLibraryThenDamage(portable) { it.driveCheckpointDao().save(attempt) }
+        fileIo.documents[BACKUP_URI] = backup(trail to null)
+        assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val restored = Phone(StandardTestDispatcher(testScheduler), codec, openLibrary())
+        repeat(2) { restored.sync(connection) }
+        assertThat(remote().hike).isEqualTo(restored.read())
         assertThat(files.uploads).isEqualTo(1)
     }
 
@@ -410,6 +493,7 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
     private suspend fun TestScope.recoverAfterDriveChange(
         damaged: File = portable,
         loseReply: Boolean = false,
+        beforeDamage: suspend Phone.() -> Unit = {},
         change: suspend Phone.() -> Unit
     ): Phone {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -425,6 +509,7 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         } else {
             original.sync(connection)
         }
+        original.beforeDamage()
         val before = checkNotNull(original.db.portable.hikeRevisionDao().get("hill"))
         val receipt = checkNotNull(before.appliedRevision)
         val checkpoints = original.db.local.driveCheckpointDao()
@@ -444,7 +529,7 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
         assertThat(revision.appliedRevision).isEqualTo(if (damaged == portable) marker else "$marker\n$receipt")
         val saved = restored.db.local.driveCheckpointDao()
         val retained = saved.forAccount(files.account.id)
-        if (damaged == portable && before.deleted) {
+        if (damaged == portable) {
             assertThat(retained).containsExactly(previous.copy(revision = "", fileId = ""))
             assertThat(saved.forAccount("other")).containsExactly(pending.copy(revision = "", fileId = ""))
         } else {

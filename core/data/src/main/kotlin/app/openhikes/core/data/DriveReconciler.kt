@@ -12,6 +12,7 @@ import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
 import app.openhikes.core.common.sync.driveContentDigest
+import app.openhikes.core.common.sync.succeeds
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.dao.HikeRevisionDao
 import app.openhikes.core.database.entity.DriveCheckpointEntity
@@ -161,7 +162,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val history = Receipts(before.revision?.appliedRevision, connection, entry, live = before.hike != null)
             val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
-            val there = readVersions(entry, known, history.agreed.takeIf { recovering })
+            val there = readVersions(entry, known, history.accountReceipt.takeIf { recovering })
             val here = if (recovering) {
                 convert { before.recover(history, there.values, entry.saved != null) }
             } else {
@@ -216,7 +217,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val state = when {
                 retained != null -> "retained-$retained"
                 record.hike == null -> "deleted"
-                else -> record.version.liveState()
+                else -> record.version.liveState(owner)
             }
             return "$token:$owner:$state:${record.version.fingerprint()}"
         }
@@ -407,7 +408,7 @@ internal class RoomDriveReconciler @Inject constructor(
         private val awaitingVerification = agreed == null && (marker != null || provisionalDeletion != null)
         val possiblyEvicted = previous == null && entries.count { it != marker } >= MAX_RECEIPTS
 
-        private val accountReceipt = entries.firstOrNull { it.matches }
+        val accountReceipt = entries.firstOrNull { it.matches }
 
         // The pass index only selects work. An import can finish while another hike
         // is syncing, so decide from the same snapshot that supplied these receipts.
@@ -420,7 +421,7 @@ internal class RoomDriveReconciler @Inject constructor(
             // An unconfirmed restore checkpoint only identifies our attempt. Recheck
             // the deletion or find the attempted version on Drive before continuing.
             val restoring = agreed?.deleted == true && before.hike != null
-            val unverified = agreed == null && !possiblyEvicted
+            val unverified = agreed == null && (!possiblyEvicted || entry.saved.revision.isEmpty())
             val retry = agreed?.retryBase != null || restoring
             retry || awaitingVerification || unverified
         }
@@ -452,25 +453,28 @@ internal class RoomDriveReconciler @Inject constructor(
             else -> entry?.let(::legacyRestoreBase)
         }
 
-        private fun savedDeletion(remote: Collection<DriveHike>): DriveVersion? = try {
-            checkpoint?.let { DriveVersion.decode(it.versionJson) }?.takeIf { it.parts.isEmpty() }
+        private fun savedVersion(remote: Collection<DriveHike>): DriveVersion? = try {
+            checkpoint?.let { DriveVersion.decode(it.versionJson) }
         } catch (_: IllegalArgumentException) {
             // Recovery preserves unreadable checkpoints until a verified pull.
             if (remote.isEmpty()) throw DriveHikeBusy()
             null
         }
 
-        // A deletion predating recovery can rule out a stale pull without authorizing
-        // a restore. An unsent local deletion still needs its live agreement to retry.
-        private fun verifyDeletion(remote: Collection<DriveHike>) {
+        // Old content can match a stale listing exactly. Require a validated file that
+        // covers the last known version before comparing content or minting a writer.
+        private fun verifyWitness(remote: Collection<DriveHike>) {
+            accountReceipt?.verifyLive(remote)
             if (agreed != null && !agreed.deleted && agreed.retryBase == null) return
-            val saved = savedDeletion(remote)
+            val saved = savedVersion(remote)
             val witness = accountReceipt?.proposedDeletion
                 ?: accountReceipt?.retryBase
                 ?: accountReceipt?.deletionFingerprint
-                ?: saved?.fingerprint()
-                ?: return
-            if (remote.none { it.version.coversDeletion(witness, saved) }) throw DriveHikeBusy()
+            if (witness != null) {
+                if (remote.none { it.version.coversDeletion(witness, saved) }) throw DriveHikeBusy()
+            } else if (saved != null && remote.none { it.version.covers(saved) }) {
+                throw DriveHikeBusy()
+            }
         }
 
         // Tombstones retire their entire clock implicitly. A later restore by a fresh
@@ -486,7 +490,7 @@ internal class RoomDriveReconciler @Inject constructor(
         private fun retainedBase(remote: Collection<DriveHike>, live: DriveVersion): DriveVersion {
             val witness = checkNotNull(agreed?.deletionFingerprint)
             val deletions = remote.filter { it.hike == null }
-            val saved = savedDeletion(remote)
+            val saved = savedVersion(remote)?.takeIf { it.parts.isEmpty() }
             val base = when {
                 deletions.isNotEmpty() -> deletions.singleOrNull()?.version
                 saved != null && saved.fingerprint() == witness && live.covers(saved) -> saved
@@ -508,7 +512,7 @@ internal class RoomDriveReconciler @Inject constructor(
             return when {
                 agreed?.observedRestore == true -> null
                 restoreBase == null || (unchanged && agreed?.retained == true) -> {
-                    verifyDeletion(remote)
+                    verifyWitness(remote)
                     null
                 }
                 deletion != null && deletion.hike == null && deletion.version.fingerprint() == restoreBase ->
@@ -600,7 +604,7 @@ internal class RoomDriveReconciler @Inject constructor(
         fun confirmedPending(): String? {
             val base = ancestor
             if (state != "pending" || base == null || base.parts.isEmpty()) return null
-            return "$token:${fields[1]}:${base.liveState()}:$expected"
+            return "$token:${fields[1]}:${base.liveState(fields[1])}:$expected"
         }
 
         fun withAttempt(version: DriveVersion): String? {
@@ -680,12 +684,27 @@ internal class RoomDriveReconciler @Inject constructor(
             return edit.copy(version = edit.version.copy(parts = parts))
         }
 
+        fun verifyLive(remote: Collection<DriveHike>) {
+            if (deleted || state == "pending" || proposedDeletion != null) return
+            if (ancestor != null) return
+            // A digest-only receipt from an older build needs the exact file or a
+            // validated branch. A newer receipt can also prove a strict successor.
+            val encoded = state.substringAfter('|', "")
+            if (encoded.isEmpty()) throw DriveHikeBusy()
+            val clock = encoded.split(',').associate {
+                val tick = it.substringAfter('=').toLong()
+                require(tick > 0)
+                it.substringBefore('=') to tick
+            }
+            if (remote.none { it.version.receiptClock(fields[1]).succeeds(clock) }) throw DriveHikeBusy()
+        }
+
         fun matchesContent(hike: ArchivedHike?): Boolean {
             val digest = hike?.driveContentDigest() ?: return false
             // Only a validated file or branch proves the attempt landed. If nothing
             // changed since then, let its successors (including deletions) resolve it
             // instead of publishing the same edit again from the older agreement.
-            return digest == state.substringAfter('-') || digest == attempted?.contentDigest()
+            return digest == state.substringAfter('-').substringBefore('|') || digest == attempted?.contentDigest()
         }
 
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
@@ -723,7 +742,13 @@ private fun ArchivedHike.includes(local: ArchivedHike): Boolean {
         walks.toHashSet().containsAll(local.walks)
 }
 
-private fun DriveVersion.liveState() = "live2-${contentDigest()}"
+// Keep the bounded vector comparable without copying writer identifiers to portable storage.
+private fun DriveVersion.receiptClock(owner: String) = clock.mapKeys { (writer, _) -> "$owner:$writer".digest() }
+
+private fun DriveVersion.liveState(owner: String): String {
+    val counters = receiptClock(owner).entries.joinToString(",") { (writer, tick) -> "$writer=$tick" }
+    return "live2-${contentDigest()}|$counters"
+}
 
 private fun DriveConnection.fingerprint(token: String) = "$token:${account.id}".digest()
 

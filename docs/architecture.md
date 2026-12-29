@@ -259,9 +259,14 @@ in Settings → Backup.
     the upload to retry. A conflicting successor without the base is deferred.
     A receipt records the last agreed revision token, an account
     fingerprint scoped to that token, a deletion flag and separate digests of
-    the visible content and the canonical joined version. Reconnecting the same
-    account can replace its writer ID without losing that evidence. A reverted
-    edit can change the SQLite token while leaving the content unchanged.
+    the visible content and the canonical joined version. A live receipt also
+    keeps the version’s bounded counters, with each writer ID hashed against
+    that receipt’s account fingerprint. This lets a phone that lost its local
+    database verify a strict successor after the original file was retired.
+    Older receipts without counters need the matching file or a validated
+    branch. Reconnecting the same account can replace its writer ID without
+    losing that evidence. A reverted edit can change the SQLite token while
+    leaving the content unchanged.
     During an update the same receipt also holds the attempted local version’s
     digest. After checkpoint loss an offline edit still forks from the agreement.
     A later local deletion can retire the attempted write if Drive still lists
@@ -272,17 +277,21 @@ in Settings → Backup.
     any earlier proposal while retaining the live agreement and attempted
     edit. This survives loss of both the reply and the local database.
     Only a matching deletion read from Drive can confirm the proposal.
-    If recovery replaces the portable database, the staged local copy drops
-    live checkpoints and clears pending pulls. It keeps deletion evidence from
-    both tables per account, including uploads without a reply, and strips
-    the old revision token and file ID. This can prevent a first upload when
-    a listing omits a deletion but cannot authorize a restore.
-    The backup has no sync history. The
-    importer marks each newly recovered hike with its revision token, even
-    when only the local database failed and the portable library still has
-    receipts for a deletion. Only a receipt written after that marker can
-    establish a base for edits to a recovered hike on its account. If the
-    hiker deletes the recovered copy and deliberately restores it again,
+    If recovery replaces the portable database, the staged local copy keeps
+    each account’s last known version, including a prepared pull, and clears
+    the pending table. Stripping the revision token and file ID forces sync to
+    read and verify Drive’s files. A first live send with no reply and only
+    the initial tick can retry on an empty listing. A later attempted write
+    or a deletion may already have landed and still requires verification.
+    The backup has no sync history. The importer marks each newly recovered
+    hike with its revision token, even when only the local database failed
+    and the portable library still has receipts. A live checkpoint or receipt
+    from before recovery requires the known version or a causal successor.
+    Until then an empty listing or an older file, even one that exactly
+    matches the backup, leaves both copies untouched. Only a receipt written
+    after the recovery marker can establish a base for edits to a recovered
+    hike on its account. If the hiker deletes the recovered copy and
+    deliberately restores it again,
     an earlier deletion receipt can authorize that restore only when the exact
     deletion that account saw is the sole head after discarding superseded
     files. The provisional receipt keeps that deletion’s digest alongside

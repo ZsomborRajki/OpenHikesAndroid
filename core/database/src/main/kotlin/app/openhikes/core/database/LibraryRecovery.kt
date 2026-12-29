@@ -3,6 +3,7 @@ package app.openhikes.core.database
 import androidx.room.withTransaction
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.common.sync.DriveVersion
+import app.openhikes.core.common.sync.HikePart
 import app.openhikes.core.database.dao.DriveCheckpointDao
 import app.openhikes.core.database.entity.DriveCheckpointEntity
 import java.io.Closeable
@@ -46,17 +47,17 @@ class LibraryRecovery internal constructor(
         // Trail Maker drawings and recent stops stand on their own. Hike state was tied to the
         // damaged trail lines and must be rebuilt from the restored ones.
         local.hikeLocalStateDao().clearForRecovery()
-        local.driveCheckpointDao().retainDeletionWitnesses()
+        local.driveCheckpointDao().retainSyncWitnesses()
         // Retain links for later edits and deletions. A historical backup cannot settle a write
         // or removal owed for the old library, so recovery itself sends nothing to Health Connect.
         local.healthConnectExportDao().clearOwedForRecovery()
     }
 
-    // A missing listing must not turn a deleted hike into a first upload. Drop both
+    // A missing listing must not turn a historical copy into a first upload. Drop both
     // identifiers so neither the immutable-file shortcut nor a legacy restore can
     // use an old checkpoint as proof of agreement with the replacement library.
-    private suspend fun DriveCheckpointDao.retainDeletionWitnesses() {
-        suspend fun retain(checkpoint: DriveCheckpointEntity) {
+    private suspend fun DriveCheckpointDao.retainSyncWitnesses() {
+        suspend fun retain(checkpoint: DriveCheckpointEntity, pull: Boolean = false) {
             val version = try {
                 DriveVersion.decode(checkpoint.versionJson)
             } catch (_: IllegalArgumentException) {
@@ -64,7 +65,16 @@ class LibraryRecovery internal constructor(
                 // original bytes as a barrier to first upload until a verified pull.
                 null
             }
-            if (version == null || version.parts.isEmpty()) {
+            // A prepared pull is newer, but an unreadable one cannot replace usable evidence.
+            if (pull && version == null && forAccount(checkpoint.accountId).any { it.hikeId == checkpoint.hikeId }) {
+                return
+            }
+            // An initial send can fail before creating any file. Nothing preceded it.
+            // A witness already stripped by a previous recovery has no revision either.
+            val provisional = checkpoint.fileId.isEmpty() && checkpoint.revision.isNotEmpty()
+            val firstWrite = version?.clock?.values?.singleOrNull() == 1L &&
+                version.parts.size == HikePart.entries.size
+            if (pull || !provisional || !firstWrite) {
                 save(checkpoint.copy(revision = "", fileId = ""))
             }
         }
@@ -74,7 +84,7 @@ class LibraryRecovery internal constructor(
             clearForRecovery(account)
             for (checkpoint in previous) retain(checkpoint)
         }
-        for ((checkpoint) in pending()) retain(checkpoint)
+        for ((checkpoint) in pending()) retain(checkpoint, pull = true)
         clearPendingForRecovery()
     }
 

@@ -219,7 +219,7 @@ data class DriveVersion(
     }
 }
 
-internal fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
+fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
     this != other && other.all { (writer, tick) -> (this[writer] ?: 0L) >= tick }
 
 /** Each surviving concurrent write matters, even when two phones chose the same value. */
