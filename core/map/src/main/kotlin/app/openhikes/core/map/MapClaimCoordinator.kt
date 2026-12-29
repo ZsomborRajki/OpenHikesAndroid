@@ -179,15 +179,15 @@ class MapClaimCoordinator @Inject constructor() {
      * An existing owner, even under an overlay or with a missing row, needs only the stack
      * update. Its identity keeps recomputeLocked from publishing a second visit.
      */
-    fun openTrail(activeKeysInOrder: List<Any>, loading: MapClaim, fromNotification: Boolean) {
+    fun openTrail(activeKeysInOrder: List<Any>, loading: MapClaim) {
         synchronized(lock) {
             val selection = requireNotNull(loading.trailFollow)
             val retained = claimsByRoute[loading.routeKey]?.trailFollow
             if (retained == null) {
                 claimsByRoute[loading.routeKey] = loading
-            } else if (fromNotification && retained !== foregroundTrail) {
-                // A service reply can be pending. Queue the explicit visit before the retained
-                // profile, which until Resume still looks like a background refresh.
+            } else if (retained !== foregroundTrail) {
+                // Queue the visit before the retained profile. If the service or first checkpoint
+                // replies after Stop, the profile alone looks like a hidden refresh.
                 foregroundTrail = selection
                 selection.publishIfPresent()
             }

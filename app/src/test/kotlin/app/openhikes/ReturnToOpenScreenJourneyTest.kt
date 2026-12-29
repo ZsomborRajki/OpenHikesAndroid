@@ -271,7 +271,7 @@ class ReturnToOpenScreenJourneyTest {
         openDuringRefresh(Detail.UNDER_MAP_MODES, duringStart = false)
 
     @Test
-    fun backFromThePublishedNearTrailDetailBeforeTheServiceRepliesCancelsTheArrival() =
+    fun backToARetainedTrailThenLeavingBeforeTheServiceRepliesCancelsTheArrival() =
         openDuringRefresh(Detail.PUBLISHED, duringStart = true)
 
     private enum class Detail { NEW, COVERED, TOP, UNDER_MAP_MODES, PUBLISHED }
@@ -328,12 +328,14 @@ class ReturnToOpenScreenJourneyTest {
             scenario.moveToState(Lifecycle.State.CREATED)
             fun tap() {
                 val requests = OpenHikeRequests(walks, claims)
-                requests.request(meadow, checkNotNull(walks.sessionState.value.arrivingTrail).arrivalId)
                 requests.onStart()
+                requests.request(meadow, checkNotNull(walks.sessionState.value.arrivingTrail).arrivalId)
                 requests.onResume()
                 checkNotNull(requests.pending).land(shell) {}
                 if (detail == Detail.PUBLISHED) {
                     check(shell.navigator.pop())
+                    requests.onStop(recreating = false)
+                    walks.onAppBackgrounded()
                     return
                 }
                 claims.refreshTrail(old)

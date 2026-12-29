@@ -316,6 +316,31 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     }
 
     @Test
+    fun returningToALoadedTrailThenLeavingBeforeTheFirstCheckpointPreventsTheWalk() = runTest {
+        val (controller, tracker) = armedWithOtherDetail()
+        val retained = checkNotNull(controller.openedTrail.value).hike
+        controller.attachForegroundHike(hike, profile)
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val gate = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = gate
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+
+        controller.onAppForegrounded()
+        controller.selectForegroundHike(retained.id)
+        controller.attachForegroundHike(retained, RouteProfile.from(retained.route))
+        controller.onAppBackgrounded()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(retained)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+        assertThat(serviceBridge.isRunning).isFalse()
+    }
+
+    @Test
     fun aRearmedArrivalUsesTheNewLineBeforeItsEditCallback() = runTest {
         // Reusing the service must retain this non-null generation through the first checkpoint.
         hikeRepository.restoreHike(hike)

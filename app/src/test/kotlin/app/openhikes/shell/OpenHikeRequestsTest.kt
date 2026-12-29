@@ -83,21 +83,21 @@ class OpenHikeRequestsTest {
         tap()
         claims.refreshTrail(retained)
         shell.navigator.pop()
-        assertThat(events).containsExactly("a", "foreground", "attach b").inOrder()
+        assertThat(events).containsExactly("a", "foreground", "b", "attach b").inOrder()
     }
 
     @Test
     fun returningFromThePublishedTrailRestoresRidgeWithoutReselectingTheArrival() {
         tapPublishedTrail(present = true)
         shell.navigator.returnTo(HikeDetailRoute(b))
-        assertThat(events).containsExactly("foreground", "attach b").inOrder()
+        assertThat(events).containsExactly("foreground", "b", "attach b").inOrder()
     }
 
     @Test
     fun removingTheMissingTrailRestoresRidgeWithoutReselectingTheArrival() {
         tapPublishedTrail(present = false)
         shell.navigator.removeRoutesForHike(a)
-        assertThat(events).containsExactly("foreground", "attach b").inOrder()
+        assertThat(events).containsExactly("foreground", "b", "attach b").inOrder()
     }
 
     private fun tapPublishedTrail(present: Boolean) {
@@ -147,7 +147,29 @@ class OpenHikeRequestsTest {
         tap(next)
         previous()
         shell.navigator.pop()
-        assertThat(events).containsExactly("foreground", "attach b").inOrder()
+        assertThat(events).containsExactly("foreground", "b", "attach b").inOrder()
+    }
+
+    @Test
+    fun choosingAnotherTrailFromHomeReachesTheArrivalBeforeTheNewDetailLoads() {
+        shell.navigator.pop()
+        tap()
+        shell.navigator.pop()
+        assertThat(claims.activeClaim.value).isNull()
+        shell.navigator.navigate(HikeDetailRoute(b))
+        assertThat(events).containsExactly("a", "foreground", "release a", "b").inOrder()
+    }
+
+    @Test
+    fun reopeningTheSameTrailFromHomeSelectsItOnceAndIgnoresALaterArrival() {
+        shell.navigator.pop()
+        tap()
+        shell.navigator.pop()
+        shell.navigator.navigate(HikeDetailRoute(a))
+        fake.setSession(TrailWalkSessionState(arrivingTrail = arrival.copy(arrivalId = "next")))
+        shell.navigator.navigate(HikeDetailRoute(b))
+        assertThat(events).containsExactly("a", "foreground", "release a", "a").inOrder()
+        assertThat(shell.navigator.onStackChanged).isNull()
     }
 
     @Test

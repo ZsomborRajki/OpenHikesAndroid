@@ -61,11 +61,13 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
     }
 
     private fun select(shell: ShellNavControllers, request: OpenHikeRequest) {
-        var route = HikeDetailRoute(request.hikeId)
-        selectTrail(shell, route, fromNotification = true)
+        val opened = HikeDetailRoute(request.hikeId)
+        selectTrail(shell, opened)
         // Back can beat both the next frame and the service reply even if the detail already
         // published its trail. Follow changes synchronously for this arrival alone.
         shell.navigator.onStackChanged = object : () -> Unit {
+            private var route: HikeDetailRoute? = opened
+
             override fun invoke() {
                 if (shell.navigator.onStackChanged !== this) return
                 if (!opensArrival(request)) {
@@ -73,18 +75,16 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
                     return
                 }
                 val next = shell.backStack.lastOrNull { it is HikeDetailRoute } as? HikeDetailRoute
-                if (next == null) {
-                    shell.navigator.onStackChanged = null
-                    claims.syncBackStack(shell.backStack.toList())
-                } else if (next != route) {
+                if (next != route) {
                     route = next
-                    selectTrail(shell, next, fromNotification = false)
+                    // Home releases the detail, but a new choice there can still beat the reply.
+                    if (next == null) claims.syncBackStack(shell.backStack.toList()) else selectTrail(shell, next)
                 }
             }
         }
     }
 
-    private fun selectTrail(shell: ShellNavControllers, route: HikeDetailRoute, fromNotification: Boolean) {
+    private fun selectTrail(shell: ShellNavControllers, route: HikeDetailRoute) {
         val hikeId = route.hikeId
         val loading = TrailFollowClaim(
             publishIfPresent = {
@@ -95,8 +95,7 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
         )
         claims.openTrail(
             shell.backStack.toList(),
-            MapClaim(route, shell.backStack.lastIndexOf(route), selectedHikeId = hikeId, trailFollow = loading),
-            fromNotification = fromNotification
+            MapClaim(route, shell.backStack.lastIndexOf(route), selectedHikeId = hikeId, trailFollow = loading)
         )
     }
 
