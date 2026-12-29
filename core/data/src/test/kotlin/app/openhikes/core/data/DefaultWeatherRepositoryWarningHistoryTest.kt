@@ -293,7 +293,7 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
             south = advisory("south-$index", replacing = south.id)
             checkAgain(repo, north, south)
         }
-        val expected = listOf(north.id) + (1 until limit).map { "south-$it" }
+        val expected = listOf(tapped.id, north.id) + (2 until limit).map { "south-$it" }
         val history = checkNotNull(store.storedWarning).history
         assertThat(history.map { it.id }).containsExactlyElementsIn(expected).inOrder()
         repo.updateAlertSession(WeatherAlertSession.Recording)
@@ -358,7 +358,7 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
     }
 
     @Test
-    fun onlyTheLatestRevisionsOfAnOpenedWarningAreKept() = runTest {
+    fun theOpenedIdAndItsLatestRevisionsAreKept() = runTest {
         val repo = repository(backgroundScope)
         warnOf(tapped.alert)
         walkUnder(repo)
@@ -372,7 +372,8 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
             previous = next.id
         }
         val history = checkNotNull(store.storedWarning).history
-        assertThat(history.map { it.id }).containsExactlyElementsIn((1..limit).map { "update-$it" }).inOrder()
+        val expected = listOf(tapped.id) + (2..limit).map { "update-$it" }
+        assertThat(history.map { it.id }).containsExactlyElementsIn(expected).inOrder()
         assertThat(notifier.postedAlerts).hasSize(1)
     }
 

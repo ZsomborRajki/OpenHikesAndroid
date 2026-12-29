@@ -65,6 +65,11 @@ internal class WarningNotifications(
         // A saved tap can outlive both its original end and the forecast that extended it.
         val last = posted?.standingAt(clock.nowEpochMillis())
         val matching = last?.forTap(warning)
+        // A newer check can withdraw the opened branch before the end printed on the tap.
+        if (matching == null && last?.hasSuperseded(warning) == true) {
+            keep(last)
+            return null
+        }
         val current = matching?.takeIf { it.origin.checkedAtEpochMillis >= warning.origin.checkedAtEpochMillis }
             ?: warning
         // An old tap on a branch must not undo a later downgrade.
@@ -75,7 +80,7 @@ internal class WarningNotifications(
         if (last?.isRead == true) {
             keep(last)
         } else if (last == null || matching != null) {
-            keep(standing?.let { last?.copy(warning = it, isRead = true) ?: PostedWeatherWarning(it, isRead = true) })
+            keep(standing?.let { it.openedFrom(warning) })
         }
         return standing
     }
@@ -108,7 +113,7 @@ internal class WarningNotifications(
             follow(current)
         } else {
             // Only a pending upgrade remains. A previously saved sibling is no longer listed.
-            keep(last.copy(survivor = null))
+            keep(last.copy(survivor = null, openedBranch = emptyList()))
         }
     }
 
@@ -137,18 +142,8 @@ internal class WarningNotifications(
             if (interrupts) standing.add(part)
         }
         if (standing.isEmpty()) return false
-        val current = last.warning.updatedBy(standing, checkNotNull(reading.effectiveAlertOrigin).checkedAtEpochMillis)
-        val survivor = standing.map { current.copy(alert = it) }
-            .maxBy { it.endEpochMillis }
-            .takeIf { it.endEpochMillis > current.endEpochMillis }
-            ?.alert
-        // Evicting the standing issue would restore it *after* a newer branch, reversing a merge.
-        val excess = history.size - WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
-        if (excess > 0) {
-            history.keys.filterNot { it == current.id || it == survivor?.id }.take(excess).forEach(history::remove)
-        }
-        val links = parents.filterKeys { it in history }.mapValues { it.value.intersect(history.keys) }
-        keep(PostedWeatherWarning(current, isRead = true, history.values.toList(), survivor, links))
+        val checkedAt = checkNotNull(reading.effectiveAlertOrigin).checkedAtEpochMillis
+        keep(last.following(standing, checkedAt, history, parents))
         return true
     }
 
@@ -219,4 +214,10 @@ internal class WarningNotifications(
         posted = next
         pendingSaves.trySend(next)
     }
+}
+
+private fun OpenedWeatherWarning.openedFrom(tap: OpenedWeatherWarning): PostedWeatherWarning {
+    val grades = if (id == tap.id) listOf(grade) else listOf(tap.grade, grade)
+    val links = if (id == tap.id) emptyMap() else mapOf(id to setOf(tap.id))
+    return PostedWeatherWarning(this, isRead = true, history = grades, parents = links)
 }
