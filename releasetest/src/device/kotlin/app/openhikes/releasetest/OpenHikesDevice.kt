@@ -222,7 +222,15 @@ class OpenHikesDevice(
     /** Raises the home sheet from its peek when it rests there, and waits until My Hikes lists [title]. */
     fun awaitHikeInMyHikes(title: String) {
         awaitTag(AppTestTags.HIKE_LIBRARY_TITLE)
-        if (!device.hasObject(By.res(AppTestTags.HIKE_LIST))) tapTag(AppTestTags.SHEET_DRAG_HANDLE)
+        // The title can return before the rows load. Tapping the handle at half height would
+        // expand the sheet and cover Record when we come back from the hike.
+        if (!device.hasObject(By.res(AppTestTags.HIKE_LIST)) && !device.hasObject(By.res(AppTestTags.MAP_SIDE_PANEL))) {
+            val settled = awaitTag(AppTestTags.SHEET_DRAG_HANDLE)
+                .waitForStable(STEP_TIMEOUT_MILLIS, requireStableScreenshot = false)
+            check(!settled.isTimeout) { "The home sheet did not settle$failureNotes" }
+            val handle = awaitTag(AppTestTags.SHEET_DRAG_HANDLE)
+            if (handle.visibleCenter.y > device.displayHeight * PEEK_HANDLE_FRACTION) handle.click()
+        }
         awaitTag(AppTestTags.HIKE_LIST)
         awaitObject(By.text(title))
     }
@@ -324,6 +332,9 @@ class OpenHikesDevice(
         // A served tile covers the whole band with land; a quarter leaves the same room as above.
         const val HOME_MIN_LAND_SHARE = 0.25f
         const val PERCENT = 100
+
+        // Only the peek puts the settled handle in the bottom quarter of the managed phones.
+        const val PEEK_HANDLE_FRACTION = 0.75f
 
         // From the peek to the top of a phone in well under a second, an unhurried drag.
         const val SHEET_DRAG_PIXELS_PER_SECOND = 3_000
