@@ -57,7 +57,14 @@ class LibraryRecovery internal constructor(
     // use an old checkpoint as proof of agreement with the replacement library.
     private suspend fun DriveCheckpointDao.retainDeletionWitnesses() {
         suspend fun retain(checkpoint: DriveCheckpointEntity) {
-            if (DriveVersion.decode(checkpoint.versionJson).parts.isEmpty()) {
+            val version = try {
+                DriveVersion.decode(checkpoint.versionJson)
+            } catch (_: IllegalArgumentException) {
+                // SQLite can be healthy even when one version is unreadable. Keep the
+                // original bytes as a barrier to first upload until a verified pull.
+                null
+            }
+            if (version == null || version.parts.isEmpty()) {
                 save(checkpoint.copy(revision = "", fileId = ""))
             }
         }

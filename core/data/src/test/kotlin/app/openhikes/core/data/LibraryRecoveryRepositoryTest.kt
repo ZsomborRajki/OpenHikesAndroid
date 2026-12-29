@@ -292,6 +292,42 @@ internal class LibraryRecoveryRepositoryTest : RoomDriveFixture() {
     }
 
     @Test
+    fun unreadableCheckpointsSurvivePortableRecoveryUntilDriveConfirmsTheCopy() = runTest {
+        val source = phone()
+        source.seed()
+        source.sync()
+        val valid = source.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+        val inactive = valid.copy(accountId = "inactive", versionJson = "{")
+        val pending = valid.copy(versionJson = """{"unknown":1}""")
+        seedLibraryThenDamage(portable) { database ->
+            val checkpoints = database.driveCheckpointDao()
+            checkpoints.save(inactive)
+            checkpoints.save(valid)
+            checkpoints.prepare(PendingDriveCheckpoint(pending))
+        }
+        fileIo.documents[BACKUP_URI] = backup(trail to null)
+        assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val restored = Phone(StandardTestDispatcher(testScheduler), codec, openLibrary())
+        val saved = restored.db.local.driveCheckpointDao()
+        assertThat(saved.pending()).isEmpty()
+        assertThat(saved.forAccount("inactive")).containsExactly(inactive.copy(revision = "", fileId = ""))
+        assertThat(saved.forAccount(files.account.id)).containsExactly(pending.copy(revision = "", fileId = ""))
+
+        val listing = files.records.toMap()
+        files.records.clear()
+        repeat(2) { restored.expectSyncRetry() }
+        assertThat(files.records).isEmpty()
+        files.records.putAll(listing)
+        restored.sync(connection)
+        val repaired = saved.forAccount(files.account.id).single()
+        assertThat(repaired.revision).isNotEmpty()
+        assertThat(repaired).isEqualTo(valid.copy(revision = repaired.revision))
+        restored.sync(connection)
+        assertThat(files.reads).containsExactly(listing.keys.single())
+        assertThat(files.uploads).isEqualTo(1)
+    }
+
+    @Test
     fun portableRecoveryCannotPublishOverADeletionMissingFromTheListing() = runTest {
         verifyMissingDeletion(loseReply = false)
     }
