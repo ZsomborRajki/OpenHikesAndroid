@@ -257,7 +257,7 @@ internal class RoomDriveReconciler @Inject constructor(
                 // Without the older version, a fork would restamp every field and place.
                 // Keep both copies when a previous agreement proves this is an edit.
                 history.ambiguous(remote, hike) -> throw DriveHikeBusy()
-                else -> DriveHike.changed(id, hike, null, fork())
+                else -> DriveHike.changed(id, hike, null, firstWriter(connection.replica, token))
             }
         }
 
@@ -461,6 +461,30 @@ internal class RoomDriveReconciler @Inject constructor(
             null
         }
 
+        // A missing reply can hide a successful create and a peer's subsequent deletion.
+        // Replay only the identical first tick. A different writer would be concurrent
+        // with that deletion. A receipt can identify a plain or revision-based writer.
+        private val replica = connection.replica
+        private val retryFirstUpload = when {
+            !live || entry?.remote?.isEmpty() != true -> false
+            accountReceipt != null && accountReceipt.firstAttempt == null -> false
+            checkpoint == null -> accountReceipt != null
+            else -> checkpoint.fileId.isEmpty() && checkpoint.revision.isNotEmpty()
+        }
+
+        private fun firstUpload(hike: ArchivedHike): DriveHike {
+            val saved = savedVersion(emptyList())
+            val pending = accountReceipt?.firstAttempt
+            val writers = if (saved != null) {
+                listOf(saved.clock.keys.singleOrNull() ?: throw DriveHikeBusy())
+            } else {
+                listOf(replica, firstWriter(replica, checkNotNull(accountReceipt).token))
+            }
+            return writers.asSequence().map { DriveHike.changed(hike.id, hike, null, it) }.firstOrNull {
+                (saved == null || it.version == saved) && (pending == null || it.version.fingerprint() == pending)
+            } ?: throw DriveHikeBusy()
+        }
+
         // Old content can match a stale listing exactly. Require a validated file that
         // covers the last known version before comparing content or minting a writer.
         private fun verifyWitness(remote: Collection<DriveHike>) {
@@ -510,6 +534,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val deletion = remote.singleOrNull()
             val live = remote.singleOrNull { it.hike != null }
             return when {
+                retryFirstUpload -> firstUpload(checkNotNull(local.hike))
                 agreed?.observedRestore == true -> null
                 restoreBase == null || (unchanged && agreed?.retained == true) -> {
                     verifyWitness(remote)
@@ -595,6 +620,7 @@ internal class RoomDriveReconciler @Inject constructor(
         private val extra = fields.last().substringAfter('.', "").ifEmpty { null }
         val deletionFingerprint = expected.takeIf { deleted }
         val retryBase = extra.takeIf { state == "pending" }
+        val firstAttempt = expected.takeIf { state == "pending" && retryBase == null && proposedDeletion == null }
         private val attempt = extra.takeUnless { state == "pending" }
         private var ancestor: DriveVersion? = null
         private var attempted: DriveVersion? = null
@@ -749,6 +775,10 @@ private fun DriveVersion.liveState(owner: String): String {
     val counters = receiptClock(owner).entries.joinToString(",") { (writer, tick) -> "$writer=$tick" }
     return "live2-${contentDigest()}|$counters"
 }
+
+// An already tracked hike needs a fresh writer. Scope the random revision to this
+// replica so its pending receipt can reconstruct the fork without storing a writer ID.
+private fun firstWriter(replica: String, token: String) = "$replica." + "$replica:$token".digest()
 
 private fun DriveConnection.fingerprint(token: String) = "$token:${account.id}".digest()
 

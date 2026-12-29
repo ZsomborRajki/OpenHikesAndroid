@@ -255,8 +255,12 @@ in Settings → Backup.
     Each hike keeps portable receipts for up to eight accounts, newest first.
     Before the first upload, a provisional receipt identifies the attempted
     local version. If the reply and the local database are lost, only a matching
-    validated Drive file establishes that base. An empty listing still allows
-    the upload to retry. A conflicting successor without the base is deferred.
+    validated Drive file establishes that base. On an empty listing, sync can
+    replay the first upload with the current writer only if the resulting
+    version matches the receipt’s digest. For an already tracked hike the
+    first writer’s suffix is a digest of the replica and random revision token,
+    so the receipt needs no writer ID. A changed writer or changed content
+    must wait for verification, as must a conflicting successor without the base.
     A receipt records the last agreed revision token, an account
     fingerprint scoped to that token, a deletion flag and separate digests of
     the visible content and the canonical joined version. A live receipt also
@@ -279,10 +283,12 @@ in Settings → Backup.
     Only a matching deletion read from Drive can confirm the proposal.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears
-    the pending table. Stripping the revision token and file ID forces sync to
-    read and verify Drive’s files. A first live send with no reply and only
-    the initial tick can retry on an empty listing. A later attempted write
-    or a deletion may already have landed and still requires verification.
+    the pending table. Recovery strips the revision token and file ID to force
+    verification, except for an unconfirmed first live send. That checkpoint
+    keeps its token and original writer, with an empty file ID. Even after
+    reconnecting, sync can replay that initial tick on an empty listing if
+    rebuilding the version from the backup reproduces it exactly. A new writer
+    could bring back a hike or place another phone has already deleted.
     The backup has no sync history. The importer marks each newly recovered
     hike with its revision token, even when only the local database failed
     and the portable library still has receipts. A live checkpoint or receipt

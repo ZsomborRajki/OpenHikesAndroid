@@ -53,9 +53,9 @@ class LibraryRecovery internal constructor(
         local.healthConnectExportDao().clearOwedForRecovery()
     }
 
-    // A missing listing must not turn a historical copy into a first upload. Drop both
-    // identifiers so neither the immutable-file shortcut nor a legacy restore can
-    // use an old checkpoint as proof of agreement with the replacement library.
+    // A missing listing must not turn a historical copy into a first upload. Strip
+    // confirmed checkpoints so neither the immutable-file shortcut nor a legacy
+    // restore can mistake them for agreements with the replacement library.
     private suspend fun DriveCheckpointDao.retainSyncWitnesses() {
         suspend fun retain(checkpoint: DriveCheckpointEntity, pull: Boolean = false) {
             val version = try {
@@ -69,14 +69,14 @@ class LibraryRecovery internal constructor(
             if (pull && version == null && forAccount(checkpoint.accountId).any { it.hikeId == checkpoint.hikeId }) {
                 return
             }
-            // An initial send can fail before creating any file. Nothing preceded it.
-            // A witness already stripped by a previous recovery has no revision either.
+            // An initial send can fail on either side of creation. Preserve its exact
+            // writer and the nonempty token distinguishing it from a stripped witness.
+            // Its empty file ID still forces a read when a file appears.
             val provisional = checkpoint.fileId.isEmpty() && checkpoint.revision.isNotEmpty()
             val firstWrite = version?.clock?.values?.singleOrNull() == 1L &&
                 version.parts.size == HikePart.entries.size
-            if (pull || !provisional || !firstWrite) {
-                save(checkpoint.copy(revision = "", fileId = ""))
-            }
+            val retry = !pull && provisional && firstWrite
+            save(if (retry) checkpoint else checkpoint.copy(revision = "", fileId = ""))
         }
 
         for (account in accounts()) {
