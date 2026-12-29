@@ -83,10 +83,7 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
     @Test
     fun aDeliberateRestoreCanRetryWhenItsUploadNeverLandedAndTheCheckpointWasLost() = runTest {
         val witness = recoveringOverDeletion()
-        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
-        files.beforeCreate = { throw IOException("No connection") }
-        witness.expectRetry()
-        files.beforeCreate = {}
+        interruptRestore(witness)
         assertThat(remote().hike).isNull()
         witness.loseCheckpoints()
         repeat(2) { witness.sync() }
@@ -95,12 +92,85 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
     }
 
     @Test
-    fun retryingADeliberateRestoreCannotAdvanceANewerDeletion() = runTest {
+    fun aRestoreAfterUpgradeMustRecheckTheWitnessedDeletionAfterDisconnection() = runTest {
+        val witness = legacyWitness()
+        interruptRestore(witness)
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun aRestoreAfterUpgradeCanRetryWhenOnlyTheOriginalDeletionRemains() = runTest {
+        val witness = legacyWitness()
+        interruptRestore(witness)
+        witness.loseCheckpoints()
+        repeat(2) { witness.sync() }
+        assertThat(remote().hike).isEqualTo(witness.read())
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    @Test
+    fun aDeliberateRetryNeverAdvancesANewerDeletionEvenAfterUpgradeBackfill() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        interruptRestore(witness)
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun aBackfilledDeletionReceiptCannotAuthorizeANewerDeletionBeforeFirstUpload() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun aBackfilledReceiptMustStillMatchTheOnlyDeletionAfterCheckpointLoss() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        witness.loseCheckpoints()
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun aLocalAttemptCheckpointCannotAdvanceANewerDeletionBeforeDriveAcceptsTheRestore() = runTest {
+        val witness = recoveringOverDeletion()
+        interruptRestore(witness)
+        verifyNewerDeletionSurvives(witness)
+    }
+
+    @Test
+    fun anAttemptCheckpointStillNeedsTheDeletionThatAuthorizedTheRestore() = runTest {
+        val witness = recoveringOverDeletion()
+        interruptRestore(witness)
+        val newer = DriveHike.changed("hill", trail, remote().version, "other")
+        val deletion = DriveHike.changed("hill", null, newer.version, "other")
+        files.records.clear()
+        files.records[DriveFile("newer", "hill")] = codec.encode(deletion)
+        repeat(2) { witness.expectRetry() }
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(witness.read()).isNotNull()
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aConfirmedRestoreWithALostReplyStillAllowsAnEditWithTheCheckpointPresent() = runTest {
         val witness = recoveringOverDeletion()
         assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
-        files.beforeCreate = { throw IOException("No connection") }
+        files.afterCreate = { throw IOException("Lost reply") }
         witness.expectRetry()
-        files.beforeCreate = {}
+        files.afterCreate = {}
+        witness.hikes.updateCustomName("hill", "Newer name")
+        repeat(2) { witness.sync() }
+        assertThat(remote().hike?.customName).isEqualTo("Newer name")
+        assertThat(files.uploads).isEqualTo(4)
+    }
+
+    @Test
+    fun retryingADeliberateRestoreCannotAdvanceANewerDeletion() = runTest {
+        val witness = recoveringOverDeletion()
+        interruptRestore(witness)
         witness.loseCheckpoints()
         verifyNewerDeletionSurvives(witness)
     }
@@ -136,6 +206,13 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         assertThat(files.uploads).isEqualTo(2)
         witness.sync()
         assertThat(remote().hike).isEqualTo(witness.read())
+    }
+
+    private suspend fun TestScope.interruptRestore(witness: Phone) {
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        files.beforeCreate = { throw IOException("No connection") }
+        witness.expectRetry()
+        files.beforeCreate = {}
     }
 
     private suspend fun verifyNewerDeletionSurvives(witness: Phone) {

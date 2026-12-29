@@ -278,7 +278,9 @@ in Settings → Backup.
     an earlier deletion receipt can authorize that restore only when every
     listed file is still the exact deletion that account saw. The provisional
     receipt keeps that deletion’s digest alongside the attempted version until
-    Drive answers, so the restore can retry even after losing its checkpoint.
+    Drive answers. The checkpoint alone is no proof that an upload landed.
+    With or without it a retry checks Drive for the attempted version or
+    the exact deletion this account saw, including on upgrade.
     Sync also recognizes a checkpoint left by an earlier recovery when the
     portable history is missing, including
     one for a deletion the phone saw before it ever had the hike.

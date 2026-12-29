@@ -147,7 +147,7 @@ internal class RoomDriveReconciler @Inject constructor(
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
-            val history = Receipts(before.revision?.appliedRevision, connection)
+            val history = Receipts(before.revision?.appliedRevision, connection, entry)
             val recovering = history.requiresRecovery(entry)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
@@ -365,7 +365,7 @@ internal class RoomDriveReconciler @Inject constructor(
      * Each line contains only tokens, digests and state. A single receipt from an older
      * build is already a one-line history. Keep the latest first for [recoverPulls].
      */
-    private class Receipts(value: String?, connection: DriveConnection) {
+    private class Receipts(value: String?, connection: DriveConnection, entry: Entry? = null) {
         private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
         private val marker = entries.firstOrNull { it.value.startsWith(RECOVERED) }
 
@@ -375,31 +375,44 @@ internal class RoomDriveReconciler @Inject constructor(
         private val awaitingVerification = marker != null && agreed == null
         val possiblyEvicted = agreed == null && entries.count { it != marker } >= MAX_RECEIPTS
 
+        private val legacyDeletion = entry?.let(::legacyRestoreBase)
+
         fun requiresRecovery(entry: Entry): Boolean = if (entry.saved == null) {
             entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
         } else {
             // Older recoveries could keep a checkpoint without the matching library.
             // An empty token alone cannot distinguish an ordinary import after
             // a deletion from a replacement library containing an older copy.
-            awaitingVerification || (agreed == null && !possiblyEvicted && !restoresDeletion(entry))
+            // An unconfirmed restore checkpoint only identifies our attempt. Recheck
+            // the deletion or find the attempted version on Drive before continuing.
+            val restoring = agreed?.deleted == true && entry.local?.deleted == false
+            val unverified = agreed == null && !possiblyEvicted && legacyDeletion == null
+            val retry = agreed?.retryBase != null || restoring
+            retry || awaitingVerification || unverified
         }
 
         // An ordinary import may precede the first sync after upgrade. Only the exact
         // deletion this account already saw can stand in for its missing receipt.
-        private fun restoresDeletion(entry: Entry): Boolean {
-            val saved = entry.saved ?: return false
-            return saved.revision.isEmpty() &&
-                entry.remote.singleOrNull()?.id == saved.fileId &&
-                entries.any { it.value.startsWith(RESTORED) } &&
-                DriveVersion.decode(saved.versionJson).parts.isEmpty()
+        private fun legacyRestoreBase(entry: Entry): String? {
+            val saved = entry.saved ?: return null
+            val unverifiedImport = agreed == null && entries.any { it.value.startsWith(RESTORED) }
+            return if (unverifiedImport &&
+                saved.revision.isEmpty() &&
+                entry.remote.singleOrNull()?.id == saved.fileId
+            ) {
+                DriveVersion.decode(saved.versionJson).takeIf { it.parts.isEmpty() }?.fingerprint()
+            } else {
+                null
+            }
         }
 
-        // Before recovery we may have agreed on a deletion. A deliberate restore can
-        // advance it only on that account and only if every file is still that deletion.
+        // A restore can advance only the deletion that this account saw. Retain that
+        // witness through a failed upload, including a restore by an upgrading phone.
         private val restoreBase = when {
-            marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) != true -> null
-            agreed == null -> entries.firstOrNull { it.matches }?.deletionFingerprint
-            else -> agreed.retryBase
+            agreed != null -> agreed.retryBase ?: agreed.deletionFingerprint
+            marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
+                entries.firstOrNull { it.matches }?.deletionFingerprint
+            else -> legacyDeletion
         }
 
         fun restoredDeletion(remote: Collection<DriveHike>): DriveVersion? {
@@ -413,13 +426,14 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion): String? {
-            if (agreed != null && restoreBase == null) {
+            val restoring = restoreBase?.takeIf { version.parts.isNotEmpty() }
+            if (agreed != null && restoring == null) {
                 // A failed tombstone upload must not displace the live write it retired.
                 return agreed.withAttempt(version)
             }
             // Retain both proofs until Drive answers. The upload may land without a
             // reply, or fail before sending and leave only the witnessed deletion.
-            val witness = restoreBase?.let { ".$it" }.orEmpty()
+            val witness = restoring?.let { ".$it" }.orEmpty()
             return "$token:${connection.fingerprint(token)}:pending:${version.fingerprint()}$witness"
         }
 
@@ -481,6 +495,9 @@ internal class RoomDriveReconciler @Inject constructor(
         // Edits still fork from the agreement so competing place notes survive. A
         // deletion also saw the local write, even if Drive never answered its upload.
         fun baseFor(local: LocalDriveHike, remote: Collection<DriveHike>): DriveVersion? {
+            // The old deletion may be listed beside a later one. Only the exact
+            // witness in restoredDeletion may authorize a restore.
+            if (deleted && local.hike != null) return null
             if (attempt == null || local.revision?.deleted != true) return ancestor
             // If the send failed, only the agreement remains. A different live head
             // could hide the missing attempt, so wait rather than undo the deletion.
@@ -497,7 +514,7 @@ internal class RoomDriveReconciler @Inject constructor(
             base.parts[HikePart.WALKS]?.digest != candidate.version.parts[HikePart.WALKS]?.digest
 
         fun verifyRepair(base: DriveVersion, current: String, saved: String) {
-            if (token != current || token != saved || base.fingerprint() != fields.last().substringBefore('.')) {
+            if (token != current || token != saved || base.fingerprint() != expected) {
                 throw DriveHikeBusy()
             }
         }
