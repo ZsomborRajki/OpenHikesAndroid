@@ -271,8 +271,13 @@ in Settings → Backup.
     branch. Reconnecting the same account can replace its writer ID without
     losing that evidence. A reverted edit can change the SQLite token while
     leaving the content unchanged.
-    During an update or a restore the receipt also holds digests of the
-    attempted local version and its content. A listing of the parent alone can
+    Before each live upload the receipt identifies the attempted local version,
+    its content digest and the revision token of that send. An edit after a
+    lost first reply keeps the original version digest and counters separately.
+    If another phone has replaced the latest upload, a single validated strict
+    successor can settle it after checkpoint loss when both the local token
+    and content still match. An identical reimport changes the token.
+    A listing of the parent alone can
     hide a successful upload followed by another phone’s deletion. For the
     same content, sync replays only the exact attempted version or waits for
     verification. Recovery writers derive from the replica and revision token
@@ -302,7 +307,10 @@ in Settings → Backup.
     replay alongside new edits and deletions. Older receipts can verify the
     join from the original hike and listed deletions, leaving live edits for
     the merge. Only a matching deletion or its complete retired clock
-    in a single validated file can confirm a proposal. A deliberate reimport
+    in a single validated file can confirm a proposal. While the hike is absent,
+    another phone’s independent deletion can also settle the local deletion
+    if a single validated record retires the latest attempted live write, or
+    the live agreement when no later send is outstanding. A deliberate reimport
     still requires one matching deletion as the sole head and binds any
     subsequent restore retry to that parent alone.
     If recovery replaces the portable database, the staged local copy keeps
