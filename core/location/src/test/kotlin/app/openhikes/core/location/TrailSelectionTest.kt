@@ -78,13 +78,13 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
 
     @Test
     fun openingNearTrailKeepsTheDeadlineAndDepartureEvidenceWhileTheDetailLoads() = runTest {
-        val (controller, tracker) = createArmedTracker()
+        val (controller, tracker) = armedWithOtherDetail()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         val arrival = checkNotNull(controller.sessionState.value.arrivingTrail)
         val deadline = checkNotNull(giveUpAlarm.scheduledAt)
         walkAlong(300.0)
-        controller.onAppForegrounded()
         controller.selectForegroundHike(hike.id)
+        controller.onAppForegrounded()
         runCurrent()
         assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
         walkAlong(400.0)
@@ -101,8 +101,8 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     @Test
     fun selectingTheSameTrailWhileAndroidStartsItsServiceKeepsTheArrival() = runTest {
         val controller = duringServiceStart {
-            onAppForegrounded()
             selectForegroundHike(hike.id)
+            onAppForegrounded()
         }
         assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
         assertThat(store.stored?.seenAway).isFalse()
@@ -124,8 +124,8 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     @Test
     fun selectingTheSameTrailDuringItsFirstArrivalCheckpointKeepsTheWalk() = runTest {
         val controller = callbackDuringCheckpoint {
-            onAppForegrounded()
             selectForegroundHike(hike.id)
+            onAppForegrounded()
         }
         assertThat(controller.sessionState.value.isWalkActive).isTrue()
         assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
@@ -177,9 +177,7 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
 
     @Test
     fun aHiddenDetailOnlyConflictsWithAnArrivalWhenItReturnsToTheScreen() = runTest {
-        val (controller, tracker) = createArmedTracker()
-        controller.selectForegroundHike(HikeId("other"))
-        controller.onAppBackgrounded()
+        val (controller, tracker) = armedWithOtherDetail()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
         controller.onAppForegrounded()
@@ -341,10 +339,21 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
         assertThat(hikeRepository.openWalk(hike.id)).isNull()
     }
 
+    private suspend fun TestScope.armedWithOtherDetail(): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
+        val (controller, tracker) = createArmedTracker()
+        val other = hike.copy(id = HikeId("other"), autoFollowEnabled = false, route = hike.route.reversed())
+        hikeRepository.replaceHikes(listOf(hike, other))
+        controller.attachForegroundHike(other, RouteProfile.from(other.route))
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(other)
+        assertThat(store.stored?.hikeId).isEqualTo(hike.id)
+        controller.onAppBackgrounded()
+        return controller to tracker
+    }
+
     private suspend fun TestScope.duringServiceStart(
         change: DefaultTrailWalkController.() -> Unit
     ): DefaultTrailWalkController {
-        val (controller, tracker) = createArmedTracker()
+        val (controller, tracker) = armedWithOtherDetail()
         val reply = CompletableDeferred<Unit>()
         serviceBridge.onEnsureStarted = { reply.await() }
         val delivery = async { tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3])) }
@@ -359,7 +368,7 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     private suspend fun TestScope.callbackDuringCheckpoint(
         callback: DefaultTrailWalkController.() -> Unit
     ): DefaultTrailWalkController {
-        val (controller, tracker) = createArmedTracker()
+        val (controller, tracker) = armedWithOtherDetail()
         hikeRepository.commitRoute(hike)
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         val gate = CompletableDeferred<Unit>()

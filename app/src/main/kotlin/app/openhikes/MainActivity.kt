@@ -56,6 +56,7 @@ import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.MapShellViewModel
+import app.openhikes.shell.OpenHikeRequests
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shell.OpenRecordingRequest
 import app.openhikes.shell.OpenWarningRequest
@@ -158,7 +159,7 @@ class MainActivity : ComponentActivity() {
 
     private val recordingTiles = RecordingTileRequests()
     private var openRecordingRequest by mutableStateOf<OpenRecordingRequest?>(null)
-    private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
+    private val hikeRequests by lazy { OpenHikeRequests(trailWalkController) }
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
     private var openSharedHikeRequest by mutableStateOf<Pair<Int, SharedHikeLinkId>?>(null)
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
             handleLaunchNavigationIntent(intent)
         } else {
             darkModeAtLaunch.onScreenRestored()
+            hikeRequests.restoreFrom(savedInstanceState)
             OpenRecordingRequest.restoreTile(savedInstanceState)?.let(::handleTrustedQuickSettingsCommand)
         }
         observeTrustedQuickSettingsCommands()
@@ -204,7 +206,7 @@ class MainActivity : ComponentActivity() {
                     entryProviderInstallers = entryProviderInstallers,
                     launchConfig = effectiveLaunchConfig,
                     openRecordingRequest = openRecordingRequest,
-                    openWalkHikeRequest = openWalkRequest,
+                    openWalkHikeRequest = hikeRequests.pending,
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
@@ -235,13 +237,14 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         weatherWarningRelay.saveTo(outState)
+        hikeRequests.saveTo(outState)
         recordingTiles.saveTo(outState, openRecordingRequest)
     }
 
     override fun onStart() {
         super.onStart()
         locationsKeptOnPhone.onAppForegrounded()
-        trailWalkController.onAppForegrounded()
+        hikeRequests.onStart()
         hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         interruptedHikeNotice.onAppForegrounded()
@@ -256,7 +259,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        hikeRequests.onResume()
+    }
+
     override fun onStop() {
+        hikeRequests.onStop(isChangingConfigurations)
         super.onStop()
         if (!isChangingConfigurations) {
             locationsKeptOnPhone.onAppBackgrounded()
@@ -326,7 +335,10 @@ class MainActivity : ComponentActivity() {
             openRecordingRequest = OpenRecordingRequest()
         }
         if (walkHikeId != null) {
-            requestOpenHike(HikeId(walkHikeId))
+            val arrivalId = targetIntent.getStringExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID)
+            hikeRequests.request(HikeId(walkHikeId), arrivalId)
+        } else {
+            hikeRequests.cancelArrivalRequest()
         }
         destination?.let(::openDestination)
         // A shared hike's link only opens the screen showing it; adding it waits for the hiker's tap.
@@ -406,8 +418,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestOpenHike(hikeId: HikeId) {
-        val nextSeq = (openWalkRequest?.first ?: 0) + 1
-        openWalkRequest = nextSeq to hikeId
+        hikeRequests.request(hikeId)
     }
 
     @EntryPoint

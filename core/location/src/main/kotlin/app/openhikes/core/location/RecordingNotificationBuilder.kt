@@ -240,6 +240,9 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         val launchIntent = context.notificationOpenIntent()
         if (payload.kind == LiveUpdateKind.FOLLOWING && payload.hikeId != null) {
             launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID, payload.hikeId)
+            (payload.actionTarget as? LiveUpdateActionTarget.Arrival)?.let {
+                launchIntent.putExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID, it.arrivalId)
+            }
         } else {
             launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, true)
         }

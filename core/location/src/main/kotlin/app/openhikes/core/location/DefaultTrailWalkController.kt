@@ -600,8 +600,14 @@ internal class DefaultTrailWalkController @Inject constructor(
     // line and departure evidence while the detail opened from Near Trail is loading.
     private fun conflictsWithVisit(hikeId: HikeId, revision: String?, requireProfile: Boolean = false): Boolean {
         val visit = visitHikeId ?: return false
-        val lineConflicts = runtime.foregroundRevision?.let { it != revision } ?: requireProfile
-        return runtime.isAppInForeground && (visit != hikeId || lineConflicts)
+        // The service reply or first checkpoint can hold the lock while Near Trail opens.
+        // Its selection is already queued but cannot replace the previous visit until we return.
+        return when {
+            !runtime.isAppInForeground -> false
+            visit == hikeId -> runtime.foregroundRevision?.let { it != revision } ?: requireProfile
+            requireProfile -> true
+            else -> pendingForegroundChanges.none { it is ForegroundChange.Select && it.hikeId == hikeId }
+        }
     }
 
     private fun endRestoredArrivalLocked(now: Long) {

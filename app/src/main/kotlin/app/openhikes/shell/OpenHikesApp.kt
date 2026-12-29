@@ -183,7 +183,7 @@ fun OpenHikesApp(
     launchConfig: LaunchConfig,
     modifier: Modifier = Modifier,
     openRecordingRequest: OpenRecordingRequest? = null,
-    openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    openWalkHikeRequest: OpenHikeRequest? = null,
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,

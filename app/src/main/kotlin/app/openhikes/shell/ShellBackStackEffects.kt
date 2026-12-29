@@ -33,7 +33,7 @@ import app.openhikes.core.ui.navigation.WeatherDetailRoute
 internal fun HandleExternalNavigationRequests(
     controllers: ShellNavControllers,
     openRecordingRequest: OpenRecordingRequest?,
-    openWalkHikeRequest: Pair<Int, HikeId>?,
+    openWalkHikeRequest: OpenHikeRequest?,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
@@ -48,8 +48,7 @@ internal fun HandleExternalNavigationRequests(
         openRecordingRequest?.land(controllers, onExitSearch)
     }
     LaunchedEffect(openWalkHikeRequest) {
-        val targetHikeId = openWalkHikeRequest?.second ?: return@LaunchedEffect
-        controllers.returnToOrOpen(HikeDetailRoute(targetHikeId), onExitSearch)
+        openWalkHikeRequest?.land(controllers, onExitSearch)
     }
     LaunchedEffect(openSharedHikeRequest) {
         val linkId = openSharedHikeRequest?.second ?: return@LaunchedEffect

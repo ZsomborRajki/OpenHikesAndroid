@@ -239,7 +239,7 @@ internal fun rememberShellNavControllers(
 @Immutable
 internal data class ShellExternalNavRequests(
     val openRecordingRequest: OpenRecordingRequest? = null,
-    val openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    val openWalkHikeRequest: OpenHikeRequest? = null,
     val openWalkConflictRequestCount: Int = 0,
     val openTrailMakerRequestCount: Int = 0,
     val openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
@@ -525,7 +525,7 @@ private fun CoordinateShellNavigation(
     searchQueryState: State<String>,
     shellLayout: ShellLayout,
     openRecordingRequest: OpenRecordingRequest?,
-    openWalkHikeRequest: Pair<Int, HikeId>?,
+    openWalkHikeRequest: OpenHikeRequest?,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
