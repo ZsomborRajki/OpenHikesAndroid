@@ -42,15 +42,14 @@ class OpenHikeRequestsTest {
     private val requests = OpenHikeRequests(walks, claims)
     private val shell = shellControllersOn(MapHomeRoute, HikeDetailRoute(b))
 
-    private fun tap() {
+    private fun tap(target: ArrivingTrail = arrival) {
         requests.onStart()
-        requests.request(a, arrival.arrivalId)
+        requests.request(target.hikeId, target.arrivalId)
         requests.onResume()
         checkNotNull(requests.pending).land(shell) {}
     }
 
-    @Test
-    fun backBeforeTheFirstFrameRestoresThePreviousTrailEvenAfterAnOverlay() {
+    private fun registerRidge(): TrailFollowClaim {
         val retained = TrailFollowClaim(
             publishIfPresent = {
                 events += "attach b"
@@ -59,6 +58,12 @@ class OpenHikeRequestsTest {
             release = { events += "release b" }
         )
         claims.registerClaim(MapClaim(HikeDetailRoute(b), 1, trailFollow = retained))
+        return retained
+    }
+
+    @Test
+    fun backBeforeTheFirstFrameRestoresThePreviousTrailEvenAfterAnOverlay() {
+        val retained = registerRidge()
         events.clear()
         tap()
         shell.navigator.navigate(MapModesRoute)
@@ -68,6 +73,72 @@ class OpenHikeRequestsTest {
         shell.navigator.pop()
         assertThat(events.last()).isEqualTo("attach b")
         assertThat(claims.activeClaim.value?.routeKey).isEqualTo(HikeDetailRoute(b))
+    }
+
+    @Test
+    fun backFromAnAlreadyTopButUnclaimedDetailRestoresThePreviousTrailImmediately() {
+        val retained = registerRidge()
+        shell.navigator.navigate(HikeDetailRoute(a))
+        events.clear()
+        tap()
+        claims.refreshTrail(retained)
+        shell.navigator.pop()
+        assertThat(events).containsExactly("a", "foreground", "attach b").inOrder()
+    }
+
+    @Test
+    fun closingAnOverlayDoesNotReselectTheTrailThatAlreadyPublished() = tapPublishedTrail(present = true)
+
+    @Test
+    fun closingAnOverlayDoesNotReselectTheTrailThatAlreadyReportedAMissingRow() = tapPublishedTrail(present = false)
+
+    private fun tapPublishedTrail(present: Boolean) {
+        shell.navigator.navigate(HikeDetailRoute(a))
+        val published = TrailFollowClaim(
+            publishIfPresent = {
+                events += "publish a"
+                present
+            },
+            release = { events += "release a" }
+        )
+        claims.registerClaim(MapClaim(HikeDetailRoute(a), 2, trailFollow = published))
+        shell.navigator.navigate(MapModesRoute)
+        claims.registerClaim(MapClaim(MapModesRoute, 3))
+        events.clear()
+        tap()
+        assertThat(shell.navigator.currentRoute).isEqualTo(HikeDetailRoute(a))
+        assertThat(events).containsExactly("foreground")
+        assertThat(shell.navigator.onStackChanged).isNull()
+    }
+
+    @Test
+    fun anOldBackHandlerCannotPublishAheadOfTheNewNotificationOrClearItsHandler() {
+        registerRidge()
+        shell.navigator.navigate(HikeDetailRoute(a))
+        tap()
+        val previous = checkNotNull(shell.navigator.onStackChanged)
+        val next = ArrivingTrail(b, "Ridge", "next")
+        fake.setSession(TrailWalkSessionState(arrivingTrail = next))
+        events.clear()
+        tap(next)
+        previous()
+        assertThat(events).containsExactly("b", "attach b", "foreground").inOrder()
+        shell.navigator.pop()
+        assertThat(claims.activeClaim.value).isNull()
+    }
+
+    @Test
+    fun aNewArrivalAtTheSameUnclaimedDetailTakesOverBackWithoutPublishingTwice() {
+        registerRidge()
+        tap()
+        val previous = checkNotNull(shell.navigator.onStackChanged)
+        val next = arrival.copy(arrivalId = "next")
+        fake.setSession(TrailWalkSessionState(arrivingTrail = next))
+        events.clear()
+        tap(next)
+        previous()
+        shell.navigator.pop()
+        assertThat(events).containsExactly("foreground", "attach b").inOrder()
     }
 
     @Test

@@ -50,6 +50,7 @@ import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
+import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
@@ -250,19 +251,28 @@ class ReturnToOpenScreenJourneyTest {
 
     @Test
     fun nearTrailOpensBeforeTheNewDetailExistsWhileAndroidStartsTheService() =
-        openDuringRefresh(returning = false, duringStart = true)
+        openDuringRefresh(Detail.NEW, duringStart = true)
 
     @Test
-    fun nearTrailReturnsBeforeTheCoveredDetailCanRefresh() = openDuringRefresh(returning = true, duringStart = false)
+    fun nearTrailReturnsBeforeTheCoveredDetailCanRefresh() = openDuringRefresh(Detail.COVERED, duringStart = false)
 
     @Test
-    fun nearTrailOpensBeforeTheNewDetailExistsAfterServiceStart() =
-        openDuringRefresh(returning = false, duringStart = false)
+    fun nearTrailOpensBeforeTheNewDetailExistsAfterServiceStart() = openDuringRefresh(Detail.NEW, duringStart = false)
 
     @Test
-    fun nearTrailReturnsWhileAndroidStartsTheService() = openDuringRefresh(returning = true, duringStart = true)
+    fun nearTrailReturnsWhileAndroidStartsTheService() = openDuringRefresh(Detail.COVERED, duringStart = true)
 
-    private fun openDuringRefresh(returning: Boolean, duringStart: Boolean) {
+    @Test
+    fun nearTrailFindsTheTopDetailBeforeItsFirstFrameWhileAndroidStartsTheService() =
+        openDuringRefresh(Detail.TOP, duringStart = true)
+
+    @Test
+    fun nearTrailClosesMapModesBeforeTheTopDetailHasClaimedTheMap() =
+        openDuringRefresh(Detail.UNDER_MAP_MODES, duringStart = false)
+
+    private enum class Detail { NEW, COVERED, TOP, UNDER_MAP_MODES }
+
+    private fun openDuringRefresh(detail: Detail, duringStart: Boolean) {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
             val meadow = saveTrail("Meadow Trail", latitude = 47.630)
@@ -292,13 +302,20 @@ class ReturnToOpenScreenJourneyTest {
                 claims.registerClaim(MapClaim(route, shell.backStack.indexOf(route), trailFollow = follow))
                 return follow
             }
-            if (returning) {
+            if (detail == Detail.COVERED) {
                 shell.navigator.navigate(HikeDetailRoute(meadow))
                 register(arriving)
             }
             shell.navigator.navigate(HikeDetailRoute(ridge))
             val old = register(previous)
             composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
+            if (detail == Detail.TOP || detail == Detail.UNDER_MAP_MODES) {
+                shell.navigator.navigate(HikeDetailRoute(meadow))
+                if (detail == Detail.UNDER_MAP_MODES) {
+                    shell.navigator.navigate(MapModesRoute)
+                    claims.syncBackStack(shell.backStack.toList())
+                }
+            }
             scenario.moveToState(Lifecycle.State.CREATED)
             fun tap() {
                 val requests = OpenHikeRequests(walks, claims)
@@ -309,7 +326,7 @@ class ReturnToOpenScreenJourneyTest {
                 claims.refreshTrail(old)
                 claims.syncBackStack(shell.backStack.toList())
                 claims.refreshTrail(old)
-                if (!returning) register(arriving)
+                if (detail != Detail.COVERED) register(arriving)
             }
             try {
                 if (duringStart) service.onEnsureStarted = { tap() }
@@ -318,7 +335,7 @@ class ReturnToOpenScreenJourneyTest {
                 assertThat(result).isEqualTo(TrailArrivalStart.CONFIRMING)
                 composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == meadow }
                 assertThat(walks.sessionState.value.isConfirmingArrival).isTrue()
-                if (!returning) {
+                if (detail != Detail.COVERED) {
                     shell.navigator.pop()
                     composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
                     assertThat(walks.sessionState.value.isConfirmingArrival).isFalse()

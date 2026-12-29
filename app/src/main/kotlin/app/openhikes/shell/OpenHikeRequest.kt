@@ -20,9 +20,8 @@ class OpenHikeRequest internal constructor(
     internal fun land(controllers: ShellNavControllers, exitSearch: () -> Unit) {
         if (owner.pending !== this) return
         val route = HikeDetailRoute(hikeId)
-        val changed = controllers.backStack.lastOrNull { it is HikeDetailRoute } != route
         controllers.returnToOrOpen(route, exitSearch)
-        owner.finish(controllers.takeIf { changed && it.navigator.currentRoute == route })
+        owner.finish(controllers.takeIf { it.navigator.currentRoute == route })
     }
 }
 
@@ -63,33 +62,39 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
 
     private fun select(shell: ShellNavControllers, request: OpenHikeRequest) {
         var route = HikeDetailRoute(request.hikeId)
-        reserve(shell, route, fromNotification = true)
+        if (!reserve(shell, route, fromNotification = true)) return
         // Even a Back followed by a second navigation can precede the next frame. Only reserve
         // new details during this arrival. Later visits use the ordinary stack reconciliation.
-        shell.navigator.onStackChanged = {
-            val next = shell.backStack.lastOrNull { it is HikeDetailRoute } as? HikeDetailRoute
-            if (next != route) {
-                if (next != null && walks.sessionState.value.arrivingTrail?.arrivalId == request.arrivalId) {
-                    route = next
-                    reserve(shell, next, fromNotification = false)
-                } else {
+        shell.navigator.onStackChanged = object : () -> Unit {
+            override fun invoke() {
+                if (shell.navigator.onStackChanged !== this) return
+                if (!opensArrival(request)) {
+                    shell.navigator.onStackChanged = null
+                    return
+                }
+                val next = shell.backStack.lastOrNull { it is HikeDetailRoute } as? HikeDetailRoute
+                if (next == null) {
                     shell.navigator.onStackChanged = null
                     claims.syncBackStack(shell.backStack.toList())
+                } else if (next != route) {
+                    route = next
+                    reserve(shell, next, fromNotification = false)
                 }
             }
         }
     }
 
-    private fun reserve(shell: ShellNavControllers, route: HikeDetailRoute, fromNotification: Boolean) {
+    private fun reserve(shell: ShellNavControllers, route: HikeDetailRoute, fromNotification: Boolean): Boolean {
         val hikeId = route.hikeId
         val loading = TrailFollowClaim(
             publishIfPresent = {
                 walks.selectForegroundHike(hikeId)
                 true
             },
-            release = { walks.detachForegroundHike(hikeId) }
+            release = { walks.detachForegroundHike(hikeId) },
+            isReservation = true
         )
-        claims.openTrail(
+        return claims.openTrail(
             shell.backStack.toList(),
             MapClaim(route, shell.backStack.lastIndexOf(route), selectedHikeId = hikeId, trailFollow = loading),
             fromNotification = fromNotification
@@ -111,11 +116,11 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
         walks.onAppForegrounded()
     }
 
-    private fun opensArrival(): Boolean {
+    private fun opensArrival(request: OpenHikeRequest? = pending): Boolean {
         val arrival = walks.sessionState.value.arrivingTrail ?: return false
         return arrival.arrivalId.isNotBlank() &&
-            pending?.hikeId == arrival.hikeId &&
-            pending?.arrivalId == arrival.arrivalId
+            request?.hikeId == arrival.hikeId &&
+            request.arrivalId == arrival.arrivalId
     }
 
     fun saveTo(state: Bundle) {

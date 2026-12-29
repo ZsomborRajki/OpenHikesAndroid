@@ -39,7 +39,12 @@ data class MapClaim(
  * [publishIfPresent] returns false for a missing trail, so even Back to a deleted entry releases
  * the previous selection. A trail still loading already owns the selection.
  */
-class TrailFollowClaim(val publishIfPresent: () -> Boolean, val release: () -> Unit)
+class TrailFollowClaim(
+    val publishIfPresent: () -> Boolean,
+    val release: () -> Unit,
+    /** A shell placeholder until the detail registers its own claim, even one still loading. */
+    val isReservation: Boolean = false
+)
 
 /**
  * Arbitrates map camera, route selection, country outlines, tap delivery, and overlay ownership
@@ -175,11 +180,17 @@ class MapClaimCoordinator @Inject constructor() {
      * The shell opened a trail before its detail could register. Select it in the same critical
      * section that retires the old owner. A retained detail supplies its profile immediately.
      * Otherwise its real claim will replace the loading claim, including when the row is gone.
+     *
+     * Returns whether the shell should handle Back immediately. Being on top of the stack
+     * does not mean the detail has registered yet. If it already owns the selection, even
+     * under an overlay or with a missing row, leave it alone. A prior reservation still
+     * needs a Back handler for the current arrival, without publishing a second visit.
      */
-    fun openTrail(activeKeysInOrder: List<Any>, loading: MapClaim, fromNotification: Boolean) {
+    fun openTrail(activeKeysInOrder: List<Any>, loading: MapClaim, fromNotification: Boolean): Boolean {
         synchronized(lock) {
             val selection = requireNotNull(loading.trailFollow)
             val retained = claimsByRoute[loading.routeKey]?.trailFollow
+            if (fromNotification && retained != null && retained === foregroundTrail) return retained.isReservation
             if (retained == null) {
                 claimsByRoute[loading.routeKey] = loading
             } else if (fromNotification) {
@@ -189,6 +200,7 @@ class MapClaimCoordinator @Inject constructor() {
                 selection.publishIfPresent()
             }
             syncBackStack(activeKeysInOrder)
+            return true
         }
     }
 
