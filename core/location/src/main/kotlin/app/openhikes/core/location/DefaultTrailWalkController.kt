@@ -328,7 +328,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         while (true) {
             when (val change = pendingForegroundChanges.poll() ?: break) {
                 is ForegroundChange.Select -> {
-                    selectVisitLocked(change.hikeId)
+                    selectVisitLocked(change.hikeId, explicitSelection = true)
                     // No line yet, including when a second entry has the same ID.
                     detachLocked(change.hikeId)
                     endConflictingArrivalLocked(clock.now().toEpochMilli())
@@ -351,9 +351,12 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlowsLocked(clock.now().toEpochMilli())
     }
 
-    private fun selectVisitLocked(hikeId: HikeId) {
+    private fun selectVisitLocked(hikeId: HikeId, explicitSelection: Boolean) {
         // Opening another detail chooses that trail immediately, even while its line is checked.
-        if (runtime.arrivingHike?.let { it.id != hikeId } == true) endArrivalLocked(clock.now().toEpochMilli())
+        // A retained detail can refresh or recover its line while the app stays closed.
+        if ((explicitSelection || runtime.isAppInForeground) && runtime.arrivingHike?.let { it.id != hikeId } == true) {
+            endArrivalLocked(clock.now().toEpochMilli())
+        }
         if (visitHikeId != hikeId) {
             visitHikeId?.let(::detachLocked)
             visitHikeId = hikeId
@@ -368,7 +371,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      */
     private suspend fun attachIfCurrentLocked(change: ForegroundChange.Attach, retry: Boolean) {
         val hike = change.hike
-        selectVisitLocked(hike.id)
+        selectVisitLocked(hike.id, explicitSelection = false)
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hike.id }
         cancelVerificationLocked()
         val revision = revisionOf(hike)
@@ -472,7 +475,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         openedTrailFlow.value = OpenedTrail(hike, openedVisit)
         // Cache the marker's line at attachment. Metadata changes keep its distance, and
         // neither fixes nor progress ticks need to hash a long trail.
-        if (runtime.arrivalConfirmation?.let { it.hikeId != hike.id || it.routeRevision != revision } == true) {
+        if (runtime.arrivalConfirmation?.let { it.hikeId == hike.id && it.routeRevision != revision } == true) {
             endArrivalLocked(now)
         }
         if (runtime.foregroundRevision != revision || changedGeneration) runtime.followMarkerDistanceMeters = null
@@ -1546,7 +1549,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         pendingForegroundChanges.any { change ->
             when (change) {
                 is ForegroundChange.Select -> !fromArrival || change.hikeId.value != hikeId
-                is ForegroundChange.Attach -> change.hike.id.value != hikeId
+                is ForegroundChange.Attach ->
+                    (!fromArrival || runtime.isAppInForeground) && change.hike.id.value != hikeId
                 is ForegroundChange.Detach -> !fromArrival && change.hikeId.value == hikeId
                 else -> false
             }

@@ -36,8 +36,10 @@ data class MapClaim(
 /**
  * The deepest detail supplies its trail even under a photo, editor or recording. These callbacks
  * only enqueue work. A handover publishes the new selection directly, with no intervening release.
+ * [publishIfPresent] returns false for a missing trail, so even Back to a deleted entry releases
+ * the previous selection. A trail still loading already owns the selection.
  */
-class TrailFollowClaim(val publish: () -> Unit, val release: () -> Unit)
+class TrailFollowClaim(val publishIfPresent: () -> Boolean, val release: () -> Unit)
 
 /**
  * Arbitrates map camera, route selection, country outlines, tap delivery, and overlay ownership
@@ -90,7 +92,7 @@ class MapClaimCoordinator @Inject constructor() {
     /** A late profile or release belongs only to its own entry, even after reopening the same ID. */
     fun refreshTrail(claim: TrailFollowClaim) {
         synchronized(lock) {
-            if (foregroundTrail === claim) claim.publish()
+            if (foregroundTrail === claim && !claim.publishIfPresent()) claim.release()
         }
     }
 
@@ -212,7 +214,7 @@ class MapClaimCoordinator @Inject constructor() {
         val next = trail?.trailFollow
         if (previous !== next) {
             foregroundTrail = next
-            if (next != null) next.publish() else previous?.release()
+            if (next?.publishIfPresent() != true) previous?.release()
         }
         activeClaimState.value = winner
     }

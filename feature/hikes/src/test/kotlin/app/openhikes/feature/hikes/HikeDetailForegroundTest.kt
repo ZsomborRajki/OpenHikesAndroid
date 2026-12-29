@@ -398,6 +398,32 @@ class HikeDetailForegroundTest {
     }
 
     @Test
+    fun deletionReleasesTheSelectionEvenBeforeTheScreenClosesAndBackCannotReselectIt() = runTest {
+        coordinator.syncBackStack(listOf(firstKey))
+        val lower = open(first)
+        advanceUntilIdle()
+        assertThat(foreground).isEqualTo(first)
+        repo.deleteHike(first.id).getOrThrow()
+        advanceUntilIdle()
+        assertThat(selected).isNull()
+        assertThat(foreground).isNull()
+
+        coordinator.syncBackStack(listOf(firstKey, secondKey))
+        val upper = open(second)
+        advanceUntilIdle()
+        assertThat(foreground).isEqualTo(second)
+        coordinator.syncBackStack(listOf(firstKey))
+        assertThat(selected).isNull()
+        assertThat(foreground).isNull()
+
+        repo.restoreHikeForTest(first)
+        advanceUntilIdle()
+        assertThat(foreground).isEqualTo(first)
+        upper.clear()
+        lower.clear()
+    }
+
+    @Test
     fun aMissingTopHikeClearsThePreviousTrailUntilItsOwnProfileArrives() = runTest {
         repo.deleteHike(second.id).getOrThrow()
         coordinator.syncBackStack(listOf(firstKey))

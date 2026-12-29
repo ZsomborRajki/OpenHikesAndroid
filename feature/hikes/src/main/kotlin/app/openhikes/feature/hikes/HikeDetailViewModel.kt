@@ -337,21 +337,23 @@ class HikeDetailViewModel @AssistedInject constructor(
         .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
 
     private val trailFollow = TrailFollowClaim(
-        publish = {
-            // Back can reveal this entry after an edit was read but before its profile is ready.
-            val prepared = preparedHikeFlow.replayCache.lastOrNull()
-            if (prepared != null && isCurrent(prepared)) {
-                trailWalkController.attachForegroundHike(
-                    prepared.hike,
-                    prepared.data.profile,
-                    prepared.snapshot.generation
-                )
-            } else {
-                trailWalkController.selectForegroundHike(hikeId)
-            }
-        },
+        publishIfPresent = ::publishTrailIfPresent,
         release = { trailWalkController.detachForegroundHike(hikeId) }
     )
+
+    private fun publishTrailIfPresent(): Boolean {
+        // An empty replay is still loading. Room's null can precede removal of the screen.
+        val observed = snapshots.replayCache
+        if (observed.isNotEmpty() && observed.last() == null) return false
+        // Back can reveal this entry after an edit was read but before its profile is ready.
+        val prepared = preparedHikeFlow.replayCache.lastOrNull()
+        if (prepared != null && prepared.snapshot === observed.lastOrNull()) {
+            trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile, prepared.snapshot.generation)
+        } else {
+            trailWalkController.selectForegroundHike(hikeId)
+        }
+        return true
+    }
 
     private fun prepareHike(snapshot: DetailSnapshot, previous: PreparedHike?): PreparedHike {
         val hike = snapshot.hike
@@ -690,7 +692,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            preparedHikeFlow.collect { mapClaimCoordinator.refreshTrail(trailFollow) }
+            preparedHikeFlow.filter(::isCurrent).collect { mapClaimCoordinator.refreshTrail(trailFollow) }
         }
         viewModelScope.launch {
             combine(

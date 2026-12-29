@@ -176,6 +176,82 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     }
 
     @Test
+    fun refreshingAHiddenDetailKeepsTheArrivalAndItsDepartureEvidence() = runTest {
+        val (controller, tracker) = armedWithOtherDetail()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val arrival = checkNotNull(controller.sessionState.value.arrivingTrail)
+        val deadline = checkNotNull(giveUpAlarm.scheduledAt)
+        walkAlong(300.0, 400.0)
+        val renamed = checkNotNull(controller.openedTrail.value).hike.copy(customName = "Summit")
+        hikeRepository.replaceHikes(listOf(hike, renamed))
+        controller.attachForegroundHike(renamed, RouteProfile.from(renamed.route))
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(renamed)
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
+        assertThat(giveUpAlarm.scheduledAt).isEqualTo(deadline)
+        walkAlong(500.0)
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
+    }
+
+    @Test
+    fun aHiddenRefreshOfTheArrivingTrailStillInvalidatesItsOldLine() = runTest {
+        val (controller, tracker) = createTracker()
+        controller.attachForegroundHike(hike, profile)
+        controller.onAppBackgrounded()
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        val edited = hike.copy(route = hike.route.reversed())
+        hikeRepository.replaceHikes(listOf(edited))
+        controller.attachForegroundHike(edited, RouteProfile.from(edited.route))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aReplacementOfADeletedHiddenDetailOnlyConflictsWhenItReturns() = runTest {
+        val (controller, tracker) = armedWithOtherDetail()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val arrival = checkNotNull(controller.sessionState.value.arrivingTrail)
+        val other = checkNotNull(controller.openedTrail.value).hike
+        hikeRepository.replaceHikes(listOf(hike))
+        controller.detachForegroundHike(other.id)
+        controller.onHikeDeleted(other.id)
+        assertThat(controller.openedTrail.value).isNull()
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
+
+        val restored = other.copy(route = other.route.dropLast(1))
+        hikeRepository.restoreHike(restored)
+        hikeRepository.replaceHikes(listOf(hike, restored))
+        controller.attachForegroundHike(other, RouteProfile.from(other.route))
+        runCurrent()
+        assertThat(controller.openedTrail.value?.hike).isEqualTo(restored)
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
+        controller.onAppForegrounded()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+    }
+
+    @Test
+    fun aHiddenRefreshWhileAndroidStartsTheServiceKeepsTheArrival() = runTest {
+        val controller = duringServiceStart {
+            val other = checkNotNull(openedTrail.value).hike
+            attachForegroundHike(other, RouteProfile.from(other.route))
+        }
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(store.stored?.seenAway).isFalse()
+    }
+
+    @Test
+    fun aHiddenRefreshDuringTheFirstCheckpointKeepsTheWalk() = runTest {
+        val controller = callbackDuringCheckpoint {
+            val other = checkNotNull(openedTrail.value).hike
+            attachForegroundHike(other, RouteProfile.from(other.route))
+        }
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
     fun aHiddenDetailOnlyConflictsWithAnArrivalWhenItReturnsToTheScreen() = runTest {
         val (controller, tracker) = armedWithOtherDetail()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
