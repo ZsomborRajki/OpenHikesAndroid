@@ -12,7 +12,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 
 /** A single tap. A return held by a form has not opened the requested detail. */
-class OpenHikeRequest internal constructor(
+internal class OpenHikeRequest(
     internal val hikeId: HikeId,
     internal val arrivalId: String?,
     private val owner: OpenHikeRequests
@@ -33,6 +33,7 @@ class OpenHikeRequest internal constructor(
 internal class OpenHikeRequests(private val walks: TrailWalkController, private val claims: MapClaimCoordinator) {
     var pending by mutableStateOf<OpenHikeRequest?>(null)
         private set
+    private var landed: OpenHikeRequest? = null
     private var awaitingResume = false
     private var awaitingNavigation = false
 
@@ -55,18 +56,24 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
 
     fun finish(opened: ShellNavControllers?) {
         val request = pending ?: return
-        if (opened != null && opensArrival()) select(opened, request)
+        if (opened != null && opensArrival()) {
+            landed = request
+            selectTrail(opened, HikeDetailRoute(request.hikeId))
+            bindArrival(opened)
+        }
         pending = null
         if (awaitingNavigation) foreground()
     }
 
-    private fun select(shell: ShellNavControllers, request: OpenHikeRequest) {
-        val opened = HikeDetailRoute(request.hikeId)
-        selectTrail(shell, opened)
+    /** Nav3 restores the deepest detail (or Home). Watch from there without replaying the tap. */
+    fun bindArrival(shell: ShellNavControllers) {
+        val request = landed?.takeIf { opensArrival(it) } ?: return
+        fun deepestDetail() = shell.backStack.lastOrNull { it is HikeDetailRoute } as? HikeDetailRoute
+
         // Back can beat both the next frame and the service reply even if the detail already
         // published its trail. Follow changes synchronously for this arrival alone.
         shell.navigator.onStackChanged = object : () -> Unit {
-            private var route: HikeDetailRoute? = opened
+            private var route = deepestDetail()
 
             override fun invoke() {
                 if (shell.navigator.onStackChanged !== this) return
@@ -74,7 +81,7 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
                     shell.navigator.onStackChanged = null
                     return
                 }
-                val next = shell.backStack.lastOrNull { it is HikeDetailRoute } as? HikeDetailRoute
+                val next = deepestDetail()
                 if (next != route) {
                     route = next
                     // Home releases the detail, but a new choice there can still beat the reply.
@@ -122,17 +129,26 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
     }
 
     fun saveTo(state: Bundle) {
-        val request = pending?.takeIf { opensArrival() } ?: return
-        state.putString(HIKE, request.hikeId.value)
-        state.putString(ARRIVAL, request.arrivalId)
+        pending?.takeIf { opensArrival(it) }?.let {
+            state.putString(HIKE, it.hikeId.value)
+            state.putString(ARRIVAL, it.arrivalId)
+        }
+        landed?.takeIf { opensArrival(it) }?.let {
+            state.putString(LANDED_HIKE, it.hikeId.value)
+            state.putString(LANDED_ARRIVAL, it.arrivalId)
+        }
     }
 
     fun restoreFrom(state: Bundle) {
-        val hikeId = state.getString(HIKE) ?: return
-        request(HikeId(hikeId), state.getString(ARRIVAL))
+        state.getString(HIKE)?.let { request(HikeId(it), state.getString(ARRIVAL)) }
+        state.getString(LANDED_HIKE)?.let {
+            landed = OpenHikeRequest(HikeId(it), state.getString(LANDED_ARRIVAL), this)
+        }
     }
 
     private companion object {
+        const val LANDED_HIKE = "arrival.landedHike"
+        const val LANDED_ARRIVAL = "arrival.landedId"
         const val HIKE = "arrival.pendingHike"
         const val ARRIVAL = "arrival.pendingId"
     }

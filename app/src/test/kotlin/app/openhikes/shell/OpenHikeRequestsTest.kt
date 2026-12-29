@@ -207,11 +207,54 @@ class OpenHikeRequestsTest {
         assertThat(events).isEmpty()
         checkNotNull(restored.pending).land(shell) {}
         assertThat(events).containsExactly("a", "foreground").inOrder()
-        assertThat(Bundle().also(restored::saveTo).isEmpty).isTrue()
+        assertThat(restored.pending).isNull()
         restored.onStop(recreating = false)
         restored.onStart()
         restored.onResume()
         assertThat(events).containsExactly("a", "foreground", "foreground").inOrder()
+    }
+
+    @Test
+    fun restoringHomeAfterLandingDoesNotReopenTheDetailOrLoseTheNextChoice() {
+        shell.navigator.pop()
+        tap()
+        shell.navigator.pop()
+        requests.onStop(recreating = true)
+        val restored = OpenHikeRequests(walks, claims)
+        restored.restoreFrom(Bundle().also(requests::saveTo))
+        restored.onStart()
+        restored.onResume()
+        val home = shellControllersOn(MapHomeRoute)
+        restored.bindArrival(home)
+        assertThat(restored.pending).isNull()
+        home.navigator.navigate(HikeDetailRoute(b))
+        assertThat(events).containsExactly("a", "foreground", "release a", "foreground", "b").inOrder()
+    }
+
+    @Test
+    fun replacingTheNavigatorOverAnOverlayDoesNotReplayTheLandingOrSelectTheCoveredTrail() {
+        tap()
+        shell.navigator.navigate(MapModesRoute)
+        val replacement = shellControllersOn(*shell.backStack.toTypedArray())
+        requests.bindArrival(replacement)
+        replacement.navigator.pop()
+        assertThat(events).containsExactly("a", "foreground").inOrder()
+        replacement.navigator.pop()
+        assertThat(events.last()).isEqualTo("b")
+    }
+
+    @Test
+    fun restoringAfterAnotherArrivalOnTheSameTrailDoesNotTrackIt() {
+        tap()
+        val saved = Bundle().also(requests::saveTo)
+        fake.setSession(TrailWalkSessionState(arrivingTrail = arrival.copy(arrivalId = "next")))
+        val restored = OpenHikeRequests(walks, claims)
+        restored.restoreFrom(saved)
+        val replacement = shellControllersOn(*shell.backStack.toTypedArray())
+        restored.bindArrival(replacement)
+        replacement.navigator.pop()
+        assertThat(events).containsExactly("a", "foreground").inOrder()
+        assertThat(replacement.navigator.onStackChanged).isNull()
     }
 
     @Test

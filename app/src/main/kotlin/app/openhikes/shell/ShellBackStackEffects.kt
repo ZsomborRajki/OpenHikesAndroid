@@ -1,6 +1,7 @@
 package app.openhikes.shell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.navigation3.runtime.NavKey
@@ -33,7 +34,7 @@ import app.openhikes.core.ui.navigation.WeatherDetailRoute
 internal fun HandleExternalNavigationRequests(
     controllers: ShellNavControllers,
     openRecordingRequest: OpenRecordingRequest?,
-    openWalkHikeRequest: OpenHikeRequest?,
+    hikeRequests: OpenHikeRequests?,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
@@ -43,11 +44,16 @@ internal fun HandleExternalNavigationRequests(
     onConsumeActivityEndingEvent: (Long) -> Unit,
     onExitSearch: () -> Unit
 ) {
+    DisposableEffect(controllers, hikeRequests) {
+        hikeRequests?.bindArrival(controllers)
+        onDispose { controllers.navigator.onStackChanged = null }
+    }
     ObserveRecordingReturn(controllers.navigator)
     LaunchedEffect(openRecordingRequest) {
         openRecordingRequest?.land(controllers, onExitSearch)
     }
-    LaunchedEffect(openWalkHikeRequest) {
+    val openWalkHikeRequest = hikeRequests?.pending
+    LaunchedEffect(controllers, openWalkHikeRequest) {
         openWalkHikeRequest?.land(controllers, onExitSearch)
     }
     LaunchedEffect(openSharedHikeRequest) {

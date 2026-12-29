@@ -66,8 +66,10 @@ import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -273,6 +275,58 @@ class ReturnToOpenScreenJourneyTest {
     @Test
     fun backToARetainedTrailThenLeavingBeforeTheServiceRepliesCancelsTheArrival() =
         openDuringRefresh(Detail.PUBLISHED, duringStart = true)
+
+    @Test
+    fun rotatingAfterLandingThenGoingBackAndLeavingBeforeTheServiceRepliesCancelsTheArrival() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            val meadow = saveTrail("Meadow Trail", latitude = 47.630)
+            val ridge = saveTrail("Ridge Trail", latitude = 47.700)
+            val hike = runBlocking {
+                settings.setBackgroundTrailTrackingEnabled(true)
+                hikeRepository.setAutoFollowEnabled(meadow, true)
+                hikeRepository.setAutoFollowEnabled(ridge, false)
+                checkNotNull(hikeRepository.observeHike(meadow).first())
+            }
+            tracking.start()
+            composeRule.waitUntilMainLooperShows { tracking.arming.value.isSwitchOn }
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(ridge))
+            waitForHike("Ridge Trail")
+            composeRule.waitUntilMainLooperShows { trailWalkController.openedTrail.value?.hike?.id == ridge }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            val started = CompletableDeferred<Unit>()
+            val reply = CompletableDeferred<Unit>()
+            service.onEnsureStarted = {
+                started.complete(Unit)
+                reply.await()
+            }
+            runBlocking {
+                val result = async { trailWalkController.confirmArrival(hike) }
+                try {
+                    select<Unit> {
+                        started.onAwait {}
+                        result.onAwait { error("Service was never asked to start ($it)") }
+                    }
+                    val arrival = checkNotNull(trailWalkController.sessionState.value.arrivingTrail)
+                    val tap = followNotificationIntent(meadow)
+                        .putExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID, arrival.arrivalId)
+                    scenario.deliverNewIntentKeepingLaunchIntent(tap)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    waitForHike("Meadow Trail")
+                    scenario.recreate()
+                    waitForHike("Meadow Trail")
+                    Espresso.pressBack()
+                    waitForHike("Ridge Trail")
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                } finally {
+                    service.onEnsureStarted = null
+                    reply.complete(Unit)
+                }
+                assertThat(result.await()).isEqualTo(TrailArrivalStart.NOT_STARTED)
+            }
+            composeRule.waitUntilMainLooperShows { trailWalkController.openedTrail.value?.hike?.id == ridge }
+        }
+    }
 
     private enum class Detail { NEW, COVERED, TOP, UNDER_MAP_MODES, PUBLISHED }
 

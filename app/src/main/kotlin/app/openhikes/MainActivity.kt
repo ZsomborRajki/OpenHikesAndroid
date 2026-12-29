@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
                     entryProviderInstallers = entryProviderInstallers,
                     launchConfig = effectiveLaunchConfig,
                     openRecordingRequest = openRecordingRequest,
-                    openWalkHikeRequest = hikeRequests.pending,
+                    hikeRequests = hikeRequests,
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
