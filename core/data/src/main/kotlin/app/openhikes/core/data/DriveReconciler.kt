@@ -431,7 +431,7 @@ internal class RoomDriveReconciler @Inject constructor(
             } else {
                 null
             }
-            if (deletion != null && entry.remote.singleOrNull()?.id != saved.fileId) throw DriveHikeBusy()
+            if (deletion != null && entry.remote.none { it.id == saved.fileId }) throw DriveHikeBusy()
             return deletion?.fingerprint()
         }
 
@@ -446,35 +446,47 @@ internal class RoomDriveReconciler @Inject constructor(
             else -> entry?.let(::legacyRestoreBase)
         }
 
-        // Even a receipt predating recovery can rule out a first upload on this account.
-        // A phone that deleted the hike kept a nonempty token, and a lost upload reply
-        // leaves no file ID. Neither makes a tombstone safe to ignore or to advance.
-        private fun witnessedDeletion() = accountReceipt?.deleted == true ||
-            accountReceipt?.proposedDeletion != null ||
-            accountReceipt?.retryBase != null ||
-            (checkpoint != null && DriveVersion.decode(checkpoint.versionJson).parts.isEmpty())
+        private fun savedDeletion(remote: Collection<DriveHike>): DriveVersion? = try {
+            checkpoint?.let { DriveVersion.decode(it.versionJson) }?.takeIf { it.parts.isEmpty() }
+        } catch (_: IllegalArgumentException) {
+            // Recovery preserves unreadable checkpoints until a verified pull.
+            if (remote.isEmpty()) throw DriveHikeBusy()
+            null
+        }
 
-        // A retained hike is still the deleted version on Drive. A restore by another
-        // phone advances that clock. Without a checkpoint, its retired writers can
-        // reconstruct the exact tombstone because the restore used a fresh writer.
-        private fun succeedsDeletion(version: DriveVersion): Boolean {
-            val saved = checkpoint?.let { DriveVersion.decode(it.versionJson) }
-            if (saved != null && saved.fingerprint() == restoreBase) return version.covers(saved)
-            val retired = version.clock.filterKeys { it in version.retired }
-            return DriveVersion(retired, emptyMap()).fingerprint() == restoreBase
+        // A deletion predating recovery can rule out a stale pull without authorizing
+        // a restore. An unsent local deletion still needs its live agreement to retry.
+        private fun verifyDeletion(remote: Collection<DriveHike>) {
+            if (agreed != null && !agreed.deleted && agreed.retryBase == null) return
+            val saved = savedDeletion(remote)
+            val witness = accountReceipt?.proposedDeletion
+                ?: accountReceipt?.retryBase
+                ?: accountReceipt?.deletionFingerprint
+                ?: saved?.fingerprint()
+                ?: return
+            if (remote.none { it.version.coversDeletion(witness, saved) }) throw DriveHikeBusy()
+        }
+
+        // Tombstones retire their entire clock implicitly. A later restore by a fresh
+        // writer can also prove the deletion through its explicitly retired writers.
+        private fun DriveVersion.coversDeletion(witness: String, saved: DriveVersion?): Boolean {
+            if (saved != null && saved.fingerprint() == witness) return covers(saved)
+            val retiredClock = clock.filterKeys { it in retired }
+            return fingerprint() == witness || DriveVersion(retiredClock, emptyMap()).fingerprint() == witness
         }
 
         fun restoredDeletion(remote: Collection<DriveHike>, unchanged: Boolean): DriveVersion? {
-            // For an import, require the exact deletion even if the content matches.
-            // Only a validated attempt can supply a live ancestor instead. The old
-            // live file may still be listed alone and match the backup byte for byte.
-            if (restoreBase == null || agreed?.observedRestore == true) return null
-            val deletion = remote.firstOrNull() ?: throw DriveHikeBusy()
+            // Only a deliberate restore can advance the exact, sole surviving head.
+            // A validated attempt can instead supply a live ancestor for a retry.
+            val deletion = remote.singleOrNull()
             return when {
-                unchanged && agreed?.retained == true && remote.any { succeedsDeletion(it.version) } -> null
-                deletion.hike == null &&
-                    deletion.version.fingerprint() == restoreBase &&
-                    remote.all { it == deletion } -> deletion.version
+                agreed?.observedRestore == true -> null
+                restoreBase == null || (unchanged && agreed?.retained == true) -> {
+                    verifyDeletion(remote)
+                    null
+                }
+                deletion != null && deletion.hike == null && deletion.version.fingerprint() == restoreBase ->
+                    deletion.version
                 else -> throw DriveHikeBusy()
             }
         }
@@ -527,7 +539,7 @@ internal class RoomDriveReconciler @Inject constructor(
             (agreed?.deleted == false || possiblyEvicted) && remote.any { it.hike != null }
 
         fun ambiguous(remote: Collection<DriveHike>, local: ArchivedHike) = if (remote.isEmpty()) {
-            witnessedDeletion() || (agreed?.legacyLive == true && !agreed.matchesContent(local))
+            agreed?.legacyLive == true && !agreed.matchesContent(local)
         } else {
             agreed != null || possiblyEvicted || remote.all { it.hike == null }
         }

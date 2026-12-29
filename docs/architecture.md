@@ -283,17 +283,20 @@ in Settings → Backup.
     receipts for a deletion. Only a receipt written after that marker can
     establish a base for edits to a recovered hike on its account. If the
     hiker deletes the recovered copy and deliberately restores it again,
-    an earlier deletion receipt can authorize that restore only when every
-    listed file is still the exact deletion that account saw. The provisional
-    receipt keeps that deletion’s digest alongside the attempted version until
-    Drive answers. The checkpoint alone is no proof that an upload landed.
+    an earlier deletion receipt can authorize that restore only when the exact
+    deletion that account saw is the sole head after discarding superseded
+    files. The provisional receipt keeps that deletion’s digest alongside
+    the attempted version until Drive answers. The checkpoint alone is no
+    proof that an upload landed.
     With or without it a retry checks Drive for the attempted version or
     the exact deletion this account saw, including on upgrade.
     Sync also recognizes a checkpoint left by an earlier recovery when the
-    portable history is missing. When Drive lists no files for a recovered hike,
-    a deletion checkpoint or an earlier deletion receipt for that account
-    defers publication. This includes a deletion the phone sent itself, even
-    if it lost the reply. None of these alone authorizes a restore.
+    portable history is missing. A deletion checkpoint or an earlier deletion
+    receipt for that account blocks publication when Drive lists no files,
+    even if the phone sent the deletion and lost the reply. A listing of the
+    original hike alone cannot replace that evidence, even when the hike is
+    absent locally or matches a recovered copy. Sync needs the deletion or
+    a verified successor before accepting a live hike.
     A phone seeing a deletion before it ever had the hike keeps a portable receipt
     so an intentional later restore in that library can sync. On upgrade, sync
     fills in that receipt if the hike is still absent. An ordinary backup import
