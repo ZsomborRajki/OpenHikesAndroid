@@ -1,6 +1,7 @@
 package app.openhikes.wear.record
 
 import app.openhikes.core.common.watch.WatchWalkCodec
+import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryCount
@@ -8,8 +9,10 @@ import app.openhikes.core.model.WatchWalkTransfer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.io.RandomAccessFile
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +24,48 @@ class FileWatchWalkDiscardTest {
 
     private val outbox by lazy { FileWatchWalkOutbox(folder.root) }
     private val emptyDigest = WatchWalkCodec.digest(byteArrayOf())
+
+    private fun TestScope.sender(queue: WatchWalkOutbox) = WatchWalkSender(
+        FakeWearableMessageLink(),
+        queue,
+        FakeWatchWalkRetryScheduler(),
+        { false },
+        1L,
+        StandardTestDispatcher(testScheduler),
+        backgroundScope
+    )
+
+    @Test
+    fun reloadSkipsLegacyMarkerChecksAfterAReplacementMarkerCouldNotBeWritten() = runTest {
+        val file = folder.newFile("1_damaged.walk")
+        RandomAccessFile(file, "rw").use { it.setLength(WatchWalkTransfer.MAX_WALK_BYTES + 1L) }
+        folder.newFile("damaged.rejected").writeText("$emptyDigest\nlocal\n1")
+        var lookups = 0
+        val full = object : WatchWalkOutbox by outbox {
+            override fun rejection(walkId: String, entryKey: String?): WatchWalkRejection? {
+                lookups++
+                return outbox.rejection(walkId, entryKey)
+            }
+
+            override fun markRejected(walkId: String, rejection: WatchWalkRejection, entryKey: String?): Nothing =
+                throw IOException("Storage full")
+        }
+        val sender = sender(full)
+        sender.reload()
+        val first = sender.waiting.value.rejectedVersions.getValue("damaged")
+        assertThat(first.digest).isNotEqualTo(emptyDigest)
+        val initialLookups = lookups
+        repeat(3) { sender.reload() }
+        assertThat(lookups).isEqualTo(initialLookups)
+
+        RandomAccessFile(file, "rw").use { it.write(1) }
+        sender.discardRejected("damaged", first).join()
+        assertThat(file.exists()).isTrue()
+        val changed = sender.waiting.value.rejectedVersions.getValue("damaged")
+        assertThat(changed).isNotEqualTo(first)
+        sender.discardRejected("damaged", changed).join()
+        assertThat(file.exists()).isFalse()
+    }
 
     @Test
     fun onlyTheConfirmedFileAndItsOwnSidecarsGo() {
@@ -46,15 +91,7 @@ class FileWatchWalkDiscardTest {
         val larger = folder.newFile("2_damaged.walk")
         RandomAccessFile(larger, "rw").use { it.setLength(WatchWalkTransfer.MAX_WALK_BYTES + 1L) }
         folder.newFile("1_damaged.walk")
-        val sender = WatchWalkSender(
-            FakeWearableMessageLink(),
-            outbox,
-            FakeWatchWalkRetryScheduler(),
-            { false },
-            1L,
-            StandardTestDispatcher(testScheduler),
-            backgroundScope
-        )
+        val sender = sender(outbox)
         sender.reload()
         val first = sender.waiting.value.rejectedVersions.getValue("damaged")
         sender.discardRejected("damaged", first).join()

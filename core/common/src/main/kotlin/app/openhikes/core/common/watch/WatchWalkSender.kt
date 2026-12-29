@@ -280,7 +280,7 @@ class WatchWalkSender @Inject constructor(
         }
         return refused.filter { (id, rejection) ->
             val walk = listed?.get(id)
-            if (id != walkId && walk != null && verifiedDamage(walk, rejection)) return@filter true
+            if (id != walkId && walk != null && verifiedDamage(walk) == rejection) return@filter true
             val here = readOrNull(id)?.version
             if (here == null) id != walkId else here == waiting.value.rejectedVersions[id]
         }
@@ -784,8 +784,8 @@ class WatchWalkSender @Inject constructor(
      * A repair fits the transfer limit. Even a same-size change is checked on Try again and
      * confirmed discard, which always compares the actual bytes before deleting anything.
      */
-    private fun verifiedDamage(walk: WaitingWalk, marker: WatchWalkRejection): Boolean =
-        walk.invalidSize && marker.phoneVersion == null && marker == rejections[walk.walkId] && walk in lastRead
+    private fun verifiedDamage(walk: WaitingWalk): WatchWalkRejection? =
+        rejections[walk.walkId]?.takeIf { walk.invalidSize && it.phoneVersion == null && walk in lastRead }
 
     /** A failed write can leave a marker for older bytes or a previous watch app on disk. */
     private fun matchingRejection(
@@ -801,13 +801,13 @@ class WatchWalkSender @Inject constructor(
         fallback: WatchWalkRejection?,
         recheckDamage: Boolean
     ): WatchWalkRejection? {
-        val id = walk.walkId
-        val marker = outbox.rejection(id, walk.entryKey)
-        val cached = rejections[id]?.let { matchingRejection(it.digest, marker, fallback) }
-        return when {
-            !recheckDamage && cached != null && verifiedDamage(walk, cached) -> cached
-            !walk.invalidSize && marker == null && fallback == null -> null
-            else -> readRejection(walk, marker, fallback)
+        // Even looking up a legacy marker can hash the entire file under the outbox write lock.
+        if (!recheckDamage) verifiedDamage(walk)?.let { return it }
+        val marker = outbox.rejection(walk.walkId, walk.entryKey)
+        return if (!walk.invalidSize && marker == null && fallback == null) {
+            null
+        } else {
+            readRejection(walk, marker, fallback)
         }
     }
 
