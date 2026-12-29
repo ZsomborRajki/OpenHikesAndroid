@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 private const val RECOVERED = "recovered:"
 private const val RESTORED = "restored:"
 private const val RESTORED_AFTER_RECOVERY = RECOVERED + RESTORED
+private val retainedState = Regex(":retained-[a-f0-9]+:")
 
 // Record the origin in the insert transaction. A later edit moves the revision but
 // keeps this marker. Never replace a surviving portable history when only local storage failed.
@@ -44,13 +45,19 @@ internal suspend fun HikeRevisionDao.markArchiveImport(id: String, recovering: B
         rememberSync(id, (listOf(RECOVERED + row.revision) + receipts).joinToString("\n"))
     } else if (previous.isEmpty()) {
         rememberSync(id, RESTORED + row.revision)
-    } else if (previous.any { it.startsWith(RECOVERED) }) {
+    } else {
         // The hiker deleted the recovered copy and chose Backup again, possibly before
         // the next sync. Keep any agreements made since recovery ahead of the marker.
         val history = previous.joinToString("\n") {
-            if (it.startsWith(RECOVERED)) RESTORED_AFTER_RECOVERY + row.revision else it
+            // The import replaces even a photo-protected row. Keep its exact deletion
+            // witness, but the old content digest no longer identifies an unchanged row.
+            if (it.startsWith(RECOVERED)) {
+                RESTORED_AFTER_RECOVERY + row.revision
+            } else {
+                it.replace(retainedState, ":deleted:")
+            }
         }
-        rememberSync(id, history)
+        if (history != row.appliedRevision) rememberSync(id, history)
     }
 }
 
@@ -224,12 +231,13 @@ internal class RoomDriveReconciler @Inject constructor(
         ): DriveHike? {
             val agreed = history.agreed
             val ancestor = agreed?.baseFor(this, remote)
-            val restored = history.restoredDeletion(remote)
+            val unchanged = agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this)
+            val restored = history.restoredDeletion(remote, unchanged)
 
             // Even a matched ancestor can precede a write whose upload response was lost.
             fun fork() = "${connection.replica}.${UUID.randomUUID()}"
             return when {
-                agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
+                unchanged -> null
                 ancestor != null -> agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()), remote)
                 hike == null -> {
                     // A pull would erase the unsent deletion. Without its exact base we
@@ -446,17 +454,29 @@ internal class RoomDriveReconciler @Inject constructor(
             accountReceipt?.retryBase != null ||
             (checkpoint != null && DriveVersion.decode(checkpoint.versionJson).parts.isEmpty())
 
-        fun restoredDeletion(remote: Collection<DriveHike>): DriveVersion? {
-            // Before any token or content comparison, require the exact deletion.
+        // A retained hike is still the deleted version on Drive. A restore by another
+        // phone advances that clock. Without a checkpoint, its retired writers can
+        // reconstruct the exact tombstone because the restore used a fresh writer.
+        private fun succeedsDeletion(version: DriveVersion): Boolean {
+            val saved = checkpoint?.let { DriveVersion.decode(it.versionJson) }
+            if (saved != null && saved.fingerprint() == restoreBase) return version.covers(saved)
+            val retired = version.clock.filterKeys { it in version.retired }
+            return DriveVersion(retired, emptyMap()).fingerprint() == restoreBase
+        }
+
+        fun restoredDeletion(remote: Collection<DriveHike>, unchanged: Boolean): DriveVersion? {
+            // For an import, require the exact deletion even if the content matches.
             // Only a validated attempt can supply a live ancestor instead. The old
             // live file may still be listed alone and match the backup byte for byte.
             if (restoreBase == null || agreed?.observedRestore == true) return null
             val deletion = remote.firstOrNull() ?: throw DriveHikeBusy()
-            return deletion.version.takeIf {
+            return when {
+                unchanged && agreed?.retained == true && remote.any { succeedsDeletion(it.version) } -> null
                 deletion.hike == null &&
-                    it.fingerprint() == restoreBase &&
-                    remote.all { record -> record == deletion }
-            } ?: throw DriveHikeBusy()
+                    deletion.version.fingerprint() == restoreBase &&
+                    remote.all { it == deletion } -> deletion.version
+                else -> throw DriveHikeBusy()
+            }
         }
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion): String? {
@@ -523,7 +543,8 @@ internal class RoomDriveReconciler @Inject constructor(
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
         private val state = fields.getOrNull(2).orEmpty()
         val legacyLive = state.startsWith("live-")
-        val deleted = state == "deleted" || state.startsWith("retained-")
+        val retained = state.startsWith("retained-")
+        val deleted = state == "deleted" || retained
         private val expected = fields.last().substringBefore('.')
         private val extra = fields.last().substringAfter('.', "").ifEmpty { null }
         val deletionFingerprint = expected.takeIf { deleted }
