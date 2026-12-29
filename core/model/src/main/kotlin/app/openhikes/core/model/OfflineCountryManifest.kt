@@ -12,7 +12,7 @@ import kotlinx.serialization.Serializable
 data class OfflineCountryManifest(val version: Int, val countries: List<OfflineCountry> = emptyList()) {
     /**
      * Areas this build can safely render and store: matching schema, compatible extras generation,
-     * valid area code, safe filenames prefixed with the area code, and at least a basemap file.
+     * valid area code, one archive per listed role named for its area and build, and at least a basemap file.
      * Multiple entries for the same `id` keep the newest build at the first-seen position.
      */
     val readableCountries: List<OfflineCountry>
@@ -95,7 +95,8 @@ data class OfflineCountry(
                 effectiveExtrasGen in 1..OfflineCountryManifest.READABLE_EXTRAS_GENERATION &&
                 hasAreaCode &&
                 files.any { it.role == OfflineFileRole.BASEMAP } &&
-                files.all { it.hasSafeName && it.fileName.startsWith("$id-") }
+                files.distinctBy { it.role }.size == files.size &&
+                files.all { it.byteCount > 0 && it.matchesOwner(id, build) }
         }
 
     fun files(withDetail: Boolean, withElevation: Boolean = true): List<OfflineCountryFile> = files.filter { file ->
@@ -191,6 +192,16 @@ data class OfflineCountryFile(
         get() = path.substringAfterLast('/', missingDelimiterValue = path)
 
     /**
+     * Schema 4 names every archive for its exact area, role and build. A safe name alone
+     * could belong to another region or build and leave this area's map for the sweep.
+     * The caller checks the area's code with [OfflineCountry.hasAreaCode].
+     */
+    internal fun matchesOwner(area: String, build: String): Boolean {
+        val infix = if (role == OfflineFileRole.BASEMAP) "" else "-${role.wireName}"
+        return isBuildDate(build) && fileName == "$area$infix-$build$FILE_EXTENSION"
+    }
+
+    /**
      * Strict allowlist check ensuring network-supplied file names can never traverse directories.
      */
     val hasSafeName: Boolean
@@ -200,7 +211,7 @@ data class OfflineCountryFile(
             val parts = stem.split('-').toMutableList()
             if (parts.size < 2) return false
             val build = parts.removeAt(parts.lastIndex)
-            if (build.length != BUILD_DATE_LENGTH || !build.all { it in '0'..'9' }) return false
+            if (!isBuildDate(build)) return false
             if (parts.lastOrNull() in SQUARE_ROLE_SEGMENTS) {
                 parts.removeAt(parts.lastIndex)
             } else {
@@ -218,6 +229,9 @@ data class OfflineCountryFile(
 
         /** Infixes naming an archive of pre-built squares rather than map tiles: `<area>-<infix>-<yyyymmdd>`. */
         private val SQUARE_ROLE_SEGMENTS = setOf("trails", "elevation", "routing", "places")
+
+        private fun isBuildDate(build: String): Boolean =
+            build.length == BUILD_DATE_LENGTH && build.all { it in '0'..'9' }
     }
 }
 

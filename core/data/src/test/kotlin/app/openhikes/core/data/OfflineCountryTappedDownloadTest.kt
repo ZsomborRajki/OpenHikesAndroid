@@ -1,5 +1,8 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.offline.OfflineCountryDigest
+import app.openhikes.core.common.pmtiles.PMTilesHeader
+import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
@@ -38,6 +41,200 @@ class OfflineCountryTappedDownloadTest {
 
     @After
     fun tearDown() = device.close()
+
+    private val rebuilt by lazy {
+        device.archive.copyOf().also { bytes ->
+            PMTilesHeader.parse(bytes).copy(centerZoom = 4).toByteArray().copyInto(bytes)
+        }
+    }
+
+    private fun OfflineCountry.rebuild(vararg roles: OfflineFileRole) = copy(
+        files = files.map { if (it.role in roles) it.copy(sha256 = OfflineCountryDigest.sha256Hex(rebuilt)) else it }
+    )
+
+    @Test
+    fun retryVerifiesTheSameDaysRebuiltArchiveAgainstTheCorrectedDigest() = runTest(dispatcher.scheduler) {
+        val repository = device.newRepository()
+        device.server.payload = rebuilt
+        repository.failAsDamaged("DE")
+
+        val corrected = device.server.countries.last().rebuild(OfflineFileRole.BASEMAP)
+        device.server.countries = listOf(corrected)
+        repository.retryDownload("DE")
+
+        assertThat(device.pendingOnDisk().single().country).isEqualTo(corrected)
+        assertThat(repository.runScheduledDownloadStep("DE").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repository.state.value.installed.getValue("DE").country).isEqualTo(corrected)
+    }
+
+    @Test
+    fun retryKeepsOnlyTheUnchangedStagedAndPartialArchives() = runTest(dispatcher.scheduler) {
+        val country = device.country(
+            "AT",
+            OfflineFileRole.BASEMAP,
+            OfflineFileRole.DETAIL,
+            OfflineFileRole.TRAILS,
+            OfflineFileRole.PLACES
+        )
+        val files = country.files.associateBy { it.role }
+        val base = files.getValue(OfflineFileRole.BASEMAP)
+        val detail = files.getValue(OfflineFileRole.DETAIL)
+        val trails = files.getValue(OfflineFileRole.TRAILS)
+        val places = files.getValue(OfflineFileRole.PLACES)
+        val store = device.store
+        store.prepare()
+        val roles = country.files.map { it.role }
+        store.writePending(listOf(PendingCountryDownload(country, roles, failure = OfflineDownloadFailure.SPACE)))
+        store.stagedFileFor(base).writeBytes(device.archive)
+        store.stagedFileFor(detail).writeBytes(device.archive)
+        store.partialFileFor(trails).writeBytes(device.archive.copyOf(40))
+        store.partialFileFor(places).writeBytes(device.archive.copyOf(30))
+        device.server.countries = listOf(country.rebuild(detail.role, places.role))
+        val repository = device.newRepository()
+        repository.start()
+        repository.retryDownload("AT")
+
+        val retry = repository.state.value.downloads.getValue("AT")
+        assertThat(retry.roles).containsExactlyElementsIn(roles)
+        assertThat(retry.stagedRoles).containsExactly(base.role)
+        assertThat(retry.writtenBytes).isEqualTo(base.byteCount + 40)
+        assertThat(store.stagedFileFor(base).readBytes()).isEqualTo(device.archive)
+        assertThat(store.partialFileFor(trails).length()).isEqualTo(40L)
+        assertThat(store.stagedFileFor(detail).exists()).isFalse()
+        assertThat(store.partialFileFor(places).exists()).isFalse()
+    }
+
+    @Test
+    fun retryDiscardsRebuiltDetailAfterAnotherDownloadSavedTheSmallerSelection() = runTest(dispatcher.scheduler) {
+        val country = device.country("AT", OfflineFileRole.BASEMAP, OfflineFileRole.DETAIL, OfflineFileRole.TRAILS)
+        val (base, detail, trails) = country.files
+        val store = device.store
+        store.prepare()
+        val roles = country.files.map { it.role }
+        store.writePending(listOf(PendingCountryDownload(country, roles, failure = OfflineDownloadFailure.SPACE)))
+        store.stagedFileFor(base).writeBytes(device.archive)
+        store.stagedFileFor(detail).writeBytes(device.archive)
+        val corrected = country.rebuild(detail.role, trails.role)
+        device.server.countries = listOf(corrected, device.server.countries.last())
+        val repository = device.newRepository()
+        repository.start()
+        repository.refreshCatalog()
+        repository.downloadCountry("DE")
+
+        repository.setIncludesDetail(false)
+        device.policy.setConditions(TappedCountryHarness.ON_WIFI.copy(isPowerSaveMode = true))
+        repository.retryDownload("AT")
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.CONSERVING)
+        repository.cancelDownload("DE")
+        val smaller = device.pendingOnDisk().single()
+        assertThat(smaller.roles).containsExactly(base.role, trails.role)
+        assertThat(smaller.country).isEqualTo(corrected)
+        assertThat(store.stagedFileFor(detail).isFile).isTrue()
+
+        repository.setIncludesDetail(true)
+        device.policy.setConditions(TappedCountryHarness.ON_WIFI)
+        device.server.payload = rebuilt
+        repository.retryDownload("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(device.server.transferCount).isEqualTo(2)
+        assertThat(repository.state.value.installed.getValue("AT").country).isEqualTo(corrected)
+        assertThat(store.fileFor(detail).readBytes()).isEqualTo(rebuilt)
+    }
+
+    @Test
+    fun cancelClearsDroppedArchivesAfterAnotherDownloadSavedTheSmallerSelection() = runTest(dispatcher.scheduler) {
+        val country = device.country(
+            "AT",
+            OfflineFileRole.BASEMAP,
+            OfflineFileRole.DETAIL,
+            OfflineFileRole.DETAIL_EXTRAS
+        )
+        val (base, detail, extras) = country.files
+        val other = device.server.countries.last()
+        val store = device.store
+        val old = device.country("AT", OfflineFileRole.BASEMAP, build = "20261116")
+        device.installOnDisk(old)
+        val roles = country.files.map { it.role }
+        store.writePending(listOf(PendingCountryDownload(country, roles, failure = OfflineDownloadFailure.SPACE)))
+        val staged = store.stagedFileFor(detail).apply { writeBytes(device.archive) }
+        val partial = store.partialFileFor(extras).apply { writeBytes(device.archive.copyOf(40)) }
+        val corrected = country.rebuild(base.role, detail.role, extras.role)
+        device.server.countries = listOf(corrected.copy(files = corrected.files.dropLast(1)), other)
+        val repository = device.newRepository()
+        repository.start()
+        repository.setIncludesDetail(false)
+        device.policy.setConditions(TappedCountryHarness.ON_WIFI.copy(isPowerSaveMode = true))
+        repository.retryDownload("AT")
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.CONSERVING)
+        device.policy.setConditions(TappedCountryHarness.ON_WIFI)
+        repository.downloadCountry("DE")
+        val sibling = store.partialFileFor(other.files.single()).apply { writeBytes(device.archive.copyOf(30)) }
+        assertThat(device.pendingOnDisk().first { it.country.id == "AT" }.roles).containsExactly(base.role)
+
+        assertThat(repository.cancelDownload("AT")).isEqualTo(OfflineRemovalOutcome.Removed)
+        assertThat(staged.exists()).isFalse()
+        assertThat(partial.exists()).isFalse()
+        assertThat(store.fileFor(old.files.single()).readBytes()).isEqualTo(device.archive)
+        assertThat(sibling.length()).isEqualTo(30L)
+        assertThat(device.pendingOnDisk().single().country).isEqualTo(other)
+
+        device.server.countries = listOf(corrected, other)
+        device.server.payload = rebuilt
+        repository.setIncludesDetail(true)
+        repository.refreshCatalog()
+        repository.downloadCountry("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(store.fileFor(detail).readBytes()).isEqualTo(rebuilt)
+        assertThat(store.fileFor(extras).readBytes()).isEqualTo(rebuilt)
+    }
+
+    @Test
+    fun retryCannotClaimUntrackedPartialUntilItIsCleared() = runTest(dispatcher.scheduler) {
+        val country = device.server.countries.first()
+        val (base, detail) = country.files
+        val store = device.store
+        store.prepare()
+        val pending = PendingCountryDownload(country, listOf(base.role), failure = OfflineDownloadFailure.SPACE)
+        store.writePending(listOf(pending))
+        val repository = device.newRepository()
+        repository.start()
+        val partial = store.partialFileFor(detail)
+        partial.mkdirs()
+        File(partial, "blocker").createNewFile()
+
+        repository.retryDownload("AT")
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.SPACE)
+        assertThat(device.pendingOnDisk().single().roles).containsExactly(base.role)
+        assertThat(device.scheduler.enqueuedIds).isEmpty()
+
+        assertThat(partial.deleteRecursively()).isTrue()
+        partial.writeBytes(rebuilt.copyOf(40))
+        repository.retryDownload("AT")
+        assertThat(partial.exists()).isFalse()
+        assertThat(device.pendingOnDisk().single().roles).containsExactly(base.role, detail.role)
+        assertThat(device.scheduler.enqueuedIds).containsExactly("AT")
+    }
+
+    @Test
+    fun retryingExtraDetailKeepsTheInstalledMapAndItsOriginalDigest() = runTest(dispatcher.scheduler) {
+        val installed = device.country("AT", OfflineFileRole.BASEMAP)
+        device.installOnDisk(installed)
+        val repository = device.newRepository()
+        repository.refreshCatalog()
+        device.server.payload = rebuilt
+        repository.extendCountry("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+
+        val corrected = device.server.countries.first().rebuild(OfflineFileRole.BASEMAP, OfflineFileRole.DETAIL)
+        device.server.countries = listOf(corrected)
+        repository.retryDownload("AT")
+
+        assertThat(device.pendingOnDisk().single().roles).containsExactly(OfflineFileRole.DETAIL)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        val held = repository.state.value.installed.getValue("AT")
+        assertThat(held.files).containsExactly(installed.files.single(), corrected.files.last())
+        assertThat(device.store.fileFor(installed.files.single()).readBytes()).isEqualTo(device.archive)
+    }
 
     @Test
     fun retryIsShownAtOnceAndQueuedOnceThoughTheHikerLeavesWhileTheListIsRead() = runTest(dispatcher.scheduler) {

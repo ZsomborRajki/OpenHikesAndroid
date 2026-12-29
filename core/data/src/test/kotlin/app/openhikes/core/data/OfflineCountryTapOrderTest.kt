@@ -1,10 +1,13 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -131,6 +134,109 @@ class OfflineCountryTapOrderTest {
         advanceUntilIdle()
         assertThat(repository.state.value.downloads).isEmpty()
         assertThat(device.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.MISSING)
+    }
+
+    @Test
+    fun retryOfAnAdditionAfterDeleteKeepsTheMapIfTheListFails() = runTest(dispatcher.scheduler) {
+        val repository = failedAddition()
+        device.server.nextManifestError = IOException("Offline")
+        deleteThenRetry(repository)
+        advanceUntilIdle()
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.CONNECTION)
+        checkAdditionAfterRestart(OfflineDownloadFailure.CONNECTION)
+    }
+
+    @Test
+    fun retryOfAnAdditionAfterDeleteCanRestartWhileStillReadingTheList() = runTest(dispatcher.scheduler) {
+        val repository = failedAddition()
+        device.server.holdBackTheList()
+        deleteThenRetry(repository)
+        runCurrent()
+        assertThat(repository.state.value.listPhase).isEqualTo(OfflineListPhase.LOADING)
+        assertThat(repository.phaseOf("DE")).isNull()
+        checkAdditionAfterRestart(OfflineDownloadFailure.DAMAGED)
+    }
+
+    @Test
+    fun retryOfAnAdditionAfterDeleteKeepsThePreviousFailureIfTheWriteIsRefused() = runTest(dispatcher.scheduler) {
+        val repository = failedAddition()
+        val listGate = device.server.holdBackTheList()
+        deleteThenRetry(repository)
+        runCurrent()
+        val refusal = File(device.store.directory, "pending.json.tmp")
+        assertThat(refusal.mkdirs()).isTrue()
+        listGate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(repository.failureOf("AT")).isEqualTo(OfflineDownloadFailure.SPACE)
+        assertThat(refusal.delete()).isTrue()
+        checkAdditionAfterRestart(OfflineDownloadFailure.DAMAGED)
+    }
+
+    @Test
+    fun retryOfARepairAfterDeleteOnlyFetchesTheBrokenFile() = runTest(dispatcher.scheduler) {
+        val installed = device.country("AT", OfflineFileRole.BASEMAP, OfflineFileRole.TRAILS)
+        device.installOnDisk(installed)
+        assertThat(device.store.fileFor(installed.files.last()).delete()).isTrue()
+        device.server.countries = listOf(installed, device.server.countries.last())
+        val repository = device.newRepository()
+        repository.failAsDamaged("DE")
+        repository.repairCountry("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+
+        device.server.payload = device.archive
+        deleteThenRetry(repository)
+        advanceUntilIdle()
+        assertThat(device.pendingOnDisk().single().roles).containsExactly(OfflineFileRole.TRAILS)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(repository.state.value.needsRepair("AT")).isFalse()
+        assertThat(repository.state.value.installed.getValue("AT").files).containsExactlyElementsIn(installed.files)
+    }
+
+    @Test
+    fun retryOfAnUpdateAfterDeleteCanProceedWithoutTheOldBuild() = runTest(dispatcher.scheduler) {
+        device.installOnDisk(device.country("AT", OfflineFileRole.BASEMAP, build = "20260101"))
+        val repository = device.newRepository()
+        repository.failAsDamaged("DE")
+        repository.failAsDamaged("AT")
+
+        deleteThenRetry(repository)
+        advanceUntilIdle()
+        assertThat(repository.state.value.installed).isEmpty()
+        assertThat(repository.phaseOf("AT")).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+        assertThat(device.pendingOnDisk().single().roles)
+            .containsExactly(OfflineFileRole.BASEMAP, OfflineFileRole.DETAIL)
+    }
+
+    private suspend fun failedAddition(): DefaultOfflineCountryRepository {
+        device.installOnDisk(
+            device.country("AT", OfflineFileRole.BASEMAP),
+            device.country("SI", OfflineFileRole.BASEMAP)
+        )
+        val repository = device.newRepository()
+        repository.failAsDamaged("DE")
+        repository.extendCountry("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        val addition = device.pendingOnDisk().single { it.country.id == "AT" }
+        assertThat(addition.roles).containsExactly(OfflineFileRole.DETAIL)
+        return repository
+    }
+
+    private fun CoroutineScope.deleteThenRetry(repository: OfflineCountryRepository) {
+        // Both taps queue behind the other area's cancel, while Try Again marks its attempt at once.
+        tap { repository.cancelDownload("DE") }
+        tap { repository.deleteCountry("AT") }
+        tap { repository.retryDownload("AT") }
+        assertThat(repository.phaseOf("AT")).isEqualTo(OfflineDownloadPhase.STARTING)
+    }
+
+    private suspend fun checkAdditionAfterRestart(failure: OfflineDownloadFailure) {
+        val restarted = device.newRepository()
+        restarted.start()
+        assertThat(restarted.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+        assertThat(restarted.state.value.installed.keys).containsExactly("AT", "SI")
+        assertThat(restarted.state.value.unopenable.values.flatten()).isEmpty()
+        assertThat(restarted.failureOf("AT")).isEqualTo(failure)
+        assertThat(device.pendingOnDisk().single().roles).containsExactly(OfflineFileRole.DETAIL)
     }
 
     @Test

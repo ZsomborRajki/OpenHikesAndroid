@@ -66,16 +66,20 @@ class PMTilesArchive private constructor(
     val header: PMTilesHeader,
     private val rootEntries: List<PMTilesEntry>
 ) : Closeable {
+    // Opening must fail before an installer replaces a working map, even with a readable root.
+    private val decodeTile = PMTilesGzip.decoderFor(header.tileCompression)
     private val lock = Any()
-    private val leafCache = LinkedHashMap<Long, List<PMTilesEntry>>()
+    private val leafCache = LinkedHashMap<LeafRange, List<PMTilesEntry>>()
+
+    private data class LeafRange(val offset: Long, val length: Int)
 
     /**
      * Returns the unpacked tile bytes at `(z, x, y)`, or `null` when the archive does not contain it.
      */
     fun tile(z: Int, x: Int, y: Int): ByteArray? {
         val entry = findEntry(z, x, y) ?: return null
-        val raw = readEntryBytes(header.tileDataOffset, entry)
-        return PMTilesGzip.unpack(raw, header.tileCompression)
+        val raw = reader.read(checkedAdd(header.tileDataOffset, entry.offset), entry.length.toInt())
+        return decodeTile(raw)
     }
 
     /**
@@ -107,6 +111,7 @@ class PMTilesArchive private constructor(
         var entries = rootEntries
         repeat(MAX_DIRECTORY_DEPTH) {
             val found = PMTilesDirectory.entryHolding(tileId, entries) ?: return null
+            validateEntry(found)
             if (!found.isLeaf) return found
             entries = loadLeafDirectory(found)
         }
@@ -114,15 +119,15 @@ class PMTilesArchive private constructor(
     }
 
     private fun loadLeafDirectory(entry: PMTilesEntry): List<PMTilesEntry> {
-        val absoluteOffset = checkedAdd(header.leafDirectoryOffset, entry.offset)
+        val range = LeafRange(checkedAdd(header.leafDirectoryOffset, entry.offset), entry.length.toInt())
         synchronized(lock) {
-            leafCache[absoluteOffset]?.let { return it }
+            leafCache[range]?.let { return it }
         }
-        val raw = readEntryBytes(header.leafDirectoryOffset, entry)
+        val raw = reader.read(range.offset, range.length)
         val unpacked = PMTilesGzip.unpack(raw, header.internalCompression)
         val decoded = PMTilesDirectory.decode(unpacked)
         synchronized(lock) {
-            leafCache[absoluteOffset] = decoded
+            leafCache[range] = decoded
             if (leafCache.size > MAX_KEPT_LEAF_DIRECTORIES) {
                 val oldestKey = leafCache.keys.first()
                 leafCache.remove(oldestKey)
@@ -131,15 +136,16 @@ class PMTilesArchive private constructor(
         return decoded
     }
 
-    private fun readEntryBytes(sectionBase: Long, entry: PMTilesEntry): ByteArray {
+    // The sections themselves were checked against the file on open. Check each pointer
+    // before even a membership query or a cache hit can accept it.
+    private fun validateEntry(entry: PMTilesEntry) {
         if (entry.offset < 0L || entry.length < 0L || entry.length > PMTilesGzip.MAX_BODY_BYTES.toLong()) {
             throw PMTilesException.Corrupt("PMTiles entry length out of bounds: ${entry.length}")
         }
-        val absoluteOffset = checkedAdd(sectionBase, entry.offset)
-        if (!fitsInSize(absoluteOffset, entry.length, reader.size)) {
-            throw PMTilesException.Truncated()
+        val sectionLength = if (entry.isLeaf) header.leafDirectoryLength else header.tileDataLength
+        if (!fitsInSize(entry.offset, entry.length, sectionLength)) {
+            throw PMTilesException.Corrupt("PMTiles entry exceeds its section")
         }
-        return reader.read(absoluteOffset, entry.length.toInt())
     }
 
     companion object {

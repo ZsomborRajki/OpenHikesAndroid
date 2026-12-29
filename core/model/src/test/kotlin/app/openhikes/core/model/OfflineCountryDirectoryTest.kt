@@ -64,6 +64,46 @@ class OfflineCountryDirectoryTest {
     }
 
     @Test
+    fun firstDownloadStaysSearchableAcrossCatalogLossAndReturn() {
+        val failed = OfflineCountryDownload(
+            country = fr,
+            roles = listOf(OfflineFileRole.BASEMAP),
+            phase = OfflineDownloadPhase.FAILED,
+            failure = OfflineDownloadFailure.CONNECTION,
+            writtenBytes = 2_500L
+        )
+        val pending = OfflineCountriesState(downloads = mapOf(fr.id to failed))
+        val refreshed = fr.copy(build = "20261118")
+        for (offered in listOf(emptyList(), listOf(at), listOf(at, refreshed))) {
+            val state = pending.copy(offered = offered)
+            assertThat(state.coverageCountries).isEqualTo(offered)
+            val expected = if (refreshed in offered) refreshed else fr
+            val directory = OfflineCountryDirectoryBuilder.build(state, OfflineCountrySort.NAME, locale = Locale.US)
+            assertThat(directory.unfinished.map { it.country }).containsExactly(expected)
+            assertThat(OfflineCountryDirectoryBuilder.search(state, "France", Locale.US).map { it.country })
+                .containsExactly(expected)
+        }
+    }
+
+    @Test
+    fun anUnlistedUpdateKeepsTheInstalledAreaInDownloadedOnly() {
+        val state = OfflineCountriesState(
+            installed = mapOf(fr.id to InstalledCountryRecord(fr, installedAtEpochMillis = 100L, hasDetail = true)),
+            downloads = mapOf(
+                fr.id to OfflineCountryDownload(
+                    country = fr.copy(build = "20261118"),
+                    roles = listOf(OfflineFileRole.BASEMAP),
+                    phase = OfflineDownloadPhase.DOWNLOADING
+                )
+            )
+        )
+        val directory = OfflineCountryDirectoryBuilder.build(state, OfflineCountrySort.NAME, locale = Locale.US)
+        assertThat(directory.downloaded.map { it.country }).containsExactly(fr)
+        assertThat(directory.unfinished).isEmpty()
+        assertThat(directory.sections).isEmpty()
+    }
+
+    @Test
     fun ordersNearestFromUserLocationAndLargestByBytes() {
         val state = OfflineCountriesState(offered = listOf(at, de, fr, no, usCo, usWa))
         val thumsee = GeoCoordinate(latitude = 47.718, longitude = 12.831)

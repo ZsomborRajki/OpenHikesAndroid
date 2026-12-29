@@ -79,15 +79,7 @@ internal class OfflineCountryReconciler @Inject constructor(
         installedAtEpochMillis: Long
     ): InstallOutcome = withContext(ioDispatcher) {
         val previous = currentInstalled[countryId]
-        val sameBuild = previous != null && previous.country.build == download.country.build
-        val mergedHasDetail = download.hasDetail || (sameBuild && previous.hasDetail)
-        val mergedHasElevation = download.hasElevation || (sameBuild && previous.hasElevation)
-        val newRecord = InstalledCountryRecord(
-            country = download.country,
-            installedAtEpochMillis = installedAtEpochMillis,
-            hasDetail = mergedHasDetail,
-            hasElevation = mergedHasElevation
-        )
+        val newRecord = download.installedRecord(previous, installedAtEpochMillis)
         val nextInstalled = currentInstalled + (countryId to newRecord)
         val records = nextInstalled.values.toList()
         var reopenedUnopenable = emptyMap<String, Set<OfflineFileRole>>()
@@ -138,10 +130,13 @@ internal class OfflineCountryReconciler @Inject constructor(
     }
 
     suspend fun deleteStagedFiles(files: List<OfflineCountryFile>) = withContext(ioDispatcher) {
-        files.forEach { file ->
-            store.stagedFileFor(file).delete()
-            store.partialFileFor(file).delete()
+        var cleared = true
+        for (file in files) {
+            for (path in listOf(store.stagedFileFor(file), store.partialFileFor(file))) {
+                if (!path.delete() && path.exists()) cleared = false
+            }
         }
+        cleared
     }
 
     suspend fun measureStagedBytes(files: List<OfflineCountryFile>): Long = withContext(ioDispatcher) {
@@ -198,15 +193,16 @@ internal class OfflineCountryReconciler @Inject constructor(
         scheduler: OfflineCountryDownloadScheduler,
         tileNetworkPolicy: TileNetworkPolicy
     ): RecoverySnapshot {
-        val indexList = store.readIndex()
-        val pendingList = store.readPending()
-        if (indexList is OfflineStoreList.Unreadable || pendingList is OfflineStoreList.Unreadable) {
+        val records = (store.readIndex() as? OfflineStoreList.Holding)?.items
+        val rawPending = (store.readPending() as? OfflineStoreList.Holding)?.items
+        val installedById = records.orEmpty().associateBy { it.country.id }
+        if (records == null ||
+            rawPending == null ||
+            rawPending.any { !it.canInstallOver(installedById[it.country.id]) }
+        ) {
             return RecoverySnapshot(holdings = OfflineHoldingsState.UNREADABLE)
         }
-        val records = (indexList as OfflineStoreList.Holding).items
-        val rawPending = (pendingList as OfflineStoreList.Holding).items
         val unopenable = reopenArchives(records)
-        val installedById = records.associateBy { it.country.id }
         val pending = rawPending.filterNot { isAlreadyInstalled(it, installedById, unopenable) }
         if (pending.size != rawPending.size) {
             runCatching { store.writePending(pending) }
@@ -253,7 +249,7 @@ internal class OfflineCountryReconciler @Inject constructor(
                     InstalledCountryRecord(
                         country = slovenia,
                         installedAtEpochMillis = 0L,
-                        hasDetail = true,
+                        hasDetail = slovenia.files.any { it.role.isDetail },
                         hasElevation = slovenia.files.any { it.role.isElevation }
                     )
                 )
@@ -369,6 +365,15 @@ internal class OfflineCountryReconciler @Inject constructor(
         const val SCENARIO_DOWNLOADED = OfflineCountriesLaunchScenarios.DOWNLOADED
         const val SEEDED_DOWNLOADED_COUNTRY_ID = "SI"
     }
+}
+
+/**
+ * A repair or addition can keep files already held at this build. A first install or replacement
+ * must request every file its installed record will claim, even if none has finished downloading.
+ */
+private fun PendingCountryDownload.canInstallOver(previous: InstalledCountryRecord?): Boolean {
+    if (previous?.country?.build == country.build) return true
+    return files == country.files(withDetail = roles.any { it.isDetail }, withElevation = roles.any { it.isElevation })
 }
 
 /** What `pending.json` holds of this download. */

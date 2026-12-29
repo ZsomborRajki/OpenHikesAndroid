@@ -105,10 +105,10 @@ data class OfflineCountryDownload(
         get() = country.files.filter { it.role in roles }
 
     val hasDetail: Boolean
-        get() = roles.any { it.isDetail }
+        get() = files.any { it.role.isDetail }
 
     val hasElevation: Boolean
-        get() = roles.any { it.isElevation }
+        get() = files.any { it.role.isElevation }
 
     val isStaged: Boolean
         get() = roles.isNotEmpty() && roles.all { it in stagedRoles }
@@ -140,6 +140,27 @@ data class OfflineCountryDownload(
         } else {
             remainingBytes
         }
+
+    /**
+     * A same-build addition or repair owns the verified files plus the archives already held.
+     * The catalog may have relisted or dropped one since installation, even while work was pending.
+     * Keep unselected options in the catalog order without claiming an unrequested detail layer.
+     */
+    fun installedRecord(previous: InstalledCountryRecord?, installedAtEpochMillis: Long): InstalledCountryRecord {
+        if (previous == null || previous.country.build != country.build) {
+            return InstalledCountryRecord(country, installedAtEpochMillis, hasDetail, hasElevation)
+        }
+        val retained = previous.files
+        val owned = (retained + files).associateBy { it.role }
+        val detail = owned.keys.any { it.isDetail }
+        val elevation = owned.keys.any { it.isElevation }
+        val available = (country.files + retained).distinctBy { it.role }.mapNotNull { listed ->
+            owned[listed.role] ?: listed.takeIf {
+                (it.role.isDetail && !detail) || (it.role.isElevation && !elevation)
+            }
+        }
+        return InstalledCountryRecord(country.copy(files = available), installedAtEpochMillis, detail, elevation)
+    }
 }
 
 /**
@@ -187,22 +208,33 @@ data class OfflineCountriesState(
     val includesDetail: Boolean = UserSettings.DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL,
     val includesElevation: Boolean = UserSettings.DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA
 ) {
+    /** Only offered or installed maps can contribute to a hike’s route coverage. */
+    val coverageCountries: List<OfflineCountry>
+        get() = offeredAndInstalled().values.toList()
+
     /**
-     * All areas displayed in Offline Maps: offered areas merged with any installed areas no longer listed.
+     * Offline Maps also keeps a first download accessible for cancellation if the catalog is
+     * missing or no longer offers the area. A returning offer always supplies the row again.
      */
     val listedCountries: List<OfflineCountry>
         get() {
-            val byId = LinkedHashMap<String, OfflineCountry>(offered.size + installed.size)
-            for (country in offered) {
-                byId[country.id] = country
-            }
-            for ((id, record) in installed) {
-                if (id !in byId) {
-                    byId[id] = record.country
-                }
+            val byId = offeredAndInstalled()
+            for ((id, download) in downloads) {
+                byId.putIfAbsent(id, download.country)
             }
             return byId.values.toList()
         }
+
+    private fun offeredAndInstalled(): LinkedHashMap<String, OfflineCountry> {
+        val byId = LinkedHashMap<String, OfflineCountry>(offered.size + installed.size)
+        for (country in offered) {
+            byId[country.id] = country
+        }
+        for ((id, record) in installed) {
+            byId.putIfAbsent(id, record.country)
+        }
+        return byId
+    }
 
     val installedByteCount: Long
         get() = installed.values.sumOf { it.byteCount }

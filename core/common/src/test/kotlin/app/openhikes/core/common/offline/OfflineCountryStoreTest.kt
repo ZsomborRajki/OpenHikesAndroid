@@ -167,7 +167,16 @@ class OfflineCountryStoreTest {
             build = "20261117",
             schema = 4,
             bounds = OfflineBounds(9.5, 46.4, 17.0, 49.0),
-            files = emptyList()
+            files = listOf(
+                OfflineCountryFile(
+                    role = OfflineFileRole.BASEMAP,
+                    path = "countries/AT-20261117.pmtiles",
+                    byteCount = 5_000_000_000L,
+                    sha256 = "a".repeat(64),
+                    minimumZoom = 0,
+                    maximumZoom = 14
+                )
+            )
         )
         val retrying = PendingCountryDownload(
             country = country,
@@ -186,7 +195,9 @@ class OfflineCountryStoreTest {
         store.pendingFile.writeText(
             """
             [{"country":{"id":"AT","names":{},"build":"20261117","schema":4,
-              "bounds":{"west":9.5,"south":46.4,"east":17.0,"north":49.0},"outline":[],"files":[]},
+              "bounds":{"west":9.5,"south":46.4,"east":17.0,"north":49.0},"outline":[],"files":[
+                {"role":"basemap","path":"countries/AT-20261117.pmtiles","bytes":5000000000,
+                 "sha256":"${"a".repeat(64)}","minimumZoom":0,"maximumZoom":14}]},
               "roles":["basemap"],"pausedConserving":true}]
             """.trimIndent()
         )
