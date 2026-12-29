@@ -891,7 +891,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
     }
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> {
+    override suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long?
+    ): Result<Unit> {
         autoFollowGate?.await()
         nextAutoFollowException?.let { exception ->
             nextAutoFollowException = null
@@ -904,7 +908,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         var found = false
         hikesState.update { list ->
             list.map { hike ->
-                if (hike.id == hikeId) {
+                if (hike.id == hikeId && hikeGeneration(hikeId) == expectedGeneration) {
                     found = true
                     hike.copy(autoFollowEnabled = enabled)
                 } else {

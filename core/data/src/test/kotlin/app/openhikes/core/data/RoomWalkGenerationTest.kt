@@ -23,6 +23,29 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomWalkGenerationTest : RoomDriveFixture() {
     @Test
+    fun aFollowWriteDispatchedBeforeDeletionCannotChangeTheRestoredRow() = runTest {
+        val device = phone()
+        device.seed()
+        val repo = createTestLibrary(
+            device.db.portable,
+            device.db.local,
+            TestClock(),
+            StandardTestDispatcher(testScheduler),
+            device.routeCommits
+        )
+        val id = HikeId(trail.id)
+        val restored = trail.toRestoredRows(emptyMap()).hike.autoFollowEnabled
+        val release = CompletableDeferred<Unit>()
+        queueDeletionAndRestore(device, id, release)
+        val write = async(start = CoroutineStart.UNDISPATCHED) { repo.setAutoFollowEnabled(id, !restored) }
+        release.complete(Unit)
+        assertThat(write.await().isFailure).isTrue()
+        assertThat(repo.observeHike(id).first()?.autoFollowEnabled).isEqualTo(restored)
+        repo.setAutoFollowEnabled(id, !restored).getOrThrow()
+        assertThat(repo.observeHike(id).first()?.autoFollowEnabled).isEqualTo(!restored)
+    }
+
+    @Test
     fun queuedWritesAndRetriesCannotReachTheRestoredHike() = runTest {
         val device = phone()
         device.seed()

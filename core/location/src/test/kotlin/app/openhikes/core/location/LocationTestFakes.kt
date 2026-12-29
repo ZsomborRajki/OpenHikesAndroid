@@ -552,7 +552,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         hikeId: HikeId,
         samples: app.openhikes.core.model.RouteHeightSamples
     ): Result<Boolean> = Result.success(false)
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = Result.success(Unit)
+    override suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long?
+    ): Result<Unit> = Result.success(Unit)
     override suspend fun saveWalkInProgress(
         hikeId: HikeId,
         record: app.openhikes.core.model.TrailWalkRecord?,

@@ -70,6 +70,7 @@ data class HikeShareState(val preparing: HikeExportFormat? = null, val ready: Pr
 data class HikeDetailUiState(
     val hikeId: HikeId,
     val hike: Hike? = null,
+    val hikeGeneration: Long? = null,
     val profile: RouteProfile? = null,
     /** The colours the map draws the line in under *Color By*, which the chart repeats. */
     val chartShading: ElevationChartShading? = null,

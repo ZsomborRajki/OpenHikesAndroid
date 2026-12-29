@@ -497,10 +497,10 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
-    override suspend fun startByHand(hikeId: HikeId): Boolean =
-        startByHand(hikeId, hikeRepository.hikeGeneration(hikeId))
+    override suspend fun startByHand(hikeId: HikeId, expectedGeneration: Long?): Boolean =
+        startForGeneration(hikeId, expectedGeneration ?: hikeRepository.hikeGeneration(hikeId))
 
-    private suspend fun startByHand(hikeId: HikeId, generation: Long?): Boolean = withContext(engineContext) {
+    private suspend fun startForGeneration(hikeId: HikeId, generation: Long?): Boolean = withContext(engineContext) {
         mutex.withLock {
             if (!restoreOnceLocked()) return@withLock false
             val now = clock.now().toEpochMilli()
@@ -888,16 +888,18 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun TrailWalkRecord.matches(expectedWalk: AskedWalkKey, expectedWalkId: String): Boolean =
         expectedWalkId.isNotBlank() && matches(expectedWalk) && durableWalkId == expectedWalkId
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean =
-        storeFollow(hikeId, enabled) {
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean, expectedGeneration: Long?): Boolean {
+        val generation = expectedGeneration ?: hikeRepository.hikeGeneration(hikeId)
+        return storeFollow(hikeId, enabled) {
             try {
-                hikeRepository.trySetAutoFollowEnabled(hikeId, enabled)
+                hikeRepository.trySetAutoFollowEnabled(hikeId, enabled, generation)
             } catch (cancelled: CancellationException) {
                 // A local write may have landed without returning. Let the next read decide.
                 choices.forgetFollow(hikeId)
                 throw cancelled
             }
         }
+    }
 
     override suspend fun commitSyncedFollow(hikeId: HikeId, enabled: Boolean, commit: suspend () -> Boolean): Boolean =
         storeFollow(hikeId, enabled, commit)
@@ -1623,8 +1625,12 @@ internal class DefaultTrailWalkController @Inject constructor(
 }
 
 /** Stores a hike's Follow This Trail: false when storage fails, while cancellation still propagates. */
-private suspend fun HikeRepository.trySetAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = try {
-    setAutoFollowEnabled(hikeId, enabled).isSuccess
+private suspend fun HikeRepository.trySetAutoFollowEnabled(
+    hikeId: HikeId,
+    enabled: Boolean,
+    generation: Long?
+): Boolean = try {
+    setAutoFollowEnabled(hikeId, enabled, generation).isSuccess
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (_: Exception) {

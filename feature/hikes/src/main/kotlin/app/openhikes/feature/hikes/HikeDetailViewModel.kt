@@ -223,6 +223,10 @@ class HikeDetailViewModel @AssistedInject constructor(
     internal val locationRequests = PreciseLocationRequests(savedState) {
         mapFocusGate.claim(underWay = null).let { token -> { mapFocusGate.holds(token, underWay = null) } }
     }
+
+    // A recreated process starts its own generation history. Keep a live tap through rotation
+    // and permission delivery, and use the new process's initial generation for a restored request.
+    private var pendingWalkGeneration = hikeRepository.hikeGeneration(hikeId)
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
@@ -266,11 +270,17 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val controlSaves = ControlSaves<HikeControl>(
         scope = applicationScope,
-        writers = mapOf(
-            HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
-            HikeControl.PLACE_PINS to ::savePlacePins
-        )
+        controls = HikeControl.entries.toSet(),
+        writerFor = ::controlWriter
     )
+
+    private fun controlWriter(control: HikeControl): suspend (Boolean) -> ControlSaveOutcome = when (control) {
+        HikeControl.FOLLOW_TRAIL -> {
+            val generation = uiState.value.hikeGeneration
+            { enabled -> saveAutoFollow(enabled, generation) }
+        }
+        HikeControl.PLACE_PINS -> ::savePlacePins
+    }
 
     // ControlSaves owns the single cold read and restarts it after a successful Follow save.
     // Only the other consumers get replay, so an old snapshot can never confirm a new save.
@@ -544,6 +554,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
+            hikeGeneration = entry?.snapshot?.generation,
             profile = prepared?.profile,
             chartShading = chartShading,
             shape = prepared?.shape,
@@ -1245,8 +1256,9 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private fun dispatchWalkWithPermission(action: PendingWalkPermissionAction) {
+        pendingWalkGeneration = uiState.value.hikeGeneration
         if (launchConfigHolder.current.value.enableSimulatedLocation) {
-            executeWalkPermissionAction(action)
+            executeWalkPermissionAction(action, pendingWalkGeneration)
         } else {
             locationRequests.ask(action.name)
         }
@@ -1256,7 +1268,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val answered = locationRequests.takeAnswered()
         val action = PendingWalkPermissionAction.entries.firstOrNull { it.name == answered } ?: return
         if (grantedFine) {
-            executeWalkPermissionAction(action)
+            executeWalkPermissionAction(action, pendingWalkGeneration)
         } else {
             // The banner says the latest failure, so an older one makes room for this refusal.
             actionErrorState.update { ActionErrorState(failureCount = it.failureCount + 1) }
@@ -1264,7 +1276,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private fun executeWalkPermissionAction(action: PendingWalkPermissionAction) {
+    private fun executeWalkPermissionAction(action: PendingWalkPermissionAction, generation: Long?) {
         viewModelScope.launch {
             // An answer that outlived the process can be here before the walk it is about.
             trailWalkController.restoreAtLaunch()
@@ -1273,7 +1285,8 @@ class HikeDetailViewModel @AssistedInject constructor(
                     // A permission refusal is already shown from the session's permission issue, a
                     // recording asked for at the same moment comes first and shows itself, and a repeated
                     // tap that queued behind a start that went through finds this hike walking.
-                    val started = trailWalkController.startByHand(hikeId)
+                    if (generation != hikeRepository.hikeGeneration(hikeId)) return@launch
+                    val started = trailWalkController.startByHand(hikeId, generation)
                     val session = trailWalkController.sessionState.value
                     val isWalkingThisHike = session.isWalkActive && session.walkedHikeId == hikeId
                     val gaveWay = recordingController.isStartPending || recordingController.state.value.isActive
@@ -1317,9 +1330,10 @@ class HikeDetailViewModel @AssistedInject constructor(
      * The walk engine stores Follow and applies it once stored, one change at a time for every
      * screen, so a screen closed while saving can never leave the walk on another value than the store.
      */
-    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome = when {
-        trailWalkController.setAutoFollowEnabled(hikeId, enabled) -> ControlSaveOutcome.SAVED
-        isHikeGone() -> ControlSaveOutcome.ABANDONED
+    private suspend fun saveAutoFollow(enabled: Boolean, generation: Long?): ControlSaveOutcome = when {
+        generation != hikeRepository.hikeGeneration(hikeId) -> ControlSaveOutcome.ABANDONED
+        trailWalkController.setAutoFollowEnabled(hikeId, enabled, generation) -> ControlSaveOutcome.SAVED
+        generation != hikeRepository.hikeGeneration(hikeId) || isHikeGone() -> ControlSaveOutcome.ABANDONED
         else -> ControlSaveOutcome.FAILED
     }
 

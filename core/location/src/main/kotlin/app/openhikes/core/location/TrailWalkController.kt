@@ -293,8 +293,9 @@ interface TrailWalkController {
      * canceled before then has taken its start back, and nothing is left of it, on disk either. After
      * that the start is carried through, as a pause, a resume or an end is as soon as it is begun: the
      * screen that asked may close, and what the walk is must still be what is stored of it.
+     * Pass the displayed hike's [expectedGeneration] when a tap may have waited for permission.
      */
-    suspend fun startByHand(hikeId: HikeId): Boolean
+    suspend fun startByHand(hikeId: HikeId, expectedGeneration: Long? = null): Boolean
 
     suspend fun pause(): Boolean
 
@@ -334,9 +335,10 @@ interface TrailWalkController {
      * [commitSyncedFollow] are stored and applied one
      * at a time, in the same order, so the walk always ends on the value the store ends on. From
      * then on the walk keeps the stored choice over the one in any copy of the hike it is given,
-     * which may have been read before the change.
+     * which may have been read before the change. Pass the displayed hike's [expectedGeneration]
+     * before queueing a save so a restore cannot inherit the tap.
      */
-    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean
+    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean, expectedGeneration: Long? = null): Boolean
 
     /**
      * Commit a download under the same lock as a local Follow change. The caller can cancel

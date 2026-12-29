@@ -206,7 +206,12 @@ interface HikeRepository {
         expectedEdit: RouteEdit
     ): RouteEditOutcome
 
-    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit>
+    /** Check the generation of the tap in the same writer as deletion and restore. */
+    suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long? = hikeGeneration(hikeId)
+    ): Result<Unit>
 
     /** For a non-null checkpoint, [mayCommit] can veto the write inside its transaction just before commit. */
     suspend fun saveWalkInProgress(

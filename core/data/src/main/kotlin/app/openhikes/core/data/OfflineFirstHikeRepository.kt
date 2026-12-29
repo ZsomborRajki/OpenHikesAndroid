@@ -562,12 +562,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         expectedEdit: RouteEdit
     ): RouteEditOutcome = routeEditStore.markRouteChecksLooked(hikeId, expectedCurrentRoute, expectedEdit)
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = writeResult {
-        val updated = hikeDao.updateAutoFollowEnabled(hikeId.value, enabled)
-        if (updated > 0) {
-            Result.success(Unit)
-        } else {
-            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+    override suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long?
+    ): Result<Unit> = writeResult {
+        val missing = { Result.failure<Unit>(NoSuchElementException("Hike not found: ${hikeId.value}")) }
+        routeCommits.withWalkGeneration(hikeId, expectedGeneration, missing) {
+            if (hikeDao.updateAutoFollowEnabled(hikeId.value, enabled) > 0) Result.success(Unit) else missing()
         }
     }
 

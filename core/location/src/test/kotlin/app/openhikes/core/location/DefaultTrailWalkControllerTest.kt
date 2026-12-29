@@ -950,7 +950,14 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             samples: app.openhikes.core.model.RouteHeightSamples
         ): Result<Boolean> = Result.success(false)
-        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> {
+        override suspend fun setAutoFollowEnabled(
+            hikeId: HikeId,
+            enabled: Boolean,
+            expectedGeneration: Long?
+        ): Result<Unit> {
+            if (hikeGeneration(hikeId) != expectedGeneration) {
+                return Result.failure(NoSuchElementException(hikeId.value))
+            }
             val failure = nextAutoFollowFailure?.also { nextAutoFollowFailure = null }
                 ?: NoSuchElementException(hikeId.value).takeIf { hikesFlow.value.none { hike -> hike.id == hikeId } }
             if (failure != null) return Result.failure(failure)

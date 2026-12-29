@@ -99,6 +99,39 @@ class HikeDetailForegroundTest {
     }
 
     @Test
+    fun aPermissionGrantAndQueuedFollowTapBelongToTheOriginalHike() = runTest {
+        var generation = 1L
+        val library = object : HikeRepository by repo {
+            override fun hikeGeneration(hikeId: HikeId) = generation
+        }
+        coordinator.syncBackStack(listOf(firstKey))
+        val detail = createViewModel(first, library, simulated = false)
+        detail.uiState.test {
+            advanceUntilIdle()
+            detail.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            assertThat(detail.locationRequests.request.value).isNotNull()
+            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            generation++
+            repo.restoreHikeForTest(first.copy(customName = "Restored"))
+            advanceUntilIdle()
+            val grant = HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)
+            detail.onWalkAction(grant) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(walk.startByHandCalls).isEqualTo(0)
+            assertThat(walk.autoFollowChanges).isEmpty()
+            assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
+
+            detail.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            detail.onWalkAction(grant) { _, _ -> }
+            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(walk.startByHandCalls).isEqualTo(1)
+            assertThat(walk.autoFollowChanges).containsExactly(first.id to false)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun backKeepsTheGenerationThatSuppliedTheProfileUntilTheNewRowIsRead() = runTest {
         var generation = 1L
         var subscriptions = 0
@@ -403,7 +436,11 @@ class HikeDetailForegroundTest {
 
     private fun open(hike: Hike) = ViewModelStore().apply { put("detail", createViewModel(hike)) }
 
-    private fun createViewModel(hike: Hike, repository: HikeRepository = repo) = HikeDetailViewModel(
+    private fun createViewModel(
+        hike: Hike,
+        repository: HikeRepository = repo,
+        simulated: Boolean = true
+    ): HikeDetailViewModel = HikeDetailViewModel(
         savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
@@ -424,7 +461,7 @@ class HikeDetailForegroundTest {
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
-        launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = simulated)),
         defaultDispatcher = preparation,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),
         hikeLinks = FakeHikeLinkRepository(),

@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -298,6 +299,22 @@ class HikerChoicesTest {
         // Restored under the same id, the hike follows what it says.
         controller.attachForegroundHike(hike, profile)
         assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
+    fun aFollowTapWaitingForTheEngineCannotWriteToTheRestoredHike() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        hikeRepository.restoreHike(hike)
+        val saving = async(UnconfinedTestDispatcher(testScheduler)) {
+            controller.setAutoFollowEnabled(hike.id, false)
+        }
+        assertThat(saving.isCompleted).isFalse()
+        hikeRepository.replaceHikes(emptyList())
+        hikeRepository.restoreHike(hike)
+        dispatcher.runInOrder()
+        assertThat(saving.await()).isFalse()
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
     }
 
     @Test

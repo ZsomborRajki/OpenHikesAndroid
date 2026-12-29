@@ -28,6 +28,27 @@ class ControlSavesTest {
     private val write = CompletableDeferred<ControlSaveOutcome>()
 
     @Test
+    fun aRetryUsesTheWriterCapturedByTheOriginalTap() = runTest {
+        val targets = mutableListOf<Int>()
+        var generation = 1
+        val saves = ControlSaves(this, setOf(Control.FOLLOW)) {
+            val target = generation
+            { _ ->
+                targets += target
+                ControlSaveOutcome.FAILED
+            }
+        }
+        saves.save(Control.FOLLOW, false)
+        generation++
+        runCurrent()
+        saves.retryFailed()
+        runCurrent()
+        saves.save(Control.FOLLOW, false)
+        runCurrent()
+        assertThat(targets).containsExactly(1, 1, 2).inOrder()
+    }
+
+    @Test
     fun theSwitchHoldsTheAskedForValueWhenTheStoreReportsItBeforeTheWriteReturns() = runTest {
         val saves = controlSaves()
         val shown = recordShown(saves)
