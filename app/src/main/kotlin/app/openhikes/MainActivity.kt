@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity() {
                     openSharedHikeRequest = openSharedHikeRequest,
                     openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) }
                 )
-                IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
+                IncomingGpxImportHost(onOpenHike = hikeRequests::request, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)
                 HikeNotificationsHost(viewModel = hikeNotifications)
             }
@@ -371,7 +371,7 @@ class MainActivity : ComponentActivity() {
     /** Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap. */
     private fun openDestination(destination: TrailWidgetDeepLink.Destination) {
         when (destination) {
-            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
+            is TrailWidgetDeepLink.Destination.Hike -> hikeRequests.request(destination.hikeId)
             TrailWidgetDeepLink.Destination.Recording -> openRecordingRequest = OpenRecordingRequest()
             TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
             TrailWidgetDeepLink.Destination.AskToStopRecording -> {
@@ -409,16 +409,12 @@ class MainActivity : ComponentActivity() {
             when (val landing = hikeReminderActionHandler.consumeLanding()) {
                 HikeReminderLanding.Recording -> openRecordingRequest = OpenRecordingRequest()
                 is HikeReminderLanding.Hike -> {
-                    requestOpenHike(landing.hikeId)
+                    hikeRequests.request(landing.hikeId)
                     if (landing.isResumeRefused) shellViewModel.onReminderResumeRefused()
                 }
                 null -> Unit
             }
         }
-    }
-
-    private fun requestOpenHike(hikeId: HikeId) {
-        hikeRequests.request(hikeId)
     }
 
     @EntryPoint
