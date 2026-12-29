@@ -105,10 +105,10 @@ data class OfflineCountryDownload(
         get() = country.files.filter { it.role in roles }
 
     val hasDetail: Boolean
-        get() = roles.any { it.isDetail }
+        get() = files.any { it.role.isDetail }
 
     val hasElevation: Boolean
-        get() = roles.any { it.isElevation }
+        get() = files.any { it.role.isElevation }
 
     val isStaged: Boolean
         get() = roles.isNotEmpty() && roles.all { it in stagedRoles }
@@ -140,6 +140,27 @@ data class OfflineCountryDownload(
         } else {
             remainingBytes
         }
+
+    /**
+     * A same-build addition or repair owns the verified files plus the archives already held.
+     * The catalog may have relisted or dropped one since installation, even while work was pending.
+     * Keep unselected options in the catalog order without claiming an unrequested detail layer.
+     */
+    fun installedRecord(previous: InstalledCountryRecord?, installedAtEpochMillis: Long): InstalledCountryRecord {
+        if (previous == null || previous.country.build != country.build) {
+            return InstalledCountryRecord(country, installedAtEpochMillis, hasDetail, hasElevation)
+        }
+        val retained = previous.files
+        val owned = (retained + files).associateBy { it.role }
+        val detail = owned.keys.any { it.isDetail }
+        val elevation = owned.keys.any { it.isElevation }
+        val available = (country.files + retained).distinctBy { it.role }.mapNotNull { listed ->
+            owned[listed.role] ?: listed.takeIf {
+                (it.role.isDetail && !detail) || (it.role.isElevation && !elevation)
+            }
+        }
+        return InstalledCountryRecord(country.copy(files = available), installedAtEpochMillis, detail, elevation)
+    }
 }
 
 /**

@@ -590,7 +590,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         listed: OfflineCountry
     ): OfflineCountryDownload? {
         val countryId = listed.id
-        val retryFiles = current.filesToRetry(failed.copy(country = listed))
+        val retryFiles = current.filesToRetry(failed.copy(country = current.withHeldFiles(listed)))
         if (retryFiles.isEmpty()) {
             cancelDownloadLocked(countryId)
             return null
@@ -609,7 +609,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         } else {
             startDownloadLocked(
                 attemptId = failed.attemptId,
-                country = current.retryCountry(listed, retryFiles),
+                country = listed,
                 roles = retryFiles.map { it.role },
                 existingStaged = failed.stagedRoles.intersect(reusable.map { it.role }.toSet()),
                 existingWrittenBytes = reconciler.measureStagedBytes(reusable)
@@ -629,16 +629,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         existingStaged: Set<OfflineFileRole> = emptySet(),
         existingWrittenBytes: Long = 0L
     ): OfflineCountryDownload? {
-        val totalBytes = country.files.filter { it.role in roles }.sumOf { it.byteCount }
-        val baseDownload = OfflineCountryDownload(
-            country = country,
-            roles = roles,
-            phase = OfflineDownloadPhase.WAITING_FOR_WIFI,
-            writtenBytes = existingWrittenBytes.coerceAtMost(totalBytes),
-            totalBytes = totalBytes,
-            stagedRoles = existingStaged,
-            attemptId = attemptId
-        )
+        val baseDownload = stateFlow.value.newDownload(country, roles, attemptId, existingStaged, existingWrittenBytes)
         val wasPersisted = country.id in stateFlow.value.downloads && country.id !in unpersistedDownloadIds
         val decision = tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE)
         val preflightFailure = checkPreflightFailure(country.id, baseDownload, decision)
@@ -982,12 +973,28 @@ private class RepositoryExecutorCallbacks(
 private fun OfflineCountryFile.sameArchiveAs(other: OfflineCountryFile): Boolean =
     role == other.role && fileName == other.fileName && byteCount == other.byteCount && sha256 == other.sha256
 
-/** Installing a repair or addition must not relabel or remove archives it never downloaded. */
-private fun OfflineCountriesState.retryCountry(
+/** A repair may name a held file missing from this build's catalog. Prefer fresh metadata where listed. */
+private fun OfflineCountriesState.withHeldFiles(listed: OfflineCountry): OfflineCountry {
+    val held = installed[listed.id]?.takeIf { it.country.build == listed.build } ?: return listed
+    return listed.copy(files = (listed.files + held.files).distinctBy { it.role })
+}
+
+private fun OfflineCountriesState.newDownload(
     listed: OfflineCountry,
-    retryFiles: List<OfflineCountryFile>
-): OfflineCountry {
-    val previous = installed[listed.id]?.takeIf { it.country.build == listed.build } ?: return listed
-    val files = (retryFiles + previous.files).distinctBy { it.role }
-    return listed.copy(files = files)
+    roles: List<OfflineFileRole>,
+    attemptId: Long,
+    existingStaged: Set<OfflineFileRole>,
+    existingWrittenBytes: Long
+): OfflineCountryDownload {
+    val country = withHeldFiles(listed)
+    val totalBytes = country.files.filter { it.role in roles }.sumOf { it.byteCount }
+    return OfflineCountryDownload(
+        country = country,
+        roles = roles,
+        phase = OfflineDownloadPhase.WAITING_FOR_WIFI,
+        writtenBytes = existingWrittenBytes.coerceAtMost(totalBytes),
+        totalBytes = totalBytes,
+        stagedRoles = existingStaged,
+        attemptId = attemptId
+    )
 }

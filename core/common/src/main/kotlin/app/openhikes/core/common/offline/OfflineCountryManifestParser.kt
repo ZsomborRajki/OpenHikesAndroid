@@ -51,6 +51,10 @@ object OfflineCountryManifestParser {
     fun parseStrictRecords(rawJson: String): List<InstalledCountryRecord> =
         strictJson.decodeFromString<List<InstalledCountryRecord>>(rawJson).also { records ->
             validateOwnership(records.map { it.country })
+            for (record in records) {
+                require(!record.hasDetail || record.country.files.any { it.role.isDetail })
+                require(!record.hasElevation || record.country.files.any { it.role.isElevation })
+            }
         }
 
     fun parseStrictPending(rawJson: String): List<PendingCountryDownload> =

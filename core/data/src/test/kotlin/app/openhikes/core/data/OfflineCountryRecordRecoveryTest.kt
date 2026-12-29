@@ -1,6 +1,10 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.offline.OfflineStoreList
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.PendingCountryDownload
@@ -23,6 +27,140 @@ class OfflineCountryRecordRecoveryTest {
 
     @After
     fun tearDown() = device.close()
+
+    @Test
+    fun downloadedScenarioOnlyClaimsExtrasTheCatalogLists() = runTest(dispatcher.scheduler) {
+        val slovenia = device.country("SI", OfflineFileRole.BASEMAP)
+        device.server.countries = listOf(slovenia)
+        device.store.prepare()
+        val launch = LaunchConfig(offlineCountriesScenarioName = OfflineCountryReconciler.SCENARIO_DOWNLOADED)
+        val reconciler = OfflineCountryReconciler(device.store, device.archives, LaunchConfigHolder(launch), dispatcher)
+        reconciler.loadInitialSnapshot(device.server, device.scheduler, device.policy)
+        val index = device.store.readIndex() as OfflineStoreList.Holding
+        assertThat(index.items).containsExactly(InstalledCountryRecord(slovenia, 0L))
+    }
+
+    @Test
+    fun missingElevationMetadataPreservesTheInstalledArchive() = checkMissingExtra(OfflineFileRole.ELEVATION)
+
+    @Test
+    fun missingDetailMetadataPreservesTheInstalledArchive() = checkMissingExtra(OfflineFileRole.DETAIL)
+
+    private fun checkMissingExtra(role: OfflineFileRole) = runTest(dispatcher.scheduler) {
+        val country = device.country("AT", OfflineFileRole.BASEMAP, role)
+        val store = device.store
+        device.installOnDisk(country)
+        val record = InstalledCountryRecord(country, 1_000L, hasDetail = role.isDetail, hasElevation = role.isElevation)
+        store.writeInstalled(listOf(record))
+        val valid = store.indexFile.readText()
+        val baseOnly = country.copy(files = country.files.filterNot { it.role == role })
+        store.writeInstalled(listOf(record.copy(country = baseOnly)))
+        val damaged = store.indexFile.readText()
+
+        val repository = device.newRepository()
+        repository.start()
+        val archive = store.fileFor(country.files.single { it.role == role })
+        assertThat(archive.exists()).isTrue()
+        assertThat(repository.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+        assertThat(store.indexFile.readText()).isEqualTo(damaged)
+
+        store.indexFile.writeText(valid)
+        repository.start()
+        assertThat(repository.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+        assertThat(repository.state.value.installed["AT"]).isEqualTo(record)
+        assertThat(repository.state.value.needsRepair("AT")).isFalse()
+        assertThat(archive.readBytes()).isEqualTo(device.archive)
+    }
+
+    private fun installWithElevation(): OfflineCountry {
+        val country = device.country("AT", OfflineFileRole.BASEMAP, OfflineFileRole.ELEVATION)
+        device.installOnDisk(country)
+        device.store.writeInstalled(listOf(InstalledCountryRecord(country, 1_000L, hasElevation = true)))
+        return country
+    }
+
+    @Test
+    fun sameBuildAdditionKeepsElevationEvenWhenTheCatalogStopsListingIt() = runTest(dispatcher.scheduler) {
+        installWithElevation()
+        device.server.payload = device.archive
+        val repository = device.newRepository()
+        repository.refreshCatalog()
+        repository.extendCountry("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        val restarted = device.newRepository()
+        restarted.start()
+        val installed = restarted.state.value.installed.getValue("AT")
+        assertThat(installed.files.map { it.role })
+            .containsExactly(OfflineFileRole.BASEMAP, OfflineFileRole.ELEVATION, OfflineFileRole.DETAIL)
+        assertThat(restarted.state.value.needsRepair("AT")).isFalse()
+    }
+
+    @Test
+    fun resumingAnOlderAdditionKeepsOnlyTheDetailLayerAlreadyHeld() = runTest(dispatcher.scheduler) {
+        val installed = device.country("AT", OfflineFileRole.BASEMAP, OfflineFileRole.DETAIL)
+        device.installOnDisk(installed)
+        val store = device.store
+        store.writeInstalled(listOf(InstalledCountryRecord(installed, 1_000L, hasDetail = true)))
+        val listed = device.country(
+            "AT",
+            OfflineFileRole.BASEMAP,
+            OfflineFileRole.DETAIL_EXTRAS,
+            OfflineFileRole.ELEVATION
+        )
+        store.writePending(listOf(PendingCountryDownload(listed, listOf(OfflineFileRole.ELEVATION))))
+        store.stagedFileFor(listed.files.last()).writeBytes(device.archive)
+
+        device.newRepository().start()
+        val restarted = device.newRepository()
+        restarted.start()
+        val record = restarted.state.value.installed.getValue("AT")
+        assertThat(record.files).containsExactlyElementsIn(installed.files + listed.files.last())
+        assertThat(restarted.state.value.needsRepair("AT")).isFalse()
+    }
+
+    @Test
+    fun sameBuildRepairCanRestoreAnExtraTheCatalogNoLongerLists() = runTest(dispatcher.scheduler) {
+        val country = installWithElevation()
+        device.store.fileFor(country.files.last()).delete()
+        device.server.payload = device.archive
+        val repository = device.newRepository()
+        repository.refreshCatalog()
+        repository.repairCountry("AT")
+        assertThat(device.pendingOnDisk().single().files).containsExactly(country.files.last())
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        val restarted = device.newRepository()
+        restarted.start()
+        assertThat(restarted.state.value.installed.getValue("AT").files).containsExactlyElementsIn(country.files)
+        assertThat(restarted.state.value.needsRepair("AT")).isFalse()
+    }
+
+    @Test
+    fun retryKeepsABrokenExtraUntilTheServerRelistsItWithFreshMetadata() = runTest(dispatcher.scheduler) {
+        val country = installWithElevation()
+        val elevation = country.files.last()
+        device.store.fileFor(elevation).delete()
+        val repository = device.newRepository()
+        repository.refreshCatalog()
+        repository.repairCountry("AT")
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+
+        repository.retryDownload("AT")
+        assertThat(device.pendingOnDisk().single().files).containsExactly(elevation)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+
+        val relisted = elevation.copy(path = "relisted/${elevation.fileName}")
+        val changedBase = country.files.first().copy(path = "relisted/${country.files.first().fileName}")
+        device.server.countries = listOf(country.copy(files = listOf(changedBase, relisted)))
+        device.server.payload = device.archive
+        repository.retryDownload("AT")
+        assertThat(device.pendingOnDisk().single().files).containsExactly(relisted)
+        assertThat(repository.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        val restarted = device.newRepository()
+        restarted.start()
+        val installed = restarted.state.value.installed.getValue("AT")
+        assertThat(installed.files).containsExactly(country.files.first(), relisted)
+        assertThat(restarted.state.value.needsRepair("AT")).isFalse()
+    }
 
     @Test
     fun aBasemapCannotClaimAnotherRoleRegionOrBuild() = runTest(dispatcher.scheduler) {

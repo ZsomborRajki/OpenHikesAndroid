@@ -49,6 +49,20 @@ class OfflineCountryManifestParserTest {
     }
 
     @Test
+    fun eitherDetailRoleCanStandAloneAndListedExtrasCanBeUnselected() {
+        val parser = OfflineCountryManifestParser
+        val andorra = parser.parseCatalog(ANDORRA_CATALOG).readableCountries.single()
+        for (detail in listOf(OfflineFileRole.DETAIL, OfflineFileRole.DETAIL_EXTRAS)) {
+            val files = andorra.files.filter { it.role == OfflineFileRole.BASEMAP || it.role == detail }
+            val older = andorra.copy(extrasGeneration = null, files = files)
+            for (selected in listOf(true, false)) {
+                val record = InstalledCountryRecord(older, 1_000L, hasDetail = selected)
+                assertThat(parser.parseStrictRecords(parser.encodeRecords(listOf(record)))).containsExactly(record)
+            }
+        }
+    }
+
+    @Test
     fun aPendingSelectionMustIdentifyFilesExactlyOnceAndLeaveTheWholeCountryReadable() {
         val andorra = OfflineCountryManifestParser.parseCatalog(ANDORRA_CATALOG).readableCountries.single()
         val detail = PendingCountryDownload(andorra, listOf(OfflineFileRole.DETAIL))

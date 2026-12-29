@@ -79,15 +79,7 @@ internal class OfflineCountryReconciler @Inject constructor(
         installedAtEpochMillis: Long
     ): InstallOutcome = withContext(ioDispatcher) {
         val previous = currentInstalled[countryId]
-        val sameBuild = previous != null && previous.country.build == download.country.build
-        val mergedHasDetail = download.hasDetail || (sameBuild && previous.hasDetail)
-        val mergedHasElevation = download.hasElevation || (sameBuild && previous.hasElevation)
-        val newRecord = InstalledCountryRecord(
-            country = download.country,
-            installedAtEpochMillis = installedAtEpochMillis,
-            hasDetail = mergedHasDetail,
-            hasElevation = mergedHasElevation
-        )
+        val newRecord = download.installedRecord(previous, installedAtEpochMillis)
         val nextInstalled = currentInstalled + (countryId to newRecord)
         val records = nextInstalled.values.toList()
         var reopenedUnopenable = emptyMap<String, Set<OfflineFileRole>>()
@@ -256,7 +248,7 @@ internal class OfflineCountryReconciler @Inject constructor(
                     InstalledCountryRecord(
                         country = slovenia,
                         installedAtEpochMillis = 0L,
-                        hasDetail = true,
+                        hasDetail = slovenia.files.any { it.role.isDetail },
                         hasElevation = slovenia.files.any { it.role.isElevation }
                     )
                 )
