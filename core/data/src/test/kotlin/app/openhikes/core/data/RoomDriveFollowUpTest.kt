@@ -131,12 +131,14 @@ internal class RoomDriveFollowUpTest : RoomDriveRestoreFixture() {
 
     @Test
     fun aPeerRestoreCanSettleTheLostReplyToDeletingAPendingRestore() = runTest {
-        verifyDeletionSuccessor(deleteAgain = false)
+        val (first, second) = interruptedDeletion()
+        verifyDeletionSuccessor(first, second, deleteAgain = false)
     }
 
     @Test
     fun aPeerDeletionCanSettleTheLostReplyToDeletingAPendingRestore() = runTest {
-        verifyDeletionSuccessor(deleteAgain = true)
+        val (first, second) = interruptedDeletion()
+        verifyDeletionSuccessor(first, second, deleteAgain = true)
     }
 
     @Test
@@ -160,21 +162,72 @@ internal class RoomDriveFollowUpTest : RoomDriveRestoreFixture() {
         assertThat(first.read()).isNull()
     }
 
-    private suspend fun TestScope.interruptedDeletion(): Triple<Phone, Phone, Map<DriveFile, ByteArray>> {
-        val (first, second, parent) = interrupted()
+    @Test
+    fun aPeerRestoreSettlesDeletionOfAPendingRestoreAfterCheckpointLoss() = runTest {
+        val (first, second) = interruptedDeletion()
+        first.loseCheckpoints()
+        verifyDeletionSuccessor(first, second, deleteAgain = false)
+    }
+
+    @Test
+    fun aPeerRestoreSettlesDeletionOfAPendingEditAfterCheckpointLoss() = runTest {
+        val (first, second) = interruptedDeletion(restore = false)
+        first.loseCheckpoints()
+        verifyDeletionSuccessor(first, second, deleteAgain = false)
+    }
+
+    @Test
+    fun aPeerRestoreSettlesDeletionOfAnAgreedHikeAfterCheckpointLoss() = runTest {
+        val (first, second) = paired()
+        loseDeletionReply(first, second)
+        first.loseCheckpoints()
+        verifyDeletionSuccessor(first, second, deleteAgain = false)
+    }
+
+    @Test
+    fun onlyTheExactDeletionCanSettleAnUnrelatedRestoreAfterCheckpointLoss() = runTest {
+        val (first, second, parent) = interruptedDeletion()
+        first.loseCheckpoints()
+        val accepted = files.records.toMap()
+        val deletion = remote()
         files.records.clear()
         files.records.putAll(parent)
+        first.expectRetry()
+        val other = DriveHike.changed("hill", trail.copy(rawRoutePointCount = 0), remote().version, "other")
+        files.records[DriveFile("other", "hill")] = codec.encode(other)
+        val stale = files.records.toMap()
+        repeat(2) { first.expectRetry() }
+        assertThat(first.read()).isNull()
+        assertThat(files.records).isEqualTo(stale)
+
+        files.records.putAll(accepted)
+        repeat(2) { first.sync() }
+        second.sync()
+        assertThat(remote()).isEqualTo(DriveHike.merge(listOf(deletion, other)))
+        assertThat(first.read()).isEqualTo(other.hike)
+        assertThat(second.read()).isEqualTo(other.hike)
+    }
+
+    private suspend fun TestScope.interruptedDeletion(
+        restore: Boolean = true
+    ): Triple<Phone, Phone, Map<DriveFile, ByteArray>> {
+        val (first, second, parent) = interrupted(restore)
+        files.records.clear()
+        files.records.putAll(parent)
+        loseDeletionReply(first, second)
+        return Triple(first, second, parent)
+    }
+
+    private suspend fun loseDeletionReply(first: Phone, second: Phone) {
         first.hikes.deleteHikeById("hill")
         files.afterCreate = { throw IOException("Lost deletion reply") }
         first.expectRetry()
         files.afterCreate = {}
         second.sync()
         assertThat(remote().hike).isNull()
-        return Triple(first, second, parent)
     }
 
-    private suspend fun TestScope.verifyDeletionSuccessor(deleteAgain: Boolean) {
-        val (first, second) = interruptedDeletion()
+    private suspend fun TestScope.verifyDeletionSuccessor(first: Phone, second: Phone, deleteAgain: Boolean) {
         val deletion = remote()
         assertThat(importBackup(second).restoredHikeCount).isEqualTo(1)
         second.hikes.updateCustomName("hill", "Afternoon")

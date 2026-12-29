@@ -233,6 +233,11 @@ internal class RoomDriveReconciler @Inject constructor(
             staleCheckpoint: Boolean
         ): DriveHike? {
             val agreed = history.agreed
+            // The deletion already retired any interrupted edit. Replay its exact
+            // clock alongside every head before trying to reconstruct that edit.
+            if (revision?.deleted == true) {
+                agreed?.confirmedDeletion?.let { return DriveHike(DriveHike.FORMAT, id, it, null) }
+            }
             val ancestor = agreed?.baseFor(this, remote) { record(it, agreed.token)?.version }
             val unchanged = history.unchanged(this, remote)
 
@@ -519,12 +524,9 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
-        // Tombstones retire their entire clock implicitly. A later restore by a fresh
-        // writer can also prove the deletion through its explicitly retired writers.
         private fun DriveVersion.coversDeletion(witness: String, saved: DriveVersion?): Boolean {
             if (saved != null && saved.fingerprint() == witness) return covers(saved)
-            val retiredClock = clock.filterKeys { it in retired }
-            return fingerprint() == witness || DriveVersion(retiredClock, emptyMap()).fingerprint() == witness
+            return matchingDeletion(witness) != null
         }
 
         // A retained row can be edited concurrently with a live writer. Fork only
@@ -630,6 +632,8 @@ internal class RoomDriveReconciler @Inject constructor(
         // On reimport the proposal can only identify a deletion to verify on Drive.
         private val prior = value.substringBefore('~')
         val proposedDeletion = value.substringAfter('~', "").ifEmpty { null }
+        var confirmedDeletion: DriveVersion? = null
+            private set
         private val fields = prior.split(':')
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
@@ -683,12 +687,9 @@ internal class RoomDriveReconciler @Inject constructor(
             if (ancestor != null) return null
             val parent = remote.singleOrNull()?.takeIf { it.matchesDeletion(checkNotNull(retryBase)) }
             val proposal = if (local.revision?.deleted == true && proposedDeletion != null) {
-                remote.firstOrNull { it.matchesDeletion(proposedDeletion) }
-                    // A peer may already have retired our deletion. Replay only the
-                    // exact tombstone, so its verified successor wins without a new tick.
-                    ?: saved?.takeIf { it.parts.isEmpty() && it.fingerprint() == proposedDeletion }
-                        ?.takeIf { deletion -> parent != null || remote.any { it.version.covers(deletion) } }
-                        ?.let { DriveHike(DriveHike.FORMAT, local.id, it, null) }
+                saved?.takeIf { it.parts.isEmpty() && it.fingerprint() == proposedDeletion }
+                    ?.takeIf { deletion -> parent != null || remote.any { it.version.covers(deletion) } }
+                    ?.let { DriveHike(DriveHike.FORMAT, local.id, it, null) }
             } else {
                 null
             }
@@ -853,6 +854,9 @@ internal class RoomDriveReconciler @Inject constructor(
 
         fun observe(record: DriveHike) {
             val version = record.version.copy(branches = emptyList())
+            if (proposedDeletion != null && confirmedDeletion == null) {
+                confirmedDeletion = version.matchingDeletion(proposedDeletion)
+            }
             when (version.fingerprint()) {
                 expected -> ancestor = version
                 attempt -> {
@@ -899,6 +903,14 @@ private fun DriveVersion.competingPlaces(
     if (otherChanges || previous.isEmpty() || previous.any { it in edit.version.places }) return false
     val current = edit.placeIdsByDigest().filterKeys { it !in base.places }.values.toSet()
     return previous.all { attemptedPlaces[it] in current }
+}
+
+// A tombstone retires its whole clock. A later restore by a fresh writer
+// can prove the same deletion from the counters it explicitly retired.
+// Never assemble a witness from different files or a subset of those counters.
+private fun DriveVersion.matchingDeletion(witness: String): DriveVersion? {
+    val deletion = if (parts.isEmpty()) this else DriveVersion(clock.filterKeys { it in retired }, emptyMap())
+    return deletion.takeIf { it.fingerprint() == witness }
 }
 
 private fun DriveHike.matchesDeletion(witness: String) = hike == null && version.fingerprint() == witness
