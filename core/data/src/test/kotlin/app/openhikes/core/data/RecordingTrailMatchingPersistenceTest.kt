@@ -89,7 +89,7 @@ class RecordingTrailMatchingPersistenceTest {
             startedAtEpochMillis = baseMillis,
             endedAtEpochMillis = baseMillis + 20_000L,
             prepared = prepared
-        ).getOrThrow()
+        ).getOrThrow().hike
 
         assertThat(finalized.routeEdit?.isOwedALook).isTrue()
         assertThat(finalized.routeEdit?.uncheckedCount).isEqualTo(1)
@@ -140,7 +140,7 @@ class RecordingTrailMatchingPersistenceTest {
             startedAtEpochMillis = baseMillis,
             endedAtEpochMillis = baseMillis + 20_000L,
             prepared = prepared
-        ).getOrThrow()
+        ).getOrThrow().hike
         val initialEdit = finalized.routeEdit!!
 
         val lookedOutcome = repo.markRouteChecksLooked(hikeId, finalized.route, initialEdit)

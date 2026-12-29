@@ -137,7 +137,7 @@ data class RecordingSessionState(
  * App-scoped completion token published when a recording save finishes into [hikeId], surviving
  * temporary navigation away from the recording screen.
  */
-data class CompletedRecordingSave(val sessionId: String, val hikeId: HikeId)
+data class CompletedRecordingSave(val sessionId: String, val hikeId: HikeId, val generation: Long?)
 
 /**
  * A hike that waits in the recording journal, unsaved, and which nothing but its save or the

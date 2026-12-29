@@ -107,17 +107,20 @@ internal class RecordingDraftStore(
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> = withContext(ioDispatcher) {
+    ): Result<FinalizedRecording> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             return@withContext Result.failure(IOException("Simulated save failure"))
         }
 
         runStorageCatching {
+            // An idempotent retry must not pick up a later restore while reading places and photos.
+            val existingGeneration = routeCommits.generation(hikeId)
             val existing = hikeDao.getHikeById(hikeId.value)
             if (existing != null && !existing.isRecording) {
                 val points = trailPointDao.getByHikeId(hikeId.value)
                 val photos = hikePhotoDao.getByHikeId(hikeId.value)
-                return@runStorageCatching Result.success(existing.toDomain(emptyList(), points, photos))
+                val saved = existing.toDomain(emptyList(), points, photos)
+                return@runStorageCatching Result.success(FinalizedRecording(saved, existingGeneration))
             }
 
             val finalizedEntity =
@@ -127,16 +130,17 @@ internal class RecordingDraftStore(
             }
             val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
 
-            routeCommits.insertRoute(database, hikeId, prepared.route) {
-                hikeDao.replaceHikeWithRoute(finalizedEntity, chunks)
-                hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
-                hikeWalkDao.insert(walk)
-                true
+            val generation = routeCommits.writeRecording(hikeId, prepared.route) {
+                database.withTransaction {
+                    hikeDao.replaceHikeWithRoute(finalizedEntity, chunks)
+                    hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
+                    hikeWalkDao.insert(walk)
+                }
             }
             upsertFinalizedLocalState(hikeId.value, prepared)
             val points = trailPointDao.getByHikeId(hikeId.value)
             val photos = hikePhotoDao.getByHikeId(hikeId.value)
-            Result.success(finalizedEntity.toDomain(chunks, points, photos))
+            Result.success(FinalizedRecording(finalizedEntity.toDomain(chunks, points, photos), generation))
         }
     }
 

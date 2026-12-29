@@ -54,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HikerChoicesTest {
+    private val recordingController = LocalFakeRecordingController()
     private lateinit var clock: TestClock
     private lateinit var hikeRepository: DefaultTrailWalkControllerTest.WalkTestHikeRepository
     private lateinit var locationFeed: LocalFakeLocationFeed
@@ -425,6 +426,39 @@ class HikerChoicesTest {
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isFalse()
     }
 
+    @Test
+    fun delayedRecordingSaveDoesNotSuppressAutoFollowOnARestoredCopy() = runTest {
+        assertThat(walkAfterRecordingSave(restoreBeforeDelivery = true).sessionState.value.walkedHikeId)
+            .isEqualTo(hike.id)
+    }
+
+    @Test
+    fun recordingSaveStillSuppressesAutoFollowOnTheOriginalHike() = runTest {
+        assertThat(walkAfterRecordingSave(restoreBeforeDelivery = false).sessionState.value.isWalkActive).isFalse()
+    }
+
+    private suspend fun TestScope.walkAfterRecordingSave(restoreBeforeDelivery: Boolean): DefaultTrailWalkController {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        dispatcher.runInOrder()
+        hikeRepository.restoreHike(hike)
+        recordingController.completedSave.value = CompletedRecordingSave(
+            hike.id.value,
+            hike.id,
+            hikeRepository.hikeGeneration(hike.id)
+        )
+        if (restoreBeforeDelivery) {
+            hikeRepository.replaceHikes(emptyList())
+            controller.onHikeDeleted(hike.id)
+            hikeRepository.restoreHike(hike)
+        }
+        controller.attachForegroundHike(hike, profile, hikeRepository.hikeGeneration(hike.id))
+        dispatcher.runInOrder()
+
+        walkOntoTheTrail(dispatcher::runInOrder)
+        return controller
+    }
+
     /** The trail's first four points, two seconds apart: enough to start a walk on its own. */
     private suspend fun walkOntoTheTrail(afterEachFix: () -> Unit = {}) {
         for (coordinate in TestFixtures.TRAIL_POINTS.take(4)) {
@@ -439,7 +473,6 @@ class HikerChoicesTest {
     ): DefaultTrailWalkController {
         val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
-        val recordingController = LocalFakeRecordingController()
         val reminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = LocalFakeUserSettingsRepository(),

@@ -283,7 +283,7 @@ class HikePlaceStoreTest {
                 elevationLossMeters = 2.0,
                 startedAtEpochMillis = 10_000L
             )
-        ).getOrThrow()
+        ).getOrThrow().hike
 
         assertThat(finalized.places.map { it.name }).containsExactly("Bench")
         assertThat(repo.observeHike(draftId).first()!!.places.map { it.name }).containsExactly("Bench")

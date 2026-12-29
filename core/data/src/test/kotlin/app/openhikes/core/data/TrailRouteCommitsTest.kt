@@ -21,6 +21,23 @@ class TrailRouteCommitsTest {
     private val commits = TrailRouteCommits()
 
     @Test
+    fun recordingReturnsTheGenerationItInsertedEvenIfRestoredBeforeTheReplyIsRead() = runTest {
+        commits.write(id, removed = { it }) { true }
+        val finish = CompletableDeferred<Unit>()
+        val recording = async(start = CoroutineStart.UNDISPATCHED) {
+            commits.writeRecording(id, line) { finish.await() }
+        }
+        val restored = async(start = CoroutineStart.UNDISPATCHED) {
+            commits.write(id, removed = { it }) { true }
+            commits.write(id, route = { line }) { true }
+        }
+        finish.complete(Unit)
+        restored.await()
+        assertThat(recording.await()).isEqualTo(1L)
+        assertThat(commits.generation(id)).isEqualTo(2L)
+    }
+
+    @Test
     fun onlyTheLatestPublishedLineCanConfirmAnArrival() = runTest {
         assertThat(commits.matches(id, revision)).isFalse()
         commits.write(id, route = { line }) { true }

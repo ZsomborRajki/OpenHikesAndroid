@@ -4,6 +4,7 @@ import android.app.Notification
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.data.FinalizedRecording
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -756,13 +757,13 @@ internal class LocalFakeHikeRepository : HikeRepository {
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> {
+    ): Result<FinalizedRecording> {
         finalizeGate?.await()
         var lastPrepared: PreparedRecording? = null
         val failure = nextFinalizeFailure?.also { nextFinalizeFailure = null }
         // As the library does: a hike saved already is answered as it is, never saved over.
         getHike(hikeId)?.takeIf { failure == null && !it.isRecording }?.let { saved ->
-            return Result.success(saved)
+            return Result.success(FinalizedRecording(saved, hikeGeneration(hikeId)))
         }
         val initialEdit = app.openhikes.core.model.RouteEdit(
             assembly = prepared.assembly,
@@ -794,7 +795,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
             finalizeCount += 1
             hikesState.update { it.filterNot { h -> h.id == hikeId } + finalized }
             localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = false)) }
-            Result.success(finalized)
+            Result.success(FinalizedRecording(finalized, hikeGeneration(hikeId)))
         }
     }
 
@@ -823,7 +824,7 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     override val state: StateFlow<RecordingSessionState> = stateFlow.asStateFlow()
     override val stats: StateFlow<RecordingStatsSnapshot> = MutableStateFlow(RecordingStatsSnapshot())
     override val trace: StateFlow<RecordingTraceSnapshot> = MutableStateFlow(RecordingTraceSnapshot())
-    override val completedSave: StateFlow<CompletedRecordingSave?> = MutableStateFlow(null)
+    override val completedSave = MutableStateFlow<CompletedRecordingSave?>(null)
 
     var pauseCount: Int = 0
         private set

@@ -12,6 +12,7 @@ import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.data.FinalizedRecording
 import app.openhikes.core.data.HikeArchiveSavePlan
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeRepository
@@ -1040,16 +1041,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> {
+    ): Result<FinalizedRecording> {
         val injectedFailure = nextFinalizeFailure?.also { nextFinalizeFailure = null }
         val existing = hikesState.value.firstOrNull { it.id == hikeId }
         return when {
             injectedFailure != null -> Result.failure(injectedFailure)
-            existing != null && !existing.isRecording -> Result.success(existing)
+            existing != null && !existing.isRecording -> {
+                Result.success(FinalizedRecording(existing, hikeGeneration(hikeId)))
+            }
             else -> {
                 val hike = finalizedHike(hikeId, title, customName, startedAtEpochMillis, prepared, existing)
                 commitFinalizedHike(hike, endedAtEpochMillis, prepared)
-                Result.success(hike)
+                Result.success(FinalizedRecording(hike, hikeGeneration(hikeId)))
             }
         }
     }

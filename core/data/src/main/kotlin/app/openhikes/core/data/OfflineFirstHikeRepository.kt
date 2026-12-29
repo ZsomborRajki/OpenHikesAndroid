@@ -652,7 +652,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> = recordingDraftStore.finalizeRecordingDraft(
+    ): Result<FinalizedRecording> = recordingDraftStore.finalizeRecordingDraft(
         hikeId = hikeId,
         title = title,
         customName = customName,

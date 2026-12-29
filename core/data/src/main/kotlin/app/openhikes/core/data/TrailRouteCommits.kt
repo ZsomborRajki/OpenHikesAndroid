@@ -51,7 +51,7 @@ internal class TrailRouteCommits @Inject constructor() {
             try {
                 // Pass the original transaction failure back across the coroutine boundary.
                 runCatching { transaction() }.onSuccess { result ->
-                    val generation = latest[id]?.generation ?: 0L
+                    val generation = generationForWrite(id)
                     if (removed(result)) {
                         latest[id] = CommittedRoute(null, generation + 1)
                         afterRemoval()
@@ -66,6 +66,15 @@ internal class TrailRouteCommits @Inject constructor() {
             }
         }.getOrThrow()
     }
+
+    private fun generationForWrite(id: HikeId): Long = latest[id]?.generation ?: 0L
+
+    /** Return the inserted row's generation before a queued delete can advance it. */
+    suspend fun writeRecording(id: HikeId, line: List<RouteCoordinate>, transaction: suspend () -> Unit): Long =
+        write(id, route = { line }) {
+            transaction()
+            generationForWrite(id)
+        }
 
     /** A committed ending and its checkpoint cleanup must both precede a delete or both see it. */
     suspend fun <T> withWalkGeneration(

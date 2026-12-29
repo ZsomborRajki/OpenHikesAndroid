@@ -237,8 +237,12 @@ internal class DefaultTrailWalkController @Inject constructor(
         applicationScope.launch {
             recordingController.completedSave.collect { saved ->
                 if (saved != null) {
-                    val generation = hikeRepository.hikeGeneration(saved.hikeId)
-                    mutex.withLock { runtime.endedGenerations[saved.hikeId] = generation }
+                    mutex.withLock {
+                        // A late save must neither suppress a restored copy nor undo its own walk's ending.
+                        if (saved.generation == hikeRepository.hikeGeneration(saved.hikeId)) {
+                            runtime.endedGenerations[saved.hikeId] = saved.generation
+                        }
+                    }
                 }
             }
         }

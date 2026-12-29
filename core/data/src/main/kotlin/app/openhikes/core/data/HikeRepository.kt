@@ -54,6 +54,9 @@ data class PreparedSharePhoto(
     val creditText: String? = null
 )
 
+/** The saved hike and its process-local generation at the recording commit. */
+data class FinalizedRecording(val hike: Hike, val generation: Long?)
+
 /** A private GPX snapshot awaiting consent or the document picker. */
 data class PreparedGpxSave(val fileName: String, val exceedsImportLimits: Boolean = false)
 
@@ -258,7 +261,7 @@ interface HikeRepository {
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike>
+    ): Result<FinalizedRecording>
 
     suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit>
 

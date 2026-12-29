@@ -1,7 +1,6 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.model.EditedLine
-import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteCoordinate
@@ -32,7 +31,7 @@ internal class HealthConnectAwareHikeRepository @Inject constructor(
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> {
+    ): Result<FinalizedRecording> {
         healthExport.fileFinishedRecording(hikeId)
         val saved = library.finalizeRecordingDraft(
             hikeId = hikeId,

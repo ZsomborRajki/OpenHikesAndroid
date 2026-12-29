@@ -354,8 +354,9 @@ class OfflineFirstHikeRepositoryTest {
             22_000L,
             prepared
         ).getOrThrow()
-        assertThat(finalized.isRecording).isFalse()
-        assertThat(finalized.displayTitle).isEqualTo("Summit Day")
+        assertThat(finalized.generation).isEqualTo(repo.hikeGeneration(activeId))
+        assertThat(finalized.hike.isRecording).isFalse()
+        assertThat(finalized.hike.displayTitle).isEqualTo("Summit Day")
         assertThat(repo.hikes.first().map { it.id }).containsExactly(activeId)
         assertThat(repo.observeMapRoute(activeId).first()?.route).isEqualTo(prepared.route)
         assertThat(repo.observeLocalState(activeId).first()?.ownsRecordingDraft).isFalse()
