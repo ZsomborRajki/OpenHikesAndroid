@@ -25,14 +25,16 @@ import java.util.concurrent.ConcurrentHashMap
  * the process runs, so a copy read before the hiker's change can never undo it, however late; they
  * are never written anywhere, so the next launch starts from the store alone.
  */
-internal class HikerChoices {
-    private val follow = ConcurrentHashMap<HikeId, Boolean>()
+internal class HikerChoices(private val generation: (HikeId) -> Long?) {
+    private class Follow(val enabled: Boolean, val generation: Long?)
+
+    private val follow = ConcurrentHashMap<HikeId, Follow>()
 
     @Volatile
     private var junctionWarnings: Boolean? = null
 
-    fun followChanged(hikeId: HikeId, enabled: Boolean) {
-        follow[hikeId] = enabled
+    fun followChanged(hikeId: HikeId, enabled: Boolean, storedGeneration: Long?) {
+        follow[hikeId] = Follow(enabled, storedGeneration)
     }
 
     fun forgetFollow(hikeId: HikeId) {
@@ -41,7 +43,7 @@ internal class HikerChoices {
 
     /** [hike] as read, with *Follow This Trail* as the hiker last chose it once the walk was told. */
     fun applyTo(hike: Hike): Hike {
-        val chosen = follow[hike.id] ?: return hike
+        val chosen = follow[hike.id]?.takeIf { it.generation == generation(hike.id) }?.enabled ?: return hike
         return if (hike.autoFollowEnabled == chosen) hike else hike.copy(autoFollowEnabled = chosen)
     }
 

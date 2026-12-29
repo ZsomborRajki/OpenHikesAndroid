@@ -44,7 +44,9 @@ internal class KeptTileAwareHikeRepository(
 
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> {
         val deleted = library.deleteHike(hikeId)
-        if (deleted.isSuccess && libraryStorage.isDurable()) keptTiles.releaseHike(hikeId)
+        if (deleted.isSuccess && libraryStorage.isDurable() && library.hikeGeneration(hikeId) == null) {
+            keptTiles.releaseHike(hikeId)
+        }
         return deleted
     }
 

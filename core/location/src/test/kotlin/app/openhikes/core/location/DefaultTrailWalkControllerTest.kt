@@ -31,11 +31,13 @@ import java.time.Instant
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -839,6 +841,10 @@ class DefaultTrailWalkControllerTest {
         /** Refuses the next look for open walks, as at a launch that cannot read them. */
         var nextOpenWalksFailure: Throwable? = null
         var nextHistoryReadFailure: Throwable? = null
+        var nextHikeReadFailure: Throwable? = null
+        var nextHikeReadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var hikeReads = 0
+            private set
 
         /** No walk can be ended, as on a full phone until there is room again. */
         var refusesEndings: Boolean = false
@@ -874,8 +880,16 @@ class DefaultTrailWalkControllerTest {
         override val libraryOutingsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
-        override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
-            hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
+        override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> = hikesFlow.map { hikes ->
+            hikeReads++
+            // A read already underway can return its snapshot even after a screen has closed.
+            nextHikeReadGate?.let { gate ->
+                nextHikeReadGate = null
+                withContext(NonCancellable) { gate.await() }
+            }
+            nextHikeReadFailure?.also { nextHikeReadFailure = null }?.let { throw it }
+            hikes.firstOrNull { it.id == hikeId }
+        }
 
         override fun observeMapRoute(
             hikeId: HikeId
@@ -885,6 +899,18 @@ class DefaultTrailWalkControllerTest {
         fun replaceHikes(hikes: List<Hike>) {
             hikesFlow.value = hikes
         }
+
+        private val committedLines = mutableMapOf<HikeId, String>()
+
+        fun commitRoute(hike: Hike) {
+            committedLines[hike.id] = TrailWalkRecord.routeRevision(hike.route)
+            replaceHikes(listOf(hike))
+        }
+
+        override fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = committedLines[hikeId] == revision
+
+        override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
+            committedLines[hikeId]?.let { it != revision } == true
 
         override fun observeLocalState(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(null)
 
@@ -924,9 +950,17 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             samples: app.openhikes.core.model.RouteHeightSamples
         ): Result<Boolean> = Result.success(false)
-        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> {
-            val failure = nextAutoFollowFailure?.also { nextAutoFollowFailure = null }
-                ?: NoSuchElementException(hikeId.value).takeIf { hikesFlow.value.none { hike -> hike.id == hikeId } }
+        override suspend fun setAutoFollowEnabled(
+            hikeId: HikeId,
+            enabled: Boolean,
+            expectedGeneration: Long?
+        ): Result<Unit> {
+            val failure = when {
+                hikeGeneration(hikeId) != expectedGeneration -> NoSuchElementException(hikeId.value)
+                nextAutoFollowFailure != null -> nextAutoFollowFailure.also { nextAutoFollowFailure = null }
+                hikesFlow.value.none { it.id == hikeId } -> NoSuchElementException(hikeId.value)
+                else -> null
+            }
             if (failure != null) return Result.failure(failure)
             hikesFlow.value = hikesFlow.value.map { if (it.id == hikeId) it.copy(autoFollowEnabled = enabled) else it }
             autoFollowReplies.removeFirstOrNull()?.await()
@@ -963,6 +997,16 @@ class DefaultTrailWalkControllerTest {
         override suspend fun finishWalk(
             record: TrailWalkRecord,
             endedAtEpochMillis: Long,
+            reason: TrailWalkEndReason,
+            expectedGeneration: Long?
+        ): Result<app.openhikes.core.model.HikeWalk?> {
+            if (expectedGeneration != hikeGeneration(HikeId(record.hikeId))) return Result.success(null)
+            return finishCurrentWalk(record, endedAtEpochMillis, reason)
+        }
+
+        private suspend fun finishCurrentWalk(
+            record: TrailWalkRecord,
+            endedAtEpochMillis: Long,
             reason: TrailWalkEndReason
         ): Result<app.openhikes.core.model.HikeWalk?> {
             val failure = nextFinishFailure?.also { nextFinishFailure = null }
@@ -992,6 +1036,17 @@ class DefaultTrailWalkControllerTest {
             walkReplies.removeFirstOrNull()?.await()
             return Result.success(walk)
         }
+
+        private val generations = mutableMapOf<HikeId, Long>()
+
+        fun restoreHike(hike: Hike) {
+            openWalks.remove(hike.id)
+            generations[hike.id] = (generations[hike.id] ?: 0L) + 1
+            commitRoute(hike)
+        }
+
+        override fun hikeGeneration(hikeId: HikeId): Long? =
+            generations[hikeId]?.takeIf { hikesFlow.value.any { hike -> hike.id == hikeId } }
 
         override suspend fun deleteHike(hikeId: HikeId) = error("Unused")
         override suspend fun saveSharedHike(

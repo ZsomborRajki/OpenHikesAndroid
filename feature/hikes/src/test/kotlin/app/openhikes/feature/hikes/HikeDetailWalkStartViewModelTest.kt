@@ -56,7 +56,7 @@ class HikeDetailWalkStartViewModelTest {
             advanceUntilIdle()
 
             walkController.nextStartByHandResult = false
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             val refused = expectMostRecentItem()
             assertThat(refused.showStartWalkRefusedDialog).isTrue()
@@ -66,13 +66,32 @@ class HikeDetailWalkStartViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().showStartWalkRefusedDialog).isFalse()
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             val started = expectMostRecentItem()
             assertThat(started.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
             assertThat(started.showStartWalkRefusedDialog).isFalse()
             assertThat(walkController.startByHandCalls).isEqualTo(2)
 
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aStartTapFromThePreviousFrameCannotPauseTheWalkThatJustStarted() = runTest {
+        val hike = sampleDetailHike()
+        val walk = FakeTrailWalkController()
+        val detail = createViewModel(hike, walk)
+        detail.uiState.test {
+            advanceUntilIdle()
+            val start = expectMostRecentItem().walkToggle
+            walk.emitStartNotice(hike.id, hike.title)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().isWalkingThisHike).isTrue()
+            detail.onWalkAction(start) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(walk.pauseCalls).isEqualTo(0)
+            assertThat(walk.startByHandCalls).isEqualTo(0)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -88,8 +107,8 @@ class HikeDetailWalkStartViewModelTest {
             advanceUntilIdle()
 
             // Both taps land before the first start has gone through.
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
 
             val state = expectMostRecentItem()
@@ -112,7 +131,7 @@ class HikeDetailWalkStartViewModelTest {
             awaitItem()
             advanceUntilIdle()
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             assertThat(walkController.startByHandCalls).isEqualTo(1)
             assertThat(expectMostRecentItem().showStartWalkRefusedDialog).isFalse()
@@ -133,7 +152,7 @@ class HikeDetailWalkStartViewModelTest {
 
             walkController.onLocationPermissionDenied(hasCoarse = false)
             walkController.nextStartByHandResult = false
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             val refused = expectMostRecentItem()
             assertThat(refused.walkSession.permissionIssue).isEqualTo(TrailWalkPermissionIssue.LOCATION_DENIED)
@@ -144,16 +163,17 @@ class HikeDetailWalkStartViewModelTest {
     }
 
     @Test
-    fun aStartWaitingForLocationOutlivesTheProcessAndIsAnsweredOnce() = runTest {
+    fun aStartWaitingForLocationIsAnsweredOnce() = runTest {
         val hike = sampleDetailHike()
-        val savedState = SavedStateHandle()
-        createViewModel(hike, FakeTrailWalkController(), savedState, LaunchConfig.Production)
-            .onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
-
         val walkController = FakeTrailWalkController()
-        val restored = createViewModel(hike, walkController, savedState.copied(), LaunchConfig.Production)
+        val detail = createViewModel(hike, walkController, launchConfig = LaunchConfig.Production)
+        detail.uiState.test {
+            advanceUntilIdle()
+            detail.onWalkAction(detail.uiState.value.walkToggle) { _, _ -> }
+            cancelAndIgnoreRemainingEvents()
+        }
         repeat(2) {
-            restored.onWalkAction(HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)) { _, _ -> }
+            detail.onWalkAction(HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)) { _, _ -> }
             advanceUntilIdle()
         }
 
@@ -173,7 +193,7 @@ class HikeDetailWalkStartViewModelTest {
         val beforeTheEnd = createViewModel(hike, FakeTrailWalkController(paused), savedState, LaunchConfig.Production)
         val collector = launch { beforeTheEnd.uiState.collect {} }
         advanceUntilIdle()
-        beforeTheEnd.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+        beforeTheEnd.onWalkAction(beforeTheEnd.uiState.value.walkToggle) { _, _ -> }
         collector.cancel()
 
         val walkController = FakeTrailWalkController().apply { sessionRestoredAtLaunch = paused }

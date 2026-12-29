@@ -550,7 +550,7 @@ class FakeRecordingController(
             routeBorderHex = RouteBorder.NONE_HEX,
             route = traceFlow.value.points
         )
-        completedSaveFlow.value = CompletedRecordingSave(sessionId = sessionId, hikeId = hikeId)
+        completedSaveFlow.value = CompletedRecordingSave(sessionId = sessionId, hikeId = hikeId, generation = null)
         resetState(preserveCompletedSave = true)
         savedAnswerGate?.await()
         return Result.success(saved)

@@ -41,6 +41,7 @@ import kotlinx.serialization.json.Json
  */
 @Suppress("LongParameterList")
 internal class RouteEditStore(
+    private val routeCommits: TrailRouteCommits,
     private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val hikeWalkDao: HikeWalkDao,
@@ -88,7 +89,7 @@ internal class RouteEditStore(
 
         val prepared = prepareEdit(hikeId.value, edited)
         runOutcomeCatching {
-            val (outcome, savedStats) = database.withTransaction {
+            val (outcome, savedStats) = routeCommits.writeRoute(database, hikeId) {
                 commitRouteEditInTransaction(hikeId.value, expectedCurrentRoute, prepared)
             }
             if (outcome is RouteEditOutcome.Saved && savedStats != null) {
@@ -202,7 +203,7 @@ internal class RouteEditStore(
             if (shouldFailFirstSave()) return@withContext RouteEditOutcome.Refused(RouteEditRefusal.NOT_SAVED)
 
             runOutcomeCatching {
-                val (outcome, restoredStats) = database.withTransaction {
+                val (outcome, restoredStats) = routeCommits.writeRoute(database, hikeId) {
                     commitRouteRevertInTransaction(hikeId.value, expectedCurrentRoute)
                 }
                 if (outcome is RouteEditOutcome.Saved && restoredStats != null) {
@@ -356,6 +357,14 @@ internal class RouteEditStore(
     } catch (_: IllegalStateException) {
         RouteEditOutcome.Refused(RouteEditRefusal.NOT_SAVED)
     }
+}
+
+private suspend fun TrailRouteCommits.writeRoute(
+    database: OpenHikesDatabase,
+    hikeId: HikeId,
+    transaction: suspend () -> Pair<RouteEditOutcome, HikeRouteStatistics?>
+) = write(hikeId, route = { (it.first as? RouteEditOutcome.Saved)?.route }) {
+    database.withTransaction(transaction)
 }
 
 /** A hike's row, its edit record, and every stored line that record is measured on. */

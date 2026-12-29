@@ -237,10 +237,10 @@ internal fun rememberShellNavControllers(
     }
 }
 
-@Immutable
+@Stable
 internal data class ShellExternalNavRequests(
     val openRecordingRequest: OpenRecordingRequest? = null,
-    val openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    val hikeRequests: OpenHikeRequests? = null,
     val openWalkConflictRequestCount: Int = 0,
     val openTrailMakerRequestCount: Int = 0,
     val openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
@@ -305,7 +305,7 @@ internal fun rememberShellNavigationHost(
         searchQueryState = searchQueryState,
         shellLayout = shellLayout,
         openRecordingRequest = externalRequests.openRecordingRequest,
-        openWalkHikeRequest = externalRequests.openWalkHikeRequest,
+        hikeRequests = externalRequests.hikeRequests,
         openSharedHikeRequest = externalRequests.openSharedHikeRequest,
         openLibraryLineHikeRequest = externalRequests.openLibraryLineHikeRequest,
         communityMapNavigationEvent = externalRequests.communityMapNavigationEvent,
@@ -526,7 +526,7 @@ private fun CoordinateShellNavigation(
     searchQueryState: State<String>,
     shellLayout: ShellLayout,
     openRecordingRequest: OpenRecordingRequest?,
-    openWalkHikeRequest: Pair<Int, HikeId>?,
+    hikeRequests: OpenHikeRequests?,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
@@ -544,7 +544,7 @@ private fun CoordinateShellNavigation(
     HandleExternalNavigationRequests(
         controllers = controllers,
         openRecordingRequest = openRecordingRequest,
-        openWalkHikeRequest = openWalkHikeRequest,
+        hikeRequests = hikeRequests,
         openSharedHikeRequest = openSharedHikeRequest,
         openLibraryLineHikeRequest = openLibraryLineHikeRequest,
         communityMapNavigationEvent = communityMapNavigationEvent,

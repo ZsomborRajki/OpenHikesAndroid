@@ -177,13 +177,13 @@ data class ShellHomeScope(
  * or [MapSidePanel] based on [windowSizeClass].
  */
 @Composable
-fun OpenHikesApp(
+internal fun OpenHikesApp(
     trailMapRenderer: TrailMapRenderer,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     launchConfig: LaunchConfig,
     modifier: Modifier = Modifier,
     openRecordingRequest: OpenRecordingRequest? = null,
-    openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    hikeRequests: OpenHikeRequests? = null,
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
@@ -238,7 +238,7 @@ fun OpenHikesApp(
         onDismissWalkStartNotice = shellViewModel::onDismissWalkStartNotice,
         externalRequests = ShellExternalNavRequests(
             openRecordingRequest,
-            openWalkHikeRequest,
+            hikeRequests,
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
             openSharedHikeRequest,

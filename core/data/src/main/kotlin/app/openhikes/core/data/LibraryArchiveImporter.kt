@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import androidx.room.withTransaction
 import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.backup.ArchivedChildKind
 import app.openhikes.core.common.backup.ArchivedHike
@@ -49,7 +48,8 @@ internal class LibraryArchiveImporter(
     private val localStateRepairer: HikeLocalStateRepairer,
     private val photoStore: HikePhotoStore,
     private val defaultDispatcher: CoroutineDispatcher,
-    private val newId: () -> String = { UUID.randomUUID().toString() }
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
     private sealed interface HikeOutcome {
         data class Restored(val missingPhotoCount: Int, val invalidPhotoCount: Int) : HikeOutcome
@@ -136,7 +136,7 @@ internal class LibraryArchiveImporter(
         try {
             photoSummary = writePhotoOriginals(hike, staged, written)
             val rows = withContext(defaultDispatcher) { hike.toRestoredRows(written) }
-            committed = database.withTransaction {
+            committed = routeCommits.insertRoute(database, HikeId(hike.id), rows.route) {
                 if (hikeDao.getHikeById(hike.id) != null) {
                     false
                 } else {

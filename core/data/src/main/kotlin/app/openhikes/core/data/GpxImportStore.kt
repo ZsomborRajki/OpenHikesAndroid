@@ -62,7 +62,8 @@ internal class GpxImportStore(
     private val localStateRepairer: HikeLocalStateRepairer,
     private val clock: OpenHikesClock,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
     /**
      * Reads [bytes] through the bounded parse and keeps the tracks [chooser] picks, all of them in
@@ -323,7 +324,7 @@ internal class GpxImportStore(
                 )
             }
             val written = withContext(NonCancellable) {
-                database.withTransaction {
+                routeCommits.insertRoute(database, HikeId(hikeId), hike.route) {
                     if (hikeDao.getHikeById(hikeId) != null) {
                         false
                     } else {

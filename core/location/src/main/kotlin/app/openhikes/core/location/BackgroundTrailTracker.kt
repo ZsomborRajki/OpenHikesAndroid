@@ -206,7 +206,7 @@ class BackgroundTrailTracker @Inject constructor(
             loaded.await()
             // The delivery can still hold the lock writing the arming while GPS runs.
             val confirming = trailWalkController.sessionState.value.isConfirmingArrival
-            if (confirming && !allowancesSource.current().notifications) {
+            if (confirming && (!allowancesSource.current().notifications || !accessSource.current().canWatch)) {
                 trailWalkController.dismissArrival()
             }
             update { it.withAccess(accessSource.current(), allowancesSource.current()) }
@@ -234,6 +234,7 @@ class BackgroundTrailTracker @Inject constructor(
                 isRecording = recordingController.state.value.isActive,
                 walkedHikeId = trailWalkController.sessionState.value.walkedHikeId
             )
+            val generation = arming.armed?.let { hikeRepository.hikeGeneration(it.hikeId) }
             var hike: Hike? = null
             if (decision.outcome == TrailArrivalOutcome.ReadHike) {
                 val armed = arming.armed ?: return@withLock
@@ -244,6 +245,7 @@ class BackgroundTrailTracker @Inject constructor(
                     hikeRepository.readTrailForWalk(armed.hikeId).also { restored.await() }
                 }
                 // A library that can't be read decides nothing; the next fix at the line asks again.
+                if (generation != hikeRepository.hikeGeneration(armed.hikeId)) return@withLock
                 hike = read.getOrElse { return@withLock }
                 // A temporary stand-in lacks every hike: its "gone" is no answer, so nothing changes or starts.
                 if (!libraryStorage.isDurable()) return@withLock
@@ -258,13 +260,13 @@ class BackgroundTrailTracker @Inject constructor(
                 setLocked(armingFlow.value.armedHikeChanged(hike.id, hike, decision.nowEpochMillis))
                 outcome = decision.copy(armed = armingFlow.value.armed).outcome
             }
-            actOnLocked(outcome, hike)
+            actOnLocked(outcome, hike, generation)
         }
     }
 
-    private suspend fun actOnLocked(outcome: TrailArrivalOutcome, hike: Hike?) {
+    private suspend fun actOnLocked(outcome: TrailArrivalOutcome, hike: Hike?, generation: Long?) {
         when (outcome) {
-            is TrailArrivalOutcome.ConfirmArrival -> hike?.let { confirmArrivalLocked(it) }
+            is TrailArrivalOutcome.ConfirmArrival -> hike?.let { confirmArrivalLocked(it, generation) }
             TrailArrivalOutcome.SeenAway -> setLocked(armingFlow.value.seenAway())
             is TrailArrivalOutcome.StandDown -> setLocked(armingFlow.value.stoodDown())
             TrailArrivalOutcome.Suspend -> applyWatchLocked()
@@ -272,9 +274,12 @@ class BackgroundTrailTracker @Inject constructor(
         }
     }
 
-    private suspend fun confirmArrivalLocked(hike: Hike) {
+    private suspend fun confirmArrivalLocked(hike: Hike, generation: Long?) {
         val armed = armingFlow.value.armed?.takeIf { it.hikeId == hike.id } ?: return
-        when (trailWalkController.confirmArrival(hike)) {
+        val result = trailWalkController.confirmArrival(hike, generation)
+        // The controller can finish on another dispatcher before this delivery resumes.
+        if (generation != hikeRepository.hikeGeneration(hike.id)) return
+        when (result) {
             // Arrived: until a fix sees the hiker away again, being here is no new arrival.
             TrailArrivalStart.CONFIRMING -> setLocked(armingFlow.value.arrived())
             TrailArrivalStart.SERVICE_REFUSED -> {
@@ -391,7 +396,7 @@ class BackgroundTrailTracker @Inject constructor(
 
     private suspend fun applyWatchLocked() {
         // A delivery or rearm can discover the loss too, even if Settings never opens.
-        if (!armingFlow.value.allowances.notifications) trailWalkController.dismissArrival()
+        if (!armingFlow.value.canWatch) trailWalkController.dismissArrival()
         val shouldWatch = armingFlow.value.watches
         when {
             shouldWatch && isWatching != true -> isWatching = watch.watch()

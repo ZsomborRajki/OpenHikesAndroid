@@ -29,14 +29,19 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HikerChoicesTest {
+    private val recordingController = LocalFakeRecordingController()
     private lateinit var clock: TestClock
     private lateinit var hikeRepository: DefaultTrailWalkControllerTest.WalkTestHikeRepository
     private lateinit var locationFeed: LocalFakeLocationFeed
@@ -106,6 +112,60 @@ class HikerChoicesTest {
         controller.attachForegroundHike(hike, profile)
         walkOntoTheTrail()
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+    }
+
+    @Test
+    fun disconnectWhileAReadiedDownloadWaitsForTheRouteWriterCannotCommitIt() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
+        val writer = Mutex(locked = true)
+        val waiting = CompletableDeferred<Unit>()
+        var committed = false
+        val download = launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.commitSyncedFollow(hike.id, false) {
+                waiting.complete(Unit)
+                writer.withLock {
+                    committed = true
+                    true
+                }
+            }
+        }
+        waiting.await()
+        download.cancel()
+        writer.unlock()
+        download.join()
+
+        assertThat(committed).isFalse()
+        // The rejected download cannot make an earlier screen read override our stored choice.
+        controller.attachForegroundHike(hike.copy(autoFollowEnabled = false), profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
+    fun disconnectAfterAdmissionStillAppliesTheFollowChoiceThatWasWritten() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
+        val admitted = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val download = launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.commitSyncedFollow(hike.id, false) {
+                withContext(NonCancellable) {
+                    admitted.complete(Unit)
+                    finish.await()
+                    hikeRepository.setAutoFollowEnabled(hike.id, false).isSuccess
+                }
+            }
+        }
+        admitted.await()
+        download.cancel()
+        finish.complete(Unit)
+        download.join()
+
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isFalse()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(locationFeed.activeProfile.value).isNull()
     }
 
     @Test
@@ -243,6 +303,49 @@ class HikerChoicesTest {
     }
 
     @Test
+    fun aFollowTapWaitingForTheEngineCannotWriteToTheRestoredHike() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        hikeRepository.restoreHike(hike)
+        val saving = async(UnconfinedTestDispatcher(testScheduler)) {
+            controller.setAutoFollowEnabled(hike.id, false)
+        }
+        assertThat(saving.isCompleted).isFalse()
+        hikeRepository.replaceHikes(emptyList())
+        hikeRepository.restoreHike(hike)
+        dispatcher.runInOrder()
+        assertThat(saving.await()).isFalse()
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
+    }
+
+    @Test
+    fun aLateFollowReplyCannotChangeAHikeRestoredUnderTheSameId() = runTest {
+        val controller = createController()
+        hikeRepository.restoreHike(hike)
+        controller.attachForegroundHike(hike, profile)
+        val reply = CompletableDeferred<Unit>()
+        hikeRepository.autoFollowReplies.add(reply)
+        val saving = launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.setAutoFollowEnabled(hike.id, false)
+        }
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isFalse()
+        hikeRepository.replaceHikes(emptyList())
+        controller.onHikeDeleted(hike.id)
+        val restored = hike.copy(customName = "Restored", autoFollowEnabled = true)
+        hikeRepository.restoreHike(restored)
+        controller.attachForegroundHike(restored, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        reply.complete(Unit)
+        saving.join()
+        runCurrent()
+        assertThat(hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        controller.attachForegroundHike(restored, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
     fun aFollowSaveCancelledAfterTheStoreTookItLeavesTheWalkToWhatTheStoreHolds() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
@@ -323,6 +426,39 @@ class HikerChoicesTest {
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isFalse()
     }
 
+    @Test
+    fun delayedRecordingSaveDoesNotSuppressAutoFollowOnARestoredCopy() = runTest {
+        assertThat(walkAfterRecordingSave(restoreBeforeDelivery = true).sessionState.value.walkedHikeId)
+            .isEqualTo(hike.id)
+    }
+
+    @Test
+    fun recordingSaveStillSuppressesAutoFollowOnTheOriginalHike() = runTest {
+        assertThat(walkAfterRecordingSave(restoreBeforeDelivery = false).sessionState.value.isWalkActive).isFalse()
+    }
+
+    private suspend fun TestScope.walkAfterRecordingSave(restoreBeforeDelivery: Boolean): DefaultTrailWalkController {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        dispatcher.runInOrder()
+        hikeRepository.restoreHike(hike)
+        recordingController.completedSave.value = CompletedRecordingSave(
+            hike.id.value,
+            hike.id,
+            hikeRepository.hikeGeneration(hike.id)
+        )
+        if (restoreBeforeDelivery) {
+            hikeRepository.replaceHikes(emptyList())
+            controller.onHikeDeleted(hike.id)
+            hikeRepository.restoreHike(hike)
+        }
+        controller.attachForegroundHike(hike, profile, hikeRepository.hikeGeneration(hike.id))
+        dispatcher.runInOrder()
+
+        walkOntoTheTrail(dispatcher::runInOrder)
+        return controller
+    }
+
     /** The trail's first four points, two seconds apart: enough to start a walk on its own. */
     private suspend fun walkOntoTheTrail(afterEachFix: () -> Unit = {}) {
         for (coordinate in TestFixtures.TRAIL_POINTS.take(4)) {
@@ -337,7 +473,6 @@ class HikerChoicesTest {
     ): DefaultTrailWalkController {
         val hikeClock = HikeClock(clock)
         val scope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
-        val recordingController = LocalFakeRecordingController()
         val reminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = LocalFakeUserSettingsRepository(),

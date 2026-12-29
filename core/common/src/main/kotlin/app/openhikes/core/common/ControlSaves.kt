@@ -51,23 +51,34 @@ enum class ControlSaveOutcome {
  */
 class ControlSaves<C : Any>(
     private val scope: CoroutineScope,
-    private val writers: Map<C, suspend (enabled: Boolean) -> ControlSaveOutcome>
+    private val writers: Map<C, suspend (Boolean) -> ControlSaveOutcome> = emptyMap(),
+    controls: Set<C> = writers.keys
 ) {
-    private data class Request(val token: Long, val enabled: Boolean, val saved: Boolean = false)
+    private data class Request(
+        val token: Long,
+        val enabled: Boolean,
+        val write: suspend (Boolean) -> ControlSaveOutcome,
+        val saved: Boolean = false
+    )
 
     private data class State<C>(
         val nextToken: Long = 0L,
         val requests: Map<C, Request> = emptyMap(),
         val stored: Map<C, Boolean> = emptyMap(),
         val lastSave: Map<C, Long> = emptyMap(),
-        val failedValues: Map<C, Boolean> = emptyMap()
+        val failures: Map<C, Request> = emptyMap()
     )
 
-    private val locks = writers.keys.associateWith { Mutex() }
+    private val locks = controls.associateWith { Mutex() }
     private val state = MutableStateFlow(State<C>())
 
+    /** Request tokens are local to this instance. A new failure of the same switch gets a new token. */
+    val failedRequests: Flow<Map<C, Long>> = state.map { current ->
+        current.failures.mapValues { it.value.token }
+    }.distinctUntilChanged()
+
     /** The controls whose latest change failed to save. */
-    val failedControls: Flow<Set<C>> = state.map { it.failedValues.keys.toSet() }.distinctUntilChanged()
+    val failedControls: Flow<Set<C>> = state.map { it.failures.keys.toSet() }.distinctUntilChanged()
 
     /**
      * What each control's switch shows: the value last asked for, until its write fails or the stored
@@ -75,6 +86,9 @@ class ControlSaves<C : Any>(
      * out.
      */
     val shownValues: Flow<Map<C, Boolean>> = state.map { it.shown() }.distinctUntilChanged()
+
+    /** The last confirmed value from the store or a completed save, never a pending tap. */
+    fun storedValue(control: C): Flow<Boolean?> = state.map { it.stored[control] }.distinctUntilChanged()
 
     /** What [control]'s switch shows now (see [shownValues]), or [unreported] when there is nothing to tell. */
     fun shownValue(control: C, unreported: Boolean): Boolean = state.value.shown()[control] ?: unreported
@@ -114,22 +128,33 @@ class ControlSaves<C : Any>(
         }
     }
 
-    fun save(control: C, enabled: Boolean) {
+    /** A tap can supply its own writer to retain the rendered target through queueing and retries. */
+    fun save(control: C, enabled: Boolean, write: suspend (Boolean) -> ControlSaveOutcome = writers.getValue(control)) {
+        enqueue(control, enabled, write, retryToken = null)
+    }
+
+    private fun enqueue(
+        control: C,
+        enabled: Boolean,
+        write: suspend (Boolean) -> ControlSaveOutcome,
+        retryToken: Long?
+    ) {
         require(control in locks) { "No writer for $control" }
         var token = 0L
         state.update { current ->
+            if (retryToken != null && current.failures[control]?.token != retryToken) return
             token = current.nextToken + 1
             current.copy(
                 nextToken = token,
-                requests = current.requests + (control to Request(token, enabled)),
-                failedValues = current.failedValues - control
+                requests = current.requests + (control to Request(token, enabled, write)),
+                failures = current.failures - control
             )
         }
         scope.launch {
             locks.getValue(control).withLock {
-                if (!isLatest(control, token)) return@withLock
+                if (state.value.requests[control]?.token != token) return@withLock
                 val outcome = try {
-                    writers.getValue(control)(enabled)
+                    write(enabled)
                 } catch (cancelled: CancellationException) {
                     // A cancelled write stored nothing: the switch goes back to what is stored.
                     finish(control, token, enabled, ControlSaveOutcome.ABANDONED)
@@ -142,25 +167,38 @@ class ControlSaves<C : Any>(
 
     /** Saves again every change that failed, each with the value the hiker asked for. */
     fun retryFailed() {
-        for ((control, enabled) in state.value.failedValues) {
-            save(control, enabled)
+        for ((control, failed) in state.value.failures) {
+            enqueue(control, failed.enabled, failed.write, failed.token)
+        }
+    }
+
+    /** Act only on the failed request the hiker saw, even if a newer tap has already failed. */
+    fun retryFailure(control: C, token: Long) {
+        val failed = state.value.failures[control] ?: return
+        enqueue(control, failed.enabled, failed.write, token)
+    }
+
+    fun dismissFailure(control: C, token: Long) {
+        state.update { current ->
+            if (current.failures[control]?.token != token) return@update current
+            current.copy(failures = current.failures - control)
         }
     }
 
     fun dismissFailures() {
-        state.update { it.copy(failedValues = emptyMap()) }
+        state.update { it.copy(failures = emptyMap()) }
     }
 
     /** Forgets the failure of [control] alone, for one that no longer has anything to retry. */
     fun dismissFailure(control: C) {
-        state.update { it.copy(failedValues = it.failedValues - control) }
+        state.update { it.copy(failures = it.failures - control) }
     }
 
     /** Forgets the failure of [control] only if it was a failure to save [enabled]. */
     fun dismissFailure(control: C, enabled: Boolean) {
         state.update { current ->
-            if (current.failedValues[control] == enabled) {
-                current.copy(failedValues = current.failedValues - control)
+            if (current.failures[control]?.enabled == enabled) {
+                current.copy(failures = current.failures - control)
             } else {
                 current
             }
@@ -169,27 +207,27 @@ class ControlSaves<C : Any>(
 
     private fun State<C>.shown(): Map<C, Boolean> = stored + requests.mapValues { it.value.enabled }
 
-    private fun isLatest(control: C, token: Long): Boolean = state.value.requests[control]?.token == token
-
     private fun finish(control: C, token: Long, enabled: Boolean, outcome: ControlSaveOutcome) {
         state.update { current ->
             val request = current.requests[control]
-            if (request?.token != token) return@update current
+            // A newer tap still owns the switch and any failure, but a completed write has
+            // changed the store and engine even if the next write will try to undo it.
+            if (request?.token != token && outcome != ControlSaveOutcome.SAVED) return@update current
             when (outcome) {
                 ControlSaveOutcome.SAVED -> {
-                    val caughtUp = current.stored[control] == enabled
                     current.copy(
+                        stored = current.stored + (control to enabled),
                         lastSave = current.lastSave + (control to token),
-                        requests = if (caughtUp) {
-                            current.requests - control
-                        } else {
-                            current.requests + (control to request.copy(saved = true))
+                        requests = when {
+                            request?.token != token -> current.requests
+                            current.stored[control] == enabled -> current.requests - control
+                            else -> current.requests + (control to request.copy(saved = true))
                         }
                     )
                 }
                 ControlSaveOutcome.FAILED -> current.copy(
                     requests = current.requests - control,
-                    failedValues = current.failedValues + (control to enabled)
+                    failures = current.failures + (control to checkNotNull(request))
                 )
                 ControlSaveOutcome.ABANDONED -> current.copy(requests = current.requests - control)
             }

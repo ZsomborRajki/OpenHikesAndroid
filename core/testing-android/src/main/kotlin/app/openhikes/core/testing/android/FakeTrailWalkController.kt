@@ -166,11 +166,12 @@ class FakeTrailWalkController(
         sessionRestoredAtLaunch = null
     }
 
-    override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
+    override fun selectForegroundHike(hikeId: HikeId) = Unit
+    override fun attachForegroundHike(hike: Hike, profile: RouteProfile, generation: Long?) = Unit
 
     override fun detachForegroundHike(hikeId: HikeId) = Unit
 
-    override suspend fun startByHand(hikeId: HikeId): Boolean {
+    override suspend fun startByHand(hikeId: HikeId, expectedGeneration: Long?): Boolean {
         startByHandCalls += 1
         val refusedByTest = nextStartByHandResult?.also { nextStartByHandResult = null } == false
         // Like the real controller, a walk already under way refuses another start.
@@ -284,9 +285,9 @@ class FakeTrailWalkController(
         return true
     }
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean {
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean, expectedGeneration: Long?): Boolean {
         val stored = try {
-            autoFollowStore?.setAutoFollowEnabled(hikeId, enabled)?.isSuccess ?: true
+            autoFollowStore?.setAutoFollowEnabled(hikeId, enabled, expectedGeneration)?.isSuccess ?: true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

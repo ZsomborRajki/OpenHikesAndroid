@@ -54,6 +54,9 @@ data class PreparedSharePhoto(
     val creditText: String? = null
 )
 
+/** The saved hike and its process-local generation at the recording commit. */
+data class FinalizedRecording(val hike: Hike, val generation: Long?)
+
 /** A private GPX snapshot awaiting consent or the document picker. */
 data class PreparedGpxSave(val fileName: String, val exceedsImportLimits: Boolean = false)
 
@@ -92,6 +95,15 @@ interface HikeRepository {
     val libraryOutingsInvalidation: Flow<Long>
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
+
+    /** Positive evidence of the current line. False also when this process has observed no commit. */
+    fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = false
+
+    /** True when a more recent, committed route makes a delayed edit notification obsolete. */
+    fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean = false
+
+    /** An arrival may spend its evidence only on a current line with no write in progress. */
+    fun mayStartOnRoute(hikeId: HikeId, revision: String): Boolean = !isRouteSuperseded(hikeId, revision)
 
     /**
      * The full route of one finished hike as the map draws the selected one, or `null` while the
@@ -197,7 +209,12 @@ interface HikeRepository {
         expectedEdit: RouteEdit
     ): RouteEditOutcome
 
-    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit>
+    /** Check the generation of the tap in the same writer as deletion and restore. */
+    suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long? = hikeGeneration(hikeId)
+    ): Result<Unit>
 
     /** For a non-null checkpoint, [mayCommit] can veto the write inside its transaction just before commit. */
     suspend fun saveWalkInProgress(
@@ -206,17 +223,32 @@ interface HikeRepository {
         mayCommit: (() -> Boolean)? = null
     ): Result<Unit>
 
+    /** A later milestone belongs to the hike that began the walk, even across a route edit. */
+    suspend fun updateWalkInProgress(record: TrailWalkRecord, expectedGeneration: Long?): Result<Unit> {
+        val id = HikeId(record.hikeId)
+        return saveWalkInProgress(id, record) { hikeGeneration(id) == expectedGeneration }
+    }
+
     suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>>
 
     /**
      * Writes [record] into the trail's History if it covered enough to keep, and clears its own
-     * checkpoint, never that of another walk on the same trail. Safe to repeat.
+     * checkpoint, never that of another walk on the same trail. Safe to repeat. A walk whose
+     * [expectedGeneration] was deleted is over with no history entry or checkpoint to clear.
      */
     suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: TrailWalkEndReason
+        reason: TrailWalkEndReason,
+        expectedGeneration: Long? = hikeGeneration(HikeId(record.hikeId))
     ): Result<HikeWalk?>
+
+    /**
+     * Process-local identity of a hike across edits, initially zero. A deletion leaves null until a restore,
+     * which gets a new generation even for an identical line. Repositories without a commit
+     * history trust deletion callbacks and return null.
+     */
+    fun hikeGeneration(hikeId: HikeId): Long? = null
 
     suspend fun deleteHike(hikeId: HikeId): Result<Unit>
 
@@ -229,7 +261,7 @@ interface HikeRepository {
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike>
+    ): Result<FinalizedRecording>
 
     suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit>
 

@@ -4,6 +4,7 @@ import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.dao.ElevationMetricsRowUpdate
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
@@ -48,8 +49,15 @@ internal class RecordingDraftStore(
     private val photoStore: HikePhotoStore,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
+    private class RecordingWrite(val saved: FinalizedRecording, val inserted: Boolean)
+
+    // Only one session can await Retry Save. Keep its header, never its trace or photos. Accessed
+    // under the route writer so even a retry already encoding when Stop commits sees the receipt.
+    private var lastCommit: FinalizedRecording? = null
+
     suspend fun createOrClaimRecordingDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String): Result<Hike> =
         withContext(ioDispatcher) {
             runStorageCatching {
@@ -105,37 +113,66 @@ internal class RecordingDraftStore(
         customName: String?,
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
-        prepared: PreparedRecording
-    ): Result<Hike> = withContext(ioDispatcher) {
+        prepared: PreparedRecording,
+        beforeCommit: (suspend () -> Unit)? = null
+    ): Result<FinalizedRecording> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             return@withContext Result.failure(IOException("Simulated save failure"))
         }
 
         runStorageCatching {
-            val existing = hikeDao.getHikeById(hikeId.value)
-            if (existing != null && !existing.isRecording) {
-                val points = trailPointDao.getByHikeId(hikeId.value)
-                val photos = hikePhotoDao.getByHikeId(hikeId.value)
-                return@runStorageCatching Result.success(existing.toDomain(emptyList(), points, photos))
-            }
-
-            val finalizedEntity =
-                buildFinalizedEntity(hikeId, title, customName, startedAtEpochMillis, prepared, existing)
             val (chunks, rawChunks) = withContext(defaultDispatcher) {
                 encodeFinalizedChunks(hikeId.value, prepared)
             }
             val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
+            val write = routeCommits.writeRecording<RecordingWrite>(
+                hikeId,
+                route = { if (it.inserted) prepared.route else null }
+            ) { generation ->
+                val prior = lastCommit?.takeIf {
+                    it.hike.id == hikeId && it.hike.dateEpochMillis == startedAtEpochMillis
+                }
 
-            database.withTransaction {
-                hikeDao.replaceHikeWithRoute(finalizedEntity, chunks)
-                hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
-                hikeWalkDao.insert(walk)
+                // Health Connect files in a different database. Admit it under the same writer
+                // as deletion and restore, without nesting Room transactions across databases.
+                if (prior == null && beforeCommit != null && hikeDao.getHikeById(hikeId.value)?.isRecording != false) {
+                    beforeCommit()
+                }
+
+                // A missing draft is legitimate on recovery from temporary storage. Decide only
+                // here: a restore may have filled the slot during encoding or while we waited.
+                val result = database.withTransaction {
+                    val existing = hikeDao.getHikeById(hikeId.value)
+                    if (prior != null && (prior.generation != generation || existing?.isRecording != false)) {
+                        return@withTransaction RecordingWrite(prior, inserted = false)
+                    }
+                    val points = trailPointDao.getByHikeId(hikeId.value)
+                    val photos = hikePhotoDao.getByHikeId(hikeId.value)
+                    if (existing != null && !existing.isRecording) {
+                        val saved = existing.toDomain(emptyList(), points, photos)
+                        val original = FinalizedRecording(saved, prior?.generation)
+                        return@withTransaction RecordingWrite(original, inserted = false)
+                    }
+                    val entity =
+                        buildFinalizedEntity(hikeId, title, customName, startedAtEpochMillis, prepared, existing)
+                    hikeDao.replaceHikeWithRoute(entity, chunks)
+                    hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
+                    hikeWalkDao.insert(walk)
+                    val saved = entity.toDomainWithRoute(prepared.route, points, photos)
+                    RecordingWrite(FinalizedRecording(saved, generation), inserted = true)
+                }
+                if (result.inserted) rememberCommit(result.saved, prepared)
+                result
             }
-            upsertFinalizedLocalState(hikeId.value, prepared)
-            val points = trailPointDao.getByHikeId(hikeId.value)
-            val photos = hikePhotoDao.getByHikeId(hikeId.value)
-            Result.success(finalizedEntity.toDomain(chunks, points, photos))
+            Result.success(write.saved)
         }
+    }
+
+    private suspend fun rememberCommit(saved: FinalizedRecording, prepared: PreparedRecording) {
+        val header = saved.hike.copy(route = emptyList(), places = emptyList(), photos = emptyList(), routeEdit = null)
+        lastCommit = FinalizedRecording(header, saved.generation)
+        // Finish the optional write before a queued delete or restore can reuse the ID.
+        upsertFinalizedLocalState(header.id.value, prepared)
     }
 
     /**
@@ -158,7 +195,7 @@ internal class RecordingDraftStore(
                 encodeFinalizedChunks(hikeId.value, prepared)
             }
             val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
-            val written = database.withTransaction {
+            val written = routeCommits.insertRoute(database, hikeId, prepared.route) {
                 if (hikeDao.hasStoredWatchWalk(hikeId.value)) {
                     false
                 } else {
@@ -263,19 +300,16 @@ internal class RecordingDraftStore(
     }
 
     private suspend fun upsertFinalizedLocalState(hikeId: String, prepared: PreparedRecording) {
-        val currentLocal = hikeLocalStateDao.getByHikeId(hikeId)
-        localStateRepairer.upsertBestEffort(
-            HikeLocalStateEntity(
-                hikeId = hikeId,
-                listOrder = currentLocal?.listOrder,
-                climbMeters = prepared.elevationGainMeters,
-                descentMeters = prepared.elevationLossMeters,
-                elevationRouteRevision = RouteElevationRevision.of(prepared.route),
-                ownsRecordingDraft = false,
-                autoSavedTileKeysJson = currentLocal?.autoSavedTileKeysJson ?: "[]",
-                walkInProgressJson = currentLocal?.walkInProgressJson
-            )
+        val update = ElevationMetricsRowUpdate(
+            hikeId = hikeId,
+            climbMeters = prepared.elevationGainMeters,
+            descentMeters = prepared.elevationLossMeters,
+            elevationRouteRevision = RouteElevationRevision.of(prepared.route)
         )
+        runStorageCatching {
+            hikeLocalStateDao.upsertFinalizedRecording(update)
+            Result.success(Unit)
+        }
     }
 
     suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> = withContext(ioDispatcher) {

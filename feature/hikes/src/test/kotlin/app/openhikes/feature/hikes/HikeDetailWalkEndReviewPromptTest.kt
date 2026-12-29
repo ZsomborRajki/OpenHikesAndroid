@@ -125,7 +125,7 @@ class HikeDetailWalkEndReviewPromptTest {
 
     private fun TestScope.startWalking(viewModel: HikeDetailViewModel) {
         advanceUntilIdle()
-        viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+        viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
         advanceUntilIdle()
         assertThat(walkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
     }

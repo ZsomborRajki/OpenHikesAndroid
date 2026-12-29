@@ -28,6 +28,50 @@ class ControlSavesTest {
     private val write = CompletableDeferred<ControlSaveOutcome>()
 
     @Test
+    fun retryAndDismissIgnoreANewerFailureOfTheSameSwitch() = runTest {
+        val saves = ControlSaves(this, controls = setOf(Control.PINS))
+        var attempts = 0
+        saves.save(Control.PINS, false) {
+            attempts++
+            ControlSaveOutcome.FAILED
+        }
+        runCurrent()
+        val first = saves.failedRequests.first().getValue(Control.PINS)
+        saves.retryFailure(Control.PINS, first)
+        runCurrent()
+        val second = saves.failedRequests.first().getValue(Control.PINS)
+        assertThat(second).isNotEqualTo(first)
+
+        saves.retryFailure(Control.PINS, first)
+        runCurrent()
+        saves.dismissFailure(Control.PINS, first)
+        assertThat(attempts).isEqualTo(2)
+        assertThat(saves.failedRequests.first()).containsExactly(Control.PINS, second)
+
+        saves.dismissFailure(Control.PINS, second)
+        assertThat(saves.failedRequests.first()).isEmpty()
+    }
+
+    @Test
+    fun aRetryUsesTheWriterCapturedByTheOriginalTap() = runTest {
+        val targets = mutableListOf<Int>()
+        val saves = ControlSaves(this, controls = setOf(Control.FOLLOW))
+        fun tap(target: Int) {
+            saves.save(Control.FOLLOW, false) {
+                targets += target
+                ControlSaveOutcome.FAILED
+            }
+        }
+        tap(1)
+        runCurrent()
+        saves.retryFailed()
+        runCurrent()
+        tap(2)
+        runCurrent()
+        assertThat(targets).containsExactly(1, 1, 2).inOrder()
+    }
+
+    @Test
     fun theSwitchHoldsTheAskedForValueWhenTheStoreReportsItBeforeTheWriteReturns() = runTest {
         val saves = controlSaves()
         val shown = recordShown(saves)
@@ -50,8 +94,10 @@ class ControlSavesTest {
         saves.onStored(Control.FOLLOW, false)
 
         saves.save(Control.FOLLOW, true)
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isFalse()
         write.complete(ControlSaveOutcome.SAVED)
         advanceUntilIdle()
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isTrue()
         saves.onStored(Control.FOLLOW, true)
 
         assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true).inOrder()
@@ -118,6 +164,38 @@ class ControlSavesTest {
 
         assertThat(reads).isEqualTo(2)
         assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(true)
+    }
+
+    @Test
+    fun aFailedUndoFallsBackToTheOvertakenSaveBeforeItsFreshReadArrives() = runTest {
+        val readBack = CompletableDeferred<Boolean>()
+        val undo = CompletableDeferred<ControlSaveOutcome>()
+        val saves = ControlSaves(
+            scope = backgroundScope,
+            writers = mapOf<Control, suspend (Boolean) -> ControlSaveOutcome>(
+                Control.FOLLOW to { enabled -> if (enabled) write.await() else undo.await() }
+            )
+        )
+        var reads = 0
+        val values = flow { emit(if (++reads == 1) false else readBack.await()) }
+        backgroundScope.launch { saves.observeStored(Control.FOLLOW, values) }
+        runCurrent()
+        saves.save(Control.FOLLOW, true)
+        runCurrent()
+        saves.save(Control.FOLLOW, false)
+        write.complete(ControlSaveOutcome.SAVED)
+        runCurrent()
+        assertThat(reads).isEqualTo(2)
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isTrue()
+        assertThat(saves.shownValues.first()).containsEntry(Control.FOLLOW, false)
+
+        undo.complete(ControlSaveOutcome.FAILED)
+        runCurrent()
+        assertThat(saves.shownValues.first()).containsEntry(Control.FOLLOW, true)
+        assertThat(saves.failedControls.first()).containsExactly(Control.FOLLOW)
+        readBack.complete(true)
+        runCurrent()
+        assertThat(saves.storedValue(Control.FOLLOW).first()).isTrue()
     }
 
     @Test

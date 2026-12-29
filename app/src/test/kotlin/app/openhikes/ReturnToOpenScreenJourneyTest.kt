@@ -12,33 +12,51 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.BackgroundTrailTracker
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingForegroundService
+import app.openhikes.core.location.TrailArrivalStart
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.map.MapClaim
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailFollowClaim
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeNotificationPoster
+import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.MapHomeRoute
+import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
+import app.openhikes.shell.OpenHikeRequests
+import app.openhikes.shell.shellControllersOn
 import app.openhikes.testing.JourneyApplication_Application
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import com.google.common.truth.Truth.assertThat
@@ -48,13 +66,17 @@ import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -74,6 +96,9 @@ class ReturnToOpenScreenJourneyTest {
     val composeRule = createEmptyComposeRule()
 
     @Inject
+    lateinit var service: FakeRecordingServiceBridge
+
+    @Inject
     lateinit var clock: TestClock
 
     @Inject
@@ -87,6 +112,15 @@ class ReturnToOpenScreenJourneyTest {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var notificationPoster: FakeNotificationPoster
+
+    @Inject
+    lateinit var settings: UserSettingsRepository
+
+    @Inject
+    lateinit var tracking: BackgroundTrailTracker
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
@@ -166,6 +200,224 @@ class ReturnToOpenScreenJourneyTest {
             answerDiscardQuestion("Discard")
             waitForScreen(OpenHikesTestTags.RECORDING_SCREEN)
             assertBackLeadsToTheMap(from = OpenHikesTestTags.RECORDING_SCREEN)
+        }
+    }
+
+    @Test
+    fun nearTrailAfterStartOpensOverADifferentRetainedTrailWithoutEndingTheArrival() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            val meadow = saveTrail("Meadow Trail", latitude = 47.630)
+            val ridge = saveTrail("Ridge Trail", latitude = 47.700)
+            runBlocking {
+                settings.setBackgroundTrailTrackingEnabled(true)
+                hikeRepository.setAutoFollowEnabled(meadow, true)
+                hikeRepository.setAutoFollowEnabled(ridge, false)
+            }
+            tracking.start()
+            composeRule.waitUntilMainLooperShows { tracking.arming.value.isSwitchOn }
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(meadow))
+            waitForHike("Meadow Trail")
+            composeRule.waitUntilMainLooperShows { tracking.arming.value.armed?.hikeId == meadow }
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(ridge))
+            waitForHike("Ridge Trail")
+            composeRule.waitUntilMainLooperShows { trailWalkController.openedTrail.value?.hike?.id == ridge }
+            assertThat(tracking.arming.value.armed?.hikeId).isEqualTo(meadow)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            runBlocking {
+                val hike = checkNotNull(hikeRepository.observeHike(meadow).first())
+                assertThat(trailWalkController.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+            }
+            val arrival = checkNotNull(trailWalkController.sessionState.value.arrivingTrail)
+            val tap = shadowOf(notificationPoster.postedNotifications.last().second.contentIntent).savedIntent
+            scenario.onActivity { activity ->
+                activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+                    override fun onStart(owner: LifecycleOwner) {
+                        owner.lifecycle.removeObserver(this)
+                        val launch = activity.intent
+                        activity.deliverNewIntent(tap)
+                        activity.intent = launch
+                    }
+                })
+            }
+            scenario.moveToState(Lifecycle.State.RESUMED)
+
+            waitForHike("Meadow Trail")
+            composeRule.waitUntilMainLooperShows { trailWalkController.openedTrail.value?.hike?.id == meadow }
+            assertThat(trailWalkController.sessionState.value.arrivingTrail).isEqualTo(arrival)
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(ridge))
+            waitForHike("Ridge Trail")
+            composeRule.waitUntilMainLooperShows { !trailWalkController.sessionState.value.isConfirmingArrival }
+        }
+    }
+
+    @Test
+    fun nearTrailOpensBeforeTheNewDetailExistsWhileAndroidStartsTheService() =
+        openDuringRefresh(Detail.NEW, duringStart = true)
+
+    @Test
+    fun nearTrailReturnsBeforeTheCoveredDetailCanRefresh() = openDuringRefresh(Detail.COVERED, duringStart = false)
+
+    @Test
+    fun nearTrailOpensBeforeTheNewDetailExistsAfterServiceStart() = openDuringRefresh(Detail.NEW, duringStart = false)
+
+    @Test
+    fun nearTrailReturnsWhileAndroidStartsTheService() = openDuringRefresh(Detail.COVERED, duringStart = true)
+
+    @Test
+    fun nearTrailFindsTheTopDetailBeforeItsFirstFrameWhileAndroidStartsTheService() =
+        openDuringRefresh(Detail.TOP, duringStart = true)
+
+    @Test
+    fun nearTrailClosesMapModesBeforeTheTopDetailHasClaimedTheMap() =
+        openDuringRefresh(Detail.UNDER_MAP_MODES, duringStart = false)
+
+    @Test
+    fun backToARetainedTrailThenLeavingBeforeTheServiceRepliesCancelsTheArrival() =
+        openDuringRefresh(Detail.PUBLISHED, duringStart = true)
+
+    @Test
+    fun rotatingAfterLandingThenGoingBackAndLeavingBeforeTheServiceRepliesCancelsTheArrival() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            val meadow = saveTrail("Meadow Trail", latitude = 47.630)
+            val ridge = saveTrail("Ridge Trail", latitude = 47.700)
+            val hike = runBlocking {
+                settings.setBackgroundTrailTrackingEnabled(true)
+                hikeRepository.setAutoFollowEnabled(meadow, true)
+                hikeRepository.setAutoFollowEnabled(ridge, false)
+                checkNotNull(hikeRepository.observeHike(meadow).first())
+            }
+            tracking.start()
+            composeRule.waitUntilMainLooperShows { tracking.arming.value.isSwitchOn }
+            scenario.deliverNewIntentKeepingLaunchIntent(widgetIntent(ridge))
+            waitForHike("Ridge Trail")
+            composeRule.waitUntilMainLooperShows { trailWalkController.openedTrail.value?.hike?.id == ridge }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            val started = CompletableDeferred<Unit>()
+            val reply = CompletableDeferred<Unit>()
+            service.onEnsureStarted = {
+                started.complete(Unit)
+                reply.await()
+            }
+            runBlocking {
+                val result = async { trailWalkController.confirmArrival(hike) }
+                try {
+                    select<Unit> {
+                        started.onAwait {}
+                        result.onAwait { error("Service was never asked to start ($it)") }
+                    }
+                    val arrival = checkNotNull(trailWalkController.sessionState.value.arrivingTrail)
+                    val tap = followNotificationIntent(meadow)
+                        .putExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID, arrival.arrivalId)
+                    scenario.deliverNewIntentKeepingLaunchIntent(tap)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    waitForHike("Meadow Trail")
+                    scenario.recreate()
+                    waitForHike("Meadow Trail")
+                    Espresso.pressBack()
+                    waitForHike("Ridge Trail")
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                } finally {
+                    service.onEnsureStarted = null
+                    reply.complete(Unit)
+                }
+                assertThat(result.await()).isEqualTo(TrailArrivalStart.NOT_STARTED)
+            }
+            composeRule.waitUntilMainLooperShows { trailWalkController.openedTrail.value?.hike?.id == ridge }
+        }
+    }
+
+    private enum class Detail { NEW, COVERED, TOP, UNDER_MAP_MODES, PUBLISHED }
+
+    private fun openDuringRefresh(detail: Detail, duringStart: Boolean) {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForScreen(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            val meadow = saveTrail("Meadow Trail", latitude = 47.630)
+            val ridge = saveTrail("Ridge Trail", latitude = 47.700)
+            runBlocking {
+                settings.setBackgroundTrailTrackingEnabled(true)
+                hikeRepository.setAutoFollowEnabled(meadow, true)
+                hikeRepository.setAutoFollowEnabled(ridge, false)
+            }
+            tracking.start()
+            composeRule.waitUntilMainLooperShows { tracking.arming.value.isSwitchOn }
+            val arriving = checkNotNull(runBlocking { hikeRepository.observeHike(meadow).first() })
+            val previous = checkNotNull(runBlocking { hikeRepository.observeHike(ridge).first() })
+            val shell = shellControllersOn(MapHomeRoute)
+            val claims = MapClaimCoordinator()
+            val walks = trailWalkController
+            fun register(hike: Hike): TrailFollowClaim {
+                val route = HikeDetailRoute(hike.id)
+                val profile = RouteProfile.from(hike.route)
+                val follow = TrailFollowClaim(
+                    publishIfPresent = {
+                        walks.attachForegroundHike(hike, profile, hikeRepository.hikeGeneration(hike.id))
+                        true
+                    },
+                    release = { walks.detachForegroundHike(hike.id) }
+                )
+                claims.registerClaim(MapClaim(route, shell.backStack.indexOf(route), trailFollow = follow))
+                return follow
+            }
+            if (detail == Detail.COVERED) {
+                shell.navigator.navigate(HikeDetailRoute(meadow))
+                register(arriving)
+            }
+            shell.navigator.navigate(HikeDetailRoute(ridge))
+            val old = register(previous)
+            composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
+            if (detail == Detail.PUBLISHED) {
+                shell.navigator.navigate(HikeDetailRoute(meadow))
+                register(arriving)
+                composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == meadow }
+            }
+            if (detail == Detail.TOP || detail == Detail.UNDER_MAP_MODES) {
+                shell.navigator.navigate(HikeDetailRoute(meadow))
+                if (detail == Detail.UNDER_MAP_MODES) {
+                    shell.navigator.navigate(MapModesRoute)
+                    claims.syncBackStack(shell.backStack.toList())
+                }
+            }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            fun tap() {
+                val requests = OpenHikeRequests(walks, claims)
+                requests.onStart()
+                requests.request(meadow, checkNotNull(walks.sessionState.value.arrivingTrail).arrivalId)
+                requests.onResume()
+                checkNotNull(requests.pending).land(shell) {}
+                if (detail == Detail.PUBLISHED) {
+                    check(shell.navigator.pop())
+                    requests.onStop(recreating = false)
+                    walks.onAppBackgrounded()
+                    return
+                }
+                claims.refreshTrail(old)
+                claims.syncBackStack(shell.backStack.toList())
+                claims.refreshTrail(old)
+                if (detail != Detail.COVERED) register(arriving)
+            }
+            try {
+                if (duringStart) service.onEnsureStarted = { tap() }
+                val result = runBlocking { walks.confirmArrival(arriving) }
+                if (!duringStart) tap()
+                if (detail == Detail.PUBLISHED) {
+                    assertThat(result).isEqualTo(TrailArrivalStart.NOT_STARTED)
+                    assertThat(walks.sessionState.value.isConfirmingArrival).isFalse()
+                    composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
+                    return@use
+                }
+                assertThat(result).isEqualTo(TrailArrivalStart.CONFIRMING)
+                composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == meadow }
+                assertThat(walks.sessionState.value.isConfirmingArrival).isTrue()
+                if (detail != Detail.COVERED) {
+                    shell.navigator.pop()
+                    composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
+                    assertThat(walks.sessionState.value.isConfirmingArrival).isFalse()
+                }
+            } finally {
+                service.onEnsureStarted = null
+            }
         }
     }
 

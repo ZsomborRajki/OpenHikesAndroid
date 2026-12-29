@@ -35,6 +35,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
@@ -56,6 +57,7 @@ import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.HikeNotificationsHost
 import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.MapShellViewModel
+import app.openhikes.shell.OpenHikeRequests
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shell.OpenRecordingRequest
 import app.openhikes.shell.RecordingTileRequests
@@ -93,6 +95,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var mapClaims: MapClaimCoordinator
 
     @Inject
     lateinit var hikeWeatherSync: HikeWeatherSync
@@ -157,7 +162,7 @@ class MainActivity : ComponentActivity() {
 
     private val recordingTiles = RecordingTileRequests()
     private var openRecordingRequest by mutableStateOf<OpenRecordingRequest?>(null)
-    private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
+    private val hikeRequests by lazy { OpenHikeRequests(trailWalkController, mapClaims) }
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
     private var openSharedHikeRequest by mutableStateOf<Pair<Int, SharedHikeLinkId>?>(null)
@@ -189,6 +194,7 @@ class MainActivity : ComponentActivity() {
             handleLaunchNavigationIntent(intent)
         } else {
             darkModeAtLaunch.onScreenRestored()
+            hikeRequests.restoreFrom(savedInstanceState)
             OpenRecordingRequest.restoreTile(savedInstanceState)?.let(::handleTrustedQuickSettingsCommand)
         }
         observeTrustedQuickSettingsCommands()
@@ -203,13 +209,13 @@ class MainActivity : ComponentActivity() {
                     entryProviderInstallers = entryProviderInstallers,
                     launchConfig = effectiveLaunchConfig,
                     openRecordingRequest = openRecordingRequest,
-                    openWalkHikeRequest = openWalkRequest,
+                    hikeRequests = hikeRequests,
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
                     openWarningRequest = warningHandoff?.request
                 )
-                IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
+                IncomingGpxImportHost(onOpenHike = hikeRequests::request, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)
                 HikeNotificationsHost(viewModel = hikeNotifications)
             }
@@ -234,6 +240,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         weatherWarningRelay.saveTo(outState)
+        hikeRequests.saveTo(outState)
         recordingTiles.saveTo(outState, openRecordingRequest)
     }
 
@@ -246,7 +253,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         locationsKeptOnPhone.onAppForegrounded()
-        trailWalkController.onAppForegrounded()
+        hikeRequests.onStart()
         hikeWeatherSync.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         interruptedHikeNotice.onAppForegrounded()
@@ -261,7 +268,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        hikeRequests.onResume()
+    }
+
     override fun onStop() {
+        hikeRequests.onStop(isChangingConfigurations)
         super.onStop()
         if (!isChangingConfigurations) {
             locationsKeptOnPhone.onAppBackgrounded()
@@ -331,7 +344,10 @@ class MainActivity : ComponentActivity() {
             openRecordingRequest = OpenRecordingRequest()
         }
         if (walkHikeId != null) {
-            requestOpenHike(HikeId(walkHikeId))
+            val arrivalId = targetIntent.getStringExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID)
+            hikeRequests.request(HikeId(walkHikeId), arrivalId)
+        } else {
+            hikeRequests.cancelArrivalRequest()
         }
         destination?.let(::openDestination)
         // A shared hike's link only opens the screen showing it; adding it waits for the hiker's tap.
@@ -364,7 +380,7 @@ class MainActivity : ComponentActivity() {
     /** Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap. */
     private fun openDestination(destination: TrailWidgetDeepLink.Destination) {
         when (destination) {
-            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
+            is TrailWidgetDeepLink.Destination.Hike -> hikeRequests.request(destination.hikeId)
             TrailWidgetDeepLink.Destination.Recording -> openRecordingRequest = OpenRecordingRequest()
             TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
             TrailWidgetDeepLink.Destination.AskToStopRecording -> {
@@ -402,17 +418,12 @@ class MainActivity : ComponentActivity() {
             when (val landing = hikeReminderActionHandler.consumeLanding()) {
                 HikeReminderLanding.Recording -> openRecordingRequest = OpenRecordingRequest()
                 is HikeReminderLanding.Hike -> {
-                    requestOpenHike(landing.hikeId)
+                    hikeRequests.request(landing.hikeId)
                     if (landing.isResumeRefused) shellViewModel.onReminderResumeRefused()
                 }
                 null -> Unit
             }
         }
-    }
-
-    private fun requestOpenHike(hikeId: HikeId) {
-        val nextSeq = (openWalkRequest?.first ?: 0) + 1
-        openWalkRequest = nextSeq to hikeId
     }
 
     @EntryPoint

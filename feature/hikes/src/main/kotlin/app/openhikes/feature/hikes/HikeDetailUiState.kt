@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.GeoCoordinate
@@ -23,6 +24,7 @@ import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailDifficultyBreakdown
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailSurfaceBreakdown
+import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.components.SheetContextActions
 
 /**
@@ -70,6 +72,7 @@ data class HikeShareState(val preparing: HikeExportFormat? = null, val ready: Pr
 data class HikeDetailUiState(
     val hikeId: HikeId,
     val hike: Hike? = null,
+    val hikeGeneration: Long? = null,
     val profile: RouteProfile? = null,
     /** The colours the map draws the line in under *Color By*, which the chart repeats. */
     val chartShading: ElevationChartShading? = null,
@@ -97,8 +100,8 @@ data class HikeDetailUiState(
     val actionError: HikeDetailError? = null,
     /** How many times something the hiker asked for here has failed: tells the same error twice apart. */
     val failureCount: Int = 0,
-    /** Switches whose latest change failed to save: each is back on what is stored. */
-    val failedControlSaves: Set<HikeControl> = emptySet(),
+    /** The failed request token for each switch that returned to its stored value. */
+    val failedControlSaves: Map<HikeControl, Long> = emptyMap(),
     /**
      * What each switch shows, from one source: the value the hiker asked for while it is being saved,
      * until the save fails or the store catches up, else the value stored. The walk and the map follow
@@ -129,8 +132,15 @@ data class HikeDetailUiState(
     /** The appearance of the map drawn, which decides how the Route Style row shows the line. */
     val mapChrome: MapChrome = MapChrome.LIGHT
 ) {
+    fun controlSaveAction(button: HikeControlSaveButton): HikeControlSaveAction =
+        HikeControlSaveAction(button, failedControlSaves, hikeGeneration)
+
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
+
+    /** The tap belongs to the rendered frame even if the next one is already in the state flow. */
+    val walkToggle: HikeWalkAction.ToggleWalk
+        get() = HikeWalkAction.ToggleWalk(hikeGeneration, walkSession.controlPhase, walkSession.activeWalkKey)
 
     /** Whether the *Follow This Trail* switch shows on; see [shownControlValues]. */
     val isFollowTrailShownOn: Boolean
@@ -230,14 +240,14 @@ data class HikeKeptTilesState(
 }
 
 sealed interface HikeWalkAction {
-    data object ToggleWalk : HikeWalkAction
+    data class ToggleWalk(val generation: Long?, val phase: TrailWalkPhase?, val walk: AskedWalkKey?) : HikeWalkAction
     data class PermissionResult(val grantedFine: Boolean, val grantedCoarse: Boolean) : HikeWalkAction
     data object RequestEndWalk : HikeWalkAction
     data object ConfirmEndWalk : HikeWalkAction
     data object CancelEndWalk : HikeWalkAction
     data object DismissEndRefused : HikeWalkAction
     data object DismissStartRefused : HikeWalkAction
-    data class SetAutoFollow(val enabled: Boolean) : HikeWalkAction
+    data class SetAutoFollow(val enabled: Boolean, val generation: Long?) : HikeWalkAction
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
 

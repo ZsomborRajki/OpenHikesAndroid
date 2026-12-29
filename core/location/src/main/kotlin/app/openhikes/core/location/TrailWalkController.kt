@@ -200,6 +200,9 @@ data class TrailWalkSessionState(
 /**
  * Fine per-fix trail-following progress read only by narrow leaf composables and map overlays.
  *
+ * [followMarkerRouteRevision] identifies the line for [followMarkerDistanceMeters], including
+ * during preview when no active walk supplies a [routeRevision].
+ *
  * [ascentLeftMeters] is the climb [secondsLeft] is timed from: what the line still climbs between
  * the last match and the end the walk is going for. Zero with no climb ahead, and `null` before a
  * first match and on a route with no heights.
@@ -215,6 +218,7 @@ data class TrailWalkProgressState(
     val isOnRoute: Boolean = true,
     val followMarkerHikeId: HikeId? = null,
     val followMarkerDistanceMeters: Double? = null,
+    val followMarkerRouteRevision: String? = null,
     val direction: TrailWalkDirection? = null,
     val routeRevision: String? = null
 )
@@ -238,7 +242,14 @@ interface TrailWalkController {
      */
     suspend fun restoreAtLaunch()
 
-    fun attachForegroundHike(hike: Hike, profile: RouteProfile)
+    /** Selects a detail whose line is not yet available. Only [attachForegroundHike] enables preview. */
+    fun selectForegroundHike(hikeId: HikeId)
+
+    /**
+     * [generation] is the library generation from before the detail began reading [hike].
+     * Back replays that value with the profile. An untagged copy needs verification after a restore.
+     */
+    fun attachForegroundHike(hike: Hike, profile: RouteProfile, generation: Long? = null)
 
     /** The trail whose screen was opened last; kept when the screen closes, cleared when it is deleted. */
     val openedTrail: StateFlow<OpenedTrail?>
@@ -252,9 +263,10 @@ interface TrailWalkController {
      * location delivery to start one, showing that the hiker is near the trail. No walk starts
      * here: GPS fixes then confirm the hiker setting off along it, the way they do on the open
      * screen, or the confirmation gives up after a short while and leaves nothing behind
-     * ([app.openhikes.core.model.ArrivalConfirmation]).
+     * ([app.openhikes.core.model.ArrivalConfirmation]). The tracker passes the library
+     * [generation] from before its read so a restore can't inherit this delivery.
      */
-    suspend fun confirmArrival(hike: Hike): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
+    suspend fun confirmArrival(hike: Hike, generation: Long? = null): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
 
     /**
      * The hiker said *Not Now* to the arrival waiting for them to set off: it ends at once, as if
@@ -281,8 +293,9 @@ interface TrailWalkController {
      * canceled before then has taken its start back, and nothing is left of it, on disk either. After
      * that the start is carried through, as a pause, a resume or an end is as soon as it is begun: the
      * screen that asked may close, and what the walk is must still be what is stored of it.
+     * Pass the displayed hike's [expectedGeneration] when a tap may have waited for permission.
      */
-    suspend fun startByHand(hikeId: HikeId): Boolean
+    suspend fun startByHand(hikeId: HikeId, expectedGeneration: Long? = null): Boolean
 
     suspend fun pause(): Boolean
 
@@ -322,11 +335,16 @@ interface TrailWalkController {
      * [commitSyncedFollow] are stored and applied one
      * at a time, in the same order, so the walk always ends on the value the store ends on. From
      * then on the walk keeps the stored choice over the one in any copy of the hike it is given,
-     * which may have been read before the change.
+     * which may have been read before the change. Pass the displayed hike's [expectedGeneration]
+     * before queueing a save so a restore cannot inherit the tap.
      */
-    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean
+    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean, expectedGeneration: Long? = null): Boolean
 
-    /** Commit a downloaded hike under the same lock as a local Follow change. */
+    /**
+     * Commit a download under the same lock as a local Follow change. The caller can cancel
+     * while [commit] waits for the route writer. Once admitted, [commit] finishes its transaction
+     * and returns the result even on disconnect, so the walk can apply the stored choice.
+     */
     suspend fun commitSyncedFollow(hikeId: HikeId, enabled: Boolean, commit: suspend () -> Boolean): Boolean
 
     fun onHikeDeleted(hikeId: HikeId)

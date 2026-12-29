@@ -4,12 +4,13 @@ import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.backup.ArchivedHike
-import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeRevisionEntity
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailWalkRecord
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,7 +35,8 @@ internal class DriveLibrary @Inject constructor(
     private val controller: DriveWalks,
     private val changes: DriveLibraryChanges,
     @IoDispatcher io: CoroutineDispatcher,
-    @DefaultDispatcher private val cpu: CoroutineDispatcher
+    @DefaultDispatcher private val cpu: CoroutineDispatcher,
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
     private val database = databases.portable
     private val localState = databases.local.hikeLocalStateDao()
@@ -82,45 +84,92 @@ internal class DriveLibrary @Inject constructor(
         val id = HikeId(before.id)
         val rows = incoming?.let { withContext(cpu) { it.toRestoredRows(emptyMap()) } }
         checkAvailable(before.id)
+        val transaction: suspend () -> Boolean = { storeDownload(before, incoming, rows, token, receipt) }
+        val changedRoute = if (incoming?.route != before.hike?.route) rows?.route else null
+        val followChanged = incoming != null && incoming.autoFollowEnabled != before.hike?.autoFollowEnabled
+        // The controller can apply Follow and then lose its reply while switching
+        // dispatchers on disconnect. Remember the write inside that handoff.
+        var applied = false
         val commit: suspend () -> Boolean = {
-            database.withTransaction {
-                val existing = hikes.getHikeById(before.id)
-                checkUnchanged(before, existing)
-                val applied = if (rows == null) {
-                    if (photos.hasPhotos(before.id)) false else hikes.deleteHikeById(before.id) > 0
-                } else {
-                    save(rows, existing, before.hike, checkNotNull(incoming))
-                    true
-                }
-                check(revisions.markApplied(before.id, token, receipt(!applied)) == 1)
-                applied
+            applied = when {
+                changedRoute != null || rows == null -> routeCommits.write(
+                    id,
+                    route = { changedRoute },
+                    removed = { it && rows == null },
+                    afterRemoval = {
+                        repair.deleteBestEffort(before.id)
+                        effects.stopLinks(id)
+                    },
+                    transaction = transaction
+                )
+                // Route writes protect the transaction after acquiring the writer. With no
+                // route change the Follow lock alone admits this write.
+                followChanged -> withContext(NonCancellable) { transaction() }
+                else -> transaction()
             }
+            applied
         }
         val ordered: suspend () -> Boolean = {
-            if (incoming != null && incoming.autoFollowEnabled != before.hike?.autoFollowEnabled) {
+            if (followChanged) {
                 controller.commitFollow(id, incoming.autoFollowEnabled, commit)
             } else {
                 commit()
             }
         }
-        val applied = if (before.hike == null) ordered() else effects.applyChange(id, ordered)
-        if (applied) {
-            withContext(NonCancellable) {
-                if (rows == null) {
-                    controller.onDeleted(id)
-                    repair.deleteBestEffort(before.id)
-                    effects.deleted(id)
-                } else {
-                    val saved = checkNotNull(incoming)
-                    if (before.hike?.route != saved.route) refreshLocalState(before, rows, saved)
-                }
+        try {
+            if (before.hike == null) ordered() else effects.applyChange(id, ordered)
+        } finally {
+            // Complete the effects outside the Follow and route writer locks. A
+            // cancelled waiter that never entered the transaction owes nothing.
+            if (applied) finishDownload(before, rows, changedRoute)
+        }
+    }
+
+    private suspend fun finishDownload(
+        before: LocalDriveHike,
+        rows: RestoredHikeRows?,
+        changedRoute: List<RouteCoordinate>?
+    ) {
+        withContext(NonCancellable) {
+            if (rows == null) {
+                notifyIfStillDeleted(HikeId(before.id))
+            } else if (changedRoute != null) {
+                refreshLocalState(before, rows, changedRoute)
             }
         }
     }
 
+    private suspend fun notifyIfStillDeleted(id: HikeId) {
+        if (routeCommits.generation(id) != null) return
+        controller.onDeleted(id)
+        effects.deleted(id)
+    }
+
+    private suspend fun storeDownload(
+        before: LocalDriveHike,
+        incoming: ArchivedHike?,
+        rows: RestoredHikeRows?,
+        token: String,
+        receipt: (retained: Boolean) -> String
+    ): Boolean = database.withTransaction {
+        val existing = hikes.getHikeById(before.id)
+        checkUnchanged(before, existing)
+        val applied = if (rows == null) {
+            if (photos.hasPhotos(before.id)) false else hikes.deleteHikeById(before.id) > 0
+        } else {
+            save(rows, existing, before.hike, checkNotNull(incoming))
+            true
+        }
+        check(revisions.markApplied(before.id, token, receipt(!applied)) == 1)
+        applied
+    }
+
     private suspend fun checkAvailable(id: String) {
         val state = localState.getByHikeId(id)
-        if (inUse(id) || state?.walkInProgressJson != null || state?.ownsRecordingDraft == true) throw DriveHikeBusy()
+        if (inUse(id) || state?.walkInProgressJson != null) throw DriveHikeBusy()
+        // Start claims the ID before inserting its draft. Only a finished portable row proves
+        // the claim stale if Stop committed but the separate device database write failed.
+        if (state?.ownsRecordingDraft == true && hikes.getHikeById(id)?.isRecording != false) throw DriveHikeBusy()
     }
 
     private fun inUse(id: String) = controller.isActive(HikeId(id)) || changes.isEditing(HikeId(id))
@@ -137,7 +186,14 @@ internal class DriveLibrary @Inject constructor(
         }
     }
 
-    private suspend fun refreshLocalState(before: LocalDriveHike, rows: RestoredHikeRows, incoming: ArchivedHike) {
+    private suspend fun refreshLocalState(
+        before: LocalDriveHike,
+        rows: RestoredHikeRows,
+        route: List<RouteCoordinate>
+    ) {
+        val id = HikeId(before.id)
+        val revision = TrailWalkRecord.routeRevision(route)
+        if (routeCommits.superseded(id, revision)) return
         val state = rows.localState
         repair.upsertElevationMetricsBestEffort(
             before.id,
@@ -145,9 +201,7 @@ internal class DriveLibrary @Inject constructor(
             state.descentMeters,
             state.elevationRouteRevision
         )
-        if (before.hike != null) {
-            val id = HikeId(before.id)
-            val route = incoming.route.map(ArchivedRoutePoint::toRouteCoordinate)
+        if (before.hike != null && !routeCommits.superseded(id, revision)) {
             controller.onRerouted(id, route)
             effects.rerouted(id, route)
         }

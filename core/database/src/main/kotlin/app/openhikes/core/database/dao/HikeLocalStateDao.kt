@@ -138,6 +138,15 @@ interface HikeLocalStateDao {
         }
     }
 
+    @Query("UPDATE hike_local_state SET owns_recording_draft = 0 WHERE hike_id = :hikeId AND owns_recording_draft = 1")
+    suspend fun clearRecordingDraftOwnership(hikeId: String)
+
+    @Transaction
+    suspend fun upsertFinalizedRecording(update: ElevationMetricsRowUpdate) {
+        upsertElevationMetrics(update.hikeId, update.climbMeters, update.descentMeters, update.elevationRouteRevision)
+        clearRecordingDraftOwnership(update.hikeId)
+    }
+
     @Transaction
     suspend fun upsertElevationMetricsBatch(updates: List<ElevationMetricsRowUpdate>) {
         for (update in updates) {

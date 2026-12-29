@@ -6,6 +6,7 @@ import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
@@ -66,6 +67,45 @@ internal class HikeHealthExportTest : HikeHealthExportFixture() {
 
         export.onAppForegrounded().join()
         assertThat(gateway.writeCount).isEqualTo(1)
+    }
+
+    @Test
+    fun retryDoesNotFileAnotherSessionForTheOriginalOrItsReplacement() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val start = clock.nowEpochMillis()
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+        val length = RouteGeometry.routeLengthMeters(route)
+        val prepared = PreparedRecording(
+            route = route,
+            distanceMeters = length,
+            routeLengthMeters = length,
+            recordedSeconds = RouteTrim.recordedSeconds(route),
+            elevationGainMeters = CLIMB_METERS,
+            elevationLossMeters = 0.0,
+            startedAtEpochMillis = start
+        )
+        suspend fun retry(library: HikeRepository) {
+            library.finalizeRecordingDraft(HIKE, "Retry", null, start, start + STOP_AFTER_MILLIS, prepared)
+                .getOrThrow()
+            awaitHealthConnect()
+        }
+
+        val filing = checkNotNull(exportDao().getByHikeId(HIKE.value))
+        retry(repository)
+        assertThat(exportDao().getByHikeId(HIKE.value)).isEqualTo(filing)
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        retry(repository)
+        assertThat(repository.observeHike(HIKE).first()).isNull()
+        checkNotNull(repository.saveWatchWalk(HIKE, "Watch", start, start + STOP_AFTER_MILLIS, prepared).getOrThrow())
+        retry(repository)
+        retry(createRepository().repository)
+        export.onAppForegrounded().join()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(gateway.sessions.value).isEmpty()
     }
 
     /**

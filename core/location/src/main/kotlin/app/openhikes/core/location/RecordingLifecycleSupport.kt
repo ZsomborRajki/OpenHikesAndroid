@@ -619,9 +619,10 @@ internal class RecordingLifecycleSupport(
                 runtime.resetSession(preserveCompletedSave = true)
                 runtime.completedSaveFlow.value = CompletedRecordingSave(
                     sessionId = sessionId,
-                    hikeId = saved.id
+                    hikeId = saved.hike.id,
+                    generation = saved.generation
                 )
-                Result.success(saved)
+                Result.success(saved.hike)
             },
             onFailure = { error ->
                 runtime.fail(RecordingFailure.Save(error.message ?: "Unable to save hike"), endLocationUpdates = false)

@@ -94,7 +94,7 @@ abstract class HikeRepositoryContract {
 
         val again = library.finalizeRecordingDraft(hikeId, "Another Name", "Mine", STARTED_AT, endedAt + 1L, prepared)
 
-        assertThat(again.getOrThrow().id).isEqualTo(hikeId)
+        assertThat(again.getOrThrow().hike.id).isEqualTo(hikeId)
         assertThat(library.hike()).isEqualTo(hike)
         assertThat(library.walks()).containsExactly(walk)
         assertThat(library.hikes.first()).hasSize(1)
@@ -348,7 +348,7 @@ abstract class HikeRepositoryContract {
 
     protected suspend fun HikeRepository.finishRecording(): Hike {
         createOrClaimRecordingDraft(hikeId, STARTED_AT, "Morning Hike").getOrThrow()
-        return finalizeRecordingDraft(hikeId, "Morning Hike", null, STARTED_AT, endedAt, prepared).getOrThrow()
+        return finalizeRecordingDraft(hikeId, "Morning Hike", null, STARTED_AT, endedAt, prepared).getOrThrow().hike
     }
 
     private suspend fun HikeRepository.hike(): Hike = requireNotNull(observeHike(hikeId).first())

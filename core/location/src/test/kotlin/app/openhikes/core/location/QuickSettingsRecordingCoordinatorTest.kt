@@ -664,9 +664,10 @@ class QuickSettingsRecordingCoordinatorTest {
             restoreGate?.await()
             restoredAtLaunch?.let { sessionState.value = it }
         }
-        override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
+        override fun selectForegroundHike(hikeId: HikeId) = Unit
+        override fun attachForegroundHike(hike: Hike, profile: RouteProfile, generation: Long?) = Unit
         override fun detachForegroundHike(hikeId: HikeId) = Unit
-        override suspend fun startByHand(hikeId: HikeId): Boolean = false
+        override suspend fun startByHand(hikeId: HikeId, expectedGeneration: Long?): Boolean = false
         override suspend fun pause(): Boolean = false
         override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
         override suspend fun resume(): Boolean = false
@@ -678,7 +679,11 @@ class QuickSettingsRecordingCoordinatorTest {
             commit: suspend () -> Boolean
         ): Boolean = commit()
 
-        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = true
+        override suspend fun setAutoFollowEnabled(
+            hikeId: HikeId,
+            enabled: Boolean,
+            expectedGeneration: Long?
+        ): Boolean = true
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit
         override fun dismissStartNotice() = Unit

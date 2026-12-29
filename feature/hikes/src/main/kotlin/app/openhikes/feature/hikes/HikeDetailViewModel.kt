@@ -1,5 +1,8 @@
 package app.openhikes.feature.hikes
 
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteTableLockedException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,6 +45,7 @@ import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.RouteShadingState
+import app.openhikes.core.map.TrailFollowClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -104,8 +108,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -114,7 +121,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -122,7 +132,10 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -211,6 +224,10 @@ class HikeDetailViewModel @AssistedInject constructor(
     internal val locationRequests = PreciseLocationRequests(savedState) {
         mapFocusGate.claim(underWay = null).let { token -> { mapFocusGate.holds(token, underWay = null) } }
     }
+
+    // A generation identifies a hike only in this process. A Start survives rotation in this
+    // ViewModel, but only Resume has a durable walk key to check after process recreation.
+    private var pendingWalk: HikeWalkAction.ToggleWalk? = null
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
@@ -231,7 +248,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     private var activeElevationRequestToken: Long = 0L
 
     @Volatile
-    private var latestProfile: RouteProfile? = null
+    private var latestData: PreparedDetailData? = null
+    private val latestProfile: RouteProfile? get() = latestData?.profile
 
     @Volatile
     private var latestTintHex: String = ""
@@ -241,6 +259,7 @@ class HikeDetailViewModel @AssistedInject constructor(
      * marker, so the map's pin belongs under it whenever this screen owns the map.
      */
     private var showsPin = false
+    private var followPinRevision: String? = null
 
     /** This screen's hold on the map's pin, so a covered screen never moves a pin placed above it. */
     private val pin = routeHighlightState.pin()
@@ -250,55 +269,119 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val commonsPhotoQuestion = HikeCommonsPhotoQuestion(hikeId, hikeCommonsPhotoSearch, viewModelScope)
 
-    private val controlSaves = ControlSaves<HikeControl>(
-        scope = applicationScope,
-        writers = mapOf(
-            HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
-            HikeControl.PLACE_PINS to ::savePlacePins
-        )
+    private val pinSaves = ControlSaves(applicationScope, controls = setOf(HikeControl.PLACE_PINS))
+
+    // A replacement row gets its own requests, confirmations and failures. Even a successful
+    // reply from an old application-scope writer can then only update the old control.
+    private inner class FollowControl(val generation: Long?) {
+        val saves = ControlSaves(applicationScope, controls = setOf(HikeControl.FOLLOW_TRAIL))
+    }
+
+    private data class FollowUi(
+        val generation: Long?,
+        val failed: Map<HikeControl, Long>,
+        val shown: Map<HikeControl, Boolean>
     )
 
-    private val hikeFlow = hikeRepository.observeHike(hikeId).onEach { hike ->
-        if (hike != null) {
-            latestTintHex = hike.tintHex
+    private val followControl = MutableStateFlow(FollowControl(hikeRepository.hikeGeneration(hikeId)))
+    private val followUi = followControl.flatMapLatest { control ->
+        combine(control.saves.failedRequests, control.saves.shownValues) { failed, shown ->
+            FollowUi(control.generation, failed, shown)
         }
     }
 
-    private val preparedFlow = hikeRepository.observeHike(hikeId)
-        .map { hike -> hike?.let { it.distanceMeters to it.route } }
-        .distinctUntilChanged()
-        .mapLatest { pair ->
-            if (pair == null) {
-                null
-            } else {
-                val (distanceMeters, route) = pair
-                val profile = RouteProfile.from(route)
-                val stats = HikeRouteStatistics.from(distanceMeters, route)
-                val segments = RouteSegments.segments(route, distanceMeters)
-                PreparedDetailData(
-                    profile = profile,
-                    shape = RouteShape.of(route),
-                    statistics = stats,
-                    segments = segments,
-                    routeRevision = TrailWalkRecord.routeRevision(route),
-                    elevationRevision = RouteElevationRevision.of(route)
-                )
+    // ControlSaves owns the single cold read and restarts it after a successful Follow save.
+    // Only the other consumers get replay, so an old snapshot can never confirm a new save.
+    private val snapshots =
+        MutableSharedFlow<DetailSnapshot?>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val hikeFlow = snapshots.map { it?.hike }
+
+    // One observer at a time. If a deleted ID returns during this collection, restart it
+    // once for the new row. Even a buffered Room emission can belong to the previous one.
+    private fun observeSnapshots(control: FollowControl) = flow {
+        hikeRepository.observeHike(hikeId)
+            .takeWhile {
+                val current = hikeRepository.hikeGeneration(hikeId)
+                if (current != null && current != control.generation) {
+                    followControl.compareAndSet(control, FollowControl(current))
+                    false
+                } else {
+                    true
+                }
             }
+            .collect { hike -> emit(hike?.let { DetailSnapshot(it, control.generation) }) }
+    }
+
+    // Check snapshot identity in constant time on Main, including when Back replays a prepared line.
+    private fun isCurrent(prepared: PreparedHike?): Boolean = prepared?.snapshot === snapshots.replayCache.lastOrNull()
+
+    // Keep the hike and its profile together. An edit must never attach the new line with the
+    // old profile, even if Back reveals this screen while the line is being measured.
+    private val preparedHikeFlow = flow {
+        var previous: PreparedHike? = null
+        snapshots.collect { snapshot ->
+            previous = snapshot?.let { prepareHike(it, previous) }
+            emit(previous)
         }
-        .flowOn(defaultDispatcher)
+    }.flowOn(defaultDispatcher)
+        .filter(::isCurrent)
         .onEach { prepared ->
-            latestProfile = prepared?.profile
-            val bounds = prepared?.profile?.boundingBox
+            latestTintHex = prepared?.hike?.tintHex.orEmpty()
+            latestData = prepared?.data
+            if (followPinRevision != null && followPinRevision != latestData?.routeRevision) clearFollowPin()
+            val bounds = prepared?.data?.profile?.boundingBox
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
                 mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
             }
         }
+        .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+
+    private val trailFollow = TrailFollowClaim(
+        publishIfPresent = ::publishTrailIfPresent,
+        release = { trailWalkController.detachForegroundHike(hikeId) }
+    )
+
+    private fun publishTrailIfPresent(): Boolean {
+        // An empty replay is still loading. Room's null can precede removal of the screen.
+        val observed = snapshots.replayCache
+        if (observed.isNotEmpty() && observed.last() == null) return false
+        // Back can reveal this entry after an edit was read but before its profile is ready.
+        val prepared = preparedHikeFlow.replayCache.lastOrNull()
+        if (prepared != null && prepared.snapshot === observed.lastOrNull()) {
+            trailWalkController.attachForegroundHike(prepared.hike, prepared.data.profile, prepared.snapshot.generation)
+        } else {
+            trailWalkController.selectForegroundHike(hikeId)
+        }
+        return true
+    }
+
+    private fun prepareHike(snapshot: DetailSnapshot, previous: PreparedHike?): PreparedHike {
+        val hike = snapshot.hike
+        val route = hike.route
+        val distanceMeters = hike.distanceMeters
+        val sameLine = previous?.takeIf { it.hike.route == route }
+        if (sameLine != null && sameLine.hike.distanceMeters == distanceMeters) {
+            return PreparedHike(snapshot, sameLine.data)
+        }
+        val statistics = HikeRouteStatistics.from(distanceMeters, route)
+        val segments = RouteSegments.segments(route, distanceMeters)
+        val data = sameLine?.data?.copy(statistics = statistics, segments = segments) ?: PreparedDetailData(
+            profile = RouteProfile.from(route),
+            shape = RouteShape.of(route),
+            statistics = statistics,
+            segments = segments,
+            routeRevision = TrailWalkRecord.routeRevision(route),
+            elevationRevision = RouteElevationRevision.of(route)
+        )
+        return PreparedHike(snapshot, data)
+    }
 
     /**
      * The line as prepared, and the colours the map draws it in for the chart: none while *Color By*
      * is off, and none from an edit until the map has measured the new line.
      */
-    private val preparedAndShadesFlow = combine(preparedFlow, routeShadingState.shading) { prepared, shading ->
+    private val preparedAndShadesFlow = combine(preparedHikeFlow, routeShadingState.shading) { entry, shading ->
+        val prepared = entry?.data
         val chartShading = shading
             ?.takeIf { prepared != null && it.describes(hikeId, prepared.routeRevision, prepared.elevationRevision) }
             ?.let { measured ->
@@ -307,13 +390,13 @@ class HikeDetailViewModel @AssistedInject constructor(
                     shades = measured.stretches.map { ElevationChartShade(meters = it.meters, shade = it.shade) }
                 )
             }
-        prepared to chartShading
+        entry to chartShading
     }.distinctUntilChanged()
 
     private val editUiStateFlow = combine(
         isRenamingState,
         showDeleteDialogState,
-        combine(actionErrorState, controlSaves.failedControls, controlSaves.shownValues, ::Triple),
+        combine(actionErrorState, pinSaves.failedRequests, pinSaves.shownValues, ::Triple),
         combine(
             combine(exportSuccessState, archivePhotosPromptState, pendingOversizedGpx, ::Triple),
             shareState,
@@ -378,7 +461,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private val routeCoverageFlow = combine(
-        hikeRepository.observeHike(hikeId).map { it?.route }.distinctUntilChanged(),
+        hikeFlow.map { it?.route }.distinctUntilChanged(),
         offlineCountryRepository.state.map { it.catalogRevision to it.coverageCountries }.distinctUntilChanged()
     ) { route, (_, countries) ->
         if (route.isNullOrEmpty() || countries.isEmpty()) {
@@ -388,7 +471,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }.flowOn(defaultDispatcher)
 
-    private val placeRowsFlow = hikeRepository.observeHike(hikeId)
+    private val placeRowsFlow = hikeFlow
         .map { hike -> hike?.let { it.places to it.route } }
         .distinctUntilChanged()
         .mapLatest { pair ->
@@ -401,7 +484,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         .flowOn(defaultDispatcher)
 
     private val photosSummaryFlow = combine(
-        hikeRepository.observeHike(hikeId).map { hike -> hike?.let { it.photos to it.route } }.distinctUntilChanged(),
+        hikeFlow.map { hike -> hike?.let { it.photos to it.route } }.distinctUntilChanged(),
         hikeRepository.observeWalks(hikeId).distinctUntilChanged()
     ) { hikePair, walks ->
         if (hikePair == null) {
@@ -471,15 +554,20 @@ class HikeDetailViewModel @AssistedInject constructor(
     )
 
     val uiState: StateFlow<HikeDetailUiState> = combine(
-        hikeFlow,
         preparedAndShadesFlow,
         settingsKeptTilesAndStorage,
         editUiStateFlow,
-        offlineAndWalkFlow
-    ) { hike: Hike?, (prepared, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle ->
+        offlineAndWalkFlow,
+        followUi
+    ) { (entry, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle, follow ->
+        // The prepared route and the switch can reach combine in either order.
+        val currentFollow = follow.takeIf { entry != null && it.generation == entry.snapshot.generation }
+        val hike = entry?.hike
+        val prepared = entry?.data
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
+            hikeGeneration = entry?.snapshot?.generation,
             profile = prepared?.profile,
             chartShading = chartShading,
             shape = prepared?.shape,
@@ -506,8 +594,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
             failureCount = transient.failureCount,
-            failedControlSaves = transient.failedControlSaves,
-            shownControlValues = transient.shownControlValues,
+            failedControlSaves = transient.failedControlSaves + currentFollow?.failed.orEmpty(),
+            shownControlValues = transient.shownControlValues + currentFollow?.shown.orEmpty(),
             archivePhotosPrompt = transient.archivePhotosPrompt,
             gpxLimitPrompt = transient.gpxLimitPrompt,
             exportSuccess = transient.exportSuccess,
@@ -575,7 +663,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             MapClaim(
                 routeKey = routeKey,
                 depth = INITIAL_CLAIM_DEPTH,
-                selectedHikeId = hikeId
+                selectedHikeId = hikeId,
+                trailFollow = trailFollow
             )
         )
         // The map takes a long press as soon as the screen is there; the pins follow once the
@@ -603,33 +692,34 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            combine(hikeFlow, preparedFlow) { hike, prepared ->
-                if (hike != null && prepared != null) hike to prepared.profile else null
-            }.collect { pair ->
-                if (pair != null) {
-                    trailWalkController.attachForegroundHike(pair.first, pair.second)
-                }
-            }
+            preparedHikeFlow.filter(::isCurrent).collect { mapClaimCoordinator.refreshTrail(trailFollow) }
         }
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId).map { it?.autoFollowEnabled ?: true }.distinctUntilChanged(),
+                preparedHikeFlow.map { it?.data?.routeRevision }.distinctUntilChanged(),
+                followControl.flatMapLatest { it.saves.storedValue(HikeControl.FOLLOW_TRAIL) },
                 trailWalkController.progressState
                     .map { progress ->
-                        if (progress.followMarkerHikeId == hikeId) progress.followMarkerDistanceMeters else null
+                        if (progress.followMarkerHikeId == hikeId) {
+                            progress.followMarkerRouteRevision to progress.followMarkerDistanceMeters
+                        } else {
+                            null
+                        }
                     }
                     .distinctUntilChanged()
-            ) { autoFollow, followDistance ->
-                if (autoFollow) followDistance else null
-            }.collect { followDistance ->
-                if (followDistance != null) {
-                    onScrubDistance(followDistance)
-                }
+            ) { revision, autoFollow, marker ->
+                // Back may restore the saved line before this detail has measured it. Keep the
+                // distance pending until its own profile arrives, even without another fix.
+                // Turning Follow off keeps the tracker where the hiker left it. While it
+                // is on, a withdrawn projection clears only a pin placed by Follow.
+                if (autoFollow == true && revision != null) marker ?: (null to null) else null
+            }.collect { marker ->
+                marker?.let { (revision, distance) -> followMarker(revision, distance) }
             }
         }
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId).map { it?.places.orEmpty() }.distinctUntilChanged(),
+                hikeFlow.map { it?.places.orEmpty() }.distinctUntilChanged(),
                 userSettingsRepository.userSettings
                     .catch { exception ->
                         if (exception is IOException) emit(UserSettings()) else throw exception
@@ -669,12 +759,11 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         onCancelRename()
-        trailWalkController.detachForegroundHike(hikeId)
-        routeHighlightState.clearIfHike(hikeId)
+        pin.clear()
         trailPlacesOverlayState.clearClaim(routeKey)
         trailPhotosOverlayState.clearClaim(routeKey)
         photoCaptureController.releaseSubject(routeKey)
-        mapClaimCoordinator.releaseClaim(routeKey)
+        mapClaimCoordinator.releaseClaim(routeKey, trailFollow)
         onGpxLimitPromptChoice(confirmed = false)
     }
 
@@ -935,11 +1024,11 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private fun observeTrailBreakdowns() {
         viewModelScope.launch {
-            hikeRepository.observeHike(hikeId)
-                .map { hike ->
-                    hike?.takeIf { it.route.size > 1 }?.let {
+            preparedHikeFlow
+                .map { entry ->
+                    entry?.hike?.takeIf { it.route.size > 1 }?.let {
                         TrailBreakdownObservation(
-                            revision = TrailWalkRecord.routeRevision(it.route),
+                            revision = entry.data.routeRevision,
                             needsBreakdowns = it.needsTrailBreakdowns,
                             route = it.route
                         )
@@ -986,7 +1075,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeElevationFill() {
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId),
+                preparedHikeFlow,
                 offlineCountryRepository.state
                     .map { state ->
                         state.installed.entries.associate { (id, record) ->
@@ -994,10 +1083,10 @@ class HikeDetailViewModel @AssistedInject constructor(
                         }
                     }
                     .distinctUntilChanged()
-            ) { hike, installedFiles ->
-                hike?.let {
+            ) { entry, installedFiles ->
+                entry?.hike?.let {
                     ElevationFillObservation(
-                        lineRevision = RouteElevationRevision.of(it.route),
+                        lineRevision = entry.data.elevationRevision,
                         canFill = HikeElevationFill.canFill(it),
                         installedFilesKey = installedFiles,
                         route = it.route
@@ -1005,6 +1094,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 }
             }
                 .distinctUntilChanged(::sameElevationFillTrigger)
+                .flowOn(defaultDispatcher)
                 .collectLatest { observation ->
                     val token = ++activeElevationRequestToken
                     if (observation == null || !observation.canFill || !routeElevationSource.isAvailable) {
@@ -1035,11 +1125,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeCommonsPhotos() {
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId)
-                    .map { hike ->
-                        hike?.let {
+                preparedHikeFlow
+                    .map { entry ->
+                        entry?.hike?.let {
                             HikeCommonsLine(
-                                revision = HikeCommonsPhotos.lineRevision(it.route),
+                                revision = entry.data.routeRevision,
                                 route = it.route,
                                 isOwed = HikeCommonsPhotos.isOwed(it)
                             )
@@ -1076,7 +1166,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observePhotoPins() {
         viewModelScope.launch {
             combine(
-                hikeRepository.observeHike(hikeId)
+                hikeFlow
                     .map { hike -> hike?.let { it.photos to it.tintHex } }
                     .distinctUntilChanged(),
                 clockPreferenceState,
@@ -1112,7 +1202,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     fun onSetShowPlacePins(enabled: Boolean) {
-        controlSaves.save(HikeControl.PLACE_PINS, enabled)
+        pinSaves.save(HikeControl.PLACE_PINS, enabled, ::savePlacePins)
     }
 
     /**
@@ -1120,9 +1210,20 @@ class HikeDetailViewModel @AssistedInject constructor(
      * hides the banner alone, as each switch already shows what is stored.
      */
     fun onControlSaveAction(action: HikeControlSaveAction) {
-        when (action) {
-            HikeControlSaveAction.RETRY -> controlSaves.retryFailed()
-            HikeControlSaveAction.DISMISS -> controlSaves.dismissFailures()
+        for ((control, token) in action.failedRequests) {
+            val saves = when (control) {
+                HikeControl.PLACE_PINS -> pinSaves
+                HikeControl.FOLLOW_TRAIL -> {
+                    val follow = followControl.value
+                    val generation = action.generation
+                    if (generation != follow.generation || generation != hikeRepository.hikeGeneration(hikeId)) continue
+                    follow.saves
+                }
+            }
+            when (action.button) {
+                HikeControlSaveButton.RETRY -> saves.retryFailure(control, token)
+                HikeControlSaveButton.DISMISS -> saves.dismissFailure(control, token)
+            }
         }
     }
 
@@ -1146,7 +1247,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         onOpenWalkSummary: (HikeId, String) -> Unit
     ) {
         when (action) {
-            HikeWalkAction.ToggleWalk -> handleToggleWalk()
+            is HikeWalkAction.ToggleWalk -> handleToggleWalk(action)
             is HikeWalkAction.PermissionResult -> handlePermissionResult(action.grantedFine, action.grantedCoarse)
             HikeWalkAction.RequestEndWalk -> {
                 askedEndWalkKey = trailWalkController.sessionState.value.activeWalkKey?.takeIf { it.hikeId == hikeId }
@@ -1159,7 +1260,14 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.ConfirmEndWalk -> handleConfirmEndWalk()
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
             HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
-            is HikeWalkAction.SetAutoFollow -> controlSaves.save(HikeControl.FOLLOW_TRAIL, action.enabled)
+            is HikeWalkAction.SetAutoFollow -> {
+                val control = followControl.value
+                if (action.generation != control.generation) return
+                if (action.generation != hikeRepository.hikeGeneration(hikeId)) return
+                control.saves.save(HikeControl.FOLLOW_TRAIL, action.enabled) { enabled ->
+                    saveAutoFollow(enabled, action.generation)
+                }
+            }
             is HikeWalkAction.SelectTab -> selectedTabState.value = action.tab
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
@@ -1167,28 +1275,34 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private fun handleToggleWalk() {
+    private fun handleToggleWalk(action: HikeWalkAction.ToggleWalk) {
         val state = uiState.value
-        if (state.isRecordingActive || state.isWalkingOtherHike) return
-        when {
-            !state.isWalkingThisHike -> dispatchWalkWithPermission(PendingWalkPermissionAction.START)
-            state.walkSession.controlPhase == TrailWalkPhase.FOLLOWING ->
-                viewModelScope.launch { trailWalkController.pause() }
-            else -> dispatchWalkWithPermission(PendingWalkPermissionAction.RESUME)
+        if (state.isRecordingActive || state.isWalkingOtherHike || state.walkToggle != action) return
+        val missingWalk = action.phase != null && action.walk == null
+        if (missingWalk || action.generation != hikeRepository.hikeGeneration(hikeId)) return
+        if (action.phase == TrailWalkPhase.FOLLOWING) {
+            action.walk?.let { walk -> viewModelScope.launch { trailWalkController.pause(walk) } }
+        } else if (launchConfigHolder.current.value.enableSimulatedLocation) {
+            executeWalkPermissionAction(action)
+        } else {
+            pendingWalk = action
+            locationRequests.ask(action.walk?.startedAtEpochMillis?.toString() ?: "START")
         }
     }
 
-    private fun dispatchWalkWithPermission(action: PendingWalkPermissionAction) {
-        if (launchConfigHolder.current.value.enableSimulatedLocation) {
-            executeWalkPermissionAction(action)
-        } else {
-            locationRequests.ask(action.name)
+    private fun takeAnsweredWalk(): HikeWalkAction.ToggleWalk? {
+        val pending = pendingWalk
+        pendingWalk = null
+        val answered = locationRequests.takeAnswered() ?: return null
+        return pending ?: answered.toLongOrNull()?.let { startedAt ->
+            val walk = AskedWalkKey(hikeId, startedAt)
+            HikeWalkAction.ToggleWalk(hikeRepository.hikeGeneration(hikeId), TrailWalkPhase.PAUSED, walk)
         }
     }
 
     private fun handlePermissionResult(grantedFine: Boolean, grantedCoarse: Boolean) {
-        val answered = locationRequests.takeAnswered()
-        val action = PendingWalkPermissionAction.entries.firstOrNull { it.name == answered } ?: return
+        val action = takeAnsweredWalk() ?: return
+        if (action.generation != hikeRepository.hikeGeneration(hikeId)) return
         if (grantedFine) {
             executeWalkPermissionAction(action)
         } else {
@@ -1198,28 +1312,25 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private fun executeWalkPermissionAction(action: PendingWalkPermissionAction) {
+    private fun executeWalkPermissionAction(action: HikeWalkAction.ToggleWalk) {
         viewModelScope.launch {
             // An answer that outlived the process can be here before the walk it is about.
             trailWalkController.restoreAtLaunch()
-            when (action) {
-                PendingWalkPermissionAction.START -> {
-                    // A permission refusal is already shown from the session's permission issue, a
-                    // recording asked for at the same moment comes first and shows itself, and a repeated
-                    // tap that queued behind a start that went through finds this hike walking.
-                    val started = trailWalkController.startByHand(hikeId)
-                    val session = trailWalkController.sessionState.value
-                    val isWalkingThisHike = session.isWalkActive && session.walkedHikeId == hikeId
-                    val gaveWay = recordingController.isStartPending || recordingController.state.value.isActive
-                    val isExplained = session.permissionIssue != null || gaveWay || isWalkingThisHike
-                    if (!started && !isExplained) {
-                        showStartWalkRefusedDialogState.value = true
-                    }
-                }
-                PendingWalkPermissionAction.RESUME ->
-                    trailWalkController.sessionState.value.activeWalkKey
-                        ?.takeIf { it.hikeId == hikeId }
-                        ?.let { trailWalkController.resume(it) }
+            if (action.generation != hikeRepository.hikeGeneration(hikeId)) return@launch
+            if (action.walk != null) {
+                trailWalkController.resume(action.walk)
+                return@launch
+            }
+            // A permission refusal is already shown from the session's permission issue, a
+            // recording asked for at the same moment comes first and shows itself, and a repeated
+            // tap that queued behind a start that went through finds this hike walking.
+            val started = trailWalkController.startByHand(hikeId, action.generation)
+            val session = trailWalkController.sessionState.value
+            val isWalkingThisHike = session.isWalkActive && session.walkedHikeId == hikeId
+            val gaveWay = recordingController.isStartPending || recordingController.state.value.isActive
+            val isExplained = session.permissionIssue != null || gaveWay || isWalkingThisHike
+            if (!started && !isExplained) {
+                showStartWalkRefusedDialogState.value = true
             }
         }
     }
@@ -1251,9 +1362,10 @@ class HikeDetailViewModel @AssistedInject constructor(
      * The walk engine stores Follow and applies it once stored, one change at a time for every
      * screen, so a screen closed while saving can never leave the walk on another value than the store.
      */
-    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome = when {
-        trailWalkController.setAutoFollowEnabled(hikeId, enabled) -> ControlSaveOutcome.SAVED
-        isHikeGone() -> ControlSaveOutcome.ABANDONED
+    private suspend fun saveAutoFollow(enabled: Boolean, generation: Long?): ControlSaveOutcome = when {
+        generation != hikeRepository.hikeGeneration(hikeId) -> ControlSaveOutcome.ABANDONED
+        trailWalkController.setAutoFollowEnabled(hikeId, enabled, generation) -> ControlSaveOutcome.SAVED
+        generation != hikeRepository.hikeGeneration(hikeId) || isHikeGone() -> ControlSaveOutcome.ABANDONED
         else -> ControlSaveOutcome.FAILED
     }
 
@@ -1263,18 +1375,31 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
-            val follow = hikeRepository.observeHike(hikeId)
-                .mapNotNull { it?.autoFollowEnabled }
-                .distinctUntilChanged()
-                .catch { exception -> if (exception !is IOException) throw exception }
-            controlSaves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
+            followControl.collectLatest { control ->
+                val follow = observeSnapshots(control)
+                    .retryWhen { cause, _ ->
+                        // Keep the last snapshot while storage recovers. Only a successful null read means deletion.
+                        when (cause) {
+                            is IOException,
+                            is SQLiteDatabaseLockedException,
+                            is SQLiteTableLockedException,
+                            is SQLiteDiskIOException -> delay(HIKE_READ_RETRY_MILLIS)
+                            else -> return@retryWhen false
+                        }
+                        true
+                    }
+                    .onEach(snapshots::emit)
+                    .mapNotNull { it?.hike?.autoFollowEnabled }
+                    .distinctUntilChanged()
+                control.saves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
+            }
         }
         viewModelScope.launch {
             userSettingsRepository.userSettings
                 .map { it.showsPlacePins }
                 .distinctUntilChanged()
                 .catch { exception -> if (exception !is IOException) throw exception }
-                .collect { controlSaves.onStored(HikeControl.PLACE_PINS, it) }
+                .collect { pinSaves.onStored(HikeControl.PLACE_PINS, it) }
         }
     }
 
@@ -1304,8 +1429,9 @@ class HikeDetailViewModel @AssistedInject constructor(
     fun onScrubDistance(distanceMeters: Double) {
         val profile = latestProfile ?: return
         scrubDistanceState.value = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
+        followPinRevision = null
         showsPin = true
-        val ownsMap = mapClaimCoordinator.activeClaim.value?.routeKey == routeKey
+        val ownsMap = mapClaimCoordinator.activeClaim.value?.trailFollow === trailFollow
         val highlight = pinUnderTracker() ?: return
         if (ownsMap) pin.move(highlight) else pin.follow(highlight)
     }
@@ -1317,10 +1443,26 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun observeMapOwnership() {
         viewModelScope.launch {
             mapClaimCoordinator.activeClaim
-                .map { it?.routeKey == routeKey }
+                .map { it?.trailFollow === trailFollow }
                 .distinctUntilChanged()
                 .collect { ownsMap -> if (ownsMap) placePin() }
         }
+    }
+
+    private fun followMarker(revision: String?, distance: Double?) {
+        if (revision != null && revision == latestData?.routeRevision && distance != null) {
+            onScrubDistance(distance)
+            followPinRevision = revision
+        } else if (followPinRevision != null) {
+            clearFollowPin()
+        }
+    }
+
+    private fun clearFollowPin() {
+        followPinRevision = null
+        showsPin = false
+        scrubDistanceState.value = 0.0
+        pin.clear()
     }
 
     private fun placePin() {
@@ -1453,6 +1595,12 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun fitBounds(bounds: GeoBoundingBox) =
         MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
 
+    private class DetailSnapshot(val hike: Hike, val generation: Long?)
+
+    private class PreparedHike(val snapshot: DetailSnapshot, val data: PreparedDetailData) {
+        val hike: Hike get() = snapshot.hike
+    }
+
     private data class PreparedDetailData(
         val profile: RouteProfile,
         val shape: RouteShape?,
@@ -1481,7 +1629,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
         val failureCount: Int,
-        val failedControlSaves: Set<HikeControl>,
+        val failedControlSaves: Map<HikeControl, Long>,
         val shownControlValues: Map<HikeControl, Boolean>,
         val archivePhotosPrompt: HikeArchivePhotosPrompt?,
         val gpxLimitPrompt: HikeGpxLimitPrompt?,
@@ -1499,11 +1647,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         val missingCommunityPhotoCount: Int = 0,
         val isRetryingCommunityPhotos: Boolean = false
     )
-
-    private enum class PendingWalkPermissionAction {
-        START,
-        RESUME
-    }
 
     private data class WalkSectionState(
         val selectedTab: HikeDetailTab,
@@ -1536,6 +1679,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     )
 
     private companion object {
+        const val HIKE_READ_RETRY_MILLIS = 5_000L
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val INITIAL_CLAIM_DEPTH = 1
     }

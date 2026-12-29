@@ -4,6 +4,7 @@ import android.app.Notification
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.data.FinalizedRecording
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -552,7 +553,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         hikeId: HikeId,
         samples: app.openhikes.core.model.RouteHeightSamples
     ): Result<Boolean> = Result.success(false)
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = Result.success(Unit)
+    override suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long?
+    ): Result<Unit> = Result.success(Unit)
     override suspend fun saveWalkInProgress(
         hikeId: HikeId,
         record: app.openhikes.core.model.TrailWalkRecord?,
@@ -563,7 +568,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override suspend fun finishWalk(
         record: app.openhikes.core.model.TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: app.openhikes.core.model.TrailWalkEndReason
+        reason: app.openhikes.core.model.TrailWalkEndReason,
+        expectedGeneration: Long?
     ): Result<app.openhikes.core.model.HikeWalk?> = Result.success(null)
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = error("Unused")
     override suspend fun saveSharedHike(
@@ -751,13 +757,13 @@ internal class LocalFakeHikeRepository : HikeRepository {
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> {
+    ): Result<FinalizedRecording> {
         finalizeGate?.await()
         var lastPrepared: PreparedRecording? = null
         val failure = nextFinalizeFailure?.also { nextFinalizeFailure = null }
         // As the library does: a hike saved already is answered as it is, never saved over.
         getHike(hikeId)?.takeIf { failure == null && !it.isRecording }?.let { saved ->
-            return Result.success(saved)
+            return Result.success(FinalizedRecording(saved, hikeGeneration(hikeId)))
         }
         val initialEdit = app.openhikes.core.model.RouteEdit(
             assembly = prepared.assembly,
@@ -789,7 +795,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
             finalizeCount += 1
             hikesState.update { it.filterNot { h -> h.id == hikeId } + finalized }
             localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = false)) }
-            Result.success(finalized)
+            Result.success(FinalizedRecording(finalized, hikeGeneration(hikeId)))
         }
     }
 
@@ -818,7 +824,7 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     override val state: StateFlow<RecordingSessionState> = stateFlow.asStateFlow()
     override val stats: StateFlow<RecordingStatsSnapshot> = MutableStateFlow(RecordingStatsSnapshot())
     override val trace: StateFlow<RecordingTraceSnapshot> = MutableStateFlow(RecordingTraceSnapshot())
-    override val completedSave: StateFlow<CompletedRecordingSave?> = MutableStateFlow(null)
+    override val completedSave = MutableStateFlow<CompletedRecordingSave?>(null)
 
     var pauseCount: Int = 0
         private set

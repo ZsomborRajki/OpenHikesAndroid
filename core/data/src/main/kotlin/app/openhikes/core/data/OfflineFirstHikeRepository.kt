@@ -118,7 +118,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     },
     libraryStorage: LibraryStorage = LibraryStorage.Durable,
     private val libraryLineStore: LibraryLineStore = LibraryLineStore(hikeDao, defaultDispatcher),
-    photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher)
+    photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher),
+    private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) : HikeRepository {
     private val gpxSaveSnapshots =
         GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
@@ -149,6 +150,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         ioDispatcher = ioDispatcher
     )
     private val gpxImportStore = GpxImportStore(
+        routeCommits = routeCommits,
         titleWords = AndroidHikeTitleWords(context),
         database = database,
         hikeDao = hikeDao,
@@ -173,6 +175,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         )
     )
     private val recordingDraftStore = RecordingDraftStore(
+        routeCommits = routeCommits,
         database = database,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,
@@ -195,6 +198,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher
     )
     private val routeEditStore = RouteEditStore(
+        routeCommits = routeCommits,
         database = database,
         hikeDao = hikeDao,
         hikeWalkDao = hikeWalkDao,
@@ -307,11 +311,19 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         totalsRevisionCounter.incrementAndGet()
     }
 
+    override fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = routeCommits.matches(hikeId, revision)
+
+    override fun isRouteSuperseded(hikeId: HikeId, revision: String): Boolean =
+        routeCommits.superseded(hikeId, revision)
+
+    override fun mayStartOnRoute(hikeId: HikeId, revision: String): Boolean = routeCommits.mayStart(hikeId, revision)
+
     override fun observeHike(hikeId: HikeId): Flow<Hike?> = combine(
         hikeDao.observeHikeWithRoute(hikeId.value),
         trailPointDao.observeByHikeId(hikeId.value),
         hikePhotoDao.observeByHikeId(hikeId.value)
     ) { hikeWithRoute, trailPoints, photos ->
+        if (hikeWithRoute != null) routeCommits.awaitRestorePublication(hikeId)
         hikeWithRoute?.hike?.toDomain(hikeWithRoute.routeChunks, trailPoints, photos)
     }.flowOn(defaultDispatcher)
 
@@ -551,12 +563,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         expectedEdit: RouteEdit
     ): RouteEditOutcome = routeEditStore.markRouteChecksLooked(hikeId, expectedCurrentRoute, expectedEdit)
 
-    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = writeResult {
-        val updated = hikeDao.updateAutoFollowEnabled(hikeId.value, enabled)
-        if (updated > 0) {
-            Result.success(Unit)
-        } else {
-            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+    override suspend fun setAutoFollowEnabled(
+        hikeId: HikeId,
+        enabled: Boolean,
+        expectedGeneration: Long?
+    ): Result<Unit> = writeResult {
+        val missing = { Result.failure<Unit>(NoSuchElementException("Hike not found: ${hikeId.value}")) }
+        routeCommits.withWalkGeneration(hikeId, expectedGeneration, missing) {
+            if (hikeDao.updateAutoFollowEnabled(hikeId.value, enabled) > 0) Result.success(Unit) else missing()
         }
     }
 
@@ -564,7 +578,21 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeId: HikeId,
         record: TrailWalkRecord?,
         mayCommit: (() -> Boolean)?
-    ): Result<Unit> = walkPersistenceStore.saveWalkInProgress(hikeId, record, mayCommit)
+    ): Result<Unit> = if (record != null && mayCommit != null) {
+        walkPersistenceStore.saveWalkInProgress(hikeId, record) {
+            routeCommits.mayStart(hikeId, record.routeRevision) && mayCommit()
+        }
+    } else {
+        walkPersistenceStore.saveWalkInProgress(hikeId, record, mayCommit)
+    }
+
+    override suspend fun updateWalkInProgress(record: TrailWalkRecord, expectedGeneration: Long?): Result<Unit> {
+        val id = HikeId(record.hikeId)
+        val stale = { Result.failure<Unit>(IllegalStateException("Walk’s hike deleted")) }
+        return routeCommits.withWalkGeneration(id, expectedGeneration, stale) {
+            walkPersistenceStore.saveWalkInProgress(id, record, mayCommit = null)
+        }
+    }
 
     override suspend fun getOpenWalksInProgress(): Result<List<TrailWalkRecord>> =
         walkPersistenceStore.getOpenWalksInProgress()
@@ -572,8 +600,17 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun finishWalk(
         record: TrailWalkRecord,
         endedAtEpochMillis: Long,
-        reason: TrailWalkEndReason
-    ): Result<HikeWalk?> = walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
+        reason: TrailWalkEndReason,
+        expectedGeneration: Long?
+    ): Result<HikeWalk?> = routeCommits.withWalkGeneration(
+        HikeId(record.hikeId),
+        expectedGeneration,
+        stale = { Result.success(null) }
+    ) {
+        walkPersistenceStore.finishWalk(record, endedAtEpochMillis, reason)
+    }
+
+    override fun hikeGeneration(hikeId: HikeId): Long? = routeCommits.generation(hikeId)
 
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = writeResult {
         if (launchConfigHolder.current.value.refusesHikeDeletion) {
@@ -585,10 +622,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             val photos = hikePhotoDao.getByHikeId(hikeId.value).map { it.toDomain() }
             // The screen that asked closes with the hike, and what is left of the hike still has to go.
             withContext(NonCancellable) {
-                val deleted = hikeDao.deleteHikeById(hikeId.value)
+                val deleted = routeCommits.write(
+                    hikeId,
+                    removed = { count: Int -> count > 0 },
+                    afterRemoval = { localStateRepairer.deleteBestEffort(hikeId.value) }
+                ) {
+                    hikeDao.deleteHikeById(hikeId.value)
+                }
                 if (deleted > 0) {
-                    localStateRepairer.deleteBestEffort(hikeId.value)
-                    libraryLineStore.forget(hikeId)
+                    if (routeCommits.generation(hikeId) == null) libraryLineStore.forget(hikeId)
                     photoStore.deleteFiles(photos)
                     Result.success(Unit)
                 } else {
@@ -611,13 +653,32 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
-    ): Result<Hike> = recordingDraftStore.finalizeRecordingDraft(
+    ): Result<FinalizedRecording> = finalizeRecordingDraft(
+        hikeId,
+        title,
+        customName,
+        startedAtEpochMillis,
+        endedAtEpochMillis,
+        prepared,
+        beforeCommit = null
+    )
+
+    internal suspend fun finalizeRecordingDraft(
+        hikeId: HikeId,
+        title: String,
+        customName: String?,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording,
+        beforeCommit: (suspend () -> Unit)?
+    ): Result<FinalizedRecording> = recordingDraftStore.finalizeRecordingDraft(
         hikeId = hikeId,
         title = title,
         customName = customName,
         startedAtEpochMillis = startedAtEpochMillis,
         endedAtEpochMillis = endedAtEpochMillis,
-        prepared = prepared
+        prepared = prepared,
+        beforeCommit = beforeCommit
     )
 
     override suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> =

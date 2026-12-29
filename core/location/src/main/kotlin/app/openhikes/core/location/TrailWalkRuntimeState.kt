@@ -62,16 +62,15 @@ internal class TrailWalkRuntimeState(
         val direction: TrailWalkDirection
     )
 
-    /** A walk already over, with its last match and reason fixed until the store accepts it. */
-    private class OwedEnding(val record: TrailWalkRecord, val endedAtEpochMillis: Long, val reason: TrailWalkEndReason)
-
     /** See [owe]. Its checkpoint is still on disk, so no other walk begins, which could write over it. */
     private var owedEnding: OwedEnding? = null
 
+    var walkGeneration: Long? = null
     var activeRecord: TrailWalkRecord? = null
     var walkedHike: Hike? = null
     var walkedProfile: RouteProfile? = null
     var foregroundHike: Hike? = null
+    var foregroundRevision: String? = null
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
 
@@ -126,7 +125,9 @@ internal class TrailWalkRuntimeState(
     private val usesPhoneDataOnly: Boolean
         get() = if (activeRecord == null) !isOnScreen else junctionsOnPhoneOnly || !hasBeenOnScreen
 
-    val endedHikeIds: MutableSet<HikeId> = HashSet()
+    // A restored copy can have the same ID and line before the deletion callback reaches us.
+    // A null generation is meaningful for repositories that do not track generations.
+    val endedGenerations: MutableMap<HikeId, Long?> = HashMap()
     var junctionAnnouncer: JunctionAnnouncer? = null
     var junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
     var suppressAsyncOffTrailCallback: Boolean = false
@@ -144,7 +145,6 @@ internal class TrailWalkRuntimeState(
     var lastEndedWalk: HikeWalk? = null
     var lastJunctionCue: app.openhikes.core.model.JunctionCue? = null
     private var activeCueTarget: PendingJunctionCueTarget? = null
-    var followMarkerHikeId: HikeId? = null
     var followMarkerDistanceMeters: Double? = null
     var lastIsOnRoute: Boolean = true
     var hapticCue: ActivityHapticCue? = null
@@ -180,7 +180,7 @@ internal class TrailWalkRuntimeState(
         outings.mayWalk() &&
         !hike.isRecording &&
         hike.autoFollowEnabled &&
-        hike.id !in endedHikeIds
+        (hike.id !in endedGenerations || endedGenerations[hike.id] != hikeRepository.hikeGeneration(hike.id))
 
     fun canStartByHand(hike: Hike): Boolean = activeRecord == null &&
         owedEnding == null &&
@@ -272,7 +272,8 @@ internal class TrailWalkRuntimeState(
             timeLeftMark = mark,
             lastMatchedDistanceMeters = position,
             isOnRoute = lastIsOnRoute,
-            followMarkerHikeId = followMarkerHikeId,
+            followMarkerHikeId = followMarkerDistanceMeters?.let { foregroundHike?.id },
+            followMarkerRouteRevision = followMarkerDistanceMeters?.let { foregroundRevision },
             followMarkerDistanceMeters = followMarkerDistanceMeters,
             direction = record?.coverage?.direction,
             routeRevision = record?.routeRevision
@@ -349,7 +350,7 @@ internal class TrailWalkRuntimeState(
         // only its last match, and one started by hand none.
         followAnchor = followAnchor?.takeIf { it.distanceMeters == record.lastFollowedDistanceMeters }
             ?: record.lastFollowedDistanceMeters?.let(FollowAnchor::restored)
-        endedHikeIds.remove(hike.id)
+        endedGenerations.remove(hike.id)
         pendingStart = null
         isLocationConfirmed = false
         isLocationOff = false
@@ -393,11 +394,14 @@ internal class TrailWalkRuntimeState(
         } else {
             nowEpochMillis
         }
-        val result = hikeRepository.storeEnding(closing, endedAt, reason)
-        val end = if (result.isFailure) {
+        val result = hikeRepository.storeEnding(closing, endedAt, reason, walkGeneration)
+        val end = if (isDeletedWalk()) {
+            letGoOfWalk()
+            TrailWalkEnd.Stale
+        } else if (result.isFailure) {
             if (reason == TrailWalkEndReason.ABANDONED) {
                 // Even the fix that revealed the gap must never become this walk's next match.
-                owedEnding = OwedEnding(closing, endedAt, reason)
+                owedEnding = OwedEnding(closing, endedAt, reason, walkGeneration)
                 letGoOfWalk()
             } else {
                 lastPersistedAtMillis = null
@@ -407,7 +411,7 @@ internal class TrailWalkRuntimeState(
             val saved = result.getOrNull()
             val endedId = HikeId(closing.hikeId)
             if (reason != TrailWalkEndReason.ABANDONED) {
-                endedHikeIds.add(endedId)
+                endedGenerations[endedId] = walkGeneration
             }
             if (saved != null && reason != TrailWalkEndReason.ABANDONED) {
                 lastEndedWalk = saved
@@ -424,30 +428,18 @@ internal class TrailWalkRuntimeState(
     private fun asLastSeen(record: TrailWalkRecord): TrailWalkRecord =
         unseenSinceMillis(record, location.locationOffAtMillis)?.let(record::pausedAt) ?: record
 
+    fun isDeletedWalk(): Boolean = activeRecord?.let {
+        walkGeneration != hikeRepository.hikeGeneration(HikeId(it.hikeId))
+    } == true
+
     /** Nothing of the walk is shown, reminded of, or kept running any more. */
-    private fun letGoOfWalk() {
+    fun letGoOfWalk() {
         clearActiveWalkState()
         hikeReminderController.walkDidResumeOrEnd()
         hikeReminderController.walkDidStopFollowing()
         notificationController.endFollowing()
         location.letGoOfService()
         syncLocationFeed()
-    }
-
-    /**
-     * How an ending is felt: an End the hiker asked for (the sheet, the map controls, *Record
-     * Instead*) by its outcome, and a walk that reached the end of its trail as kept, since nobody
-     * tapped anything for it. A walk ended by a redrawn route or left abandoned says nothing.
-     */
-    private fun endHaptic(reason: TrailWalkEndReason, end: TrailWalkEnd): ActivityHaptic? = when (reason) {
-        TrailWalkEndReason.ENDED -> when (end) {
-            is TrailWalkEnd.Kept -> ActivityHaptic.SAVED
-            TrailWalkEnd.Discarded -> ActivityHaptic.DISCARDED
-            TrailWalkEnd.Refused -> ActivityHaptic.FAILED
-            TrailWalkEnd.Stale -> null
-        }
-        TrailWalkEndReason.REACHED_END -> if (end is TrailWalkEnd.Kept) ActivityHaptic.SAVED else null
-        else -> null
     }
 
     /**
@@ -465,7 +457,8 @@ internal class TrailWalkRuntimeState(
             null
         }
         val end = finishWalk(TrailWalkEndReason.ENDED, nowEpochMillis, endsAtLastActivity = true)
-        return TrailWalkHandOff(end = end, seed = seed.takeIf { end !is TrailWalkEnd.Refused })
+        val carried = seed.takeIf { end !is TrailWalkEnd.Refused && end !is TrailWalkEnd.Stale }
+        return TrailWalkHandOff(end = end, seed = carried)
     }
 
     /**
@@ -476,7 +469,7 @@ internal class TrailWalkRuntimeState(
      */
     suspend fun giveWayToRecording(nowEpochMillis: Long) {
         val closing = activeRecord?.let(::asLastSeen) ?: return
-        endedHikeIds.add(HikeId(closing.hikeId))
+        endedGenerations[HikeId(closing.hikeId)] = walkGeneration
         owe(closing, endedAtEpochMillis = min(closing.lastActivityAtEpochMillis, nowEpochMillis))
     }
 
@@ -494,7 +487,7 @@ internal class TrailWalkRuntimeState(
      * to write that down, as on a full phone, is asked again by [writeOwedEnding].
      */
     private suspend fun owe(record: TrailWalkRecord, endedAtEpochMillis: Long) {
-        owedEnding = OwedEnding(record, endedAtEpochMillis, TrailWalkEndReason.ENDED)
+        owedEnding = OwedEnding(record, endedAtEpochMillis, TrailWalkEndReason.ENDED, walkGeneration)
         letGoOfWalk()
         writeOwedEnding()
     }
@@ -503,7 +496,8 @@ internal class TrailWalkRuntimeState(
 
     suspend fun writeOwedEnding() {
         val owed = owedEnding ?: return
-        hikeRepository.storeEnding(owed.record, owed.endedAtEpochMillis, owed.reason).onSuccess { kept ->
+        val result = hikeRepository.storeEnding(owed.record, owed.endedAtEpochMillis, owed.reason, owed.generation)
+        result.onSuccess { kept ->
             owedEnding = null
             kept?.let(walkWasKept)
         }
@@ -511,6 +505,7 @@ internal class TrailWalkRuntimeState(
 
     fun clearActiveWalkState() {
         activeRecord = null
+        walkGeneration = null
         isLocationConfirmed = false
         isLocationOff = false
         walkedHike = null
@@ -544,7 +539,12 @@ internal class TrailWalkRuntimeState(
 
     suspend fun persistMilestone(record: TrailWalkRecord, now: Long, mayCommit: (() -> Boolean)? = null): Boolean {
         val marked = record.copy(clockMark = clock.mark())
-        if (hikeRepository.saveWalkInProgress(HikeId(record.hikeId), marked, mayCommit).isFailure) return false
+        val stored = if (mayCommit == null) {
+            hikeRepository.updateWalkInProgress(marked, walkGeneration)
+        } else {
+            hikeRepository.saveWalkInProgress(HikeId(record.hikeId), marked, mayCommit)
+        }
+        if (stored.isFailure || isDeletedWalk()) return false
         lastPersistedAtMillis = now
         lastPersistedRecord = record
         return true
@@ -707,7 +707,8 @@ internal class TrailWalkRuntimeState(
             if (pendingStart?.hikeId == hike.id.value) pendingStart = null
             return null
         }
-        val revision = TrailWalkRecord.routeRevision(hike.route)
+        val revision = foregroundRevision?.takeIf { hike === foregroundHike }
+            ?: TrailWalkRecord.routeRevision(hike.route)
         val existing = pendingStart
         val canExtend = existing != null &&
             existing.hikeId == hike.id.value &&
@@ -755,5 +756,30 @@ internal class TrailWalkRuntimeState(
 private suspend fun HikeRepository.storeEnding(
     record: TrailWalkRecord,
     endedAtEpochMillis: Long,
-    reason: TrailWalkEndReason
-): Result<HikeWalk?> = withContext(NonCancellable) { finishWalk(record, endedAtEpochMillis, reason) }
+    reason: TrailWalkEndReason,
+    generation: Long?
+): Result<HikeWalk?> = withContext(NonCancellable) { finishWalk(record, endedAtEpochMillis, reason, generation) }
+
+/** A walk already over, with its last match and reason fixed until the store accepts it. */
+private class OwedEnding(
+    val record: TrailWalkRecord,
+    val endedAtEpochMillis: Long,
+    val reason: TrailWalkEndReason,
+    val generation: Long?
+)
+
+/**
+ * How an ending is felt: an End the hiker asked for (the sheet, the map controls, *Record
+ * Instead*) by its outcome, and a walk that reached the end of its trail as kept, since nobody
+ * tapped anything for it. A walk ended by a redrawn route or left abandoned says nothing.
+ */
+private fun endHaptic(reason: TrailWalkEndReason, end: TrailWalkEnd): ActivityHaptic? = when (reason) {
+    TrailWalkEndReason.ENDED -> when (end) {
+        is TrailWalkEnd.Kept -> ActivityHaptic.SAVED
+        TrailWalkEnd.Discarded -> ActivityHaptic.DISCARDED
+        TrailWalkEnd.Refused -> ActivityHaptic.FAILED
+        TrailWalkEnd.Stale -> null
+    }
+    TrailWalkEndReason.REACHED_END -> if (end is TrailWalkEnd.Kept) ActivityHaptic.SAVED else null
+    else -> null
+}

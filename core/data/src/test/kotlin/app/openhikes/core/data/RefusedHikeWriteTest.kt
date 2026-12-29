@@ -141,6 +141,27 @@ class RefusedHikeWriteTest {
     }
 
     @Test
+    fun aRefusedRecordingSettlesWithHealthConnectOnlyWhenTheRetrySavesIt() = runTest {
+        val repository = createRepository()
+        val route = recordTestHike(repository, HIKE, clock.nowEpochMillis())
+        settings.setSavesHikesToHealthConnect(true)
+        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
+        repository.createOrClaimRecordingDraft(DRAFT, clock.nowEpochMillis(), "Evening hike").getOrThrow()
+        refuseWrites(portableDb)
+        assertThat(repository.saveDraft(route).exceptionOrNull()).isInstanceOf(SQLException::class.java)
+        awaitHealthConnect()
+        assertThat(gateway.writeCount).isEqualTo(0)
+        assertThat(repository.observeHike(DRAFT).first()?.isRecording).isTrue()
+
+        allowWrites(portableDb)
+        repository.saveDraft(route).getOrThrow()
+        awaitHealthConnect()
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(gateway.sessions.value.keys).containsExactly(DRAFT)
+        assertThat(localDb.healthConnectExportDao().getByHikeId(DRAFT.value)?.isOwed).isFalse()
+    }
+
+    @Test
     fun aRefusedDeletionKeepsTheHikeWithItsPhotosItsMapTilesAndItsHealthConnectSession() = runTest {
         val repository = createRepository()
         settings.setSavesHikesToHealthConnect(true)

@@ -115,7 +115,7 @@ class HikeDetailFailureCountViewModelTest {
             awaitItem()
             advanceUntilIdle()
             val counts = List(2) {
-                viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+                viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
                 val refusal = HikeWalkAction.PermissionResult(grantedFine = false, grantedCoarse = false)
                 viewModel.onWalkAction(refusal) { _, _ -> }
                 advanceUntilIdle()
@@ -144,7 +144,7 @@ class HikeDetailFailureCountViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().actionError).isEqualTo(HikeDetailError.RENAME_FAILED)
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             val refusal = HikeWalkAction.PermissionResult(grantedFine = false, grantedCoarse = false)
             viewModel.onWalkAction(refusal) { _, _ -> }
             advanceUntilIdle()
