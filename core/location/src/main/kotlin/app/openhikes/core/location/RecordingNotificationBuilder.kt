@@ -241,6 +241,9 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         if (payload.kind == LiveUpdateKind.FOLLOWING && payload.hikeId != null) {
             launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID, payload.hikeId)
             (payload.actionTarget as? LiveUpdateActionTarget.Arrival)?.let {
+                // Extras do not distinguish PendingIntents. Keep FLAG_UPDATE_CURRENT from
+                // redirecting a retained tap to a later arrival, even on the same trail.
+                launchIntent.identifier = it.arrivalId
                 launchIntent.putExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID, it.arrivalId)
             }
         } else {

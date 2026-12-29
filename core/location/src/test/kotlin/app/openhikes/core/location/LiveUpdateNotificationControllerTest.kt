@@ -433,6 +433,31 @@ class LiveUpdateNotificationControllerTest {
     }
 
     @Test
+    @Config(sdk = [35, 36])
+    fun arrivalTapKeepsItsOwnTargetAfterAnotherArrivalOnTheSameTrailAndOrdinaryUpdates() {
+        val builder = RecordingNotificationBuilder(context)
+        val walk = THUMSEE_WALK.copy(hikeId = "thumsee")
+        fun arrival(id: String) = walk.copy(
+            sessionId = "arrival-thumsee-$id",
+            runState = LiveUpdateRunState.NEAR_TRAIL,
+            actionTarget = LiveUpdateActionTarget.Arrival(HikeId("thumsee"), id)
+        )
+        fun tap(payload: LiveUpdatePayload) =
+            checkNotNull(builder.build(payload, DistanceUnit.METRIC, requestPromoted = false).contentIntent)
+
+        val first = tap(arrival("first"))
+        val second = tap(arrival("second"))
+        val arrivalKey = RecordingForegroundService.EXTRA_ARRIVAL_ID
+        assertThat(shadowOf(first).savedIntent.getStringExtra(arrivalKey)).isEqualTo("first")
+        assertThat(first).isNotEqualTo(second)
+        assertThat(tap(walk)).isNotEqualTo(second)
+        assertThat(tap(RIDGE_RECORDING)).isNotEqualTo(second)
+        assertThat(shadowOf(second).savedIntent.getStringExtra(arrivalKey)).isEqualTo("second")
+        assertThat(shadowOf(first).savedIntent.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID))
+            .isEqualTo("thumsee")
+    }
+
+    @Test
     fun pendingStartupAndUntargetedNotificationsExposeNoActionButtons() {
         val pendingStartup = controller.buildInitialForegroundNotification(title = "Starting Hike")
         assertThat(pendingStartup.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
