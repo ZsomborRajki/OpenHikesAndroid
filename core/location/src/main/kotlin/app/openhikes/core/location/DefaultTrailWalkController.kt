@@ -237,7 +237,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         applicationScope.launch {
             recordingController.completedSave.collect { saved ->
                 if (saved != null) {
-                    mutex.withLock { runtime.endedHikeIds.add(saved.hikeId) }
+                    val generation = hikeRepository.hikeGeneration(saved.hikeId)
+                    mutex.withLock { runtime.endedGenerations[saved.hikeId] = generation }
                 }
             }
         }
@@ -920,7 +921,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (generation != hikeRepository.hikeGeneration(hikeId)) return@withLock
         choices.followChanged(hikeId, enabled, generation)
         if (enabled) {
-            runtime.endedHikeIds.remove(hikeId)
+            runtime.endedGenerations.remove(hikeId)
         }
         if (runtime.foregroundHike?.id == hikeId) {
             runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = enabled)
@@ -965,7 +966,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         detachLocked(hikeId)
         if (visitHikeId == hikeId) visitHikeId = null
         editedRevisions.remove(hikeId)
-        runtime.endedHikeIds.remove(hikeId)
+        runtime.endedGenerations.remove(hikeId)
         if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
         if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(clock.now().toEpochMilli())
         if (openedTrailFlow.value?.hike?.id == hikeId) openedTrailFlow.value = null
@@ -1220,7 +1221,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         if (!onTrail) {
-            runtime.endedHikeIds.remove(hike.id)
+            runtime.endedGenerations.remove(hike.id)
             if (runtime.pendingStart?.hikeId == hike.id.value) runtime.pendingStart = null
             return
         }
@@ -1297,7 +1298,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         now: Long
     ) {
         // The confirming fix may already hold the engine lock when the tracker asks to dismiss.
-        if (!runtime.canAutoStart(hike) || !allowancesSource.current().notifications) {
+        if (!runtime.canAutoStart(hike) || !hasArrivalAccess()) {
             endArrivalLocked(now)
             return
         }
@@ -1428,7 +1429,7 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     /**
      * The last decision inside the checkpoint transaction. Before this point even a crash must
-     * leave no recoverable walk. After it, notification changes belong to an already approved walk.
+     * leave no recoverable walk. After it, access changes belong to an already approved walk.
      */
     private fun firstCheckpointCheck(record: TrailWalkRecord, arrivalId: String?, byHand: Boolean): () -> Boolean = {
         val hikeId = record.hikeId
@@ -1438,7 +1439,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             arrivalId == null -> true
             conflictsWithVisit(HikeId(hikeId), record.routeRevision) -> false
             else -> outings.mayWalk() &&
-                allowancesSource.current().notifications &&
+                hasArrivalAccess() &&
                 eligibleArrival.compareAndSet(arrivalId, null)
         }
     }

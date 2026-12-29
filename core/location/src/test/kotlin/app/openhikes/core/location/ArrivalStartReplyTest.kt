@@ -18,6 +18,66 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 internal class ArrivalStartReplyTest : BackgroundTrailFixture() {
     @Test
+    fun rearmingWithoutBackgroundAccessStopsAnArrivalAlreadyInProgress() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        access.access = BackgroundLocationAccess.WHILE_IN_USE
+        tracker.rearm()
+
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.isRunning).isFalse()
+        assertThat(watch.isWatching).isFalse()
+    }
+
+    @Test
+    fun losingBackgroundAccessDismissesTheConfirmationOnRefresh() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        access.access = BackgroundLocationAccess.WHILE_IN_USE
+        tracker.refreshAccess()
+        testScheduler.runCurrent()
+
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.isRunning).isFalse()
+        assertThat(giveUpAlarm.scheduledAt).isNull()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+    }
+
+    @Test
+    fun losingBackgroundAccessBeforeTheConfirmingFixSkipsTheCheckpoint() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val writing = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = writing
+        access.access = BackgroundLocationAccess.WHILE_IN_USE
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+
+        assertThat(hikeRepository.nextPersistGate).isSameInstanceAs(writing)
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.isRunning).isFalse()
+    }
+
+    @Test
+    fun losingBackgroundAccessWhileTheCheckpointWaitsPreventsCommitEvenWithoutRefresh() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val writing = CompletableDeferred<Unit>()
+        hikeRepository.nextPersistGate = writing
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.nextPersistGate).isNull()
+
+        access.access = BackgroundLocationAccess.WHILE_IN_USE
+        writing.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+        assertThat(serviceBridge.isRunning).isFalse()
+    }
+
+    @Test
     fun aServiceGrantAfterRestoreLeavesTheNextArrivalAvailable() = runTest {
         restoreDuringServiceStart(refused = false)
     }

@@ -15,6 +15,28 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RestoredHikeFollowTest : ForegroundHikeFixture() {
     @Test
+    fun aRestoredLineCanAutoStartAfterTheDeletedCopyWasEnded() = inDetail { app, busy ->
+        assertThat(app.walk.startByHand(hike.id)).isTrue()
+        app.walk.endWalk()
+        for (index in 0..3) emitPoint(app, index)
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+
+        library.replaceHikes(emptyList())
+        busy.isHolding = true
+        app.walk.onHikeDeleted(hike.id)
+        busy.isHolding = false
+        library.restoreHike(hike)
+        app.walk.attachForegroundHike(hike, profile, library.hikeGeneration(hike.id))
+        runCurrent()
+        busy.release()
+        runCurrent()
+
+        for (index in 0..3) emitPoint(app, index)
+        assertThat(app.walk.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+        assertThat(library.openWalk(hike.id)).isNotNull()
+    }
+
+    @Test
     fun aRestoredLineNeedsFreshArrivalEvidenceEvenWhenTheDeletionIsLate() = inDetail { app, busy ->
         app.walk.detachForegroundHike(hike.id)
         app.walk.onAppBackgrounded()

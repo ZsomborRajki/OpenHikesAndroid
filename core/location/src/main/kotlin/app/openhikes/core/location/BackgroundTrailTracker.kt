@@ -206,7 +206,7 @@ class BackgroundTrailTracker @Inject constructor(
             loaded.await()
             // The delivery can still hold the lock writing the arming while GPS runs.
             val confirming = trailWalkController.sessionState.value.isConfirmingArrival
-            if (confirming && !allowancesSource.current().notifications) {
+            if (confirming && (!allowancesSource.current().notifications || !accessSource.current().canWatch)) {
                 trailWalkController.dismissArrival()
             }
             update { it.withAccess(accessSource.current(), allowancesSource.current()) }
@@ -396,7 +396,7 @@ class BackgroundTrailTracker @Inject constructor(
 
     private suspend fun applyWatchLocked() {
         // A delivery or rearm can discover the loss too, even if Settings never opens.
-        if (!armingFlow.value.allowances.notifications) trailWalkController.dismissArrival()
+        if (!armingFlow.value.canWatch) trailWalkController.dismissArrival()
         val shouldWatch = armingFlow.value.watches
         when {
             shouldWatch && isWatching != true -> isWatching = watch.watch()

@@ -125,7 +125,9 @@ internal class TrailWalkRuntimeState(
     private val usesPhoneDataOnly: Boolean
         get() = if (activeRecord == null) !isOnScreen else junctionsOnPhoneOnly || !hasBeenOnScreen
 
-    val endedHikeIds: MutableSet<HikeId> = HashSet()
+    // A restored copy can have the same ID and line before the deletion callback reaches us.
+    // A null generation is meaningful for repositories that do not track generations.
+    val endedGenerations: MutableMap<HikeId, Long?> = HashMap()
     var junctionAnnouncer: JunctionAnnouncer? = null
     var junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
     var suppressAsyncOffTrailCallback: Boolean = false
@@ -178,7 +180,7 @@ internal class TrailWalkRuntimeState(
         outings.mayWalk() &&
         !hike.isRecording &&
         hike.autoFollowEnabled &&
-        hike.id !in endedHikeIds
+        (hike.id !in endedGenerations || endedGenerations[hike.id] != hikeRepository.hikeGeneration(hike.id))
 
     fun canStartByHand(hike: Hike): Boolean = activeRecord == null &&
         owedEnding == null &&
@@ -348,7 +350,7 @@ internal class TrailWalkRuntimeState(
         // only its last match, and one started by hand none.
         followAnchor = followAnchor?.takeIf { it.distanceMeters == record.lastFollowedDistanceMeters }
             ?: record.lastFollowedDistanceMeters?.let(FollowAnchor::restored)
-        endedHikeIds.remove(hike.id)
+        endedGenerations.remove(hike.id)
         pendingStart = null
         isLocationConfirmed = false
         isLocationOff = false
@@ -409,7 +411,7 @@ internal class TrailWalkRuntimeState(
             val saved = result.getOrNull()
             val endedId = HikeId(closing.hikeId)
             if (reason != TrailWalkEndReason.ABANDONED) {
-                endedHikeIds.add(endedId)
+                endedGenerations[endedId] = walkGeneration
             }
             if (saved != null && reason != TrailWalkEndReason.ABANDONED) {
                 lastEndedWalk = saved
@@ -467,7 +469,7 @@ internal class TrailWalkRuntimeState(
      */
     suspend fun giveWayToRecording(nowEpochMillis: Long) {
         val closing = activeRecord?.let(::asLastSeen) ?: return
-        endedHikeIds.add(HikeId(closing.hikeId))
+        endedGenerations[HikeId(closing.hikeId)] = walkGeneration
         owe(closing, endedAtEpochMillis = min(closing.lastActivityAtEpochMillis, nowEpochMillis))
     }
 
