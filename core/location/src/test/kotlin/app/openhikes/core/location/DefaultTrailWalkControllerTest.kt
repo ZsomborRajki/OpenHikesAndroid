@@ -955,11 +955,12 @@ class DefaultTrailWalkControllerTest {
             enabled: Boolean,
             expectedGeneration: Long?
         ): Result<Unit> {
-            if (hikeGeneration(hikeId) != expectedGeneration) {
-                return Result.failure(NoSuchElementException(hikeId.value))
+            val failure = when {
+                hikeGeneration(hikeId) != expectedGeneration -> NoSuchElementException(hikeId.value)
+                nextAutoFollowFailure != null -> nextAutoFollowFailure.also { nextAutoFollowFailure = null }
+                hikesFlow.value.none { it.id == hikeId } -> NoSuchElementException(hikeId.value)
+                else -> null
             }
-            val failure = nextAutoFollowFailure?.also { nextAutoFollowFailure = null }
-                ?: NoSuchElementException(hikeId.value).takeIf { hikesFlow.value.none { hike -> hike.id == hikeId } }
             if (failure != null) return Result.failure(failure)
             hikesFlow.value = hikesFlow.value.map { if (it.id == hikeId) it.copy(autoFollowEnabled = enabled) else it }
             autoFollowReplies.removeFirstOrNull()?.await()
