@@ -51,6 +51,13 @@ internal class RecordingDraftStore(
     private val defaultDispatcher: CoroutineDispatcher,
     private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) {
+    private class RecordingCommit(val id: HikeId, val startedAtEpochMillis: Long, val generation: Long)
+
+    // Only one recording can await Retry Save. The portable write may succeed even if a later
+    // read fails. Its identity belongs to that session, not to whichever row a retry finds.
+    @Volatile
+    private var lastCommit: RecordingCommit? = null
+
     suspend fun createOrClaimRecordingDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String): Result<Hike> =
         withContext(ioDispatcher) {
             runStorageCatching {
@@ -113,14 +120,13 @@ internal class RecordingDraftStore(
         }
 
         runStorageCatching {
-            // An idempotent retry must not pick up a later restore while reading places and photos.
-            val existingGeneration = routeCommits.generation(hikeId)
             val existing = hikeDao.getHikeById(hikeId.value)
             if (existing != null && !existing.isRecording) {
                 val points = trailPointDao.getByHikeId(hikeId.value)
                 val photos = hikePhotoDao.getByHikeId(hikeId.value)
                 val saved = existing.toDomain(emptyList(), points, photos)
-                return@runStorageCatching Result.success(FinalizedRecording(saved, existingGeneration))
+                val commit = lastCommit?.takeIf { it.id == hikeId && it.startedAtEpochMillis == startedAtEpochMillis }
+                return@runStorageCatching Result.success(FinalizedRecording(saved, commit?.generation))
             }
 
             val finalizedEntity =
@@ -137,6 +143,7 @@ internal class RecordingDraftStore(
                     hikeWalkDao.insert(walk)
                 }
             }
+            lastCommit = RecordingCommit(hikeId, startedAtEpochMillis, generation)
             upsertFinalizedLocalState(hikeId.value, prepared)
             val points = trailPointDao.getByHikeId(hikeId.value)
             val photos = hikePhotoDao.getByHikeId(hikeId.value)

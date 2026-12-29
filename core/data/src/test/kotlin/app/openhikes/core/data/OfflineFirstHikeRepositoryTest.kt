@@ -364,6 +364,52 @@ class OfflineFirstHikeRepositoryTest {
     }
 
     @Test
+    fun retryAfterARecordingCommittedCannotClaimTheGenerationOfItsReplacement() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val local = localDb.hikeLocalStateDao()
+        var failRead = false
+        val failing = object : HikeLocalStateDao by local {
+            override suspend fun getByHikeId(hikeId: String): HikeLocalStateEntity? {
+                if (failRead) {
+                    failRead = false
+                    throw SQLiteException("Local state unavailable after commit")
+                }
+                return local.getByHikeId(hikeId)
+            }
+        }
+        val config = LaunchConfigHolder(LaunchConfig.Production)
+        val repo = createRepository(config, dispatcher, localStateDao = failing)
+        val id = HikeId("after-commit")
+        val prepared = PreparedRecording(
+            route = listOf(RouteCoordinate(44.0, 7.0), RouteCoordinate(44.001, 7.0)),
+            distanceMeters = 111.0,
+            routeLengthMeters = 111.0,
+            recordedSeconds = 10.0,
+            elevationGainMeters = null,
+            elevationLossMeters = null,
+            startedAtEpochMillis = 12_000L
+        )
+        suspend fun save() = repo.finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared)
+
+        repo.createOrClaimRecordingDraft(id, 12_000L, "Recorded").getOrThrow()
+        failRead = true
+        assertThat(save().exceptionOrNull()).isInstanceOf(SQLiteException::class.java)
+        assertThat(repo.observeHike(id).first()?.isRecording).isFalse()
+        val committed = checkNotNull(repo.hikeGeneration(id))
+        repo.deleteHike(id).getOrThrow()
+        checkNotNull(repo.saveWatchWalk(id, "Restored", 12_000L, 22_000L, prepared).getOrThrow())
+        val restored = checkNotNull(repo.hikeGeneration(id))
+        assertThat(restored).isNotEqualTo(committed)
+
+        assertThat(save().getOrThrow().generation).isEqualTo(committed)
+        assertThat(repo.observeHike(id).first()?.displayTitle).isEqualTo("Restored")
+        assertThat(portableDb.hikeWalkDao().getByHikeId(id.value)).hasSize(1)
+        val reopened = createRepository(config, dispatcher)
+        val unrelated = reopened.finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared)
+        assertThat(unrelated.getOrThrow().generation).isNull()
+    }
+
+    @Test
     fun roomConstraintFailureOnWalkInsertReturnsFailureAndLeavesDraftRetryable() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(LaunchConfigHolder(LaunchConfig.Production), dispatcher)
