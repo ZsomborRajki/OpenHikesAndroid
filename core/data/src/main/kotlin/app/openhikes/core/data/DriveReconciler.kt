@@ -494,18 +494,16 @@ internal class RoomDriveReconciler @Inject constructor(
 
         // Edits still fork from the agreement so competing place notes survive. A
         // deletion also saw the local write, even if Drive never answered its upload.
-        fun baseFor(local: LocalDriveHike, remote: Collection<DriveHike>): DriveVersion? {
+        fun baseFor(local: LocalDriveHike, remote: Collection<DriveHike>): DriveVersion? = when {
             // The old deletion may be listed beside a later one. Only the exact
             // witness in restoredDeletion may authorize a restore.
-            if (deleted && local.hike != null) return null
-            if (attempt == null || local.revision?.deleted != true) return ancestor
+            deleted && local.hike != null -> null
+            attempt == null || local.revision?.deleted != true -> ancestor
+            attempted != null -> attempted
             // If the send failed, only the agreement remains. A different live head
             // could hide the missing attempt, so wait rather than undo the deletion.
-            return when {
-                attempted != null -> attempted
-                remote.any { it.hike != null && it.version.fingerprint() != expected } -> throw DriveHikeBusy()
-                else -> ancestor
-            }
+            remote.any { it.hike != null && it.version.fingerprint() != expected } -> throw DriveHikeBusy()
+            else -> ancestor
         }
 
         fun walksDiffer(base: DriveVersion, candidate: DriveHike?) = legacyLive &&
