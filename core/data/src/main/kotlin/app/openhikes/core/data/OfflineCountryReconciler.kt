@@ -193,15 +193,16 @@ internal class OfflineCountryReconciler @Inject constructor(
         scheduler: OfflineCountryDownloadScheduler,
         tileNetworkPolicy: TileNetworkPolicy
     ): RecoverySnapshot {
-        val indexList = store.readIndex()
-        val pendingList = store.readPending()
-        if (indexList is OfflineStoreList.Unreadable || pendingList is OfflineStoreList.Unreadable) {
+        val records = (store.readIndex() as? OfflineStoreList.Holding)?.items
+        val rawPending = (store.readPending() as? OfflineStoreList.Holding)?.items
+        val installedById = records.orEmpty().associateBy { it.country.id }
+        if (records == null ||
+            rawPending == null ||
+            rawPending.any { !it.canInstallOver(installedById[it.country.id]) }
+        ) {
             return RecoverySnapshot(holdings = OfflineHoldingsState.UNREADABLE)
         }
-        val records = (indexList as OfflineStoreList.Holding).items
-        val rawPending = (pendingList as OfflineStoreList.Holding).items
         val unopenable = reopenArchives(records)
-        val installedById = records.associateBy { it.country.id }
         val pending = rawPending.filterNot { isAlreadyInstalled(it, installedById, unopenable) }
         if (pending.size != rawPending.size) {
             runCatching { store.writePending(pending) }
@@ -364,6 +365,15 @@ internal class OfflineCountryReconciler @Inject constructor(
         const val SCENARIO_DOWNLOADED = OfflineCountriesLaunchScenarios.DOWNLOADED
         const val SEEDED_DOWNLOADED_COUNTRY_ID = "SI"
     }
+}
+
+/**
+ * A repair or addition can keep files already held at this build. A first install or replacement
+ * must request every file its installed record will claim, even if none has finished downloading.
+ */
+private fun PendingCountryDownload.canInstallOver(previous: InstalledCountryRecord?): Boolean {
+    if (previous?.country?.build == country.build) return true
+    return files == country.files(withDetail = roles.any { it.isDetail }, withElevation = roles.any { it.isElevation })
 }
 
 /** What `pending.json` holds of this download. */
