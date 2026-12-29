@@ -47,16 +47,39 @@ class PMTilesArchiveTest {
 
     @Test
     fun rejectsAnOversizedPointerToACachedLeaf() {
-        val bytes = twoTileArchive(leafSize = 1)
-        val header = PMTilesHeader.parse(bytes)
-        val start = header.rootDirectoryOffset.toInt()
-        val root = PMTilesDirectory.decode(bytes.copyOfRange(start, start + header.rootDirectoryLength.toInt()))
-        val alias = root.last().copy(offset = 0L, length = header.leafDirectoryLength + 1)
-        PMTilesDirectory.encode(listOf(root.first(), alias)).copyInto(bytes, start)
+        val bytes = archiveWithLeafAlias { it.leafDirectoryLength + 1 }
         PMTilesArchive.open(InMemoryPMTilesByteReader(bytes)).use { archive ->
             assertThat(archive.contains(0, 0, 0)).isTrue()
             assertThrows(PMTilesException.Corrupt::class.java) { archive.contains(1, 0, 0) }
         }
+    }
+
+    @Test
+    fun membershipRejectsAShortLeafEvenAfterCachingTheFullLeaf() {
+        PMTilesArchive.open(InMemoryPMTilesByteReader(archiveWithLeafAlias { 1L })).use { archive ->
+            assertThrows(PMTilesException.Corrupt::class.java) { archive.contains(1, 0, 0) }
+            assertThat(archive.contains(0, 0, 0)).isTrue()
+            assertThrows(PMTilesException.Corrupt::class.java) { archive.contains(1, 0, 0) }
+        }
+    }
+
+    @Test
+    fun tileRejectsAShortLeafEvenAfterCachingTheFullLeaf() {
+        PMTilesArchive.open(InMemoryPMTilesByteReader(archiveWithLeafAlias { 1L })).use { archive ->
+            assertThrows(PMTilesException.Corrupt::class.java) { archive.tile(1, 0, 0) }
+            assertThat(archive.tile(0, 0, 0)).isEqualTo(byteArrayOf(1))
+            assertThrows(PMTilesException.Corrupt::class.java) { archive.tile(1, 0, 0) }
+        }
+    }
+
+    private fun archiveWithLeafAlias(length: (PMTilesHeader) -> Long): ByteArray {
+        val bytes = twoTileArchive(leafSize = 1)
+        val header = PMTilesHeader.parse(bytes)
+        val start = header.rootDirectoryOffset.toInt()
+        val root = PMTilesDirectory.decode(bytes.copyOfRange(start, start + header.rootDirectoryLength.toInt()))
+        val alias = root.last().copy(offset = 0L, length = length(header))
+        PMTilesDirectory.encode(listOf(root.first(), alias)).copyInto(bytes, start)
+        return bytes
     }
 
     @Test

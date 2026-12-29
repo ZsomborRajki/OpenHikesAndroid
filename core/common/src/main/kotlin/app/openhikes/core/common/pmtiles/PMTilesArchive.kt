@@ -69,7 +69,9 @@ class PMTilesArchive private constructor(
     // Opening must fail before an installer replaces a working map, even with a readable root.
     private val decodeTile = PMTilesGzip.decoderFor(header.tileCompression)
     private val lock = Any()
-    private val leafCache = LinkedHashMap<Long, List<PMTilesEntry>>()
+    private val leafCache = LinkedHashMap<LeafRange, List<PMTilesEntry>>()
+
+    private data class LeafRange(val offset: Long, val length: Int)
 
     /**
      * Returns the unpacked tile bytes at `(z, x, y)`, or `null` when the archive does not contain it.
@@ -117,15 +119,15 @@ class PMTilesArchive private constructor(
     }
 
     private fun loadLeafDirectory(entry: PMTilesEntry): List<PMTilesEntry> {
-        val absoluteOffset = checkedAdd(header.leafDirectoryOffset, entry.offset)
+        val range = LeafRange(checkedAdd(header.leafDirectoryOffset, entry.offset), entry.length.toInt())
         synchronized(lock) {
-            leafCache[absoluteOffset]?.let { return it }
+            leafCache[range]?.let { return it }
         }
-        val raw = reader.read(absoluteOffset, entry.length.toInt())
+        val raw = reader.read(range.offset, range.length)
         val unpacked = PMTilesGzip.unpack(raw, header.internalCompression)
         val decoded = PMTilesDirectory.decode(unpacked)
         synchronized(lock) {
-            leafCache[absoluteOffset] = decoded
+            leafCache[range] = decoded
             if (leafCache.size > MAX_KEPT_LEAF_DIRECTORIES) {
                 val oldestKey = leafCache.keys.first()
                 leafCache.remove(oldestKey)
