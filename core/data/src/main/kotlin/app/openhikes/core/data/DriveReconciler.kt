@@ -349,8 +349,8 @@ internal class RoomDriveReconciler @Inject constructor(
                 // Even a first upload can land without a reply, then be retired by another phone.
                 // Keep the attempted local version through checkpoint loss without treating it as
                 // an agreement. A merged upload may contain remote changes not yet applied here.
-                history.attempt(before.token, connection, here.version)?.let { attempt ->
-                    library.rememberSync(before) { history.update(attempt) }
+                library.rememberSync(before) { token ->
+                    history.attempt(token, connection, here.version)?.let(history::update)
                 }
                 save(here, before.token, "")
             }
@@ -421,6 +421,10 @@ internal class RoomDriveReconciler @Inject constructor(
             else -> legacyDeletion
         }
 
+        // An empty listing cannot prove the restore landed or that its deletion still
+        // stands. Before receipt backfill only the remote-only checkpoint bears witness.
+        private val witnessedDeletion = restoreBase != null || entry?.saved?.revision == ""
+
         fun restoredDeletion(remote: Collection<DriveHike>): DriveVersion? {
             val deletion = remote.firstOrNull() ?: return null
             return deletion.version.takeIf {
@@ -477,7 +481,7 @@ internal class RoomDriveReconciler @Inject constructor(
             (agreed?.deleted == false || possiblyEvicted) && remote.any { it.hike != null }
 
         fun ambiguous(remote: Collection<DriveHike>, local: ArchivedHike) = if (remote.isEmpty()) {
-            agreed?.legacyLive == true && !agreed.matchesContent(local)
+            witnessedDeletion || (agreed?.legacyLive == true && !agreed.matchesContent(local))
         } else {
             agreed != null || possiblyEvicted || remote.all { it.hike == null }
         }

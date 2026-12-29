@@ -78,17 +78,20 @@ internal class DriveLibrary @Inject constructor(
     /**
      * A restore may overtake a read of a newer deletion, even on a phone that deleted this hike
      * before. Neither an agreement nor an upload attempt belongs to the row that replaced it.
+     * A repeated attempt or a deletion may need no receipt. Still validate before publishing.
      */
-    suspend fun rememberSync(before: LocalDriveHike, receipt: (String) -> String) {
+    suspend fun rememberSync(before: LocalDriveHike, receipt: (String) -> String?) {
         val known = before.revision?.let { receipt(it.revision) }
         database.withTransaction {
             checkUnchanged(before, hikes.getHikeById(before.id))
-            val value = known ?: run {
+            val value = if (before.revision == null) {
                 // First sight of a remote deletion. Track it without claiming a local deletion.
                 revisions.track(before.id)
                 receipt(checkNotNull(revisions.get(before.id)).revision)
+            } else {
+                known
             }
-            revisions.rememberSync(before.id, value)
+            if (value != null) revisions.rememberSync(before.id, value)
         }
     }
 

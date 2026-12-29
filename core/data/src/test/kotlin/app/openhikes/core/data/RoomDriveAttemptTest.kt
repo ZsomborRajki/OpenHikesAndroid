@@ -13,6 +13,40 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveAttemptTest : RoomDriveFixture() {
     @Test
+    fun aRepeatedAttemptChecksForEditsDuringDownloadBeforeSending() = runTest {
+        val (first, second) = paired()
+        first.hikes.updateCustomName("hill", "Earlier title")
+        files.beforeCreate = { throw IOException("No connection") }
+        first.expectRetry()
+        files.beforeCreate = {}
+        files.afterRead = { first.hikes.updateCustomName("hill", "Later title") }
+
+        first.expectRetry()
+        assertThat(files.uploads).isEqualTo(1)
+        files.afterRead = {}
+        first.sync()
+        second.sync()
+        assertThat(second.read()?.customName).isEqualTo("Later title")
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aRestoreDuringDownloadPreventsPublishingAnObsoleteDeletion() = runTest {
+        val (first, second) = paired()
+        first.hikes.deleteHikeById("hill")
+        first.loseCheckpoints()
+        files.afterRead = { first.seed(trail.copy(customName = "Restored")) }
+
+        first.expectRetry()
+        assertThat(files.uploads).isEqualTo(1)
+        files.afterRead = {}
+        first.sync()
+        second.sync()
+        assertThat(second.read()?.customName).isEqualTo("Restored")
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun recoveringAPublishedRenameDoesNotReviveItWhenAnotherPhoneDeletesItDuringRetry() = runTest {
         val first = publishedRename()
         val second = phone()

@@ -24,6 +24,57 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
     @Test
+    fun anOrdinaryImportCanPublishToAnEmptyAccount() = runTest {
+        val fresh = phone()
+        assertThat(importBackup(fresh).restoredHikeCount).isEqualTo(1)
+        repeat(2) { fresh.sync() }
+        assertThat(remote().hike).isEqualTo(fresh.read())
+        assertThat(files.uploads).isEqualTo(1)
+    }
+
+    @Test
+    fun anOrdinaryRestoreBeforeUpgradeBackfillWaitsForItsMissingDeletion() = runTest {
+        val witness = legacyWitness()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        waitForDeletion(witness)
+    }
+
+    @Test
+    fun aDeliberateRestoreWaitsForItsMissingDeletionBeforeFirstUpload() = runTest {
+        val witness = recoveringOverDeletion()
+        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+        waitForDeletion(witness)
+    }
+
+    @Test
+    fun aRestoreRetryWaitsForItsMissingDeletionEvenWithAnAttemptCheckpoint() = runTest {
+        val witness = recoveringOverDeletion()
+        interruptRestore(witness)
+        waitForDeletion(witness)
+    }
+
+    @Test
+    fun aRestoreRetryWaitsForItsMissingDeletionAfterCheckpointLoss() = runTest {
+        val witness = recoveringOverDeletion()
+        interruptRestore(witness)
+        witness.loseCheckpoints()
+        waitForDeletion(witness)
+    }
+
+    private suspend fun waitForDeletion(witness: Phone) {
+        val deletion = files.records.toMap()
+        val local = checkNotNull(witness.read())
+        files.records.clear()
+        repeat(2) { witness.expectRetry() }
+        assertThat(files.records).isEmpty()
+        assertThat(witness.read()).isEqualTo(local)
+        files.records.putAll(deletion)
+        repeat(2) { witness.sync() }
+        assertThat(remote().hike).isEqualTo(local)
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    @Test
     fun firstSyncAfterUpgradeRemembersAnEarlierDeletionBeforeAnOrdinaryRestore() = runTest {
         val upgraded = legacyWitness()
         upgraded.sync()
