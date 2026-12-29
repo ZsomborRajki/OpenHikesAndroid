@@ -128,11 +128,95 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
     }
 
     @Test
+    fun aMergeUpgradesASameIdDowngradeWhileBrowsing() = runTest {
+        mergeAfterDowngrade(southLast = true, restart = false)
+    }
+
+    @Test
+    fun aMergeUpgradesASameIdDowngradeWhileBrowsingEvenAfterRestart() = runTest {
+        mergeAfterDowngrade(southLast = true, restart = true)
+    }
+
+    @Test
+    fun aSameIdDowngradeKeepsItsOriginalPositionAfterRestart() = runTest {
+        mergeAfterDowngrade(southLast = false, restart = true)
+    }
+
+    private suspend fun TestScope.mergeAfterDowngrade(southLast: Boolean, restart: Boolean) {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        val north = tapped.alert.copy(id = "north", replacesIds = listOf(tapped.id))
+        val south = north.copy(id = "south")
+        if (southLast) checkAgain(repo, north, south) else checkAgain(repo, south, north)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        checkAgain(repo, north, advisory(south.id, replacing = tapped.id))
+        val merged = tapped.alert.copy(id = "merged", replacesIds = listOf(north.id, south.id))
+        checkAgain(repo, merged)
+        assertThat(notifier.postedAlerts).hasSize(1)
+        walkUnder(if (restart) repository(backgroundScope) else repo)
+        if (southLast) {
+            assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, merged).inOrder()
+        } else {
+            assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+        }
+    }
+
+    @Test
+    fun aLateTapCannotRaiseTheGradeOfADowngradedBranch() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        val north = tapped.alert.copy(id = "north", replacesIds = listOf(tapped.id))
+        checkAgain(repo, north, advisory(tapped.id, replacing = "earlier"))
+        repo.openWarning(tapped)
+        val upgrade = tapped.alert.copy(id = "upgrade", replacesIds = listOf(tapped.id))
+        checkAgain(repo, north, upgrade)
+
+        walkUnder(repo)
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, upgrade).inOrder()
+    }
+
+    @Test
+    fun aRevisedSiblingAloneCanCarryTheOpenedWarning() = runTest {
+        val repo = repository(backgroundScope)
+        warnOf(tapped.alert)
+        walkUnder(repo)
+        repo.openWarning(tapped)
+        val north = tapped.alert.copy(id = "north", replacesIds = listOf(tapped.id))
+        val south = north.copy(id = "south")
+        checkAgain(repo, north, south)
+        val revised = south.copy(id = "south-2", replacesIds = listOf(south.id))
+        checkAgain(repo, revised)
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(revised)
+        walkUnder(repository(backgroundScope))
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+    }
+
+    @Test
     fun aRevisedSevereSiblingStaysQuietAfterRestart() = runTest {
         val (north, revised) = reviseSplit(downgrade = false)
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(north)
         warnOf(north, revised)
         walkUnder(repository(backgroundScope))
         assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+    }
+
+    @Test
+    fun aRevisedSevereSiblingStaysQuietAfterTheOtherBranchExpires() = runTest {
+        val (_, revised) = reviseSplit(downgrade = false, extension = Duration.ofHours(6))
+        clock.advanceBy(Duration.ofHours(4))
+        warnOf(revised)
+        walkUnder(repository(backgroundScope))
+        assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert)
+        assertThat(store.storedWarning?.warning?.alert).isEqualTo(revised)
+        clock.advanceBy(Duration.ofHours(2))
+        repository(backgroundScope).start()
+        runCurrent()
+        assertThat(store.storedWarning).isNull()
     }
 
     @Test
@@ -160,7 +244,10 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
         assertThat(notifier.postedAlerts.map { it.first }).containsExactly(tapped.alert, upgrade).inOrder()
     }
 
-    private suspend fun TestScope.reviseSplit(downgrade: Boolean): Pair<WeatherAlertSummary, WeatherAlertSummary> {
+    private suspend fun TestScope.reviseSplit(
+        downgrade: Boolean,
+        extension: Duration? = null
+    ): Pair<WeatherAlertSummary, WeatherAlertSummary> {
         val repo = repository(backgroundScope)
         warnOf(tapped.alert)
         walkUnder(repo)
@@ -175,11 +262,15 @@ internal class DefaultWeatherRepositoryWarningHistoryTest : WeatherWarningFixtur
         val revised = if (downgrade) {
             advisory("south-2", replacing = south.id)
         } else {
-            south.copy(id = "south-2", replacesIds = listOf(south.id))
+            south.copy(
+                id = "south-2",
+                replacesIds = listOf(south.id),
+                endsAtEpochMillis = extension?.let(::millisIn) ?: south.endsAtEpochMillis
+            )
         }
         checkAgain(repo, north, revised)
         assertThat(notifier.postedAlerts).hasSize(1)
-        assertThat(store.storedWarning?.warning?.alert).isEqualTo(north)
+        if (downgrade) assertThat(store.storedWarning?.warning?.alert).isEqualTo(north)
         repo.updateAlertSession(WeatherAlertSession.Browsing)
         repo.focusOnPlace(budapest, "Budapest")
         runCurrent()

@@ -62,7 +62,14 @@ class WeatherAlertWatch {
     fun opened(warning: WeatherIssueGrade) {
         val own = entries[warning.id]
         if (own?.settled != null && own.settled.rank > warning.severity.rank) return
-        entries[warning.id] = Entry(settled = warning.severity, firstSeen = own?.firstSeen ?: observations++)
+        revised(warning)
+    }
+
+    /** A check can lower an issue's grade, unlike a late tap. Its first observation never moves. */
+    fun revised(warning: WeatherIssueGrade) {
+        val firstSeen = entries[warning.id]?.firstSeen ?: observations++
+        entries[warning.id] = Entry(settled = warning.severity, firstSeen = firstSeen)
+        if (entries.size > WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT) entries.remove(entries.keys.first())
     }
 
     /**

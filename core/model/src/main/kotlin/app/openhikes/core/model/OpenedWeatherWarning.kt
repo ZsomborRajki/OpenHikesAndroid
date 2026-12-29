@@ -74,8 +74,13 @@ data class OpenedWeatherWarning(
     fun updatedBy(reading: StoredWeatherReading, asOfEpochMillis: Long): OpenedWeatherWarning {
         val check = reading.effectiveAlertOrigin
         if (check == null || isListedBy(reading, asOfEpochMillis) != true) return this
-        val asOfCheck = origin.copy(checkedAtEpochMillis = check.checkedAtEpochMillis)
-        val current = reading.snapshot.standingIssuesOf(this, asOfEpochMillis)
+        return updatedBy(reading.snapshot.standingIssuesOf(this, asOfEpochMillis), check.checkedAtEpochMillis)
+    }
+
+    /** Picks the longest lasting of the worst standing branches eligible to carry this warning. */
+    fun updatedBy(branches: List<WeatherAlertSummary>, checkedAtEpochMillis: Long): OpenedWeatherWarning {
+        val asOfCheck = origin.copy(checkedAtEpochMillis = checkedAtEpochMillis)
+        val current = branches
             .map { copy(alert = it, origin = asOfCheck) }
             .maxWith(compareBy({ it.severity.rank }, { it.endEpochMillis }))
         val isUnchanged = current.id == id &&
