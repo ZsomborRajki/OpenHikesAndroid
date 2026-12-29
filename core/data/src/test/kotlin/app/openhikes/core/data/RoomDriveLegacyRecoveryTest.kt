@@ -5,6 +5,7 @@ import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.StagedArchiveHike
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveHike
+import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.model.DriveConnection
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.testing.EnglishHikeTitleWords
@@ -339,13 +340,67 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         assertThat(remote().hike?.customName).isEqualTo("Offline edit")
     }
 
-    private suspend fun TestScope.legacyWitness(): Phone {
+    @Test
+    fun aDeletingPhoneCannotRepublishAnUnmarkedCopyWhileItsDeletionIsMissing() = runTest {
+        val checkpoint = deletingPhoneCheckpoint()
+        assertThat(checkpoint.revision).isNotEmpty()
+        assertThat(checkpoint.fileId).isEqualTo(files.records.keys.single().id)
+        val restored = phone()
+        restored.db.local.driveCheckpointDao().save(checkpoint)
+        restored.seed()
+        verifyRecoveryDefers(restored)
+    }
+
+    @Test
+    fun anUnconfirmedDeletionMayHaveLandedBeforeThePortableLibraryWasRebuilt() = runTest {
+        val checkpoint = deletingPhoneCheckpoint(loseReply = true)
+        assertThat(checkpoint.fileId).isEmpty()
+        val restored = phone()
+        restored.db.local.driveCheckpointDao().save(checkpoint)
+        restored.seed()
+        verifyRecoveryDefers(restored)
+    }
+
+    @Test
+    fun aDeletionReceiptBeforeRecoveryCanBlockButCannotAuthorizeAnUpload() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        assertThat(importBackup(witness, recovering = true).restoredHikeCount).isEqualTo(1)
+        witness.loseCheckpoints()
+        verifyRecoveryDefers(witness)
+    }
+
+    private suspend fun verifyRecoveryDefers(restored: Phone) {
+        val local = checkNotNull(restored.read())
+        val deletion = files.records.toMap()
+        files.records.clear()
+
+        repeat(2) { restored.expectRetry() }
+        assertThat(files.records).isEmpty()
+        files.records.putAll(deletion)
+        repeat(2) { restored.expectRetry() }
+        assertThat(files.records).isEqualTo(deletion)
+        assertThat(restored.read()).isEqualTo(local)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    private suspend fun TestScope.deletingPhoneCheckpoint(loseReply: Boolean = false): DriveCheckpointEntity {
         val original = phone()
         original.seed()
         original.sync()
         original.hikes.deleteHikeById("hill")
-        original.sync()
-        val checkpoint = original.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+        if (loseReply) {
+            files.afterCreate = { throw IOException("Lost reply") }
+            original.expectRetry()
+            files.afterCreate = {}
+        } else {
+            original.sync()
+        }
+        return original.db.local.driveCheckpointDao().forAccount(files.account.id).single()
+    }
+
+    private suspend fun TestScope.legacyWitness(): Phone {
+        val checkpoint = deletingPhoneCheckpoint()
         val upgraded = phone()
         upgraded.db.local.driveCheckpointDao().save(checkpoint.copy(revision = ""))
         return upgraded

@@ -379,6 +379,8 @@ internal class RoomDriveReconciler @Inject constructor(
         private val awaitingVerification = marker != null && agreed == null
         val possiblyEvicted = agreed == null && entries.count { it != marker } >= MAX_RECEIPTS
 
+        private val accountReceipt = entries.firstOrNull { it.matches }
+        private val checkpoint = entry?.saved
         private val legacyDeletion = entry?.let(::legacyRestoreBase)
 
         // The pass index only selects work. An import can finish while another hike
@@ -416,14 +418,16 @@ internal class RoomDriveReconciler @Inject constructor(
         // witness through a failed upload, including a restore by an upgrading phone.
         private val restoreBase = when {
             agreed != null -> agreed.retryBase ?: agreed.deletionFingerprint
-            marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
-                entries.firstOrNull { it.matches }?.deletionFingerprint
+            marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true -> accountReceipt?.deletionFingerprint
             else -> legacyDeletion
         }
 
-        // An empty listing cannot prove the restore landed or that its deletion still
-        // stands. Before receipt backfill only the remote-only checkpoint bears witness.
-        private val witnessedDeletion = restoreBase != null || entry?.saved?.revision == ""
+        // Even a receipt predating recovery can rule out a first upload on this account.
+        // A phone that deleted the hike kept a nonempty token, and a lost upload reply
+        // leaves no file ID. Neither makes a tombstone safe to ignore or to advance.
+        private fun witnessedDeletion() = accountReceipt?.deleted == true ||
+            accountReceipt?.retryBase != null ||
+            (checkpoint != null && DriveVersion.decode(checkpoint.versionJson).parts.isEmpty())
 
         fun restoredDeletion(remote: Collection<DriveHike>): DriveVersion? {
             val deletion = remote.firstOrNull() ?: return null
@@ -481,7 +485,7 @@ internal class RoomDriveReconciler @Inject constructor(
             (agreed?.deleted == false || possiblyEvicted) && remote.any { it.hike != null }
 
         fun ambiguous(remote: Collection<DriveHike>, local: ArchivedHike) = if (remote.isEmpty()) {
-            witnessedDeletion || (agreed?.legacyLive == true && !agreed.matchesContent(local))
+            witnessedDeletion() || (agreed?.legacyLive == true && !agreed.matchesContent(local))
         } else {
             agreed != null || possiblyEvicted || remote.all { it.hike == null }
         }

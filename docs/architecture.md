@@ -282,9 +282,11 @@ in Settings → Backup.
     With or without it a retry checks Drive for the attempted version or
     the exact deletion this account saw, including on upgrade.
     Sync also recognizes a checkpoint left by an earlier recovery when the
-    portable history is missing, including
-    one for a deletion the phone saw before it ever had the hike.
-    A phone seeing such a deletion keeps a portable receipt
+    portable history is missing. When Drive lists no files for a recovered hike,
+    a deletion checkpoint or an earlier deletion receipt for that account
+    defers publication. This includes a deletion the phone sent itself, even
+    if it lost the reply. None of these alone authorizes a restore.
+    A phone seeing a deletion before it ever had the hike keeps a portable receipt
     so an intentional later restore in that library can sync. On upgrade, sync
     fills in that receipt if the hike is still absent. An ordinary backup import
     marks its new rows separately so even before that first sync they can
