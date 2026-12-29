@@ -1,0 +1,159 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.common.sync.DriveFile
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+internal class RoomDriveFollowUpTest : RoomDriveRestoreFixture() {
+    @Test
+    fun aRenameOverTheStaleDeletionKeepsTheRestoredPlaceRemoved() = runTest {
+        verifyRename(restore = true, stale = true)
+    }
+
+    @Test
+    fun aRenameCanMergeDirectlyWithTheSuccessorThatRemovedThePlace() = runTest {
+        verifyRename(restore = true, stale = false)
+    }
+
+    @Test
+    fun aRenameAfterAPendingPlaceEditKeepsThePlaceRemovedAfterCheckpointLoss() = runTest {
+        verifyRename(restore = false, stale = true)
+    }
+
+    @Test
+    fun aRenamePreservesTheAttemptedPlaceWhenDriveAlsoListsItsParent() = runTest {
+        verifyRename(restore = false, stale = true, includeAttempt = true)
+    }
+
+    @Test
+    fun deletingAnUnconfirmedPlaceEditRetiresItWhenOnlyItsParentIsListed() = runTest {
+        val (first, second, parent) = interrupted(restore = false)
+        second.sync()
+        val live = files.records.toMap()
+        val attempt = remote()
+        first.hikes.deleteHikeById("hill")
+        first.loseCheckpoints()
+        files.records.clear()
+        repeat(2) { first.expectRetry() }
+        files.records.putAll(parent)
+        first.sync()
+        assertThat(remote().version.covers(attempt.version)).isTrue()
+        files.records.putAll(live)
+        first.sync()
+        second.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(first.read()).isNull()
+        assertThat(second.read()).isNull()
+    }
+
+    @Test
+    fun aDifferentRestoreCannotGuessWhichPlacesTheAttemptWroteAfterCheckpointLoss() = runTest {
+        val (first, _, parent) = interrupted()
+        val complete = files.records.toMap()
+        first.hikes.updateCustomName("hill", "Morning")
+        first.loseCheckpoints()
+        files.records.clear()
+        repeat(2) { first.expectRetry() }
+        files.records.putAll(parent)
+        repeat(2) { first.expectRetry() }
+        assertThat(files.records).isEqualTo(parent)
+        assertThat(first.read()?.customName).isEqualTo("Morning")
+        files.records.putAll(complete)
+        first.sync()
+        assertThat(remote().hike?.customName).isEqualTo("Morning")
+    }
+
+    @Test
+    fun deletingTheRestoreRetiresItEvenWhenOnlyItsParentIsListed() = runTest {
+        verifyDelete(loseCheckpoint = false)
+    }
+
+    @Test
+    fun deletingTheRestoreWaitsForProofAfterCheckpointLoss() = runTest {
+        verifyDelete(loseCheckpoint = true)
+    }
+
+    private suspend fun TestScope.verifyDelete(loseCheckpoint: Boolean) {
+        val (first, second, parent) = interrupted()
+        second.sync()
+        val live = files.records.toMap()
+        val attempt = remote()
+        first.hikes.deleteHikeById("hill")
+        if (loseCheckpoint) first.loseCheckpoints()
+        files.records.clear()
+        repeat(2) { first.expectRetry() }
+        files.records.putAll(parent)
+        if (loseCheckpoint) {
+            repeat(2) { first.expectRetry() }
+            assertThat(files.records).isEqualTo(parent)
+        } else {
+            files.beforeCreate = { throw IOException("Offline") }
+            first.expectRetry()
+            files.beforeCreate = {}
+            repeat(2) { first.sync() }
+            assertThat(remote().version.covers(attempt.version)).isTrue()
+        }
+        files.records.putAll(live)
+        first.sync()
+        second.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(first.read()).isNull()
+        assertThat(second.read()).isNull()
+    }
+
+    private suspend fun TestScope.verifyRename(restore: Boolean, stale: Boolean, includeAttempt: Boolean = false) {
+        val (first, second, parent) = interrupted(restore)
+        val listing = if (includeAttempt) files.records.toMap() else parent
+        second.sync()
+        val attempt = remote()
+        second.places.deleteById("hill", "spring")
+        second.sync()
+        first.hikes.updateCustomName("hill", "Morning")
+        if (!restore) first.loseCheckpoints()
+        if (stale) {
+            val hidden = files.records.toMap()
+            files.records.clear()
+            repeat(2) { first.expectRetry() }
+            files.records.putAll(listing)
+            files.beforeCreate = { throw IOException("Offline") }
+            repeat(2) { first.expectRetry() }
+            files.beforeCreate = {}
+            first.sync()
+            assertThat(remote().version.places).isEqualTo(attempt.version.places)
+            files.records.putAll(hidden)
+        }
+        first.sync()
+        second.sync()
+        assertThat(remote().hike?.customName).isEqualTo("Morning")
+        assertThat(remote().hike?.places).isEmpty()
+        assertThat(first.read()).isEqualTo(remote().hike)
+        assertThat(second.read()).isEqualTo(first.read())
+    }
+
+    private suspend fun TestScope.interrupted(
+        restore: Boolean = true
+    ): Triple<Phone, Phone, Map<DriveFile, ByteArray>> {
+        val (first, second) = paired()
+        if (restore) {
+            first.hikes.deleteHikeById("hill")
+            first.sync()
+            second.sync()
+            assertThat(importBackup(first).restoredHikeCount).isEqualTo(1)
+        } else {
+            first.places.updateDetails("spring", "Spring", null, "Water here")
+        }
+        val parent = files.records.toMap()
+        files.afterCreate = { throw IOException("Reply lost") }
+        first.expectRetry()
+        files.afterCreate = {}
+        return Triple(first, second, parent)
+    }
+}

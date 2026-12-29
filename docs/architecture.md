@@ -276,12 +276,18 @@ in Settings → Backup.
     hide a successful upload followed by another phone’s deletion. For the
     same content, sync replays only the exact attempted version or waits for
     verification. Recovery writers derive from the replica and revision token
-    so another lost checkpoint need not change the writer. A different offline
-    edit after checkpoint loss still forks from the agreement.
+    so another lost checkpoint need not change the writer. A later offline
+    edit keeps the attempt’s stamps on untouched fields and places. After
+    checkpoint loss, sync can recognize the attempt on Drive or reconstruct
+    its exact version from the agreement and the current field digests.
+    If neither works, the edit waits. Competing place notes can still fork
+    from the agreement when the fork repeats no attempted changes.
     A later local deletion can retire the attempted write if Drive still lists
-    it, even inside a join. If only the agreement remains, the deletion can
-    proceed from there. A different live version without the attempted write
-    leaves the deletion pending. Before sending a deletion, sync adds the
+    it, even inside a join. For edits to a live hike the receipt also keeps
+    a digest of the attempted clock. If only the agreement remains, sync can
+    verify its next tick against that digest and retire the attempt even
+    after checkpoint loss. A different live version without the attempted
+    write leaves the deletion pending. Before sending a deletion, sync adds the
     proposed deletion’s digest to the account’s portable receipt, replacing
     any earlier proposal while retaining the live agreement and attempted
     edit. This survives loss of both the reply and the local database.
@@ -310,8 +316,10 @@ in Settings → Backup.
     proof that an upload landed.
     A retry checks Drive for the attempted version or the exact deletion
     this account saw, including on upgrade. If the checkpoint still matches
-    the attempted version and the hike is unchanged, a validated successor
-    covering that version can also settle the restore.
+    the attempted version, a validated successor covering that version can
+    also settle the restore. A further edit or deletion builds on the attempted
+    version. Without that proof the old deletion alone cannot settle a new
+    local deletion or authorize a changed copy.
     Sync also recognizes a checkpoint left by an earlier recovery when the
     portable history is missing. A deletion checkpoint or an earlier deletion
     receipt for that account blocks publication when Drive lists no files,
