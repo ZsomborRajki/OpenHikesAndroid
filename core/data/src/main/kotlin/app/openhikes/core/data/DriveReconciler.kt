@@ -10,6 +10,7 @@ import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveVersion
+import app.openhikes.core.common.sync.HikePart
 import app.openhikes.core.common.sync.driveContentDigest
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.dao.HikeRevisionDao
@@ -91,7 +92,7 @@ internal class RoomDriveReconciler @Inject constructor(
         for (id in local.keys + remote.keys) {
             currentCoroutineContext().ensureActive()
             val entry = Entry(id, local[id], saved[id], remote[id].orEmpty())
-            if (entry.needsSync(witnessed)) {
+            if (entry.needsSync(witnessed, connection)) {
                 try {
                     pass.sync(entry)
                 } catch (_: DriveHikeBusy) {
@@ -125,7 +126,7 @@ internal class RoomDriveReconciler @Inject constructor(
         val saved: DriveCheckpointEntity?,
         val remote: List<DriveFile>
     ) {
-        fun needsSync(witnessed: Set<String>): Boolean = when {
+        fun needsSync(witnessed: Set<String>, connection: DriveConnection): Boolean = when {
             saved == null -> remote.isNotEmpty() || local?.deleted == false
             remote.singleOrNull()?.id != saved.fileId -> true
             // Older builds saved only the empty checkpoint. Read the deletion once to
@@ -133,9 +134,15 @@ internal class RoomDriveReconciler @Inject constructor(
             local == null -> saved.revision.isNotEmpty() || id !in witnessed
             // A phone can first encounter a deletion without ever having the hike. Both
             // that checkpoint and a later, untracked restore have an empty token.
-            else -> local.revision.isEmpty() || local.revision != saved.revision
+            local.revision.isEmpty() || local.revision != saved.revision -> true
+            else -> local.appliedRevision?.contains(":live-") == true &&
+                Receipts(local.appliedRevision, connection).agreed?.legacyLive == true
         }
     }
+
+    // A compact checkpoint lacks the branches of a join. An old pull may also lack
+    // an exact local copy of the walks. In both cases require the file or a successor.
+    private class LocalVersion(val here: DriveHike?, val required: DriveVersion? = null)
 
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
         suspend fun sync(entry: Entry) {
@@ -147,7 +154,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val here = if (recovering) {
                 convert { before.recover(history, there.values, entry.saved != null) }
             } else {
-                known?.completeCopy()
+                known?.here
             }
             val all = there.values + listOfNotNull(here)
             if (all.isEmpty()) return
@@ -202,7 +209,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val state = when {
                 retained != null -> "retained-$retained"
                 record.hike == null -> "deleted"
-                else -> "live-${record.version.contentDigest()}"
+                else -> "live2-${record.version.contentDigest()}"
             }
             return "$token:$owner:$state:${record.version.fingerprint()}"
         }
@@ -223,7 +230,7 @@ internal class RoomDriveReconciler @Inject constructor(
             fun fork() = "${connection.replica}.${UUID.randomUUID()}"
             return when {
                 agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
-                ancestor != null -> record(ancestor, agreed.token, fork())
+                ancestor != null -> agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()))
                 hike == null -> {
                     // A pull would erase the unsent deletion. Without its exact base we
                     // cannot tell which live writes it saw, so preserve both sides.
@@ -240,12 +247,12 @@ internal class RoomDriveReconciler @Inject constructor(
                 remote.any { it.hike == hike } -> null
                 // Without the older version, a fork would restamp every field and place.
                 // Keep both copies when a previous agreement proves this is an edit.
-                history.ambiguous(remote) -> throw DriveHikeBusy()
+                history.ambiguous(remote, hike) -> throw DriveHikeBusy()
                 else -> DriveHike.changed(id, hike, null, fork())
             }
         }
 
-        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?, history: Receipts): DriveHike? {
+        private fun LocalDriveHike.record(saved: DriveCheckpointEntity?, history: Receipts): LocalVersion {
             val base = saved?.let { DriveVersion.decode(it.versionJson) }
             val retained = if (base?.parts?.isEmpty() == true && hike != null && saved.revision != token) {
                 if (history.possiblyEvicted) throw DriveHikeBusy()
@@ -254,7 +261,19 @@ internal class RoomDriveReconciler @Inject constructor(
                 null
             }
             val reverted = retained != null && retained.deleted && retained.unchanged(this)
-            return record(base, if (reverted) token else saved?.revision)
+            val candidate = record(base, if (reverted) token else saved?.revision)
+            val agreed = history.agreed
+            if (base != null && agreed != null && agreed.walksDiffer(base, candidate)) {
+                // Older pulls upserted incoming walks but kept obsolete ones. Once the token
+                // moves, an extra walk could be new local work. Neither publish nor drop it.
+                agreed.verifyRepair(base, token, saved.revision)
+                return LocalVersion(null, base)
+            }
+            return if (candidate?.version?.needsBranches == true) {
+                LocalVersion(null, candidate.version)
+            } else {
+                LocalVersion(candidate)
+            }
         }
 
         private fun LocalDriveHike.record(
@@ -275,17 +294,13 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
-        // An unchanged join's checkpoint holds only a digest of its live writes.
-        // Fetch the original or its successor before considering any new siblings.
-        private fun DriveHike.completeCopy() = takeUnless { version.needsBranches }
-
         private suspend fun readVersions(
             entry: Entry,
-            known: DriveHike?,
+            known: LocalVersion?,
             recovery: Receipt?
         ): Map<DriveFile, DriveHike> {
             require(entry.remote.size <= MAX_CONCURRENT_FILES)
-            val local = known?.completeCopy()
+            val local = known?.here
             val versions = linkedMapOf<DriveFile, DriveHike>()
             val reader = codec.Reader(entry.id, local, recovery?.let { it::observe })
             for (file in entry.remote.sortedBy { it.id }) {
@@ -302,7 +317,8 @@ internal class RoomDriveReconciler @Inject constructor(
                 convert { reader.restore(file, bytes) }
             }
             versions.putAll(reader.records())
-            if (known != null && local == null && versions.values.none { it.version.covers(known.version) }) {
+            val required = known?.required
+            if (required != null && versions.values.none { it.version.covers(required) }) {
                 throw DriveHikeBusy()
             }
             return versions
@@ -434,8 +450,11 @@ internal class RoomDriveReconciler @Inject constructor(
         fun pendingDeletion(remote: Collection<DriveHike>): Boolean =
             (agreed?.deleted == false || possiblyEvicted) && remote.any { it.hike != null }
 
-        fun ambiguous(remote: Collection<DriveHike>): Boolean =
-            remote.isNotEmpty() && (agreed != null || possiblyEvicted || remote.all { it.hike == null })
+        fun ambiguous(remote: Collection<DriveHike>, local: ArchivedHike) = if (remote.isEmpty()) {
+            agreed?.legacyLive == true && !agreed.matchesContent(local)
+        } else {
+            agreed != null || possiblyEvicted || remote.all { it.hike == null }
+        }
     }
 
     private class Receipt(val value: String, connection: DriveConnection) {
@@ -443,6 +462,7 @@ internal class RoomDriveReconciler @Inject constructor(
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
         private val state = fields.getOrNull(2).orEmpty()
+        val legacyLive = state.startsWith("live-")
         val deleted = state == "deleted" || state.startsWith("retained-")
         private val expected = fields.last().substringBefore('.')
         private val extra = fields.last().substringAfter('.', "").ifEmpty { null }
@@ -471,8 +491,26 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
+        fun walksDiffer(base: DriveVersion, candidate: DriveHike?) = legacyLive &&
+            candidate?.hike != null &&
+            base.parts.isNotEmpty() &&
+            base.parts[HikePart.WALKS]?.digest != candidate.version.parts[HikePart.WALKS]?.digest
+
+        fun verifyRepair(base: DriveVersion, current: String, saved: String) {
+            if (token != current || token != saved || base.fingerprint() != fields.last().substringBefore('.')) {
+                throw DriveHikeBusy()
+            }
+        }
+
+        fun verifyEdit(base: DriveVersion, candidate: DriveHike?): DriveHike? {
+            if (walksDiffer(base, candidate)) throw DriveHikeBusy()
+            return candidate
+        }
+
+        fun matchesContent(hike: ArchivedHike?) = hike?.driveContentDigest() == state.substringAfter('-')
+
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
-            (token == local.token || local.hike?.driveContentDigest() == state.substringAfter('-'))
+            (token == local.token || matchesContent(local.hike))
 
         fun observe(version: DriveVersion) {
             when (version.fingerprint()) {
