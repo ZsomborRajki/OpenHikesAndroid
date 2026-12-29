@@ -262,6 +262,12 @@ in Settings → Backup.
     the visible content and the canonical joined version. Reconnecting the same
     account can replace its writer ID without losing that evidence. A reverted
     edit can change the SQLite token while leaving the content unchanged.
+    During an update the same receipt also holds the attempted local version’s
+    digest. After checkpoint loss an offline edit still forks from the agreement.
+    A later local deletion can retire the attempted write if Drive still lists
+    it, even inside a join. If only the agreement remains, the deletion can
+    proceed from there. A different live version without the attempted write
+    leaves the deletion pending.
     If recovery replaces the portable database, the staged local copy drops all
     Drive checkpoints and pending pulls. The backup has no sync history. The
     importer marks each newly recovered hike with its revision token, even

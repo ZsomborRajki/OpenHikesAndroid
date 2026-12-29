@@ -216,7 +216,7 @@ internal class RoomDriveReconciler @Inject constructor(
             staleCheckpoint: Boolean
         ): DriveHike? {
             val agreed = history.agreed
-            val ancestor = agreed?.ancestor
+            val ancestor = agreed?.baseFor(this, remote)
             val restored = history.restoredDeletion(remote)
 
             // Even a matched ancestor can precede a write whose upload response was lost.
@@ -397,7 +397,10 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion): String? {
-            if (agreed != null && restoreBase == null) return null
+            if (agreed != null && restoreBase == null) {
+                // A failed tombstone upload must not displace the live write it retired.
+                return agreed.withAttempt(version)
+            }
             // Retain both proofs until Drive answers. The upload may land without a
             // reply, or fail before sending and leave only the witnessed deletion.
             val witness = restoreBase?.let { ".$it" }.orEmpty()
@@ -441,17 +444,41 @@ internal class RoomDriveReconciler @Inject constructor(
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
         private val state = fields.getOrNull(2).orEmpty()
         val deleted = state == "deleted" || state.startsWith("retained-")
-        val deletionFingerprint = fields.last().takeIf { deleted }
-        val retryBase = if (state == "pending") fields.last().substringAfter('.', "").ifEmpty { null } else null
-        var ancestor: DriveVersion? = null
-            private set
+        private val expected = fields.last().substringBefore('.')
+        private val extra = fields.last().substringAfter('.', "").ifEmpty { null }
+        val deletionFingerprint = expected.takeIf { deleted }
+        val retryBase = extra.takeIf { state == "pending" }
+        private val attempt = extra.takeUnless { state == "pending" }
+        private var ancestor: DriveVersion? = null
+        private var attempted: DriveVersion? = null
+
+        fun withAttempt(version: DriveVersion): String? {
+            if (state == "pending" || version.parts.isEmpty()) return null
+            val digest = version.fingerprint()
+            return if (digest == expected || digest == attempt) null else "${value.substringBefore('.')}.$digest"
+        }
+
+        // Edits still fork from the agreement so competing place notes survive. A
+        // deletion also saw the local write, even if Drive never answered its upload.
+        fun baseFor(local: LocalDriveHike, remote: Collection<DriveHike>): DriveVersion? {
+            if (attempt == null || local.revision?.deleted != true) return ancestor
+            // If the send failed, only the agreement remains. A different live head
+            // could hide the missing attempt, so wait rather than undo the deletion.
+            return when {
+                attempted != null -> attempted
+                remote.any { it.hike != null && it.version.fingerprint() != expected } -> throw DriveHikeBusy()
+                else -> ancestor
+            }
+        }
 
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
             (token == local.token || local.hike?.driveContentDigest() == state.substringAfter('-'))
 
         fun observe(version: DriveVersion) {
-            val expected = if (state == "pending") fields.last().substringBefore('.') else fields.last()
-            if (matches && version.fingerprint() == expected) ancestor = version
+            when (version.fingerprint()) {
+                expected -> ancestor = version
+                attempt -> attempted = version
+            }
         }
     }
 
