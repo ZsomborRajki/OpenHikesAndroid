@@ -100,7 +100,7 @@ class TrailWalkClockChangeTest {
         val process = process(recorder)
         process.controller.attachForegroundHike(hike, profile)
         process.walkAlong(0.0, 40.0)
-        process.controller.detachForegroundHike(hike.id)
+        // Keep the preview attached so only time can expire the departure.
         clock.advanceBy(Duration.ofMinutes(40))
         clock.set(clock.now().minus(Duration.ofHours(1)))
         return process
@@ -134,7 +134,7 @@ class TrailWalkClockChangeTest {
     fun aRecordingCannotLeaveAnExpiredDepartureInTheFuture() = runTest {
         val recorder = LocalFakeRecordingController()
         val process = expiredDeparture(recorder)
-        // The recording takes a new clock while no detail is attached and no fixes arrive.
+        // The recording takes a new clock while no fixes arrive.
         process.hikeClock.hold(HikeClockUse.RECORDING)
         recorder.publish(RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "short", hasRun = true))
         process.hikeClock.release(HikeClockUse.RECORDING)

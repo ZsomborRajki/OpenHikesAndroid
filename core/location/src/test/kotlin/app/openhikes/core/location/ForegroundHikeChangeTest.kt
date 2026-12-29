@@ -32,6 +32,30 @@ internal class ForegroundHikeChangeTest : ForegroundHikeFixture() {
     }
 
     @Test
+    fun backFromAnotherLoadingTrailNeedsFreshDepartureEvidence() = inDetail { app, _ ->
+        for (index in 0..2) emitPoint(app, index)
+        app.walk.selectForegroundHike(HikeId("other"))
+        runCurrent()
+        app.walk.attachForegroundHike(hike, profile)
+        runCurrent()
+        emitPoint(app, 3)
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        assertThat(library.openWalk(hike.id)).isNull()
+        assertThat(app.walk.progressState.value.followMarkerDistanceMeters).isNotNull()
+    }
+
+    @Test
+    fun reopeningAClosedDetailNeedsFreshDepartureEvidence() = inDetail { app, _ ->
+        for (index in 0..2) emitPoint(app, index)
+        app.walk.detachForegroundHike(hike.id)
+        app.walk.attachForegroundHike(hike, profile)
+        runCurrent()
+        emitPoint(app, 3)
+        assertThat(app.walk.sessionState.value.isWalkActive).isFalse()
+        assertThat(library.openWalk(hike.id)).isNull()
+    }
+
+    @Test
     fun selectingAnotherTrailWithdrawsAnAutomaticDepartureDuringItsFirstWrite() = inDetail { app, _ ->
         val gate = CompletableDeferred<Unit>()
         library.nextPersistGate = gate

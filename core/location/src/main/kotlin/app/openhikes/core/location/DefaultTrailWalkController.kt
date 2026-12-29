@@ -504,6 +504,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     private fun detachLocked(hikeId: HikeId) {
+        // A preview owns its departure fixes. Near Trail keeps its own evidence while a detail loads.
+        if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
         cancelVerificationLocked(hikeId)
         if (runtime.foregroundHike?.id == hikeId) {
             runtime.foregroundHike = null
@@ -998,7 +1000,6 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (visitHikeId == hikeId) visitHikeId = null
         editedRevisions.remove(hikeId)
         runtime.endedGenerations.remove(hikeId)
-        if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
         if (runtime.arrivingHike?.id == hikeId) endArrivalLocked(clock.now().toEpochMilli())
         if (openedTrailFlow.value?.hike?.id == hikeId) openedTrailFlow.value = null
     }
