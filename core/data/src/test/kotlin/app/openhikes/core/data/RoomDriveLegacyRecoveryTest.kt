@@ -1,19 +1,11 @@
 package app.openhikes.core.data
 
-import app.openhikes.core.common.backup.ArchivedHike
-import app.openhikes.core.common.backup.LibraryArchiveCodec
-import app.openhikes.core.common.backup.LibraryArchiveLimits
-import app.openhikes.core.common.backup.StagedArchiveHike
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.model.DriveConnection
-import app.openhikes.core.model.LibraryBackupOutcome
-import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
-import java.io.File
 import java.io.IOException
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -24,7 +16,7 @@ import org.robolectric.annotation.Config
 /** A recovery by an older app copied an archive without receipts, leaving the other database intact. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
+internal class RoomDriveLegacyRecoveryTest : RoomDriveRestoreFixture() {
     @Test
     fun anOrdinaryImportCanPublishToAnEmptyAccount() = runTest {
         val fresh = phone()
@@ -61,181 +53,6 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         interruptRestore(witness)
         witness.loseCheckpoints()
         waitForDeletion(witness)
-    }
-
-    @Test
-    fun anOrdinaryRestoreAfterALostDeletionReplyWaitsForThatExactDeletion() = runTest {
-        val (original, _) = restoreAfterLostDeletionReply()
-        waitForDeletion(original)
-    }
-
-    @Test
-    fun anOrdinaryRestoreAfterALostDeletionReplyCannotAdvanceAnotherPhonesLaterDeletion() = runTest {
-        val (original, other) = restoreAfterLostDeletionReply()
-        assertThat(importBackup(other).restoredHikeCount).isEqualTo(1)
-        other.sync()
-        other.hikes.deleteHikeById("hill")
-        other.sync()
-        val latest = remote()
-        val local = checkNotNull(original.read())
-        assertThat(latest.hike).isNull()
-        repeat(2) { original.expectRetry() }
-        assertThat(original.read()).isEqualTo(local)
-        assertThat(remote()).isEqualTo(latest)
-        assertThat(files.uploads).isEqualTo(4)
-    }
-
-    @Test
-    fun aRetryAfterVerifyingALostDeletionReplyStillRequiresTheSameDeletion() = runTest {
-        val (original, _) = restoreAfterLostDeletionReply()
-        files.beforeCreate = { throw IOException("No connection") }
-        original.expectRetry()
-        files.beforeCreate = {}
-        verifyNewerDeletionSurvives(original)
-    }
-
-    @Test
-    fun aRestoreAfterALostDeletionReplyCanAlsoLoseItsOwnReply() = runTest {
-        val (original, _) = restoreAfterLostDeletionReply()
-        files.afterCreate = { throw IOException("Lost restore reply") }
-        original.expectRetry()
-        files.afterCreate = {}
-        original.loseCheckpoints()
-        repeat(2) { original.sync() }
-        assertThat(remote().hike).isEqualTo(checkNotNull(original.read()))
-        assertThat(files.uploads).isEqualTo(3)
-    }
-
-    @Test
-    fun aLostDeletionReplySurvivesCheckpointLossAndAnOlderArchive() = runTest {
-        val original = loseDeletionCheckpoint()
-        val older = trail.copy(route = trail.route.take(2))
-        assertThat(importBackup(original, archive = older).restoredHikeCount).isEqualTo(1)
-        waitForDeletion(original)
-    }
-
-    @Test
-    fun aRecoveredCopyCannotUseTheLostReplyUntilDeletedAndDeliberatelyRestored() = runTest {
-        val original = loseDeletionCheckpoint()
-        val older = trail.copy(route = trail.route.take(2))
-        assertThat(importBackup(original, recovering = true, archive = older).restoredHikeCount).isEqualTo(1)
-        verifyRecoveryDefers(original)
-        original.hikes.deleteHikeById("hill")
-        restoreAndSync(original)
-    }
-
-    @Test
-    fun aMatchingArchiveCannotFollowANewerDeletionAfterLosingTheReplyAndCheckpoint() = runTest {
-        val original = loseDeletionCheckpoint()
-        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
-        verifyNewerDeletionSurvives(original)
-    }
-
-    @Test
-    fun losingTheDeletionRetryReplyAfterAnUnacknowledgedEditStillRequiresItsExactFile() = runTest {
-        val (original, other) = paired()
-        original.hikes.updateCustomName("hill", "Morning")
-        files.afterCreate = { throw IOException("Lost edit reply") }
-        original.expectRetry()
-        files.afterCreate = {}
-        other.sync()
-        original.loseCheckpoints()
-        original.hikes.deleteHikeById("hill")
-        files.beforeCreate = { throw IOException("Offline") }
-        original.expectRetry()
-        files.beforeCreate = {}
-        original.loseCheckpoints()
-        files.afterCreate = { throw IOException("Lost deletion reply") }
-        original.expectRetry()
-        files.afterCreate = {}
-        other.sync()
-        assertThat(remote().hike).isNull()
-        original.loseCheckpoints()
-        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
-        waitForDeletion(original)
-    }
-
-    @Test
-    fun aProposedDeletionBelongsOnlyToTheAccountThatSentIt() = runTest {
-        val original = loseDeletionCheckpoint()
-        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
-        val other = DriveConnection(files.account.copy(id = "other"), "other-writer")
-        assertThat(runCatching { original.sync(other) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
-        assertThat(remote().hike).isNull()
-        val deletion = files.records.toMap()
-        files.records.clear()
-        original.sync(other)
-        assertThat(remote().hike).isEqualTo(original.read())
-        files.records.clear()
-        original.expectRetry()
-        assertThat(files.records).isEmpty()
-        files.records.putAll(deletion)
-        original.sync(DriveConnection(files.account, "new-writer"))
-        assertThat(remote().hike).isEqualTo(original.read())
-    }
-
-    @Test
-    fun aLostReplyToAJoinOfTwoDeletionsRemembersTheDeletionActuallySent() = runTest {
-        val (original, other) = paired()
-        other.hikes.deleteHikeById("hill")
-        other.sync()
-        loseDeletionReply(original, other)
-        original.loseCheckpoints()
-        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
-        waitForDeletion(original)
-    }
-
-    @Test
-    fun aDeletionSentFromACheckpointAfterReceiptEvictionSurvivesItsLoss() = runTest {
-        val (original, other) = paired()
-        val firstAccount = files.records.toMap()
-        repeat(8) {
-            files.records.clear()
-            original.sync(DriveConnection(files.account.copy(id = "account-$it"), "writer-$it"))
-        }
-        files.records.clear()
-        files.records.putAll(firstAccount)
-        loseDeletionReply(original, other)
-        original.loseCheckpoints()
-        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
-        waitForDeletion(original)
-    }
-
-    private suspend fun TestScope.loseDeletionCheckpoint(): Phone {
-        val (original, other) = paired()
-        loseDeletionReply(original, other)
-        original.loseCheckpoints()
-        return original
-    }
-
-    private suspend fun TestScope.restoreAfterLostDeletionReply(): Pair<Phone, Phone> {
-        val (original, other) = paired()
-        loseDeletionReply(original, other)
-        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
-        return original to other
-    }
-
-    private suspend fun loseDeletionReply(original: Phone, other: Phone) {
-        original.hikes.deleteHikeById("hill")
-        files.afterCreate = { throw IOException("Lost reply") }
-        original.expectRetry()
-        files.afterCreate = {}
-        other.sync()
-        assertThat(remote().hike).isNull()
-    }
-
-    private suspend fun waitForDeletion(witness: Phone) {
-        val deletion = files.records.toMap()
-        val uploads = files.uploads
-        val local = checkNotNull(witness.read())
-        files.records.clear()
-        repeat(2) { witness.expectRetry() }
-        assertThat(files.records).isEmpty()
-        assertThat(witness.read()).isEqualTo(local)
-        files.records.putAll(deletion)
-        repeat(2) { witness.sync() }
-        assertThat(remote().hike).isEqualTo(local)
-        assertThat(files.uploads).isEqualTo(uploads + 1)
     }
 
     @Test
@@ -436,17 +253,6 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         files.beforeCreate = {}
     }
 
-    private suspend fun verifyNewerDeletionSurvives(witness: Phone) {
-        val newer = DriveHike.changed("hill", trail, remote().version, "other")
-        val deletion = DriveHike.changed("hill", null, newer.version, "other")
-        files.records[DriveFile("newer", "hill")] = codec.encode(deletion)
-        val untouched = files.records.toMap()
-        repeat(2) { witness.expectRetry() }
-        assertThat(files.records).isEqualTo(untouched)
-        assertThat(witness.read()).isNotNull()
-        assertThat(files.uploads).isEqualTo(2)
-    }
-
     private suspend fun TestScope.recoveringOverDeletion(): Phone {
         val witness = legacyWitness()
         witness.sync()
@@ -533,20 +339,6 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         verifyRecoveryDefers(witness)
     }
 
-    private suspend fun verifyRecoveryDefers(restored: Phone) {
-        val local = checkNotNull(restored.read())
-        val deletion = files.records.toMap()
-        files.records.clear()
-
-        repeat(2) { restored.expectRetry() }
-        assertThat(files.records).isEmpty()
-        files.records.putAll(deletion)
-        repeat(2) { restored.expectRetry() }
-        assertThat(files.records).isEqualTo(deletion)
-        assertThat(restored.read()).isEqualTo(local)
-        assertThat(files.uploads).isEqualTo(2)
-    }
-
     private suspend fun TestScope.deletingPhoneCheckpoint(loseReply: Boolean = false): DriveCheckpointEntity {
         val original = phone()
         original.seed()
@@ -567,46 +359,6 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         val upgraded = phone()
         upgraded.db.local.driveCheckpointDao().save(checkpoint.copy(revision = ""))
         return upgraded
-    }
-
-    private suspend fun TestScope.restoreAndSync(upgraded: Phone) {
-        assertThat(importBackup(upgraded).restoredHikeCount).isEqualTo(1)
-        upgraded.hikes.updateCustomName("hill", "Restored")
-        repeat(2) { upgraded.sync() }
-        assertThat(remote().hike?.customName).isEqualTo("Restored")
-        assertThat(remote().hike).isEqualTo(upgraded.read())
-        assertThat(files.uploads).isEqualTo(3)
-    }
-
-    private suspend fun TestScope.importBackup(
-        upgraded: Phone,
-        recovering: Boolean = false,
-        archive: ArchivedHike = trail
-    ): LibraryBackupOutcome.Restored {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val (dir, store) = createTestPhotoStore(dispatcher)
-        try {
-            val record = File(dir, "hill.json")
-            record.outputStream().use { LibraryArchiveCodec.encodeHike(archive, it) }
-            val importer = LibraryArchiveImporter(
-                database = upgraded.db.portable,
-                recovering = recovering,
-                hikeDao = upgraded.hikes,
-                trailPointDao = upgraded.places,
-                hikeWalkDao = upgraded.walks,
-                hikePhotoDao = upgraded.photos,
-                localStateRepairer = HikeLocalStateRepairer(upgraded.hikes, upgraded.local, dispatcher, dispatcher),
-                photoStore = store,
-                defaultDispatcher = dispatcher
-            )
-            return importer.restore(
-                listOf(StagedArchiveHike(record, emptyMap())),
-                LibraryArchiveLimits(),
-                EnglishHikeTitleWords
-            ) { _, _ -> }
-        } finally {
-            dir.deleteRecursively()
-        }
     }
 
     @Test
