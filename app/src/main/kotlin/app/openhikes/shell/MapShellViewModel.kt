@@ -755,19 +755,11 @@ class MapShellViewModel internal constructor(
         }
         viewModelScope.launch {
             communityOverlay
-                .map { overlay ->
-                    val route = overlay?.routes?.firstOrNull { it.isPreviewed }
-                    val title = route?.let { r -> overlay.pins.firstOrNull { it.listingId == r.listingId }?.title }
-                    if (route != null && route.coordinates.isNotEmpty() && !title.isNullOrBlank()) {
-                        route.coordinates[route.coordinates.size / 2] to title
-                    } else {
-                        null
-                    }
-                }
+                .map { it?.previewWeather }
                 .distinctUntilChanged()
-                .collect { previewTarget ->
-                    previewTarget?.let { (coord, title) ->
-                        weatherRepository.focusOnPlace(coord, title)
+                .collect { place ->
+                    if (place != null && place.name.isNotBlank()) {
+                        weatherRepository.focusOnPlace(place.coordinate, place.name)
                     }
                 }
         }

@@ -140,6 +140,7 @@
         <item quantity="few">%1$d ture čekaju vaš telefon</item>
         <item quantity="other">%1$d tura čeka vaš telefon</item>
     </plurals>
+    <string name="record_unsendable">Ova je tura možda oštećena. Ostaje na ovom satu jer se ne može poslati.</string>
     <string name="record_rejected">Vaš telefon nije mogao preuzeti turu s ovog sata pa ostaje ovdje. Ažurirajte OpenHikes na telefonu, a zatim pokušajte ponovno.</string>
     <string name="record_kept_title">Tura zadržana</string>
     <string name="record_kept_waiting">Čeka se telefon. Tura će se prenijeti sama.</string>

@@ -37,6 +37,20 @@ class OpenHikesNavigatorTest {
     }
 
     @Test
+    fun replaceTopRevealsTheSameEntryImmediatelyBelowEvenAtTheRoot() {
+        val saved = HikeDetailRoute(HikeId("saved"))
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, saved, SharedHikeRoute("link"))
+        val navigator = OpenHikesNavigator(backStack)
+
+        navigator.replaceTop(HikeDetailRoute(HikeId("saved")))
+        assertThat(navigator.currentRoute).isSameInstanceAs(saved)
+        assertThat(navigator.returnedTo).isNull()
+
+        navigator.replaceTop(MapHomeRoute)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute)
+    }
+
+    @Test
     fun removeRoutesMatchingStripsMatchingPushedEntriesAtomically() {
         val backStack = NavBackStack<NavKey>(
             MapHomeRoute,

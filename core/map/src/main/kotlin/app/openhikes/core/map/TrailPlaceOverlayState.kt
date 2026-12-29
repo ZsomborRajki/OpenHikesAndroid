@@ -33,11 +33,16 @@ data class MapTrailPlacesOverlay(
     val pins: List<MapPlacePin> = emptyList(),
     val candidates: List<MapPlacePin> = emptyList(),
     val showCenterPlacementPin: Boolean = false,
+    /** The chosen spot stays pinned during recovery, even when tracking or insets move the map. */
+    val placementCoordinate: GeoCoordinate? = null,
     val placementSymbol: TrailPlaceSymbol? = null,
     val allowLongPressDrop: Boolean = false
 ) {
+    val hasPlacementPin: Boolean
+        get() = showCenterPlacementPin || placementCoordinate != null
+
     val hasVisibleContent: Boolean
-        get() = pins.isNotEmpty() || candidates.isNotEmpty() || showCenterPlacementPin || allowLongPressDrop
+        get() = pins.isNotEmpty() || candidates.isNotEmpty() || hasPlacementPin || allowLongPressDrop
 }
 
 /**

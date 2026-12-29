@@ -89,7 +89,7 @@ class AddHikePlaceStagedPhotosTest {
         val staged = viewModel.uiState.value.stagedPhotos
         val retained = (settledUsedHeapBytes() - heapBefore).coerceAtLeast(0L)
         assertThat(staged).hasSize(BATCH_COUNT)
-        assertThat(stagingDir.listFiles().orEmpty().sumOf { it.length() }).isEqualTo(seededBytes)
+        assertThat(staged.sumOf { store.fileForId(it.id).length() }).isEqualTo(seededBytes)
         staged.forEach { photo ->
             assertThat(previewLongEdge(requireNotNull(photo.previewBytes))).isAtMost(PREVIEW_MAX_EDGE_PX)
         }

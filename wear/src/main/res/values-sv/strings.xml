@@ -135,6 +135,7 @@
         <item quantity="one">%1$d vandring väntar på telefonen</item>
         <item quantity="other">%1$d vandringar väntar på telefonen</item>
     </plurals>
+    <string name="record_unsendable">Vandringen kan vara skadad. Den finns kvar på den här klockan eftersom den inte kan skickas.</string>
     <string name="record_rejected">Telefonen kunde inte ta emot en vandring från klockan. Vandringen finns kvar här. Uppdatera OpenHikes på telefonen och försök igen.</string>
     <string name="record_kept_title">Vandringen behölls</string>
     <string name="record_kept_waiting">Väntar på telefonen. Vandringen skickas automatiskt.</string>

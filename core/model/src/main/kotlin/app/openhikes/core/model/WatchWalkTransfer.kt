@@ -70,9 +70,10 @@ sealed interface WatchWalkAnswer {
 /**
  * The phone rejected the version [digest] of a walk ([WatchWalkAnswer.Rejected]) while its app was at
  * [phoneVersion] and the watch's at [watchVersion]: what the watch remembers, so it does not send
- * the same bytes to the same apps again.
+ * the same bytes to the same apps again. A null [phoneVersion] means the watch itself could
+ * not make a valid offer for these bytes, so a change of phone version cannot help.
  */
-data class WatchWalkRejection(val digest: String, val phoneVersion: Long, val watchVersion: Long) {
+data class WatchWalkRejection(val digest: String, val phoneVersion: Long?, val watchVersion: Long) {
     /** Whether the rejection still stands for [digest], with the watch's app at [watchVersion]. */
     fun holds(digest: String, watchVersion: Long): Boolean = digest == this.digest && watchVersion == this.watchVersion
 }

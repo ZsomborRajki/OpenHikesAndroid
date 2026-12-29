@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStopOutcome
@@ -108,11 +109,11 @@ class WatchKeptHikeScreenTest {
         showKept()
         assertReadOut(WAITING_NOTE)
 
-        waiting = waiting.copy(rejectedIds = setOf("walk-1"))
+        waiting = waiting.copy(rejectedVersions = mapOf("walk-1" to WatchWalkVersion("walk-1", "walk-1")))
         assertReadOut(REJECTED_NOTE)
 
         // The phone's app was updated, or the hiker tried again: the refusal no longer stands.
-        waiting = waiting.copy(rejectedIds = emptySet())
+        waiting = waiting.copy(rejectedVersions = emptyMap())
         assertReadOut(WAITING_NOTE)
         waiting = WaitingWalks(isLoaded = true, storedIds = setOf("walk-1"))
         assertReadOut(SENT_NOTE)
@@ -120,7 +121,11 @@ class WatchKeptHikeScreenTest {
 
     @Test
     fun aWalkRefusedBeforeTheScreenOpensSaysSoFromTheStart() {
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"), rejectedIds = setOf("walk-1"))
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("walk-1"),
+            rejectedVersions = mapOf("walk-1" to WatchWalkVersion("walk-1", "walk-1"))
+        )
         showKept()
 
         assertReadOut(REJECTED_NOTE)
@@ -131,7 +136,7 @@ class WatchKeptHikeScreenTest {
         waiting = WaitingWalks(
             isLoaded = true,
             waitingIds = listOf("walk-0", "walk-1"),
-            rejectedIds = setOf("walk-0")
+            rejectedVersions = mapOf("walk-0" to WatchWalkVersion("walk-0", "walk-0"))
         )
         showKept()
         assertReadOut(WAITING_NOTE)
@@ -147,7 +152,7 @@ class WatchKeptHikeScreenTest {
             isLoaded = true,
             waitingIds = listOf("walk-1"),
             storedIds = setOf("walk-1"),
-            rejectedIds = setOf("walk-1")
+            rejectedVersions = mapOf("walk-1" to WatchWalkVersion("walk-1", "walk-1"))
         )
         showKept()
 

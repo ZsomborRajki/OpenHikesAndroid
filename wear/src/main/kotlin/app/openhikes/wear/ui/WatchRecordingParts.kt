@@ -64,6 +64,7 @@ internal val NoteOccurrence = SemanticsPropertyKey<String>("NoteOccurrence")
 internal fun KeptHikeNote(walkId: String, waiting: WaitingWalks) {
     val words = when (walkId) {
         // Asked first: a refusal is about the version that is still on the watch.
+        in waiting.unsendableIds -> R.string.record_unsendable
         in waiting.rejectedIds -> R.string.record_rejected
         in waiting.storedIds -> R.string.record_kept_sent
         else -> R.string.record_kept_waiting

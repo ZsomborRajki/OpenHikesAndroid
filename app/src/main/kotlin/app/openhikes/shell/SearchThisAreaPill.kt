@@ -46,13 +46,14 @@ internal fun SearchThisAreaPill(
     topStartPadding: Dp,
     topPadding: Dp,
     onSearch: () -> Unit,
+    endPadding: Dp,
     notice: @Composable () -> Unit = {}
 ) {
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = topStartPadding, top = topPadding, end = MapTrailingControlsClearance)
+            .padding(start = topStartPadding, top = topPadding, end = endPadding)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

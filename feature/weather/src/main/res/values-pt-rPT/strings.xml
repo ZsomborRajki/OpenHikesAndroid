@@ -18,7 +18,9 @@
     <string name="weather_unavailable_title_here">Nenhuma previsão disponível</string>
     <string name="weather_unavailable_title_place">Nenhuma previsão para %1$s</string>
     <string name="weather_unavailable_body">O OpenHikes não conseguiu aceder ao Open-Meteo. Vai voltar a tentar automaticamente.</string>
+    <string name="weather_place_unavailable_body">O OpenHikes não conseguiu aceder ao Open-Meteo. Verifique a sua ligação e volte a tentar.</string>
     <string name="weather_retry_button">Voltar a tentar</string>
+    <string name="weather_warnings_last_checked_ago">Última verificação de alertas há %1$s</string>
     <string name="weather_warning_issued_by">Emitido por %1$s</string>
     <string name="weather_warning_open_hint">Abre o aviso completo de %1$s</string>
     <string name="weather_warning_severity_extreme">Perigo extremo</string>

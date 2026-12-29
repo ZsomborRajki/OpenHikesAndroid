@@ -18,7 +18,9 @@
     <string name="weather_unavailable_title_here">Prognoza niedostępna</string>
     <string name="weather_unavailable_title_place">Brak prognozy: %1$s</string>
     <string name="weather_unavailable_body">OpenHikes nie udało się połączyć z Open-Meteo. Spróbuje ponownie automatycznie.</string>
+    <string name="weather_place_unavailable_body">OpenHikes nie udało się połączyć z Open-Meteo. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="weather_retry_button">Spróbuj ponownie</string>
+    <string name="weather_warnings_last_checked_ago">Ostatnie sprawdzenie ostrzeżeń %1$s temu</string>
     <string name="weather_warning_issued_by">Źródło: %1$s</string>
     <string name="weather_warning_open_hint">Otwiera pełne ostrzeżenie od %1$s</string>
     <string name="weather_warning_severity_extreme">Ekstremalne zagrożenie</string>

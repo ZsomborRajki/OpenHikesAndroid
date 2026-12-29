@@ -152,6 +152,7 @@
         <item quantity="one">%1$d hike waiting for your phone</item>
         <item quantity="other">%1$d hikes waiting for your phone</item>
     </plurals>
+    <string name="record_unsendable">This hike may be damaged. It stays on this watch because it can’t be sent.</string>
     <string name="record_rejected">Your phone couldn’t take a hike from this watch, so it stays here. Update OpenHikes on your phone, then try again.</string>
     <string name="record_kept_title">Hike kept</string>
     <string name="record_kept_waiting">Waiting for your phone. It’ll go across on its own.</string>

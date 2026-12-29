@@ -11,9 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 
 /**
- * Keeps OpenHikes open on a watch with no storage left, where WorkManager's own database refuses to
- * open or to be written: the watch's side of the phone's `WorkOnFullStorage.kt`, which says how a
- * refusal ended the app. `:wear` shares no Android module with the phone, so it has its own.
+ * Keeps OpenHikes running when a full watch cannot open or write to WorkManager's database.
+ * Each app configures WorkManager separately. Keep the handling of storage failures at startup
+ * and during tasks in sync with the phone's `WorkOnFullStorage.kt` in `:app`.
  *
  * The one job here is the background retry of a hike the phone has not stored, which every round of
  * sending arms again ([app.openhikes.wear.record.WorkManagerWatchWalkRetryScheduler]), and the hike

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,6 +36,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherCredit
+import app.openhikes.core.ui.format.WeatherReadingFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val UnavailableGlyphSize = 48.dp
@@ -54,7 +56,12 @@ private val AlertSeverityLabels: Map<WeatherAlertSeverity, Int> = mapOf(
 )
 
 @Composable
-internal fun WeatherUnavailableNotice(placeName: String?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WeatherUnavailableNotice(
+    placeName: String?,
+    retriesAutomatically: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val heading = if (placeName != null) {
         stringResource(R.string.weather_unavailable_title_place, placeName)
     } else {
@@ -82,7 +89,11 @@ internal fun WeatherUnavailableNotice(placeName: String?, onRetry: () -> Unit, m
             modifier = Modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE)
         )
         Text(
-            text = stringResource(R.string.weather_unavailable_body),
+            text = if (retriesAutomatically) {
+                stringResource(R.string.weather_unavailable_body)
+            } else {
+                stringResource(R.string.weather_place_unavailable_body)
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -100,10 +111,20 @@ internal fun WeatherUnavailableNotice(placeName: String?, onRetry: () -> Unit, m
 @Composable
 internal fun WeatherAlertsCard(
     alerts: List<WeatherAlertSummary>,
+    staleCheckAgeSeconds: Long?,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     WeatherCard(containerColor = MaterialTheme.colorScheme.errorContainer, modifier = modifier) {
+        if (staleCheckAgeSeconds != null) {
+            val age = WeatherReadingFormatter.formatAge(staleCheckAgeSeconds, LocalLocale.current.platformLocale)
+            Text(
+                text = stringResource(R.string.weather_warnings_last_checked_ago, age),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalContentColor.current,
+                modifier = Modifier.testTag(OpenHikesTestTags.WEATHER_DETAIL_WARNING_CHECK_AGE)
+            )
+        }
         alerts.forEach { alert ->
             val openHint = stringResource(R.string.weather_warning_open_hint, alert.source)
             Row(

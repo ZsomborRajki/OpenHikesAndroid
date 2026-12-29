@@ -229,9 +229,13 @@ private fun WeatherDetailBody(
     val snapshot = uiState.snapshot
     // Always first, so a warning stays where it is as the forecast arrives, and in sight at any text size.
     val warnings = (snapshot?.standingAlertsAt(uiState.nowEpochMillis) as? WeatherAlerts.Active)?.alerts
-        ?: listOfNotNull(uiState.warningWithoutForecast)
+        ?: listOfNotNull(uiState.warningWithoutForecast?.alert)
     if (warnings.isNotEmpty()) {
-        WeatherAlertsCard(alerts = WeatherAlertSummary.worstFirst(warnings), onOpenUrl = onOpenUrl)
+        WeatherAlertsCard(
+            alerts = WeatherAlertSummary.worstFirst(warnings),
+            staleCheckAgeSeconds = uiState.staleWarningCheckAgeSeconds,
+            onOpenUrl = onOpenUrl
+        )
     }
     when {
         snapshot != null -> WeatherReading(
@@ -250,7 +254,11 @@ private fun WeatherDetailBody(
                 CircularProgressIndicator()
             }
         }
-        else -> WeatherUnavailableNotice(placeName = uiState.displayPlaceName, onRetry = onRetry)
+        else -> WeatherUnavailableNotice(
+            placeName = uiState.displayPlaceName,
+            retriesAutomatically = uiState.retriesAutomatically,
+            onRetry = onRetry
+        )
     }
 }
 

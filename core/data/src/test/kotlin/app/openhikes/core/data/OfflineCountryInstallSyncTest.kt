@@ -3,6 +3,8 @@ package app.openhikes.core.data
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.offline.OfflineStoreList
+import app.openhikes.core.common.pmtiles.PMTilesCompression
+import app.openhikes.core.common.pmtiles.PMTilesHeader
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineFileRole
@@ -97,8 +99,19 @@ class OfflineCountryInstallSyncTest {
 
     @Test
     fun aPublishedUpdateThatDoesNotOpenLeavesTheEarlierMapInUse() = runTest(dispatcher.scheduler) {
+        assertUpdateRefused(ByteArray(device.archive.size))
+    }
+
+    @Test
+    fun aReadableDirectoryWithUnsupportedTileCompressionLeavesTheEarlierMapInUse() = runTest(dispatcher.scheduler) {
+        val update = device.archive.copyOf()
+        val header = PMTilesHeader.parse(update).copy(tileCompression = PMTilesCompression.BROTLI.code)
+        header.toByteArray().copyInto(update)
+        assertUpdateRefused(update)
+    }
+
+    private suspend fun assertUpdateRefused(broken: ByteArray) {
         device.installOnDisk(device.country("AT", OfflineFileRole.BASEMAP, build = EARLIER))
-        val broken = ByteArray(device.archive.size)
         val newer = device.country("AT", OfflineFileRole.BASEMAP, build = NEWER)
         val basemap = newer.files.single().copy(sha256 = OfflineCountryDigest.sha256Hex(broken))
         device.server.countries = listOf(newer.copy(files = listOf(basemap)))

@@ -1,10 +1,11 @@
 package app.openhikes.shell
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -12,18 +13,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,26 +68,25 @@ private val ScaleBarVerticalPadding = 4.dp
 private val ScaleBarLineHeight = 6.dp
 private val ScaleBarStroke = 1.5.dp
 
-/**
- * Scale bar that appears while the hiker zooms the map and fades out shortly after, the way it
- * does in Google Maps, so it informs a zoom without costing map the rest of the time.
- *
- * The round distance is chosen for the room the slot is given, not only the bar's usual width, so
- * on a narrow map beside the side panel the label still matches the line that is drawn.
- *
- * Isolated leaf: it alone collects [readingFlow], which changes on every camera frame, so zooming
- * and panning never recompose the map chrome around it. Panning changes the scale too, so the leaf
- * itself reads it only while the bar shows.
- */
-@Composable
-internal fun MapScaleBarSlot(
-    readingFlow: StateFlow<MapScaleReading>,
-    distanceUnit: DistanceUnit,
-    modifier: Modifier = Modifier
-) {
-    val reading by readingFlow.collectAsStateWithLifecycle()
-    var isZooming by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+@Stable
+internal class MapScaleBarState(reading: State<MapScaleReading>) {
+    val reading by reading
+    var isZooming by mutableStateOf(false)
+        private set
+
+    private val opacity = Animatable(0f)
+    val alpha by opacity.asState()
+    val isVisible by derivedStateOf { alpha > 0f }
+    var canSizeBar by mutableStateOf(false)
+
+    suspend fun observeVisibility() {
+        // The expanded sheet removes the slot, but the fade must still start when the zoom expires.
+        snapshotFlow { isZooming && canSizeBar }.collectLatest { show ->
+            opacity.animateTo(if (show) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow))
+        }
+    }
+
+    suspend fun observeZoom() {
         snapshotFlow { (reading.zoom * ZOOM_STEPS_PER_LEVEL).roundToInt() }
             .distinctUntilChanged()
             // The zoom the map starts at is not a zoom gesture.
@@ -92,9 +97,27 @@ internal fun MapScaleBarSlot(
                 isZooming = false
             }
     }
+}
+
+/**
+ * Keep the zoom timer and fade above the layout choice. The compass can move the bar into a different
+ * slot on the same frame as a zoom, or while the bar lingers or fades.
+ * Only the observer and the visible bar read the per-frame scale.
+ */
+@Composable
+internal fun rememberMapScaleBarState(readingFlow: StateFlow<MapScaleReading>): MapScaleBarState {
+    val reading = readingFlow.collectAsStateWithLifecycle()
+    val state = remember(reading) { MapScaleBarState(reading) }
+    LaunchedEffect(state) { state.observeZoom() }
+    LaunchedEffect(state) { state.observeVisibility() }
+    return state
+}
+
+/** Choose a round distance for the space this placement gives the bar, even on a narrow map. */
+@Composable
+internal fun MapScaleBarSlot(state: MapScaleBarState, distanceUnit: DistanceUnit, modifier: Modifier = Modifier) {
     // Keeps the last bar on screen while it fades, even if the scale has become unknown.
     var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
-    val visibility = remember { MutableTransitionState(false) }
     BoxWithConstraints(modifier = modifier) {
         val lineRoomDp = if (constraints.hasBoundedWidth) {
             (maxWidth - ScaleBarHorizontalPadding * 2).value.toDouble()
@@ -102,20 +125,22 @@ internal fun MapScaleBarSlot(
             SCALE_BAR_MAX_WIDTH_DP
         }
         // Also read while the bar fades, so its line stays true until it is gone.
-        val bar = if (isZooming || visibility.currentState) {
+        val bar = if (state.isZooming || state.isVisible) {
             MapScaleBarPolicy.resolve(
-                metersPerDp = reading.metersPerDp,
+                metersPerDp = state.reading.metersPerDp,
                 maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
                 unit = distanceUnit
             )
         } else {
             null
         }
-        if (bar != null) lastBar = bar
-
-        visibility.targetState = isZooming && bar != null
-        AnimatedVisibility(visibleState = visibility, enter = fadeIn(), exit = fadeOut()) {
-            lastBar?.let { shownBar -> MapScaleBarIndicator(bar = shownBar) }
+        SideEffect {
+            if (bar != null) lastBar = bar
+            state.canSizeBar = bar != null
+        }
+        if (state.isVisible) {
+            val shownBar = bar ?: lastBar ?: return@BoxWithConstraints
+            MapScaleBarIndicator(bar = shownBar, modifier = Modifier.graphicsLayer { alpha = state.alpha })
         }
     }
 }
@@ -129,11 +154,12 @@ internal fun MapScaleBarIndicator(bar: MapScaleBar, modifier: Modifier = Modifie
     val label = scaleLabel(bar)
     val description = stringResource(R.string.map_scale_description, label)
     val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = RoundedCornerShape(ScaleBarCorner),
-        color = MaterialTheme.colorScheme.mapControlSurface,
-        shadowElevation = 2.dp,
+    // A Material Surface intercepts touches even without an onClick. Let map gestures
+    // start right through the scale, including when it occupies the last strip of map.
+    Box(
         modifier = modifier
+            .shadow(2.dp, RoundedCornerShape(ScaleBarCorner))
+            .background(MaterialTheme.colorScheme.mapControlSurface)
             .mapMarkerObstruction()
             .testTag(OpenHikesTestTags.MAP_SCALE_BAR)
             .semantics(mergeDescendants = true) { contentDescription = description }

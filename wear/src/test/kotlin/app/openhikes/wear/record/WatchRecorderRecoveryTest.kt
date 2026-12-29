@@ -16,6 +16,7 @@ import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryPolicy
+import app.openhikes.core.model.WatchWalkTransfer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
@@ -98,6 +99,29 @@ class WatchRecorderRecoveryTest {
         clock.advanceBy(Duration.ofSeconds(seconds))
         location.fixes.tryEmit(fixAt(clock.nowEpochMillis(), metersNorth))
         runCurrent()
+    }
+
+    @Test
+    fun savingAnotherWalkDoesNotReadKnownOversizedDamageAgain() = runTest {
+        val phone = StoringPhone()
+        val recorder = recorder(walkLink = phone)
+        outbox.putRaw("damaged", START_MILLIS - 1L, ByteArray(WatchWalkTransfer.MAX_WALK_BYTES + 1))
+        var reads = 0
+        outbox.onRead = { if (it == "damaged") reads += 1 }
+        sender.reload()
+        assertThat(reads).isEqualTo(1)
+
+        recorder.start()
+        runCurrent()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        recorder.stop()
+        runCurrent()
+
+        val kept = (recorder.state.value as WatchRecordingState.Stopped).outcome as WatchStopOutcome.Kept
+        assertThat(phone.stored).containsExactly(kept.walkId)
+        assertThat(sender.waiting.value.unsendableIds).containsExactly("damaged")
+        assertThat(reads).isEqualTo(1)
     }
 
     @Test

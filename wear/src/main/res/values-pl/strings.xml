@@ -141,6 +141,7 @@
         <item quantity="many">%1$d wędrówek czeka na telefon</item>
         <item quantity="other">%1$d wędrówki czeka na telefon</item>
     </plurals>
+    <string name="record_unsendable">Ta wędrówka może być uszkodzona. Pozostaje na tym zegarku, ponieważ nie można jej wysłać.</string>
     <string name="record_rejected">Telefon nie mógł przejąć wędrówki z tego zegarka, więc zostaje tutaj. Zaktualizuj OpenHikes na telefonie i spróbuj ponownie.</string>
     <string name="record_kept_title">Wędrówka zachowana</string>
     <string name="record_kept_waiting">Oczekiwanie na telefon. Przesyłanie rozpocznie się samo.</string>

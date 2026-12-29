@@ -106,7 +106,7 @@ class TrailsViewModelTest {
             phone,
             outbox,
             FakeWatchWalkRetryScheduler(),
-            WatchAndPhoneRecordingCheck({ recorder }, mirror),
+            WatchAndPhoneRecordingCheck({ recorder }, mirror, clock),
             1L,
             io,
             backgroundScope

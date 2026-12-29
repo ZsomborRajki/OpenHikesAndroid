@@ -358,12 +358,14 @@ object PMTilesGzip {
     private const val UNSIGNED_BYTE_MASK = 0xFF
     private const val BITS_PER_BYTE = 8
 
-    fun unpack(bytes: ByteArray, compressionCode: Int): ByteArray {
+    fun unpack(bytes: ByteArray, compressionCode: Int): ByteArray = decoderFor(compressionCode)(bytes)
+
+    internal fun decoderFor(compressionCode: Int): (ByteArray) -> ByteArray {
         val method = PMTilesCompression.fromCodeOrNull(compressionCode)
             ?: throw PMTilesException.UnsupportedCompression(compressionCode)
         return when (method) {
-            PMTilesCompression.UNCOMPRESSED, PMTilesCompression.UNKNOWN -> bytes
-            PMTilesCompression.GZIP -> inflate(bytes)
+            PMTilesCompression.UNCOMPRESSED, PMTilesCompression.UNKNOWN -> { bytes -> bytes }
+            PMTilesCompression.GZIP -> ::inflate
             PMTilesCompression.BROTLI, PMTilesCompression.ZSTD ->
                 throw PMTilesException.UnsupportedCompression(compressionCode)
         }

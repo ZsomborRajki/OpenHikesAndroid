@@ -110,7 +110,7 @@ class WatchWalkSenderKeptTest {
     fun aDiscardThatFailedIsNotToldOfTheVersionThatTookTheWalksPlace() = runTest {
         val sender = refusing(shorter, other)
         fixture.outbox.failRemovals = true
-        sender.discardRejected(shorter.id)
+        sender.discardRejected(shorter.id, sender.waiting.value.rejectedVersions.getValue(shorter.id))
         runCurrent()
         assertThat(sender.waiting.value.discardFailedWalkId).isEqualTo("walk-1")
         fixture.outbox.put(longer)

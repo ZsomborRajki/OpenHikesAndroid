@@ -1,7 +1,10 @@
 package app.openhikes.core.common.offline
 
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.PendingCountryDownload
 import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OfflineCountryManifestParserTest {
@@ -43,6 +46,71 @@ class OfflineCountryManifestParserTest {
             "AD-routing-20261201.pmtiles",
             "AD-places-20261201.pmtiles"
         ).inOrder()
+    }
+
+    @Test
+    fun eitherDetailRoleCanStandAloneAndListedExtrasCanBeUnselected() {
+        val parser = OfflineCountryManifestParser
+        val andorra = parser.parseCatalog(ANDORRA_CATALOG).readableCountries.single()
+        for (detail in listOf(OfflineFileRole.DETAIL, OfflineFileRole.DETAIL_EXTRAS)) {
+            val files = andorra.files.filter { it.role == OfflineFileRole.BASEMAP || it.role == detail }
+            val older = andorra.copy(extrasGeneration = null, files = files)
+            for (selected in listOf(true, false)) {
+                val record = InstalledCountryRecord(older, 1_000L, hasDetail = selected)
+                assertThat(parser.parseStrictRecords(parser.encodeRecords(listOf(record)))).containsExactly(record)
+            }
+        }
+    }
+
+    @Test
+    fun aPendingSelectionMustIdentifyFilesExactlyOnceAndLeaveTheWholeCountryReadable() {
+        val andorra = OfflineCountryManifestParser.parseCatalog(ANDORRA_CATALOG).readableCountries.single()
+        val detail = PendingCountryDownload(andorra, listOf(OfflineFileRole.DETAIL))
+        val parser = OfflineCountryManifestParser
+        assertThat(parser.parseStrictPending(parser.encodePending(listOf(detail)))).containsExactly(detail)
+
+        val files = andorra.files.filterNot { it.role == OfflineFileRole.DETAIL }
+        val unsafe = andorra.files.last().copy(path = "countries/AD-places-2026120x.pmtiles")
+        for (invalid in listOf(
+            listOf(detail, detail),
+            listOf(detail.copy(roles = emptyList())),
+            listOf(detail.copy(roles = detail.roles + detail.roles)),
+            listOf(detail.copy(country = andorra.copy(files = files))),
+            listOf(detail.copy(country = andorra.copy(files = andorra.files.dropLast(1) + unsafe)))
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                parser.parseStrictPending(parser.encodePending(invalid))
+            }
+        }
+    }
+
+    @Test
+    fun catalogOffersOnlyAreasThatCanRoundTripThroughBothLocalLists() {
+        val parser = OfflineCountryManifestParser
+        val manifest = parser.parseCatalog(ANDORRA_CATALOG)
+        val andorra = manifest.countries.single()
+        val colorado = andorra.copy(
+            id = "US-CO",
+            group = "US",
+            build = "20261117",
+            files = andorra.files.map {
+                it.copy(path = it.path.replace("AD-", "US-CO-").replace("20261201", "20261117"))
+            }
+        )
+        val detail = colorado.files.first { it.role == OfflineFileRole.DETAIL }
+        val invalid = listOf(
+            colorado.copy(files = colorado.files + detail),
+            colorado.copy(files = colorado.files - detail + detail.copy(byteCount = 0)),
+            colorado.copy(files = colorado.files - detail + detail.copy(path = "US-CO-detail-20261118.pmtiles")),
+            colorado.copy(files = colorado.files - detail + detail.copy(path = "US-CO-routing-20261117.pmtiles"))
+        )
+        assertThat(manifest.copy(countries = invalid).readableCountries).isEmpty()
+        val offered = manifest.copy(countries = listOf(andorra, colorado)).readableCountries
+        assertThat(offered).containsExactly(andorra, colorado)
+        val records = offered.map { InstalledCountryRecord(it, 1_000L, hasDetail = true, hasElevation = true) }
+        val pending = offered.map { PendingCountryDownload(it, listOf(OfflineFileRole.DETAIL)) }
+        assertThat(parser.parseStrictRecords(parser.encodeRecords(records))).isEqualTo(records)
+        assertThat(parser.parseStrictPending(parser.encodePending(pending))).isEqualTo(pending)
     }
 
     private companion object {

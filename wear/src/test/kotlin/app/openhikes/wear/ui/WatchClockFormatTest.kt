@@ -65,7 +65,7 @@ class WatchClockFormatTest {
             onDiscard = {},
             onAcknowledge = {},
             onRetryRejected = {},
-            onDiscardRejected = {}
+            onDiscardRejected = { _, _ -> }
         )
 
         composeRule.setContent {

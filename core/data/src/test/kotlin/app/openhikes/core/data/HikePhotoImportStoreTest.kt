@@ -227,7 +227,7 @@ class HikePhotoImportStoreTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val repo = createRepository(dispatcher)
         val hikeId = importFixtureHike(repo)
-        val exifMillis = 1_780_000_060_000L
+        val exifMillis = 1_780_000_060_900L
         val callbackFallbackMillis = 1_780_000_360_000L
 
         val stampedFile = File.createTempFile("exif-camera-", ".jpg")

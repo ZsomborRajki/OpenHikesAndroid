@@ -140,6 +140,7 @@
         <item quantity="many">%1$d randonnées en attente de votre téléphone</item>
         <item quantity="other">%1$d randonnées en attente de votre téléphone</item>
     </plurals>
+    <string name="record_unsendable">Cette randonnée est peut-être endommagée. Elle reste sur cette montre, car elle ne peut pas être envoyée.</string>
     <string name="record_rejected">Votre téléphone n’a pas pu recevoir une randonnée de cette montre, elle reste donc ici. Mettez à jour OpenHikes sur votre téléphone, puis réessayez.</string>
     <string name="record_kept_title">Randonnée conservée</string>
     <string name="record_kept_waiting">En attente de votre téléphone. Le transfert se fera automatiquement.</string>

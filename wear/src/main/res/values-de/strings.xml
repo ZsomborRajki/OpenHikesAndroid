@@ -139,6 +139,7 @@
         <item quantity="one">%1$d Wanderung wartet auf dein Telefon</item>
         <item quantity="other">%1$d Wanderungen warten auf dein Telefon</item>
     </plurals>
+    <string name="record_unsendable">Diese Wanderung ist möglicherweise beschädigt. Sie bleibt auf dieser Uhr, weil sie nicht gesendet werden kann.</string>
     <string name="record_rejected">Dein Telefon konnte eine Wanderung von dieser Uhr nicht übernehmen, deshalb bleibt sie hier. Aktualisiere OpenHikes auf deinem Telefon und versuche es dann erneut.</string>
     <string name="record_kept_title">Wanderung behalten</string>
     <string name="record_kept_waiting">Warten auf dein Telefon. Die Übertragung erfolgt von selbst.</string>

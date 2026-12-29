@@ -193,9 +193,9 @@ class DefaultWeatherRepository internal constructor(
         commands.trySend(WeatherCommand.RefreshNow)
     }
 
-    override suspend fun openWarning(warning: OpenedWeatherWarning): Boolean {
+    override suspend fun openWarning(warning: OpenedWeatherWarning): OpenedWeatherWarning? {
         start()
-        val answer = CompletableDeferred<Boolean>()
+        val answer = CompletableDeferred<OpenedWeatherWarning?>()
         commands.send(WeatherCommand.OpenWarning(warning, answer))
         return answer.await()
     }
@@ -455,7 +455,6 @@ class DefaultWeatherRepository internal constructor(
             val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
             requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
-            warningNotifications.onChecked(stored, alertWatches.values)
             if (inFront?.key == key) {
                 publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
                 if (subject.isSameWeatherLocationAs(inFront)) {
@@ -474,7 +473,7 @@ class DefaultWeatherRepository internal constructor(
             }
         }
         syncRefreshStatus()
-        announceStandingAlerts(loopScope)
+        announceStandingAlerts(loopScope, cache[key]?.takeIf { result.isSuccess })
         rearmDueTimer(loopScope)
     }
 
@@ -498,14 +497,13 @@ class DefaultWeatherRepository internal constructor(
         val inFront = focusState.subject
         val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
         rememberReading(snapshot, subject, keepingInFront = inFront?.key)
-        warningNotifications.onChecked(stored, alertWatches.values)
         if (inFront?.key == key) {
             publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
             if (subject.isSameWeatherLocationAs(inFront)) {
                 pendingSaves.trySend(stored)
             }
         }
-        announceStandingAlerts(loopScope)
+        announceStandingAlerts(loopScope, stored)
     }
 
     private fun syncRefreshStatus() {
@@ -587,8 +585,11 @@ class DefaultWeatherRepository internal constructor(
             walkerForecast.interruptingReadings(badgeStateFlow.value, focusState, alertSession, cache)
         }
 
-    private fun announceStandingAlerts(loopScope: CoroutineScope) =
+    private fun announceStandingAlerts(loopScope: CoroutineScope, checked: StoredWeatherReading? = null) {
+        // Let each watch see split issues in the authority’s order before a revision inherits a tap.
         interruptingReadings().forEach { announceStandingAlerts(it, loopScope) }
+        if (checked != null) warningNotifications.onChecked(checked, alertWatches.values)
+    }
 
     private fun announceStandingAlerts(current: WeatherBadgeState.Reading, loopScope: CoroutineScope) {
         val now = clock.nowEpochMillis()
@@ -726,7 +727,7 @@ private sealed interface WeatherCommand {
     data object ExpiryDue : WeatherCommand
     data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
     data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
-    data class OpenWarning(val warning: OpenedWeatherWarning, val answer: CompletableDeferred<Boolean>) :
+    data class OpenWarning(val warning: OpenedWeatherWarning, val answer: CompletableDeferred<OpenedWeatherWarning?>) :
         WeatherCommand
     data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
     data class PlaceResolved(val key: String, val source: WeatherSubject, val description: WeatherPlaceDescription?) :

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,6 +98,10 @@ private val EmptyRecordingStatsFlow: StateFlow<RecordingStatsSnapshot> =
     MutableStateFlow(RecordingStatsSnapshot())
 private val StoredJunctionWarningsFlow: StateFlow<Boolean?> = MutableStateFlow(null)
 private val RecordNeverWaitsFlow: StateFlow<Boolean> = MutableStateFlow(false)
+
+/** A stacked capsule must still fit one button between the two padded edges. */
+internal val Density.capsuleMinWidthPx: Int
+    get() = CapsuleTouchTarget.roundToPx() + CapsulePadding.roundToPx() * 2
 
 /**
  * Coarse activity state and callbacks supplied to [MapFloatingControls] for rendering the floating
@@ -256,7 +262,8 @@ internal fun MapActivityCapsule(
                     activityChrome = activityChrome,
                     distanceUnit = distanceUnit,
                     isEnabled = isEnabled,
-                    hasActionButtons = actionButtonCount > 0
+                    hasActionButtons = actionButtonCount > 0,
+                    maxWidthPx = constraints.maxWidth
                 )
             }
         }
@@ -270,11 +277,13 @@ private fun CapsuleCompactStackedContent(
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
     isEnabled: Boolean,
-    hasActionButtons: Boolean
+    hasActionButtons: Boolean,
+    maxWidthPx: Int
 ) {
+    val horizontalPadding = if (maxWidthPx >= LocalDensity.current.capsuleMinWidthPx) CapsulePadding else 0.dp
     Column(
         verticalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing),
-        modifier = Modifier.padding(CapsulePadding)
+        modifier = Modifier.padding(horizontal = horizontalPadding, vertical = CapsulePadding)
     ) {
         CapsuleStatusButton(
             activity = controls.activity,

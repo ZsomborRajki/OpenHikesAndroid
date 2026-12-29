@@ -4,7 +4,6 @@ import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.OfflineDownloadExecutionResult
 import app.openhikes.core.data.OfflineDownloadExecutionStep
 import app.openhikes.core.data.OfflineRemovalOutcome
-import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
@@ -281,13 +280,7 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
         val download = current.downloads[countryId]
             ?: return OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.CANCELLED)
         val previous = current.installed[countryId]
-        val sameBuild = previous != null && previous.country.build == download.country.build
-        val record = InstalledCountryRecord(
-            country = download.country,
-            installedAtEpochMillis = 1_000L,
-            hasDetail = download.hasDetail || (sameBuild && previous.hasDetail),
-            hasElevation = download.hasElevation || (sameBuild && previous.hasElevation)
-        )
+        val record = download.installedRecord(previous, installedAtEpochMillis = 1_000L)
         stateFlow.update {
             it.copy(
                 installed = it.installed + (countryId to record),

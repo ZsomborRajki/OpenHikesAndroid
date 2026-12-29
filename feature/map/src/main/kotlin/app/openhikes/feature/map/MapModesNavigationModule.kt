@@ -21,7 +21,12 @@ object MapModesNavigationModule {
         entry<MapModesRoute> {
             MapModesRoute(
                 onClose = { navigator.pop() },
-                onOpenOfflineMaps = { navigator.replaceTop(OfflineMapsRoute(overMap = true)) }
+                onOpenOfflineMaps = {
+                    if (navigator.currentRoute == MapModesRoute) {
+                        navigator.replaceTop(OfflineMapsRoute(overMap = true))
+                        navigator.openMapSheet()
+                    }
+                }
             )
         }
     }

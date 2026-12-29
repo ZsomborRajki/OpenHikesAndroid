@@ -57,10 +57,30 @@ class WeatherAlertWatch {
      * watch never saw it: the process that posted it is gone, or it was raised over another subject.
      * An upgrade is still news.
      */
-    fun opened(warning: OpenedWeatherWarning) {
+    fun opened(warning: OpenedWeatherWarning) = opened(warning.grade)
+
+    fun opened(warning: WeatherIssueGrade) {
         val own = entries[warning.id]
         if (own?.settled != null && own.settled.rank > warning.severity.rank) return
-        entries[warning.id] = Entry(settled = warning.severity, firstSeen = own?.firstSeen ?: observations++)
+        revised(warning)
+    }
+
+    /** A check can lower an issue's grade, unlike a late tap. Its first observation never moves. */
+    fun revised(warning: WeatherIssueGrade) {
+        val firstSeen = entries[warning.id]?.firstSeen ?: observations++
+        entries[warning.id] = Entry(settled = warning.severity, firstSeen = firstSeen)
+        if (entries.size > WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT) entries.remove(entries.keys.first())
+    }
+
+    /**
+     * Whether [alert] can inherit an opened warning's grade. A split can merge back at that
+     * grade yet upgrade the last part observed. Leave that announcement to its pass, including
+     * any retry after a refusal.
+     */
+    fun canInheritOpenedGrade(alert: WeatherAlertSummary): Boolean {
+        val basis = entries[alert.id] ?: supersededEntry(alert, entries) ?: return true
+        val grade = basis.settled
+        return basis.pendingPass == null && grade != null && grade.rank >= alert.severity.rank
     }
 
     /**

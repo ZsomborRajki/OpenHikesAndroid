@@ -139,6 +139,7 @@
         <item quantity="one">%1$d wandeling wacht op je telefoon</item>
         <item quantity="other">%1$d wandelingen wachten op je telefoon</item>
     </plurals>
+    <string name="record_unsendable">Deze wandeling is mogelijk beschadigd. Ze blijft op dit horloge omdat ze niet kan worden verzonden.</string>
     <string name="record_rejected">Je telefoon kon een wandeling van dit horloge niet overnemen, dus ze blijft hier. Werk OpenHikes op je telefoon bij en probeer het opnieuw.</string>
     <string name="record_kept_title">Wandeling behouden</string>
     <string name="record_kept_waiting">Wachten op je telefoon. Ze gaat vanzelf over.</string>

@@ -133,11 +133,16 @@ class AddHikePlaceRestorationTest {
         endProcess()
         advanceUntilIdle()
         assertThat(app.form.uiState.value.addedPlaceId).isNull()
+        app.finishCameraMove()
+        app.camera.update(MapCameraState(center = HIKER, zoom = 15.0))
+        advanceUntilIdle()
+        app.panTo(HIKER)
         app.form.onConfirmAdd()
         advanceUntilIdle()
 
         val place = hike().places.single()
         assertThat(place.id).isEqualTo(saved.id)
+        assertThat(place.coordinate).isEqualTo(saved.coordinate)
         assertThat(place.note).isEqualTo("Added on the second try")
         assertThat(hike().photos.single().placeId).isEqualTo(saved.id)
         assertThat(app.form.uiState.value.addedPlaceId).isEqualTo(saved.id)
@@ -161,9 +166,11 @@ class AddHikePlaceRestorationTest {
         advanceUntilIdle()
 
         assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        app.finishCameraMove()
+        app.panTo(HIKER)
         app.form.onConfirmAdd()
         advanceUntilIdle()
-        assertThat(hike().places).hasSize(1)
+        assertThat(hike().places.single().coordinate).isEqualTo(INITIAL)
         assertThat(hike().photos).hasSize(1)
         assertThat(app.form.uiState.value.addedPlaceId).isEqualTo(hike().places.single().id)
     }
@@ -214,6 +221,90 @@ class AddHikePlaceRestorationTest {
         app.finishCameraMove()
         app.panTo(INITIAL)
         assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+    }
+
+    @Test
+    fun aRefusedPinSurvivesRepeatedRestorationUntilTheHikerPans() = runTest {
+        app.finishCameraMove()
+        app.camera.onUserCameraGesture()
+        app.panTo(PANNED)
+        hikes.nextPlaceSaveFailure = IOException("Disk full")
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+
+        repeat(2) {
+            endProcess()
+            advanceUntilIdle()
+            app.panTo(INITIAL)
+            app.finishCameraMove()
+            app.camera.update(MapCameraState(center = HIKER, zoom = 15.0))
+            advanceUntilIdle()
+            app.panTo(HIKER)
+            assertThat(app.form.coordinate.value).isEqualTo(PANNED)
+            assertThat(app.placement.placementCoordinate).isEqualTo(PANNED)
+        }
+
+        app.camera.onUserCameraGesture()
+        app.panTo(INITIAL)
+        assertThat(app.placement.showCenterPlacementPin).isTrue()
+        assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+        endProcess()
+        advanceUntilIdle()
+        app.finishCameraMove()
+        app.panTo(HIKER)
+        assertThat(app.form.coordinate.value).isEqualTo(HIKER)
+    }
+
+    @Test
+    fun locationTrackingAfterRefusalCannotShowACenterPinOverADifferentSpot() = runTest {
+        app.finishCameraMove()
+        hikes.nextPlaceSaveFailure = IOException("Disk full")
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        app.form.onDismissSaveRefusal()
+        app.finishCameraMove()
+
+        // My Location and the zoom buttons animate without a gesture. A panel offsets the projection.
+        app.camera.update(MapCameraState(center = HIKER, zoom = 15.0))
+        advanceUntilIdle()
+        app.panTo(HIKER)
+        app.camera.update(MapCameraState(center = HIKER, zoom = 16.0))
+        advanceUntilIdle()
+        app.panTo(PANNED)
+        assertThat(app.placement.showCenterPlacementPin).isFalse()
+        assertThat(app.placement.placementCoordinate).isEqualTo(INITIAL)
+        assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+
+        app.camera.onUserCameraGesture()
+        app.panTo(HIKER)
+        assertThat(app.placement.showCenterPlacementPin).isTrue()
+        assertThat(app.placement.placementCoordinate).isNull()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().places.single().coordinate).isEqualTo(HIKER)
+    }
+
+    @Test
+    fun attachmentFailureUnderSharedHikeRestoresThePinOnlyWhenBackReturnsToTheForm() = runTest {
+        app.finishCameraMove()
+        app.form.onStageCameraPhoto(CAMERA_JPEG, capturedAtEpochMillis = 30_000L)
+        advanceUntilIdle()
+        hikes.nextPhotoSaveFailure = IOException("Disk full")
+        app.form.onConfirmAdd()
+        app.claims.registerClaim(MapClaim(routeKey = COVERING_SCREEN, depth = 9))
+        advanceUntilIdle()
+        assertThat(app.form.uiState.value.photoAttachFailureCount).isEqualTo(1)
+        assertThat(app.claims.pendingCameraCommand.value).isNull()
+
+        app.camera.onUserCameraGesture()
+        app.panTo(HIKER)
+        app.claims.releaseClaim(COVERING_SCREEN)
+        advanceUntilIdle()
+        val recovery = app.claims.pendingCameraCommand.value as? MapCameraCommand.MoveTo
+        assertThat(recovery?.center).isEqualTo(INITIAL)
+        app.panTo(PANNED)
+        assertThat(app.form.coordinate.value).isEqualTo(INITIAL)
+        assertThat(app.placement.placementCoordinate).isEqualTo(INITIAL)
     }
 
     @Test
@@ -348,6 +439,109 @@ class AddHikePlaceRestorationTest {
         assertThat(stagedFiles()).isEmpty()
     }
 
+    @Test
+    fun aPickCompletedAfterStateWasSavedRefilesTheExistingPhoto() = runTest {
+        val existing = hikes.addPickedPhoto(HIKE_ID, PICKED_JPEG, "media:7", INITIAL, null, "existing").getOrThrow()
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        photoFileIo.readGate = copying
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+
+        restart()
+        advanceUntilIdle()
+        assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+
+        assertThat(hike().photos.single()).isEqualTo(existing.copy(placeId = hike().places.single().id))
+        restart()
+        advanceUntilIdle()
+        assertThat(app.photos.alert.value).isNull()
+        assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        savedState.save()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
+    @Test
+    fun aDuplicateReleasedAfterStateWasSavedDoesNotReportAnInterruptedCopy() = runTest {
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.readGate = copying
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+        assertThat(stagingDir.walk().filter { it.isFile && it.length() > 0 }.map { it.name }.toList())
+            .containsExactly("original", "asset")
+
+        repeat(2) {
+            restart()
+            advanceUntilIdle()
+            assertThat(app.photos.alert.value).isNull()
+            assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+        }
+        app.leaveForm()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
+    @Test
+    fun aRefileFinishedAfterStateWasSavedDoesNotReportAnInterruptedCopy() = runTest {
+        val existing = hikes.addPickedPhoto(HIKE_ID, PICKED_JPEG, "media:7", INITIAL, null, "existing").getOrThrow()
+        val copying = CompletableDeferred<Unit>()
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        photoFileIo.readGate = copying
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI))
+        advanceUntilIdle()
+        savedState.save()
+        copying.complete(Unit)
+        advanceUntilIdle()
+        app.form.onConfirmAdd()
+        advanceUntilIdle()
+        assertThat(hike().photos.single()).isEqualTo(existing.copy(placeId = hike().places.single().id))
+        assertThat(stagingDir.walk().none { it.isFile && it.length() > 0 }).isTrue()
+
+        repeat(2) {
+            restart()
+            advanceUntilIdle()
+            assertThat(app.photos.alert.value).isNull()
+            assertThat(app.form.uiState.value.stagedPhotos).isEmpty()
+        }
+        app.leaveForm()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
+    @Test
+    fun aDuplicateCopyLeftOnDiskAfterStateWasSavedIsReleasedOnRestore() = runTest {
+        app = App(deletesFiles = false)
+        photoFileIo.registerPickedUri(PICKED_URI, PICKED_JPEG, assetLocalIdentifier = "media:7")
+        app.form.onStageLibraryPhotos(listOf(PICKED_URI, PICKED_URI))
+        savedState.save()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).hasSize(2)
+
+        repeat(2) {
+            restart()
+            advanceUntilIdle()
+            assertThat(app.form.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo("media:7")
+            assertThat(app.photos.alert.value).isNull()
+        }
+        assertThat(stagingDir.walk().filter { it.isFile && it.length() > 0 }.map { it.name }.toList())
+            .containsExactly("original", "asset")
+        app.leaveForm()
+        advanceUntilIdle()
+        assertThat(stagedFiles()).isEmpty()
+    }
+
     private fun endProcess() {
         savedState.save()
         restart()
@@ -374,6 +568,7 @@ class AddHikePlaceRestorationTest {
         val camera = MapCameraTracker()
         val photos = PhotoCaptureController()
         private val overlays = TrailPlacesOverlayState()
+        val placement get() = overlays.claims.value.values.single().overlay
         val form = AddHikePlaceViewModel(
             rawHikeId = HIKE_ID.value,
             initialLatitude = INITIAL.latitude,

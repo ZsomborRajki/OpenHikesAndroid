@@ -195,6 +195,7 @@ fun WeatherDetailUnavailablePreview() {
     PreviewWeatherSheet(
         uiState = WeatherDetailUiState(
             badgeState = WeatherBadgeState.Unavailable(WeatherSubject.Place(PREVIEW_COORD, "Budapest")),
+            retriesAutomatically = true,
             nowEpochMillis = PREVIEW_NOW_MILLIS
         )
     )

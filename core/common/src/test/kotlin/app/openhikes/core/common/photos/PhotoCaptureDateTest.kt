@@ -1,5 +1,6 @@
 package app.openhikes.core.common.photos
 
+import app.openhikes.core.common.photos.PhotoCaptureDate.ExifTimestamp
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import java.time.ZoneOffset
@@ -9,23 +10,15 @@ class PhotoCaptureDateTest {
     @Test
     fun parsesValidExifTimestampWithOffsetAndPriorityFallback() {
         val parsed = PhotoCaptureDate.resolveCaptureTimestamp(
-            dateTimeOriginal = "2026:07:14 10:30:45",
-            offsetTimeOriginal = "+02:00",
-            dateTimeDigitized = "2026:07:14 09:00:00",
-            offsetTimeDigitized = "+02:00",
-            tiffDateTime = null,
-            offsetTime = null,
+            original = ExifTimestamp("2026:07:14 10:30:45", "+02:00"),
+            digitized = ExifTimestamp("2026:07:14 09:00:00", "+02:00"),
             fallbackZone = ZoneOffset.UTC
         )
         assertThat(parsed).isEqualTo(Instant.parse("2026-07-14T08:30:45Z").toEpochMilli())
 
         val fallbackParsed = PhotoCaptureDate.resolveCaptureTimestamp(
-            dateTimeOriginal = "0000:00:00 00:00:00",
-            offsetTimeOriginal = null,
-            dateTimeDigitized = "2026:07:14 09:15:00",
-            offsetTimeDigitized = "-05:00",
-            tiffDateTime = null,
-            offsetTime = null,
+            original = ExifTimestamp("0000:00:00 00:00:00", null),
+            digitized = ExifTimestamp("2026:07:14 09:15:00", "-05:00"),
             fallbackZone = ZoneOffset.UTC
         )
         assertThat(fallbackParsed).isEqualTo(Instant.parse("2026-07-14T14:15:00Z").toEpochMilli())

@@ -188,6 +188,9 @@ class SharedHikeLinkJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE), WAIT_MILLIS)
             assertThat(runBlocking { hikeRepository.hikes.first() }).hasSize(1)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
         }
     }
 

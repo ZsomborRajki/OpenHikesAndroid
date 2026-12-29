@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WeatherSubject
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +71,9 @@ data class MapCommunityOverlay(
     val routes: List<MapCommunityRouteItem> = emptyList(),
     val pins: List<MapCommunityPinItem> = emptyList(),
     val areaPhotoGroups: List<MapCommonsPhotoPinItem> = emptyList(),
-    val searchPill: MapCommunitySearchPillState? = null
+    val searchPill: MapCommunitySearchPillState? = null,
+    /** A title search can open a preview outside the area that supplied [pins]. */
+    val previewWeather: WeatherSubject.Place? = null
 ) {
     val hasVisibleContent: Boolean
         get() = routes.isNotEmpty() || pins.isNotEmpty() || areaPhotoGroups.isNotEmpty()
