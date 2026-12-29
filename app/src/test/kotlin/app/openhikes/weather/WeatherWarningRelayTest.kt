@@ -116,6 +116,46 @@ class WeatherWarningRelayTest {
     }
 
     @Test
+    fun rotationRejectsAnAnswerQueuedBeforeTheWarningEnded() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        val first = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { first.await() }
+        relay.post(storm)
+        val saved = Bundle().also(relay::saveTo)
+
+        // The repository has answered, but the relay's continuation has not run yet.
+        first.complete(revision)
+        assertThat(relay.pending.value?.request).isNull()
+        repository.openWarningAnswer = { null }
+        relay.restoreFrom(saved)
+        runCurrent()
+
+        assertThat(relay.pending.value).isNull()
+        assertThat(repository.openedWarnings).containsExactly(storm, storm)
+        assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
+    }
+
+    @Test
+    fun aFreshActivityIgnoresAQueuedAnswerUntilTheOriginalTapIsRechecked() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        val first = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { first.await() }
+        relay.post(storm)
+        first.complete(storm)
+
+        val recheck = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { recheck.await() }
+        relay.restoreFrom(null)
+        runCurrent()
+        assertThat(relay.pending.value?.request).isNull()
+
+        recheck.complete(revision)
+        runCurrent()
+        assertThat(relay.pending.value?.request?.warning).isEqualTo(revision)
+        assertThat(repository.openedWarnings).containsExactly(storm, storm)
+    }
+
+    @Test
     fun restoringOlderSavedStateCannotDisplaceANewerTapWaitingForAnAnswer() = runTest {
         val relay = WeatherWarningRelay(repository, backgroundScope)
         relay.post(storm)
@@ -125,11 +165,12 @@ class WeatherWarningRelayTest {
         relay.post(revision)
 
         relay.restoreFrom(saved)
-        assertThat(repository.openedWarnings).containsExactly(storm, revision).inOrder()
+        assertThat(repository.openedWarnings).containsExactly(storm, revision, revision).inOrder()
         answer.complete(null)
         runCurrent()
         repository.openWarningAnswer = { it }
         relay.restoreFrom(saved)
+        assertThat(repository.openedWarnings).hasSize(3)
         assertThat(relay.pending.value).isNull()
         assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
     }
@@ -199,6 +240,9 @@ class WeatherWarningRelayTest {
         runCurrent()
         assertThat(restarted.pending.value?.request?.warning).isEqualTo(storm)
         checkNotNull(restarted.pending.value?.request).onShown()
+        restarted.restoreFrom(saved)
+        restarted.restoreFrom(null)
+        assertThat(repository.openedWarnings).containsExactly(storm, storm)
         assertThat(Bundle().also(restarted::saveTo).isEmpty).isTrue()
 
         repository.openWarningAnswer = { null }

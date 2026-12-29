@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /**
@@ -71,17 +72,16 @@ class WeatherWarningRelay @Inject constructor(
      * Only a new process needs the saved tap. Here the hiker may have tapped again since the save,
      * and even an empty relay can mean that newer tap was already shown or withdrawn.
      *
-     * Before the new shell sees an answer, check that it still stands. Leave a lookup already
-     * under way alone, including one just started by [WeatherWarningActivity].
+     * Even a lookup still waiting here may have an answer queued from before the warning ended.
+     * Replace the handoff atomically, retrying if that answer arrives during restoration, so only
+     * the new check of the original tap can reach the new shell.
      */
     @MainThread
     fun restoreFrom(state: Bundle?) {
-        val current = pendingState.value
         if (!hasHandledTap) {
             WeatherWarningCodec.decode(state?.getString(KEY_TAPPED_WARNING))?.let(::post)
-        } else if (current?.request != null) {
-            val tap = Handoff(current.original)
-            if (pendingState.compareAndSet(current, tap)) resolve(tap)
+        } else {
+            pendingState.updateAndGet { current -> current?.let { Handoff(it.original) } }?.let(::resolve)
         }
     }
 
