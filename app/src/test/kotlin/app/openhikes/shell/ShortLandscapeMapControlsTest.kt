@@ -213,6 +213,22 @@ class ShortLandscapeMapControlsTest {
     }
 
     @Test
+    fun compassAppearingDuringTheScaleFadeLetsItFinish() {
+        showControls()
+        composeRule.mainClock.autoAdvance = false
+        val bar = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+        scale.value = MapScaleBarPolicy.reading(latitude = 47.0, zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(MAP_SCALE_BAR_LINGER_MILLIS + 100)
+        bar.assertIsDisplayed()
+
+        rotated.value = true
+        composeRule.mainClock.advanceTimeBy(64)
+        bar.assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(500)
+        bar.assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w640dp-h384dp-land-mdpi")
     fun zoomInTheSameFrameAsTheCompassAppearsShowsTheScale() {
         showControls(height = 384)

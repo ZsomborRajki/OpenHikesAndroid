@@ -1,9 +1,8 @@
 package app.openhikes.shell
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,8 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,6 +74,17 @@ internal class MapScaleBarState(reading: State<MapScaleReading>) {
     var isZooming by mutableStateOf(false)
         private set
 
+    private val opacity = Animatable(0f)
+    val alpha by opacity.asState()
+    val isVisible by derivedStateOf { alpha > 0f }
+    var shouldShow by mutableStateOf(false)
+
+    suspend fun observeVisibility() {
+        snapshotFlow { shouldShow }.collectLatest { show ->
+            opacity.animateTo(if (show) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow))
+        }
+    }
+
     suspend fun observeZoom() {
         snapshotFlow { (reading.zoom * ZOOM_STEPS_PER_LEVEL).roundToInt() }
             .distinctUntilChanged()
@@ -86,8 +99,8 @@ internal class MapScaleBarState(reading: State<MapScaleReading>) {
 }
 
 /**
- * Observe zoom above the layout choice. The compass can move the bar into a different
- * slot on the same frame as a zoom, or while the previous zoom is still lingering.
+ * Keep the zoom timer and fade above the layout choice. The compass can move the bar into a different
+ * slot on the same frame as a zoom, or while the bar lingers or fades.
  * Only the observer and the visible bar read the per-frame scale.
  */
 @Composable
@@ -95,6 +108,7 @@ internal fun rememberMapScaleBarState(readingFlow: StateFlow<MapScaleReading>): 
     val reading = readingFlow.collectAsStateWithLifecycle()
     val state = remember(reading) { MapScaleBarState(reading) }
     LaunchedEffect(state) { state.observeZoom() }
+    LaunchedEffect(state) { state.observeVisibility() }
     return state
 }
 
@@ -105,15 +119,13 @@ internal fun MapScaleBarSlot(state: MapScaleBarState, distanceUnit: DistanceUnit
     var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
     BoxWithConstraints(modifier = modifier) {
         val isZooming = state.isZooming
-        // A bar already showing in the previous slot need not fade in again.
-        val visibility = remember { MutableTransitionState(isZooming) }
         val lineRoomDp = if (constraints.hasBoundedWidth) {
             (maxWidth - ScaleBarHorizontalPadding * 2).value.toDouble()
         } else {
             SCALE_BAR_MAX_WIDTH_DP
         }
         // Also read while the bar fades, so its line stays true until it is gone.
-        val bar = if (isZooming || visibility.currentState) {
+        val bar = if (isZooming || state.isVisible) {
             MapScaleBarPolicy.resolve(
                 metersPerDp = state.reading.metersPerDp,
                 maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
@@ -122,11 +134,13 @@ internal fun MapScaleBarSlot(state: MapScaleBarState, distanceUnit: DistanceUnit
         } else {
             null
         }
-        if (bar != null) lastBar = bar
-
-        visibility.targetState = isZooming && bar != null
-        AnimatedVisibility(visibleState = visibility, enter = fadeIn(), exit = fadeOut()) {
-            lastBar?.let { shownBar -> MapScaleBarIndicator(bar = shownBar) }
+        SideEffect {
+            if (bar != null) lastBar = bar
+            state.shouldShow = isZooming && bar != null
+        }
+        if (state.isVisible) {
+            val shownBar = bar ?: lastBar ?: return@BoxWithConstraints
+            MapScaleBarIndicator(bar = shownBar, modifier = Modifier.graphicsLayer { alpha = state.alpha })
         }
     }
 }
