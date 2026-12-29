@@ -89,6 +89,26 @@ internal class RoomDriveAttemptTest : RoomDriveFixture() {
     }
 
     @Test
+    fun undoingAnUnacknowledgedRenameWaitsForProofAndThenRetiresIt() = runTest {
+        val first = publishedRename()
+        first.hikes.updateCustomName("hill", null)
+        first.loseCheckpoints()
+        val attempt = files.records.entries.last().toPair()
+        files.records.remove(attempt.first)
+        first.expectRetry()
+        assertThat(first.read()?.customName).isNull()
+        files.records.clear()
+        first.expectRetry()
+        files.records += attempt
+        repeat(2) { first.sync() }
+        val original = checkNotNull(first.read())
+        assertThat(original.customName).isNull()
+        assertThat(remote().hike).isEqualTo(original)
+        assertThat(remote().version.covers(codec.decode("hill", attempt.second).version)).isTrue()
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    @Test
     fun aWalkAddedAfterThePublishedRenameStillReachesDrive() = runTest {
         val first = publishedRename()
         first.loseCheckpoints()

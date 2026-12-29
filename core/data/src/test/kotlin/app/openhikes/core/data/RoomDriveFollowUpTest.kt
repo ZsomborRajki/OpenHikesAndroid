@@ -129,6 +129,113 @@ internal class RoomDriveFollowUpTest : RoomDriveRestoreFixture() {
         verifyDelete(loseCheckpoint = true)
     }
 
+    @Test
+    fun aPeerRestoreCanSettleTheLostReplyToDeletingAPendingRestore() = runTest {
+        verifyDeletionSuccessor(deleteAgain = false)
+    }
+
+    @Test
+    fun aPeerDeletionCanSettleTheLostReplyToDeletingAPendingRestore() = runTest {
+        verifyDeletionSuccessor(deleteAgain = true)
+    }
+
+    @Test
+    fun unrelatedHeadsCannotSettleTheDeletionOfAPendingRestore() = runTest {
+        val (first, _, parent) = interruptedDeletion()
+        val accepted = files.records.toMap()
+        val other = DriveHike.changed("hill", trail, codec.decode("hill", parent.values.single()).version, "other")
+        val removed = DriveHike.changed("hill", null, other.version, "other")
+        for (record in listOf(other, removed)) {
+            files.records.clear()
+            files.records[DriveFile("other", "hill")] = codec.encode(record)
+            first.expectRetry()
+            assertThat(first.read()).isNull()
+            assertThat(remote()).isEqualTo(record)
+        }
+        files.records.clear()
+        files.records.putAll(accepted)
+        val uploads = files.uploads
+        first.sync()
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(first.read()).isNull()
+    }
+
+    private suspend fun TestScope.interruptedDeletion(): Triple<Phone, Phone, Map<DriveFile, ByteArray>> {
+        val (first, second, parent) = interrupted()
+        files.records.clear()
+        files.records.putAll(parent)
+        first.hikes.deleteHikeById("hill")
+        files.afterCreate = { throw IOException("Lost deletion reply") }
+        first.expectRetry()
+        files.afterCreate = {}
+        second.sync()
+        assertThat(remote().hike).isNull()
+        return Triple(first, second, parent)
+    }
+
+    private suspend fun TestScope.verifyDeletionSuccessor(deleteAgain: Boolean) {
+        val (first, second) = interruptedDeletion()
+        val deletion = remote()
+        assertThat(importBackup(second).restoredHikeCount).isEqualTo(1)
+        second.hikes.updateCustomName("hill", "Afternoon")
+        second.sync()
+        if (deleteAgain) {
+            second.hikes.deleteHikeById("hill")
+            second.sync()
+        }
+        val successor = remote()
+        assertThat(successor.version.clock).isNotEqualTo(deletion.version.clock)
+        assertThat(successor.version.covers(deletion.version)).isTrue()
+        val uploads = files.uploads
+        repeat(2) { first.sync() }
+        second.sync()
+        assertThat(first.read()).isEqualTo(successor.hike)
+        assertThat(second.read()).isEqualTo(successor.hike)
+        assertThat(remote()).isEqualTo(successor)
+        assertThat(files.uploads).isEqualTo(uploads)
+    }
+
+    @Test
+    fun replacingAnUnacknowledgedPlaceWithADifferentOneDoesNotBringItBack() = runTest {
+        verifyPlaceRemoval(addAnother = true)
+    }
+
+    @Test
+    fun removingAnUnacknowledgedPlaceCanReturnToTheOriginalContent() = runTest {
+        verifyPlaceRemoval(addAnother = false)
+    }
+
+    @Test
+    fun editingAnotherNoteCannotReviveARemovedPlaceOrAnUndoneRename() = runTest {
+        verifyPlaceRemoval(addAnother = false, editNote = true)
+    }
+
+    private suspend fun TestScope.verifyPlaceRemoval(addAnother: Boolean, editNote: Boolean = false) {
+        val (first, second) = paired()
+        val spring = checkNotNull(first.places.getById("spring"))
+        first.places.insert(spring.copy(id = "shelter", name = "Shelter"))
+        if (editNote) {
+            first.places.updateDetails("spring", "Spring", null, "Morning")
+            first.hikes.updateCustomName("hill", "Morning")
+        }
+        files.afterCreate = { throw IOException("Lost place reply") }
+        first.expectRetry()
+        files.afterCreate = {}
+        first.places.deleteById("hill", "shelter")
+        if (addAnother) first.places.insert(spring.copy(id = "pond", name = "Pond"))
+        if (editNote) {
+            first.places.updateDetails("spring", "Spring", null, "Evening")
+            first.hikes.updateCustomName("hill", null)
+        }
+        val expected = checkNotNull(first.read())
+        first.loseCheckpoints()
+        repeat(2) { first.sync() }
+        second.sync()
+        assertThat(remote().hike).isEqualTo(expected)
+        assertThat(first.read()).isEqualTo(expected)
+        assertThat(second.read()).isEqualTo(expected)
+    }
+
     private suspend fun TestScope.verifyDelete(loseCheckpoint: Boolean) {
         val (first, second, parent) = interrupted()
         second.sync()

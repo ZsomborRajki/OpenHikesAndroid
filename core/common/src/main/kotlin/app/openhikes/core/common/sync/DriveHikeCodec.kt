@@ -58,7 +58,7 @@ class DriveHikeCodec(
     inner class Reader(
         private val id: String,
         private val local: DriveHike? = null,
-        private val observe: ((DriveVersion) -> Unit)? = null
+        private val observe: ((DriveHike) -> Unit)? = null
     ) {
         private val heads = linkedMapOf<DriveFile, Head>()
         private val budget = limits.maxHikeRecordBytes * 2
@@ -69,8 +69,8 @@ class DriveHikeCodec(
             // A portable receipt can identify a surviving write inside a join, even
             // one a later file supersedes. Only recovery needs to reopen those writes.
             if (observe != null) {
-                observe(version.copy(branches = emptyList()))
-                if (version.branches.isNotEmpty()) record.sources().forEach { observe(it.version) }
+                observe(record)
+                if (version.branches.isNotEmpty()) record.sources().forEach(observe)
             }
             val clock = version.clock
             if (local?.version?.succeeds(version) == true || heads.values.any { it.clock.succeeds(clock) }) return

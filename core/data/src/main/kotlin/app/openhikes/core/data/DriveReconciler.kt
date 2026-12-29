@@ -651,6 +651,7 @@ internal class RoomDriveReconciler @Inject constructor(
         val hasPendingEdit = retryBase != null || attempt != null
         private var ancestor: DriveVersion? = null
         private var attempted: DriveVersion? = null
+        private var attemptedPlaces = emptyMap<String, String>()
 
         fun confirmedPending(): String? {
             val base = ancestor
@@ -683,7 +684,10 @@ internal class RoomDriveReconciler @Inject constructor(
             val parent = remote.singleOrNull()?.takeIf { it.matchesDeletion(checkNotNull(retryBase)) }
             val proposal = if (local.revision?.deleted == true && proposedDeletion != null) {
                 remote.firstOrNull { it.matchesDeletion(proposedDeletion) }
-                    ?: saved?.takeIf { parent != null && it.fingerprint() == proposedDeletion }
+                    // A peer may already have retired our deletion. Replay only the
+                    // exact tombstone, so its verified successor wins without a new tick.
+                    ?: saved?.takeIf { it.parts.isEmpty() && it.fingerprint() == proposedDeletion }
+                        ?.takeIf { deletion -> parent != null || remote.any { it.version.covers(deletion) } }
                         ?.let { DriveHike(DriveHike.FORMAT, local.id, it, null) }
             } else {
                 null
@@ -740,7 +744,7 @@ internal class RoomDriveReconciler @Inject constructor(
             } ?: throw DriveHikeBusy()
             // If two edits replaced the same note, retain both competing writes
             // when the new fork carries none of the attempt's other changes.
-            return if (base != null && previous.competingPlaces(base, candidate.version)) {
+            return if (base != null && previous.competingPlaces(base, candidate, attemptedPlaces)) {
                 candidate
             } else {
                 DriveHike.changed(candidate.id, candidate.hike, previous, fork())
@@ -834,17 +838,27 @@ internal class RoomDriveReconciler @Inject constructor(
             // Only a validated file or branch proves the attempt landed. If nothing
             // changed since then, let its successors (including deletions) resolve it
             // instead of publishing the same edit again from the older agreement.
-            return digest == state.substringAfter('-').substringBefore('|') || digest == attempted?.contentDigest()
+            // Returning to the agreement can itself be a new edit, such as removing
+            // the only place added in the interrupted upload.
+            return if (attempt != null) {
+                digest == attempted?.contentDigest()
+            } else {
+                digest == state.substringAfter('-').substringBefore('|')
+            }
         }
 
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
             (state != "deleted" || local.hike == null) &&
             (token == local.token || matchesContent(local.hike))
 
-        fun observe(version: DriveVersion) {
+        fun observe(record: DriveHike) {
+            val version = record.version.copy(branches = emptyList())
             when (version.fingerprint()) {
                 expected -> ancestor = version
-                attempt -> attempted = version
+                attempt -> {
+                    attempted = version
+                    attemptedPlaces = record.placeIdsByDigest()
+                }
             }
         }
     }
@@ -872,13 +886,19 @@ private fun DriveVersion.reconstruct(base: DriveVersion, content: String): Drive
     }
 }
 
-private fun DriveVersion.competingPlaces(base: DriveVersion, edit: DriveVersion): Boolean {
+// A fork would keep every attempted write alive. Only preserve alternatives when
+// all of those writes were places edited again under the same IDs. A removal,
+// including a removal mixed with edits to other places, must see the attempt.
+private fun DriveVersion.competingPlaces(
+    base: DriveVersion,
+    edit: DriveHike,
+    attemptedPlaces: Map<String, String>
+): Boolean {
     val previous = places.keys - base.places.keys
-    val current = edit.places.keys - base.places.keys
-    return previous.isNotEmpty() &&
-        current.isNotEmpty() &&
-        previous.none { it in current } &&
-        parts.none { (part, stamp) -> stamp != base.parts[part] && stamp.digest == edit.parts[part]?.digest }
+    val otherChanges = parts.any { (part, stamp) -> part != HikePart.PLACES && stamp != base.parts[part] }
+    if (otherChanges || previous.isEmpty() || previous.any { it in edit.version.places }) return false
+    val current = edit.placeIdsByDigest().filterKeys { it !in base.places }.values.toSet()
+    return previous.all { attemptedPlaces[it] in current }
 }
 
 private fun DriveHike.matchesDeletion(witness: String) = hike == null && version.fingerprint() == witness

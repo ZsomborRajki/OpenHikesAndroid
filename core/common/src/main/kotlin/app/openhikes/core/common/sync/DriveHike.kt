@@ -23,6 +23,10 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class DriveHike(val format: Int, val id: String, val version: DriveVersion, val hike: ArchivedHike?) {
+    // Place marks are keyed by content. Recovery needs the stable IDs to distinguish
+    // an edit to the same place from a deletion followed by an unrelated addition.
+    fun placeIdsByDigest(): Map<String, String> = hike?.places.orEmpty().associate { it.digest() to it.id }
+
     internal fun sources(): List<DriveHike> = when {
         hike == null -> emptyList()
         version.branches.isEmpty() -> listOf(this)
