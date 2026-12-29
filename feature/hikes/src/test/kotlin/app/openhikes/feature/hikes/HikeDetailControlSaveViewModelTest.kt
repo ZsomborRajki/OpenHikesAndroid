@@ -147,17 +147,68 @@ class HikeDetailControlSaveViewModelTest {
             repo.nextAutoFollowFailure = IOException("Disk full")
             detail.setFollow(!restored.followSwitchShows())
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
+            assertThat(expectMostRecentItem().failedControlSaves.keys).containsExactly(HikeControl.FOLLOW_TRAIL)
             oldReply.complete(Unit)
             advanceUntilIdle()
             assertThat(detail.uiState.value.followSwitchShows()).isTrue()
-            assertThat(detail.uiState.value.failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
+            assertThat(detail.uiState.value.failedControlSaves.keys).containsExactly(HikeControl.FOLLOW_TRAIL)
 
-            detail.onControlSaveAction(HikeControlSaveAction.RETRY)
+            detail.onControlSaveAction(detail.uiState.value.controlSaveAction(HikeControlSaveButton.RETRY))
             advanceUntilIdle()
             assertThat(library.attempts).containsExactly(1L to false, 2L to false, 2L to false).inOrder()
             assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
             assertThat(detail.uiState.value.followSwitchShows()).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun oldBannerCannotRetryTheRestoredHikesFailureOrNewPinsFailure() = runTest {
+        staleBannerAfterRestore(HikeControlSaveButton.RETRY)
+    }
+
+    @Test
+    fun oldBannerCannotDismissTheRestoredHikesFailureOrNewPinsFailure() = runTest {
+        staleBannerAfterRestore(HikeControlSaveButton.DISMISS)
+    }
+
+    private suspend fun TestScope.staleBannerAfterRestore(action: HikeControlSaveButton) {
+        val library = RestorableLibrary()
+        val walk = FakeTrailWalkController(autoFollowStore = library)
+        val detail = createViewModel(hikeRepository = library, trailWalkController = walk)
+        detail.uiState.test {
+            advanceUntilIdle()
+            repo.nextAutoFollowFailure = IOException("Disk full")
+            detail.setFollow(false)
+            advanceUntilIdle()
+            val old = expectMostRecentItem()
+            assertThat(old.failedControlSaves.keys).containsExactly(HikeControl.FOLLOW_TRAIL)
+            val oldClick = { detail.onControlSaveAction(old.controlSaveAction(action)) }
+
+            library.restore()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().hikeGeneration).isEqualTo(2L)
+            repo.nextAutoFollowFailure = IOException("Disk full")
+            settings.nextWriteFailure = IOException("Disk full")
+            detail.setFollow(false)
+            detail.onSetShowPlacePins(false)
+            advanceUntilIdle()
+            val current = expectMostRecentItem()
+            assertThat(current.failedControlSaves.keys)
+                .containsExactly(HikeControl.FOLLOW_TRAIL, HikeControl.PLACE_PINS)
+
+            oldClick()
+            advanceUntilIdle()
+            assertThat(library.attempts).containsExactly(1L to false, 2L to false).inOrder()
+            assertThat(settings.currentSettings.showsPlacePins).isTrue()
+            assertThat(detail.uiState.value.failedControlSaves).isEqualTo(current.failedControlSaves)
+
+            detail.onControlSaveAction(current.controlSaveAction(action))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
+            val dismissed = action == HikeControlSaveButton.DISMISS
+            assertThat(detail.uiState.value.followSwitchShows()).isEqualTo(dismissed)
+            assertThat(settings.currentSettings.showsPlacePins).isEqualTo(dismissed)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -174,15 +225,16 @@ class HikeDetailControlSaveViewModelTest {
             detail.setFollow(false)
             detail.onSetShowPlacePins(false)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().failedControlSaves)
+            val beforeRestore = expectMostRecentItem()
+            assertThat(beforeRestore.failedControlSaves.keys)
                 .containsExactly(HikeControl.FOLLOW_TRAIL, HikeControl.PLACE_PINS)
 
             library.restore()
             advanceUntilIdle()
             val restored = expectMostRecentItem()
             assertThat(restored.followSwitchShows()).isTrue()
-            assertThat(restored.failedControlSaves).containsExactly(HikeControl.PLACE_PINS)
-            detail.onControlSaveAction(HikeControlSaveAction.RETRY)
+            assertThat(restored.failedControlSaves.keys).containsExactly(HikeControl.PLACE_PINS)
+            detail.onControlSaveAction(beforeRestore.controlSaveAction(HikeControlSaveButton.RETRY))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
             assertThat(settings.currentSettings.showsPlacePins).isFalse()
@@ -286,9 +338,9 @@ class HikeDetailControlSaveViewModelTest {
             assertThat(failed.followSwitchShows()).isTrue()
             assertThat(walkController.autoFollowChanges).isEmpty()
             assertThat(failed.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
-            assertThat(failed.failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
+            assertThat(failed.failedControlSaves.keys).containsExactly(HikeControl.FOLLOW_TRAIL)
 
-            viewModel.onControlSaveAction(HikeControlSaveAction.RETRY)
+            viewModel.onControlSaveAction(failed.controlSaveAction(HikeControlSaveButton.RETRY))
             advanceUntilIdle()
 
             val retried = expectMostRecentItem()
@@ -312,10 +364,10 @@ class HikeDetailControlSaveViewModelTest {
 
             val failed = expectMostRecentItem()
             assertThat(failed.hike?.autoFollowEnabled).isTrue()
-            assertThat(failed.failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
+            assertThat(failed.failedControlSaves.keys).containsExactly(HikeControl.FOLLOW_TRAIL)
             assertThat(walkController.autoFollowChanges).isEmpty()
 
-            viewModel.onControlSaveAction(HikeControlSaveAction.DISMISS)
+            viewModel.onControlSaveAction(failed.controlSaveAction(HikeControlSaveButton.DISMISS))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
             cancelAndIgnoreRemainingEvents()
@@ -592,9 +644,9 @@ class HikeDetailControlSaveViewModelTest {
             val failed = expectMostRecentItem()
             assertThat(failed.showsPlacePins).isTrue()
             assertThat(settings.currentSettings.showsPlacePins).isTrue()
-            assertThat(failed.failedControlSaves).containsExactly(HikeControl.PLACE_PINS)
+            assertThat(failed.failedControlSaves.keys).containsExactly(HikeControl.PLACE_PINS)
 
-            viewModel.onControlSaveAction(HikeControlSaveAction.RETRY)
+            viewModel.onControlSaveAction(failed.controlSaveAction(HikeControlSaveButton.RETRY))
             advanceUntilIdle()
 
             val retried = expectMostRecentItem()

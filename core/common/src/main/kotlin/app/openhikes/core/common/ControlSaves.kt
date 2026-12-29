@@ -72,6 +72,11 @@ class ControlSaves<C : Any>(
     private val locks = controls.associateWith { Mutex() }
     private val state = MutableStateFlow(State<C>())
 
+    /** Request tokens are local to this instance. A new failure of the same switch gets a new token. */
+    val failedRequests: Flow<Map<C, Long>> = state.map { current ->
+        current.failures.mapValues { it.value.token }
+    }.distinctUntilChanged()
+
     /** The controls whose latest change failed to save. */
     val failedControls: Flow<Set<C>> = state.map { it.failures.keys.toSet() }.distinctUntilChanged()
 
@@ -125,9 +130,19 @@ class ControlSaves<C : Any>(
 
     /** A tap can supply its own writer to retain the rendered target through queueing and retries. */
     fun save(control: C, enabled: Boolean, write: suspend (Boolean) -> ControlSaveOutcome = writers.getValue(control)) {
+        enqueue(control, enabled, write, retryToken = null)
+    }
+
+    private fun enqueue(
+        control: C,
+        enabled: Boolean,
+        write: suspend (Boolean) -> ControlSaveOutcome,
+        retryToken: Long?
+    ) {
         require(control in locks) { "No writer for $control" }
         var token = 0L
         state.update { current ->
+            if (retryToken != null && current.failures[control]?.token != retryToken) return
             token = current.nextToken + 1
             current.copy(
                 nextToken = token,
@@ -137,7 +152,7 @@ class ControlSaves<C : Any>(
         }
         scope.launch {
             locks.getValue(control).withLock {
-                if (!isLatest(control, token)) return@withLock
+                if (state.value.requests[control]?.token != token) return@withLock
                 val outcome = try {
                     write(enabled)
                 } catch (cancelled: CancellationException) {
@@ -153,7 +168,20 @@ class ControlSaves<C : Any>(
     /** Saves again every change that failed, each with the value the hiker asked for. */
     fun retryFailed() {
         for ((control, failed) in state.value.failures) {
-            save(control, failed.enabled, failed.write)
+            enqueue(control, failed.enabled, failed.write, failed.token)
+        }
+    }
+
+    /** Act only on the failed request the hiker saw, even if a newer tap has already failed. */
+    fun retryFailure(control: C, token: Long) {
+        val failed = state.value.failures[control] ?: return
+        enqueue(control, failed.enabled, failed.write, token)
+    }
+
+    fun dismissFailure(control: C, token: Long) {
+        state.update { current ->
+            if (current.failures[control]?.token != token) return@update current
+            current.copy(failures = current.failures - control)
         }
     }
 
@@ -178,8 +206,6 @@ class ControlSaves<C : Any>(
     }
 
     private fun State<C>.shown(): Map<C, Boolean> = stored + requests.mapValues { it.value.enabled }
-
-    private fun isLatest(control: C, token: Long): Boolean = state.value.requests[control]?.token == token
 
     private fun finish(control: C, token: Long, enabled: Boolean, outcome: ControlSaveOutcome) {
         state.update { current ->

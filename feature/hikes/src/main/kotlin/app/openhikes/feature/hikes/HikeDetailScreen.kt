@@ -320,9 +320,9 @@ fun HikeDetailScreen(
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
         if (uiState.failedControlSaves.isNotEmpty()) {
             HikeControlSaveBanner(
-                failedControls = uiState.failedControlSaves,
-                onRetry = { onControlSaveAction(HikeControlSaveAction.RETRY) },
-                onDismiss = { onControlSaveAction(HikeControlSaveAction.DISMISS) }
+                failedControls = uiState.failedControlSaves.keys,
+                onRetry = { onControlSaveAction(uiState.controlSaveAction(HikeControlSaveButton.RETRY)) },
+                onDismiss = { onControlSaveAction(uiState.controlSaveAction(HikeControlSaveButton.DISMISS)) }
             )
         }
         if (hike == null && uiState.isLoaded) {

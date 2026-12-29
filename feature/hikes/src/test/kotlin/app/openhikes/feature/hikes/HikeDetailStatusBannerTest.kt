@@ -39,7 +39,7 @@ class HikeDetailStatusBannerTest {
         assertThat(readings.next()).containsExactly(SAVE_FAILED)
 
         // Another banner under it and a dialog over it: nothing about the error has changed.
-        uiState = uiState.copy(failedControlSaves = setOf(HikeControl.PLACE_PINS))
+        uiState = uiState.copy(failedControlSaves = mapOf(HikeControl.PLACE_PINS to 3L))
         uiState = uiState.copy(titleDraft = "Sunny Loop", showDeleteDialog = true)
         assertThat(readings.next()).doesNotContain(SAVE_FAILED)
 
@@ -48,7 +48,7 @@ class HikeDetailStatusBannerTest {
         // Still the same node, so TalkBack's focus stays on it.
         assertThat(composeRule.onNodeWithText(SAVE_FAILED).fetchSemanticsNode().id).isEqualTo(message)
 
-        uiState = uiState.copy(actionError = null, failedControlSaves = emptySet())
+        uiState = uiState.copy(actionError = null, failedControlSaves = emptyMap())
         assertThat(readings.next()).isEmpty()
         composeRule.onNodeWithText(SAVE_FAILED).assertDoesNotExist()
     }

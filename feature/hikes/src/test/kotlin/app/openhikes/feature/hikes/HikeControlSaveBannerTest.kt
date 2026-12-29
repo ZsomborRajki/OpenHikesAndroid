@@ -32,10 +32,14 @@ class HikeControlSaveBannerTest {
     @Test
     fun namesTheSwitchThatFailedOffersTryAgainAndIsReadOnceByTalkBack() {
         val uiState = mutableStateOf(
-            HikeDetailUiState(hikeId = HikeId("h1"), failedControlSaves = setOf(HikeControl.FOLLOW_TRAIL))
+            HikeDetailUiState(
+                hikeId = HikeId("h1"),
+                hikeGeneration = 7L,
+                failedControlSaves = mapOf(HikeControl.FOLLOW_TRAIL to 2L)
+            )
         )
-        var retries = 0
-        setScreen(uiState) { action -> if (action == HikeControlSaveAction.RETRY) retries += 1 }
+        val actions = mutableListOf<HikeControlSaveAction>()
+        setScreen(uiState) { actions += it }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR)
             .assertIsDisplayed()
@@ -53,16 +57,23 @@ class HikeControlSaveBannerTest {
                 hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_RETRY).performClick()
-        assertThat(retries).isEqualTo(1)
+        assertThat(actions).containsExactly(
+            HikeControlSaveAction(HikeControlSaveButton.RETRY, mapOf(HikeControl.FOLLOW_TRAIL to 2L), 7L)
+        )
 
         uiState.value = uiState.value.copy(
-            failedControlSaves = setOf(HikeControl.FOLLOW_TRAIL, HikeControl.PLACE_PINS)
+            hikeGeneration = 8L,
+            failedControlSaves = mapOf(HikeControl.FOLLOW_TRAIL to 4L, HikeControl.PLACE_PINS to 3L)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR).assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.Text,
                 listOf(AnnotatedString("Couldn’t save your changes. Please try again."))
             )
+        )
+        composeRule.onAllNodesWithText("Dismiss")[0].performClick()
+        assertThat(actions.last()).isEqualTo(
+            HikeControlSaveAction(HikeControlSaveButton.DISMISS, uiState.value.failedControlSaves, 8L)
         )
     }
 
@@ -72,12 +83,12 @@ class HikeControlSaveBannerTest {
             HikeDetailUiState(
                 hikeId = HikeId("h1"),
                 actionError = HikeDetailError.RENAME_FAILED,
-                failedControlSaves = setOf(HikeControl.PLACE_PINS)
+                failedControlSaves = mapOf(HikeControl.PLACE_PINS to 3L)
             )
         )
         setScreen(uiState) { action ->
-            if (action == HikeControlSaveAction.DISMISS) {
-                uiState.value = uiState.value.copy(failedControlSaves = emptySet())
+            if (action.button == HikeControlSaveButton.DISMISS) {
+                uiState.value = uiState.value.copy(failedControlSaves = emptyMap())
             }
         }
 

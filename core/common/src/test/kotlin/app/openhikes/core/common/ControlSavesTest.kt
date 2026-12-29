@@ -28,6 +28,31 @@ class ControlSavesTest {
     private val write = CompletableDeferred<ControlSaveOutcome>()
 
     @Test
+    fun retryAndDismissIgnoreANewerFailureOfTheSameSwitch() = runTest {
+        val saves = ControlSaves(this, controls = setOf(Control.PINS))
+        var attempts = 0
+        saves.save(Control.PINS, false) {
+            attempts++
+            ControlSaveOutcome.FAILED
+        }
+        runCurrent()
+        val first = saves.failedRequests.first().getValue(Control.PINS)
+        saves.retryFailure(Control.PINS, first)
+        runCurrent()
+        val second = saves.failedRequests.first().getValue(Control.PINS)
+        assertThat(second).isNotEqualTo(first)
+
+        saves.retryFailure(Control.PINS, first)
+        runCurrent()
+        saves.dismissFailure(Control.PINS, first)
+        assertThat(attempts).isEqualTo(2)
+        assertThat(saves.failedRequests.first()).containsExactly(Control.PINS, second)
+
+        saves.dismissFailure(Control.PINS, second)
+        assertThat(saves.failedRequests.first()).isEmpty()
+    }
+
+    @Test
     fun aRetryUsesTheWriterCapturedByTheOriginalTap() = runTest {
         val targets = mutableListOf<Int>()
         val saves = ControlSaves(this, controls = setOf(Control.FOLLOW))

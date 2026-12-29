@@ -279,13 +279,13 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private data class FollowUi(
         val generation: Long?,
-        val failed: Set<HikeControl>,
+        val failed: Map<HikeControl, Long>,
         val shown: Map<HikeControl, Boolean>
     )
 
     private val followControl = MutableStateFlow(FollowControl(hikeRepository.hikeGeneration(hikeId)))
     private val followUi = followControl.flatMapLatest { control ->
-        combine(control.saves.failedControls, control.saves.shownValues) { failed, shown ->
+        combine(control.saves.failedRequests, control.saves.shownValues) { failed, shown ->
             FollowUi(control.generation, failed, shown)
         }
     }
@@ -394,7 +394,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val editUiStateFlow = combine(
         isRenamingState,
         showDeleteDialogState,
-        combine(actionErrorState, pinSaves.failedControls, pinSaves.shownValues, ::Triple),
+        combine(actionErrorState, pinSaves.failedRequests, pinSaves.shownValues, ::Triple),
         combine(
             combine(exportSuccessState, archivePhotosPromptState, pendingOversizedGpx, ::Triple),
             shareState,
@@ -1208,10 +1208,19 @@ class HikeDetailViewModel @AssistedInject constructor(
      * hides the banner alone, as each switch already shows what is stored.
      */
     fun onControlSaveAction(action: HikeControlSaveAction) {
-        for (saves in listOf(pinSaves, followControl.value.saves)) {
-            when (action) {
-                HikeControlSaveAction.RETRY -> saves.retryFailed()
-                HikeControlSaveAction.DISMISS -> saves.dismissFailures()
+        for ((control, token) in action.failedRequests) {
+            val saves = when (control) {
+                HikeControl.PLACE_PINS -> pinSaves
+                HikeControl.FOLLOW_TRAIL -> {
+                    val follow = followControl.value
+                    val generation = action.generation
+                    if (generation != follow.generation || generation != hikeRepository.hikeGeneration(hikeId)) continue
+                    follow.saves
+                }
+            }
+            when (action.button) {
+                HikeControlSaveButton.RETRY -> saves.retryFailure(control, token)
+                HikeControlSaveButton.DISMISS -> saves.dismissFailure(control, token)
             }
         }
     }
@@ -1618,7 +1627,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
         val failureCount: Int,
-        val failedControlSaves: Set<HikeControl>,
+        val failedControlSaves: Map<HikeControl, Long>,
         val shownControlValues: Map<HikeControl, Boolean>,
         val archivePhotosPrompt: HikeArchivePhotosPrompt?,
         val gpxLimitPrompt: HikeGpxLimitPrompt?,

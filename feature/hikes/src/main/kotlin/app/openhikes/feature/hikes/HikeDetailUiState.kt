@@ -100,8 +100,8 @@ data class HikeDetailUiState(
     val actionError: HikeDetailError? = null,
     /** How many times something the hiker asked for here has failed: tells the same error twice apart. */
     val failureCount: Int = 0,
-    /** Switches whose latest change failed to save: each is back on what is stored. */
-    val failedControlSaves: Set<HikeControl> = emptySet(),
+    /** The failed request token for each switch that returned to its stored value. */
+    val failedControlSaves: Map<HikeControl, Long> = emptyMap(),
     /**
      * What each switch shows, from one source: the value the hiker asked for while it is being saved,
      * until the save fails or the store catches up, else the value stored. The walk and the map follow
@@ -132,6 +132,9 @@ data class HikeDetailUiState(
     /** The appearance of the map drawn, which decides how the Route Style row shows the line. */
     val mapChrome: MapChrome = MapChrome.LIGHT
 ) {
+    fun controlSaveAction(button: HikeControlSaveButton): HikeControlSaveAction =
+        HikeControlSaveAction(button, failedControlSaves, hikeGeneration)
+
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
 
