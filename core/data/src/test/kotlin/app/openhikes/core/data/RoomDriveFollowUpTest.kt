@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveHike
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.test.TestScope
@@ -21,6 +22,53 @@ internal class RoomDriveFollowUpTest : RoomDriveRestoreFixture() {
     @Test
     fun aRenameCanMergeDirectlyWithTheSuccessorThatRemovedThePlace() = runTest {
         verifyRename(restore = true, stale = false)
+    }
+
+    @Test
+    fun aRenameThatFailedOverTheOldDeletionCanRetryAgainstTheRestoresSuccessor() = runTest {
+        verifyFailedFollowUp(stale = true)
+    }
+
+    @Test
+    fun aWalkThatFailedOverTheRestoresSuccessorCanRetryAgainstThatSameSuccessor() = runTest {
+        verifyFailedFollowUp(stale = false)
+    }
+
+    private suspend fun TestScope.verifyFailedFollowUp(stale: Boolean) {
+        val (first, second, parent) = interrupted()
+        second.sync()
+        second.places.deleteById("hill", "spring")
+        second.sync()
+        val successor = files.records.toMap()
+        if (stale) {
+            first.hikes.updateCustomName("hill", "Morning")
+            files.records.clear()
+            files.records.putAll(parent)
+        } else {
+            first.walks.insert(walk("second"))
+        }
+        val expected = checkNotNull(first.read()).copy(places = emptyList())
+        var attempts = 0
+        files.beforeCreate = {
+            attempts++
+            throw IOException("Offline")
+        }
+        repeat(2) { first.expectRetry() }
+        files.beforeCreate = {}
+        assertThat(attempts).isEqualTo(2)
+        files.records.clear()
+        files.records.putAll(parent)
+        val unrelated = DriveHike.changed("hill", trail, remote().version, "other")
+        val deletion = DriveHike.changed("hill", null, unrelated.version, "other")
+        files.records[DriveFile("newer", "hill")] = codec.encode(deletion)
+        repeat(2) { first.expectRetry() }
+        files.records.clear()
+        files.records.putAll(successor)
+        repeat(2) { first.sync() }
+        second.sync()
+        assertThat(remote().hike).isEqualTo(expected)
+        assertThat(first.read()).isEqualTo(expected)
+        assertThat(second.read()).isEqualTo(expected)
     }
 
     @Test

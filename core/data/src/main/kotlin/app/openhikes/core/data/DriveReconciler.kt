@@ -585,7 +585,8 @@ internal class RoomDriveReconciler @Inject constructor(
                     // The upload may land without a reply, or fail before sending
                     // and leave only the witnessed deletion. Retain both proofs.
                     val witness = restoring?.let { ".$it!${version.contentDigest()}" }.orEmpty()
-                    "$token:${connection.fingerprint(token)}:pending:${version.fingerprint()}$witness"
+                    val origin = agreed?.restoreOrigin?.let { "#$it" }.orEmpty()
+                    "$token:${connection.fingerprint(token)}:pending:${version.fingerprint()}$witness$origin"
                 }
             }
         }
@@ -639,7 +640,10 @@ internal class RoomDriveReconciler @Inject constructor(
         private val expected = fields.last().substringBefore('.')
         private val extra = fields.last().substringBefore('!').substringAfter('.', "").ifEmpty { null }
         private val attemptContent = fields.last().substringAfter('!', "").substringBefore('#').ifEmpty { null }
-        private val attemptClock = fields.last().substringAfter('#', "").ifEmpty { null }
+        private val proof = fields.last().substringAfter('#', "").ifEmpty { null }
+        private val attemptClock = proof.takeUnless { state == "pending" }
+        var restoreOrigin = proof.takeIf { state == "pending" }
+            private set
         val deletionFingerprint = expected.takeIf { deleted }
         val retryBase = extra.takeIf { state == "pending" }
         val firstAttempt = expected.takeIf { state == "pending" && retryBase == null && proposedDeletion == null }
@@ -697,13 +701,26 @@ internal class RoomDriveReconciler @Inject constructor(
             val checkpoint = saved?.takeIf { it.fingerprint() == expected }
             return when {
                 local.hike == null && local.revision?.deleted != true -> null
-                checkpoint != null && (parent != null || remote.any { it.version.covers(checkpoint) }) ->
-                    DriveHike.changed(local.id, local.hike, checkpoint, fork())
+                checkpoint != null && (parent != null || verifiedRestore(checkpoint, remote)) -> {
+                    val edit = DriveHike.changed(local.id, local.hike, checkpoint, fork())
+                    // Staging this edit replaces the provisional checkpoint. A peer can
+                    // have seen the original restore even if this new upload never lands.
+                    if (edit.version != checkpoint && restoreOrigin == null) {
+                        restoreOrigin = "$expected|${checkpoint.encodedClock(expected)}"
+                    }
+                    edit
+                }
                 parent != null && local.hike != null ->
                     DriveHike.changed(local.id, local.hike, parent.version, fork())
                         .takeIf { it.version.fingerprint() == expected }
                 else -> null
             } ?: throw DriveHikeBusy()
+        }
+
+        private fun verifiedRestore(checkpoint: DriveVersion, remote: Collection<DriveHike>): Boolean {
+            val origin = restoreOrigin
+            return remote.any { it.version.covers(checkpoint) } ||
+                (origin != null && remote.coversOrigin(origin))
         }
 
         // A parent-only listing can hide an accepted write and a peer's subsequent
@@ -809,13 +826,7 @@ internal class RoomDriveReconciler @Inject constructor(
             // A digest-only receipt from an older build needs the exact file or a
             // validated branch. A newer receipt can also prove a strict successor.
             val encoded = state.substringAfter('|', "")
-            if (encoded.isEmpty()) throw DriveHikeBusy()
-            val clock = encoded.split(',').associate {
-                val tick = it.substringAfter('=').toLong()
-                require(tick > 0)
-                it.substringBefore('=') to tick
-            }
-            if (remote.none { it.version.receiptClock(fields[1]).succeeds(clock) }) throw DriveHikeBusy()
+            if (encoded.isEmpty() || !remote.succeedsClock(fields[1], encoded)) throw DriveHikeBusy()
         }
 
         fun matchesContent(hike: ArchivedHike?): Boolean {
@@ -889,9 +900,25 @@ private fun ArchivedHike.includes(local: ArchivedHike): Boolean {
 // Keep the bounded vector comparable without copying writer identifiers to portable storage.
 private fun DriveVersion.receiptClock(owner: String) = clock.mapKeys { (writer, _) -> "$owner:$writer".digest() }
 
-private fun DriveVersion.liveState(owner: String): String {
-    val counters = receiptClock(owner).entries.joinToString(",") { (writer, tick) -> "$writer=$tick" }
-    return "live2-${contentDigest()}|$counters"
+private fun DriveVersion.encodedClock(owner: String) =
+    receiptClock(owner).entries.joinToString(",") { (writer, tick) -> "$writer=$tick" }
+
+private fun DriveVersion.liveState(owner: String) = "live2-${contentDigest()}|${encodedClock(owner)}"
+
+private fun Collection<DriveHike>.succeedsClock(owner: String, encoded: String): Boolean {
+    val clock = encoded.split(',').associate {
+        val tick = it.substringAfter('=').toLong()
+        require(tick > 0)
+        it.substringBefore('=') to tick
+    }
+    return any { it.version.receiptClock(owner).succeeds(clock) }
+}
+
+// The original restore fingerprint scopes its hashed counters across edits,
+// each of which can change the token and therefore the account fingerprint.
+private fun Collection<DriveHike>.coversOrigin(origin: String): Boolean {
+    val digest = origin.substringBefore('|')
+    return any { it.version.fingerprint() == digest } || succeedsClock(digest, origin.substringAfter('|'))
 }
 
 // An already tracked hike needs a fresh writer. Scope the random revision to this

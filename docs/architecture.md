@@ -318,8 +318,12 @@ in Settings → Backup.
     this account saw, including on upgrade. If the checkpoint still matches
     the attempted version, a validated successor covering that version can
     also settle the restore. A further edit or deletion builds on the attempted
-    version. Without that proof the old deletion alone cannot settle a new
-    local deletion or authorize a changed copy.
+    version. Before replacing that checkpoint with a follow-up edit, sync
+    keeps the original restore’s fingerprint and counters in the pending
+    receipt, hashing the writer IDs. A peer can then prove it saw the original
+    restore even if the follow-up upload never reached Drive. Without proof,
+    the old deletion alone cannot settle a new local deletion or authorize
+    a changed copy.
     Sync also recognizes a checkpoint left by an earlier recovery when the
     portable history is missing. A deletion checkpoint or an earlier deletion
     receipt for that account blocks publication when Drive lists no files,
