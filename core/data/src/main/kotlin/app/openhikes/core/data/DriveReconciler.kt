@@ -232,10 +232,10 @@ internal class RoomDriveReconciler @Inject constructor(
             val agreed = history.agreed
             val ancestor = agreed?.baseFor(this, remote)
             val unchanged = agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this)
-            val restored = history.restoredDeletion(remote, unchanged)
 
             // Even a matched ancestor can precede a write whose upload response was lost.
             fun fork() = "${connection.replica}.${UUID.randomUUID()}"
+            val restored = history.restore(this, remote, unchanged, ::fork)
             return when {
                 unchanged -> null
                 ancestor != null -> agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()), remote)
@@ -245,7 +245,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     if (revision?.deleted == true && history.pendingDeletion(remote)) throw DriveHikeBusy()
                     null
                 }
-                restored != null -> record(restored, null, fork())
+                restored != null -> restored
                 history.needsVerifiedPull(staleCheckpoint, remote) -> {
                     // A backup is not a concurrent writer. An old place, note or walk might
                     // have been removed deliberately. Pull only if no local value is lost.
@@ -435,7 +435,9 @@ internal class RoomDriveReconciler @Inject constructor(
             } else {
                 null
             }
-            if (deletion != null && entry.remote.none { it.id == saved.fileId }) throw DriveHikeBusy()
+            // Deduplication may have kept another immutable copy. Require confirmation
+            // here and check the exact surviving version in restore.
+            if (deletion != null && saved.fileId.isBlank()) throw DriveHikeBusy()
             return deletion?.fingerprint()
         }
 
@@ -479,10 +481,30 @@ internal class RoomDriveReconciler @Inject constructor(
             return fingerprint() == witness || DriveVersion(retiredClock, emptyMap()).fingerprint() == witness
         }
 
-        fun restoredDeletion(remote: Collection<DriveHike>, unchanged: Boolean): DriveVersion? {
+        // A retained row can be edited concurrently with a live writer. Fork only
+        // from the deletion we actually saw, never from that writer or a later deletion.
+        private fun retainedBase(remote: Collection<DriveHike>, live: DriveVersion): DriveVersion {
+            val witness = checkNotNull(agreed?.deletionFingerprint)
+            val deletions = remote.filter { it.hike == null }
+            val saved = savedDeletion(remote)
+            val base = when {
+                deletions.isNotEmpty() -> deletions.singleOrNull()?.version
+                saved != null && saved.fingerprint() == witness && live.covers(saved) -> saved
+                else -> DriveVersion(live.clock.filterKeys { it in live.retired }, emptyMap())
+            }
+            return base?.takeIf { it.fingerprint() == witness } ?: throw DriveHikeBusy()
+        }
+
+        fun restore(
+            local: LocalDriveHike,
+            remote: Collection<DriveHike>,
+            unchanged: Boolean,
+            fork: () -> String
+        ): DriveHike? {
             // Only a deliberate restore can advance the exact, sole surviving head.
             // A validated attempt can instead supply a live ancestor for a retry.
             val deletion = remote.singleOrNull()
+            val live = remote.singleOrNull { it.hike != null }
             return when {
                 agreed?.observedRestore == true -> null
                 restoreBase == null || (unchanged && agreed?.retained == true) -> {
@@ -490,7 +512,11 @@ internal class RoomDriveReconciler @Inject constructor(
                     null
                 }
                 deletion != null && deletion.hike == null && deletion.version.fingerprint() == restoreBase ->
-                    deletion.version
+                    DriveHike.changed(local.id, local.hike, deletion.version, fork())
+                agreed?.retained == true && live != null -> {
+                    val base = retainedBase(remote, live.version)
+                    agreed.concurrentEdit(DriveHike.changed(local.id, local.hike, base, fork()), live)
+                }
                 else -> throw DriveHikeBusy()
             }
         }
@@ -503,7 +529,7 @@ internal class RoomDriveReconciler @Inject constructor(
                 // live content as the base even if the next edit never reaches Drive.
                 live != null -> Receipt(live, connection).withAttempt(version) ?: live
                 // A failed tombstone upload must not displace the live write it retired.
-                agreed != null && restoring == null -> agreed.withAttempt(version)
+                agreed != null && (restoring == null || agreed.retained) -> agreed.withAttempt(version)
                 // A local checkpoint can outlive an evicted portable receipt.
                 version.parts.isEmpty() -> "$token:${connection.fingerprint(token)}:pending:~${version.fingerprint()}"
                 else -> {
@@ -590,7 +616,7 @@ internal class RoomDriveReconciler @Inject constructor(
         // deletion also saw the local write, even if Drive never answered its upload.
         fun baseFor(local: LocalDriveHike, remote: Collection<DriveHike>): DriveVersion? = when {
             // The old deletion may be listed beside a later one. Only the exact
-            // witness in restoredDeletion may authorize a restore.
+            // witness in restore may authorize a restore.
             deleted && local.hike != null -> null
             attempt == null || local.revision?.deleted != true -> ancestor
             attempted != null -> attempted
@@ -612,6 +638,46 @@ internal class RoomDriveReconciler @Inject constructor(
             if (!walksDiffer(base, candidate)) return candidate
             checkNotNull(candidate?.hike).requireSameHead(remote)
             return null
+        }
+
+        // A deletion has no field stamps. Giving every retained field the new
+        // tick could undo a concurrent rename. Identify the old values by checking
+        // only precomputed part digests against the retained receipt. If neither
+        // side still has an old value, leave both edits untouched for retry.
+        fun concurrentEdit(edit: DriveHike, remote: DriveHike): DriveHike {
+            val local = edit.version.parts
+            val other = remote.version.parts
+            val differing = local.keys.filter { local.getValue(it).digest != other.getValue(it).digest }
+            require(HikePart.PLACES !in differing && HikePart.TRAIL !in differing)
+            // At most sixteen combinations of four fields, no route or walk scans.
+            val bases = differing.fold(listOf(local)) { options, part ->
+                options + options.map { it + (part to other.getValue(part)) }
+            }
+            val base = bases.singleOrNull {
+                edit.version.copy(parts = it).contentDigest() == state.substringAfter('-')
+            } ?: throw DriveHikeBusy()
+            if (HikePart.WALKS in differing) {
+                val before = checkNotNull(edit.hike).walks
+                val after = checkNotNull(remote.hike).walks
+                // The normal walk union is safe for additions, never removals.
+                if (base[HikePart.WALKS] == local[HikePart.WALKS]) {
+                    require(after.toHashSet().containsAll(before))
+                } else {
+                    require(before.toHashSet().containsAll(after))
+                }
+            }
+            // The retained receipt proves the value but not its old order. Give
+            // unchanged fields the lowest priority, letting live edits win.
+            val parts = local.mapValues { (part, stamp) ->
+                if (stamp != base.getValue(part)) {
+                    require(part == HikePart.WALKS || stamp.order > other.getValue(part).order)
+                    stamp
+                } else {
+                    require(part !in differing || other.getValue(part).order > 1L)
+                    stamp.copy(order = 1L)
+                }
+            }
+            return edit.copy(version = edit.version.copy(parts = parts))
         }
 
         fun matchesContent(hike: ArchivedHike?): Boolean {

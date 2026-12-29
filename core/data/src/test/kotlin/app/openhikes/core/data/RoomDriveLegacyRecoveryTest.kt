@@ -18,6 +18,24 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveLegacyRecoveryTest : RoomDriveRestoreFixture() {
     @Test
+    fun ordinaryRestoreBeforeBackfillAcceptsAnIdenticalDeletionUnderADifferentFileId() = runTest {
+        val upgraded = legacyWitness()
+        val (file, record) = files.records.entries.single()
+        files.records.clear()
+        files.records[file.copy(id = "duplicate")] = record
+        restoreAndSync(upgraded)
+    }
+
+    @Test
+    fun anUnconfirmedLegacyCheckpointCannotAuthorizeAnOrdinaryImport() = runTest {
+        val upgraded = legacyWitness()
+        val checkpoints = upgraded.db.local.driveCheckpointDao()
+        checkpoints.save(checkpoints.forAccount(files.account.id).single().copy(fileId = ""))
+        assertThat(importBackup(upgraded).restoredHikeCount).isEqualTo(1)
+        verifyRecoveryDefers(upgraded)
+    }
+
+    @Test
     fun anOrdinaryImportCanPublishToAnEmptyAccount() = runTest {
         val fresh = phone()
         assertThat(importBackup(fresh).restoredHikeCount).isEqualTo(1)
