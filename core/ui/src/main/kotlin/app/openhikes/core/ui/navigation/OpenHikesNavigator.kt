@@ -93,7 +93,7 @@ class OpenHikesNavigator(
     val returnedTo: NavKey?
         get() = currentRoute.takeIf { returnDepth == backStack.size }
 
-    /** A selection made before the detail has a ViewModel must also end before the next frame. */
+    /** A change of trail during an arrival must reach the controller before the next frame. */
     var onStackChanged: (() -> Unit)? = null
 
     /**

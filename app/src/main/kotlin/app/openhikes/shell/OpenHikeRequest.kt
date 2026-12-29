@@ -62,9 +62,9 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
 
     private fun select(shell: ShellNavControllers, request: OpenHikeRequest) {
         var route = HikeDetailRoute(request.hikeId)
-        if (!reserve(shell, route, fromNotification = true)) return
-        // Even a Back followed by a second navigation can precede the next frame. Only reserve
-        // new details during this arrival. Later visits use the ordinary stack reconciliation.
+        selectTrail(shell, route, fromNotification = true)
+        // Back can beat both the next frame and the service reply even if the detail already
+        // published its trail. Follow changes synchronously for this arrival alone.
         shell.navigator.onStackChanged = object : () -> Unit {
             override fun invoke() {
                 if (shell.navigator.onStackChanged !== this) return
@@ -78,23 +78,22 @@ internal class OpenHikeRequests(private val walks: TrailWalkController, private 
                     claims.syncBackStack(shell.backStack.toList())
                 } else if (next != route) {
                     route = next
-                    reserve(shell, next, fromNotification = false)
+                    selectTrail(shell, next, fromNotification = false)
                 }
             }
         }
     }
 
-    private fun reserve(shell: ShellNavControllers, route: HikeDetailRoute, fromNotification: Boolean): Boolean {
+    private fun selectTrail(shell: ShellNavControllers, route: HikeDetailRoute, fromNotification: Boolean) {
         val hikeId = route.hikeId
         val loading = TrailFollowClaim(
             publishIfPresent = {
                 walks.selectForegroundHike(hikeId)
                 true
             },
-            release = { walks.detachForegroundHike(hikeId) },
-            isReservation = true
+            release = { walks.detachForegroundHike(hikeId) }
         )
-        return claims.openTrail(
+        claims.openTrail(
             shell.backStack.toList(),
             MapClaim(route, shell.backStack.lastIndexOf(route), selectedHikeId = hikeId, trailFollow = loading),
             fromNotification = fromNotification

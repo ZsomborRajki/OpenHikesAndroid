@@ -270,7 +270,11 @@ class ReturnToOpenScreenJourneyTest {
     fun nearTrailClosesMapModesBeforeTheTopDetailHasClaimedTheMap() =
         openDuringRefresh(Detail.UNDER_MAP_MODES, duringStart = false)
 
-    private enum class Detail { NEW, COVERED, TOP, UNDER_MAP_MODES }
+    @Test
+    fun backFromThePublishedNearTrailDetailBeforeTheServiceRepliesCancelsTheArrival() =
+        openDuringRefresh(Detail.PUBLISHED, duringStart = true)
+
+    private enum class Detail { NEW, COVERED, TOP, UNDER_MAP_MODES, PUBLISHED }
 
     private fun openDuringRefresh(detail: Detail, duringStart: Boolean) {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
@@ -309,6 +313,11 @@ class ReturnToOpenScreenJourneyTest {
             shell.navigator.navigate(HikeDetailRoute(ridge))
             val old = register(previous)
             composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
+            if (detail == Detail.PUBLISHED) {
+                shell.navigator.navigate(HikeDetailRoute(meadow))
+                register(arriving)
+                composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == meadow }
+            }
             if (detail == Detail.TOP || detail == Detail.UNDER_MAP_MODES) {
                 shell.navigator.navigate(HikeDetailRoute(meadow))
                 if (detail == Detail.UNDER_MAP_MODES) {
@@ -323,6 +332,10 @@ class ReturnToOpenScreenJourneyTest {
                 requests.onStart()
                 requests.onResume()
                 checkNotNull(requests.pending).land(shell) {}
+                if (detail == Detail.PUBLISHED) {
+                    check(shell.navigator.pop())
+                    return
+                }
                 claims.refreshTrail(old)
                 claims.syncBackStack(shell.backStack.toList())
                 claims.refreshTrail(old)
@@ -332,6 +345,12 @@ class ReturnToOpenScreenJourneyTest {
                 if (duringStart) service.onEnsureStarted = { tap() }
                 val result = runBlocking { walks.confirmArrival(arriving) }
                 if (!duringStart) tap()
+                if (detail == Detail.PUBLISHED) {
+                    assertThat(result).isEqualTo(TrailArrivalStart.NOT_STARTED)
+                    assertThat(walks.sessionState.value.isConfirmingArrival).isFalse()
+                    composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == ridge }
+                    return@use
+                }
                 assertThat(result).isEqualTo(TrailArrivalStart.CONFIRMING)
                 composeRule.waitUntilMainLooperShows { walks.openedTrail.value?.hike?.id == meadow }
                 assertThat(walks.sessionState.value.isConfirmingArrival).isTrue()

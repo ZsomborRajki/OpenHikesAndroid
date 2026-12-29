@@ -87,12 +87,21 @@ class OpenHikeRequestsTest {
     }
 
     @Test
-    fun closingAnOverlayDoesNotReselectTheTrailThatAlreadyPublished() = tapPublishedTrail(present = true)
+    fun returningFromThePublishedTrailRestoresRidgeWithoutReselectingTheArrival() {
+        tapPublishedTrail(present = true)
+        shell.navigator.returnTo(HikeDetailRoute(b))
+        assertThat(events).containsExactly("foreground", "attach b").inOrder()
+    }
 
     @Test
-    fun closingAnOverlayDoesNotReselectTheTrailThatAlreadyReportedAMissingRow() = tapPublishedTrail(present = false)
+    fun removingTheMissingTrailRestoresRidgeWithoutReselectingTheArrival() {
+        tapPublishedTrail(present = false)
+        shell.navigator.removeRoutesForHike(a)
+        assertThat(events).containsExactly("foreground", "attach b").inOrder()
+    }
 
     private fun tapPublishedTrail(present: Boolean) {
+        registerRidge()
         shell.navigator.navigate(HikeDetailRoute(a))
         val published = TrailFollowClaim(
             publishIfPresent = {
@@ -108,7 +117,7 @@ class OpenHikeRequestsTest {
         tap()
         assertThat(shell.navigator.currentRoute).isEqualTo(HikeDetailRoute(a))
         assertThat(events).containsExactly("foreground")
-        assertThat(shell.navigator.onStackChanged).isNull()
+        assertThat(claims.activeClaim.value?.trailFollow).isSameInstanceAs(published)
     }
 
     @Test
