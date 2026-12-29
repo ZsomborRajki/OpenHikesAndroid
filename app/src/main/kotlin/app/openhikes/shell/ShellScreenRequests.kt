@@ -24,6 +24,8 @@ internal fun OpenScreensOnRequest(
     }
     LaunchedEffect(requests.openWarningRequest) {
         val request = requests.openWarningRequest ?: return@LaunchedEffect
+        // The composition may still hold the previous request when the activity restarts.
+        if (!request.isCurrent()) return@LaunchedEffect
         currentOnOpenForecast(request.warning)
         request.onShown()
     }

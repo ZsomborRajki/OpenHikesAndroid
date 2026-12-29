@@ -237,6 +237,12 @@ class MainActivity : ComponentActivity() {
         recordingTiles.saveTo(outState, openRecordingRequest)
     }
 
+    override fun onRestart() {
+        super.onRestart()
+        // This instance kept its composition while stopped. Recheck before collection resumes.
+        weatherWarningRelay.recheckPending()
+    }
+
     override fun onStart() {
         super.onStart()
         locationsKeptOnPhone.onAppForegrounded()

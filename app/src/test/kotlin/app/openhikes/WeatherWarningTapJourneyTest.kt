@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
@@ -146,14 +147,7 @@ class WeatherWarningTapJourneyTest {
         ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
             startRecordingAndNameAPlace()
             composeRule.mainClock.autoAdvance = false
-            val warning = OpenedWeatherWarning(
-                alert = WeatherTestFixtures.severeAlert(
-                    "vienna",
-                    endsAtEpochMillis = clock.nowEpochMillis() + HOUR_MILLIS
-                ),
-                origin = WeatherAlertOrigin(WeatherTestFixtures.VIENNA_COORDINATE, clock.nowEpochMillis())
-            )
-            tapNotificationOf(warning)
+            tapNotificationOf(viennaWarning())
             composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value?.request != null }
 
             clock.advanceBy(Duration.ofHours(2))
@@ -189,6 +183,59 @@ class WeatherWarningTapJourneyTest {
             assertThat(mapFocusGate.holds(waiting, underWay = MapActivity.Recording)).isFalse()
         }
     }
+
+    @Test
+    fun aPendingWarningThatEndsWhileStoppedLeavesTheFormOpen() = returnToForm(tapWhileStopped = false)
+
+    @Test
+    fun aWarningTappedWhileStoppedAndSinceEndedLeavesTheFormOpen() = returnToForm(tapWhileStopped = true)
+
+    private fun returnToForm(tapWhileStopped: Boolean) {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            startRecordingAndNameAPlace()
+            composeRule.mainClock.autoAdvance = false
+            if (tapWhileStopped) scenario.moveToState(Lifecycle.State.CREATED)
+            tapNotificationOf(viennaWarning())
+            composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value?.request != null }
+            if (!tapWhileStopped) scenario.moveToState(Lifecycle.State.CREATED)
+
+            clock.advanceBy(Duration.ofHours(2))
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            composeRule.mainClock.autoAdvance = true
+            waitUntilTapIsAnswered()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN).assertDoesNotExist()
+            assertTheFormAndTheRecordingAreUntouched()
+        }
+    }
+
+    @Test
+    fun aStandingWarningTappedWhileStoppedOpensOnceOnReturn() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            startRecordingAndNameAPlace()
+            scenario.moveToState(Lifecycle.State.CREATED)
+            tapNotificationOf(viennaWarning())
+            composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value?.request != null }
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitForScreen(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)
+            Espresso.pressBack()
+            waitForScreen(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME)
+
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN).assertDoesNotExist()
+            assertTheFormAndTheRecordingAreUntouched()
+        }
+    }
+
+    private fun viennaWarning() = OpenedWeatherWarning(
+        alert = WeatherTestFixtures.severeAlert(
+            "vienna",
+            endsAtEpochMillis = clock.nowEpochMillis() + HOUR_MILLIS
+        ),
+        origin = WeatherAlertOrigin(WeatherTestFixtures.VIENNA_COORDINATE, clock.nowEpochMillis())
+    )
 
     /** Opens the notification's own intent, whose activity hands the warning over and is gone. */
     private fun tapNotificationOf(warning: OpenedWeatherWarning) {

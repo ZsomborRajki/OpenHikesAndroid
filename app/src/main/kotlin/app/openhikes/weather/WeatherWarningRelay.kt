@@ -37,7 +37,11 @@ class WeatherWarningRelay @Inject constructor(
      */
     internal inner class Handoff(val original: OpenedWeatherWarning, standing: OpenedWeatherWarning? = null) {
         val request = standing?.let { warning ->
-            OpenWarningRequest(warning) { pendingState.compareAndSet(this, null) }
+            OpenWarningRequest(
+                warning,
+                isCurrent = { pendingState.value === this },
+                onShown = { pendingState.compareAndSet(this, null) }
+            )
         }
     }
 
@@ -71,18 +75,23 @@ class WeatherWarningRelay @Inject constructor(
     /**
      * Only a new process needs the saved tap. Here the hiker may have tapped again since the save,
      * and even an empty relay can mean that newer tap was already shown or withdrawn.
-     *
-     * Even a lookup still waiting here may have an answer queued from before the warning ended.
-     * Replace the handoff atomically, retrying if that answer arrives during restoration, so only
-     * the new check of the original tap can reach the new shell.
      */
     @MainThread
     fun restoreFrom(state: Bundle?) {
         if (!hasHandledTap) {
             WeatherWarningCodec.decode(state?.getString(KEY_TAPPED_WARNING))?.let(::post)
         } else {
-            pendingState.updateAndGet { current -> current?.let { Handoff(it.original) } }?.let(::resolve)
+            recheckPending()
         }
+    }
+
+    /**
+     * Even an unfinished lookup may have an answer queued before the warning ended. Replace the
+     * handoff atomically, retrying if that answer arrives, and check the original tap again.
+     */
+    @MainThread
+    internal fun recheckPending() {
+        pendingState.updateAndGet { current -> current?.let { Handoff(it.original) } }?.let(::resolve)
     }
 
     private companion object {

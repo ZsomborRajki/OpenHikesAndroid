@@ -90,6 +90,8 @@ class WeatherWarningRelayTest {
         val extension = revision.copy(alert = revision.alert.copy(endsAtEpochMillis = revision.endEpochMillis + 1))
         repository.openWarningAnswer = { if (it == storm) extension else null }
         relay.restoreFrom(saved)
+        assertThat(earlier.isCurrent()).isFalse()
+        assertThat(relay.pending.value?.request?.isCurrent()).isTrue()
         earlier.onShown()
         assertThat(relay.pending.value?.request?.warning).isEqualTo(extension)
 
