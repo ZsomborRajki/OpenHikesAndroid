@@ -442,7 +442,12 @@ private fun DockedSearchField(
 }
 
 @Composable
-internal fun CommunitySearchPillOverlay(chrome: MapCommunityChromeState, topStartPadding: Dp, topPadding: Dp) {
+internal fun CommunitySearchPillOverlay(
+    chrome: MapCommunityChromeState,
+    topStartPadding: Dp,
+    topPadding: Dp,
+    endPadding: Dp = MapTrailingControlsClearance
+) {
     val pill = chrome.searchPill()?.takeIf { it.isVisible } ?: return
     SearchThisAreaPill(
         isSearching = pill.isSearching,
@@ -450,6 +455,7 @@ internal fun CommunitySearchPillOverlay(chrome: MapCommunityChromeState, topStar
         testTag = OpenHikesTestTags.COMMUNITY_SEARCH_THIS_AREA,
         topStartPadding = topStartPadding,
         topPadding = topPadding,
+        endPadding = endPadding,
         onSearch = chrome.onSearchThisArea,
         notice = {
             pill.notice?.let { notice ->

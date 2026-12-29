@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
@@ -67,6 +68,56 @@ class OfflineMapsJourneyTest {
     @Before
     fun setUp() {
         hiltRule.inject()
+    }
+
+    @Test
+    fun onlyChoosingOfflineMapsLowersExpandedMapModesOverAnExistingPicker() {
+        ActivityScenario.launch<MainActivity>(seededIntent()).use {
+            openOfflineMapsFromToolbar()
+            val picker = hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_BACK)
+            composeRule.waitUntilExactlyOneExists(picker, JOURNEY_WAIT_MILLIS)
+            val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET)
+            val halfTop = sheet.getUnclippedBoundsInRoot().top
+
+            fun expandMapModes() {
+                composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).assertIsDisplayed().performClick()
+                composeRule.waitUntilExactlyOneExists(
+                    hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN),
+                    JOURNEY_WAIT_MILLIS
+                )
+                composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+                assertThat(sheet.getUnclippedBoundsInRoot().top).isLessThan(halfTop)
+            }
+
+            expandMapModes()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("offline-maps")
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_OFFLINE_MAPS).performClick()
+            composeRule.waitUntilExactlyOneExists(picker, JOURNEY_WAIT_MILLIS)
+            assertThat(sheet.getUnclippedBoundsInRoot().top).isEqualTo(halfTop)
+
+            expandMapModes()
+            val expandedTop = sheet.getUnclippedBoundsInRoot().top
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_CLOSE).performClick()
+            composeRule.waitUntilExactlyOneExists(picker, JOURNEY_WAIT_MILLIS)
+            assertThat(sheet.getUnclippedBoundsInRoot().top).isEqualTo(expandedTop)
+        }
+    }
+
+    @Test
+    fun reopeningOfflineMapsFromMapModesKeepsTheSearchAndClosesOnceToHome() {
+        ActivityScenario.launch<MainActivity>(seededIntent()).use {
+            openOfflineMapsFromToolbar()
+            val search = hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH)
+            composeRule.waitUntilExactlyOneExists(search, JOURNEY_WAIT_MILLIS)
+            composeRule.onNode(search).performTextReplacement("Austria")
+
+            openOfflineMapsFromToolbar()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_BACK), JOURNEY_WAIT_MILLIS)
+            composeRule.onNode(search).assertTextEquals("Austria")
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), JOURNEY_WAIT_MILLIS)
+        }
     }
 
     @Test

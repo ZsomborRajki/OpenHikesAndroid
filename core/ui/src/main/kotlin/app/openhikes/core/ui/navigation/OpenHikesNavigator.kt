@@ -21,6 +21,8 @@ class OpenHikesNavigator(
     val backStack: NavBackStack<NavKey>,
     private val onCollapseSheet: () -> Unit = {},
     private val onRevealMap: () -> Unit = {},
+    /** Show both the current sheet and the map, including when a picker is already open underneath. */
+    val openMapSheet: () -> Unit = {},
     private val onShowForecast: (forecast: OpenHikesRoute) -> Unit = {},
     /** Where the current detail entry can place chips above the map, or null in a side panel. */
     val hikeDetailMapActions: () -> HikeDetailMapActions? = { null },
@@ -164,11 +166,11 @@ class OpenHikesNavigator(
 
     /**
      * Replaces the current top destination above the root entry with [route], or pushes [route]
-     * if currently at the root entry. A top screen that held up a [returnTo] and is done now gives
-     * way to that instead.
+     * if currently at the root entry. If [route] is immediately underneath, reveal that entry
+     * with its state intact. A screen that held up a [returnTo] gives way to that request first.
      */
     fun replaceTop(route: OpenHikesRoute) {
-        if (backRequestedOn != null) {
+        if (backRequestedOn != null || backStack.getOrNull(backStack.lastIndex - 1) == route) {
             pop()
         } else if (backStack.size > 1) {
             returnDepth = 0

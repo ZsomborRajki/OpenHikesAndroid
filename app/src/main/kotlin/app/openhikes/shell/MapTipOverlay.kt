@@ -275,3 +275,21 @@ private fun BoxScope.AreaSearchMapTipOverlay(
         )
     }
 }
+
+/** In a short panel the search tip scrolls with the notices above it. */
+@Composable
+internal fun PanelSearchTipSlot(slot: MapTipSlotState) {
+    if (rememberMapTipPlacement(slot) != MapTipPlacement.UnderAreaSearch) return
+    val minimum = MapTipPlacement.minReadableBubbleWidthDp(LocalDensity.current.fontScale).dp
+    BoxWithConstraints(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth < minimum) return@BoxWithConstraints
+        FirstRunTipCard(
+            tip = FirstRunTip.SEARCH_THIS_AREA,
+            style = FirstRunTipStyle.MAP_OVERLAY,
+            pointerEdge = TipPointerEdge.TOP,
+            cardTestTag = OpenHikesTestTags.MAP_TIP,
+            onDismiss = { slot.tipChrome.onDismissTip(FirstRunTip.SEARCH_THIS_AREA) },
+            modifier = Modifier.widthIn(max = MapTipMaxWidth)
+        )
+    }
+}

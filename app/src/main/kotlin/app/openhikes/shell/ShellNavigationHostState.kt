@@ -210,6 +210,7 @@ internal fun rememberShellNavControllers(
             onRevealMap = {
                 if (sheetDetentState.value == SheetDetent.EXPANDED) sheetDetentState.value = SheetDetent.HALF
             },
+            openMapSheet = { sheetDetentState.value = SheetDetent.HALF },
             onShowForecast = { forecast ->
                 detentMemory.onForecastOpened(forecast, from = sheetDetentState.value)
                 sheetDetentState.value = SheetDetent.HALF

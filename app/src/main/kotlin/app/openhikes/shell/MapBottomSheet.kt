@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -216,6 +218,14 @@ private fun rememberSyncedSheetState(
     return draggableState
 }
 
+// Keep the sheet composed through its slide. Clearing semantics hides it from TalkBack only.
+// Disable the immediate focus targets and keep traversal out of nested groups such as lists.
+private val HiddenSheet = Modifier
+    .clearAndSetSemantics {}
+    .focusProperties { onEnter = { cancelFocusChange() } }
+    .focusGroup()
+    .focusProperties { canFocus = false }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MapBottomSheetSurface(
@@ -252,8 +262,7 @@ private fun MapBottomSheetSurface(
                 flingBehavior = flingBehavior
             )
             .testTag(OpenHikesTestTags.MAP_SHEET)
-            // Off screen, the sheet's content must not stay reachable to TalkBack.
-            .then(if (isHidden) Modifier.clearAndSetSemantics {} else Modifier)
+            .then(if (isHidden) HiddenSheet else Modifier)
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -266,6 +275,7 @@ private fun MapBottomSheetSurface(
                     .padding(bottom = bottomPadding)
             ) {
                 SheetDragHandle(
+                    enabled = !isHidden,
                     detent = detent,
                     onCycleDetent = {
                         val next = when (detent) {
@@ -420,13 +430,15 @@ private fun Modifier.visibleSheetHeight(fullHeightPx: Float, offsetProvider: () 
             constraints.copy(minHeight = visibleHeight, maxHeight = visibleHeight)
         )
         layout(placeable.width, placeable.height) {
-            placeable.place(0, 0)
+            // Once off screen, skip the whole subtree so Tab can wrap between remaining map controls.
+            if (visibleHeight > 0) placeable.place(0, 0)
         }
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SheetDragHandle(
+    enabled: Boolean,
     detent: SheetDetent,
     onCycleDetent: () -> Unit,
     onExpand: () -> Unit,
@@ -457,7 +469,7 @@ private fun SheetDragHandle(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = TouchTargetMinSize)
-            .clickable(onClick = onCycleDetent)
+            .clickable(enabled = enabled, onClick = onCycleDetent)
             .semantics { customActions = actions }
             .testTag(OpenHikesTestTags.SHEET_DRAG_HANDLE),
         contentAlignment = Alignment.Center
