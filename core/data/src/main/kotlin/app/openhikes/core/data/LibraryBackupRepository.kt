@@ -151,6 +151,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     internal val backupWriter = LibraryBackupWriter(exporter, fileIo, journal, stagedBackup, ioDispatcher)
     private val importer = LibraryArchiveImporter(
         database = database,
+        recovering = false,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,
         hikeWalkDao = hikeWalkDao,
@@ -302,6 +303,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
                     val hikes = database.hikeDao()
                     val importer = LibraryArchiveImporter(
                         database = database,
+                        recovering = true,
                         hikeDao = hikes,
                         trailPointDao = database.trailPointDao(),
                         hikeWalkDao = database.hikeWalkDao(),
@@ -313,8 +315,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
                             defaultDispatcher
                         ),
                         photoStore = DiskHikePhotoStore(stage.photoDirectory, ioDispatcher, defaultDispatcher),
-                        defaultDispatcher = defaultDispatcher,
-                        recovering = true
+                        defaultDispatcher = defaultDispatcher
                     )
                     val outcome = importer.restore(staged.hikes, limits, titleWords) { _, _ -> }
                     // Ordinary restore can skip an unreadable record. Recovery replaces the active

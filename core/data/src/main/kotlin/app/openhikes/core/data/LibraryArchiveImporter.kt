@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 @Suppress("LongParameterList")
 internal class LibraryArchiveImporter(
     private val database: OpenHikesDatabase,
+    private val recovering: Boolean,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikeWalkDao: HikeWalkDao,
@@ -49,7 +50,6 @@ internal class LibraryArchiveImporter(
     private val localStateRepairer: HikeLocalStateRepairer,
     private val photoStore: HikePhotoStore,
     private val defaultDispatcher: CoroutineDispatcher,
-    private val recovering: Boolean = false,
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) {
     private sealed interface HikeOutcome {

@@ -319,15 +319,15 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
             val record = File(dir, "hill.json")
             record.outputStream().use { LibraryArchiveCodec.encodeHike(trail, it) }
             val importer = LibraryArchiveImporter(
-                upgraded.db.portable,
-                upgraded.hikes,
-                upgraded.places,
-                upgraded.walks,
-                upgraded.photos,
-                HikeLocalStateRepairer(upgraded.hikes, upgraded.local, dispatcher, dispatcher),
-                store,
-                dispatcher,
-                recovering = recovering
+                database = upgraded.db.portable,
+                recovering = recovering,
+                hikeDao = upgraded.hikes,
+                trailPointDao = upgraded.places,
+                hikeWalkDao = upgraded.walks,
+                hikePhotoDao = upgraded.photos,
+                localStateRepairer = HikeLocalStateRepairer(upgraded.hikes, upgraded.local, dispatcher, dispatcher),
+                photoStore = store,
+                defaultDispatcher = dispatcher
             )
             return importer.restore(
                 listOf(StagedArchiveHike(record, emptyMap())),
