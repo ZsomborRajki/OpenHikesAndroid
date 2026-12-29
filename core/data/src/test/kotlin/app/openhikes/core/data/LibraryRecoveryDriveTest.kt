@@ -207,6 +207,33 @@ internal class LibraryRecoveryDriveTest : LibraryRecoveryFixture() {
     }
 
     @Test
+    fun portableRecoveryCanProveTheFirstSendFromItsCheckpointAndAPeerSuccessor() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val original = Phone(dispatcher, codec, openLibrary())
+        original.seed()
+        files.afterCreate = { throw IOException("Lost reply") }
+        original.expectSyncRetry()
+        files.afterCreate = {}
+        assertThat(repository(original.db).backUp(BACKUP_URI)).isEqualTo(LibraryBackupOutcome.BackedUp(1, 0))
+        closeThenDamage(original.db, portable)
+        val peer = phone()
+        peer.sync()
+        peer.places.deleteById("hill", "spring")
+        peer.sync()
+        val latest = remote()
+        assertThat(latest.hike?.places).isEmpty()
+
+        assertThat(recover(repository(openLibrary()))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val restored = Phone(dispatcher, codec, openLibrary())
+        val revision = checkNotNull(restored.db.portable.hikeRevisionDao().get("hill"))
+        assertThat(revision.appliedRevision).isEqualTo("recovered:" + revision.revision)
+        repeat(2) { restored.sync(connection) }
+        assertThat(restored.read()).isEqualTo(latest.hike)
+        assertThat(remote()).isEqualTo(latest)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun aFirstSendThatFailedBeforeCreationCanRetryAfterPortableRecovery() = runTest {
         val source = phone()
         source.seed()

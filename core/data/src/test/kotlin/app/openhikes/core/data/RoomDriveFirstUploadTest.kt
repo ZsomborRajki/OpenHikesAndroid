@@ -15,6 +15,77 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveFirstUploadTest : RoomDriveRestoreFixture() {
     @Test
+    fun aPeerRenameAloneConfirmsTheLostFirstReplyAfterCheckpointLoss() = runTest {
+        val source = lostFirstReply()
+        source.loseCheckpoints()
+        val peer = phone()
+        peer.sync()
+        peer.hikes.updateCustomName("hill", "Summit")
+        peer.sync()
+        val latest = remote()
+        assertThat(latest.hike?.customName).isEqualTo("Summit")
+        repeat(2) { source.sync() }
+        assertThat(source.read()).isEqualTo(latest.hike)
+        assertThat(remote()).isEqualTo(latest)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aPeerDeletionAloneConfirmsTheFirstForkButWaitsForActiveWork() = runTest {
+        val source = lostFirstReply(track = true)
+        source.loseCheckpoints()
+        val peer = phone()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val deletion = remote()
+        assertThat(deletion.hike).isNull()
+        source.active = true
+        source.expectRetry()
+        source.active = false
+        assertThat(source.read()).isNotNull()
+        repeat(2) { source.sync() }
+        assertThat(source.read()).isNull()
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aSuccessorCannotConfirmADifferentBackup() = runTest {
+        val restored = recoverFrom(trail.copy(walks = emptyList()))
+        val peer = phone()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val deletion = remote()
+        repeat(2) { restored.expectRetry() }
+        assertThat(restored.read()?.walks).isEmpty()
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
+    fun aDeletionNeedsTheRightAccountAndKeepsLocalPhotos() = runTest {
+        val source = lostFirstReply()
+        val writer = remote().version.clock.keys.single()
+        source.loseCheckpoints()
+        val peer = phone()
+        peer.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        val deletion = remote()
+        val other = DriveConnection(files.account.copy(id = "other"), writer)
+        assertThat(runCatching { source.sync(other) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(source.read()).isNotNull()
+        source.photos.insert(photo())
+        repeat(2) { source.sync() }
+        assertThat(source.photos.getById("picture")).isEqualTo(photo())
+        assertThat(source.read()).isNotNull()
+        assertThat(remote()).isEqualTo(deletion)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun aReceiptAloneReplaysTheExactWriteRetiredByAPeerDeletion() = runTest {
         val source = lostFirstReply()
         source.loseCheckpoints()

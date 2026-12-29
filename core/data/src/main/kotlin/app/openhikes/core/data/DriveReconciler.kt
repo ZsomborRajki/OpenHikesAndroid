@@ -232,7 +232,7 @@ internal class RoomDriveReconciler @Inject constructor(
         ): DriveHike? {
             val agreed = history.agreed
             val ancestor = agreed?.baseFor(this, remote)
-            val unchanged = agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this)
+            val unchanged = history.unchanged(this, remote)
 
             // Even a matched ancestor can precede a write whose upload response was lost.
             fun fork() = "${connection.replica}.${UUID.randomUUID()}"
@@ -465,24 +465,36 @@ internal class RoomDriveReconciler @Inject constructor(
         // Replay only the identical first tick. A different writer would be concurrent
         // with that deletion. A receipt can identify a plain or revision-based writer.
         private val replica = connection.replica
-        private val retryFirstUpload = when {
-            !live || entry?.remote?.isEmpty() != true -> false
+        private val hasFirstAttempt = when {
+            !live -> false
             accountReceipt != null && accountReceipt.firstAttempt == null -> false
             checkpoint == null -> accountReceipt != null
             else -> checkpoint.fileId.isEmpty() && checkpoint.revision.isNotEmpty()
         }
 
-        private fun firstUpload(hike: ArchivedHike): DriveHike {
-            val saved = savedVersion(emptyList())
+        fun unchanged(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
+            if (!hasFirstAttempt || remote.isEmpty()) {
+                return agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(local)
+            }
+            // A strict successor proves Drive accepted the exact tick even if a peer
+            // removed its file. Never combine unrelated clocks to justify a pull.
+            val clock = remote.first().version.clock
+            val first = firstUpload(checkNotNull(local.hike), remote)
+            return first != null && clock.succeeds(first.version.clock) && remote.all { it.version.clock == clock }
+        }
+
+        private fun firstUpload(hike: ArchivedHike, remote: Collection<DriveHike>): DriveHike? {
+            val saved = savedVersion(remote)
+            if (checkpoint != null && saved == null) return null
             val pending = accountReceipt?.firstAttempt
             val writers = if (saved != null) {
-                listOf(saved.clock.keys.singleOrNull() ?: throw DriveHikeBusy())
+                listOfNotNull(saved.clock.keys.singleOrNull())
             } else {
                 listOf(replica, firstWriter(replica, checkNotNull(accountReceipt).token))
             }
             return writers.asSequence().map { DriveHike.changed(hike.id, hike, null, it) }.firstOrNull {
                 (saved == null || it.version == saved) && (pending == null || it.version.fingerprint() == pending)
-            } ?: throw DriveHikeBusy()
+            }
         }
 
         // Old content can match a stale listing exactly. Require a validated file that
@@ -534,7 +546,8 @@ internal class RoomDriveReconciler @Inject constructor(
             val deletion = remote.singleOrNull()
             val live = remote.singleOrNull { it.hike != null }
             return when {
-                retryFirstUpload -> firstUpload(checkNotNull(local.hike))
+                hasFirstAttempt && remote.isEmpty() -> firstUpload(checkNotNull(local.hike), remote)
+                    ?: throw DriveHikeBusy()
                 agreed?.observedRestore == true -> null
                 restoreBase == null || (unchanged && agreed?.retained == true) -> {
                     verifyWitness(remote)
