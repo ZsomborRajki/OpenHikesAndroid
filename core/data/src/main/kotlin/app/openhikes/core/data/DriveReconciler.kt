@@ -140,9 +140,13 @@ internal class RoomDriveReconciler @Inject constructor(
         }
     }
 
-    // A compact checkpoint lacks the branches of a join. An old pull may also lack
-    // an exact local copy of the walks. In both cases require the file or a successor.
-    private class LocalVersion(val here: DriveHike?, val required: DriveVersion? = null)
+    // A compact checkpoint or a repair of an obsolete walk needs the file or a successor.
+    // Once the local revision has moved, only an exact match can settle a walk mismatch.
+    private class LocalVersion(
+        val here: DriveHike?,
+        val required: DriveVersion? = null,
+        val mustMatch: ArchivedHike? = null
+    )
 
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
         suspend fun sync(entry: Entry) {
@@ -230,7 +234,7 @@ internal class RoomDriveReconciler @Inject constructor(
             fun fork() = "${connection.replica}.${UUID.randomUUID()}"
             return when {
                 agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(this) -> null
-                ancestor != null -> agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()))
+                ancestor != null -> agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()), remote)
                 hike == null -> {
                     // A pull would erase the unsent deletion. Without its exact base we
                     // cannot tell which live writes it saw, so preserve both sides.
@@ -266,8 +270,11 @@ internal class RoomDriveReconciler @Inject constructor(
             if (base != null && agreed != null && agreed.walksDiffer(base, candidate)) {
                 // Older pulls upserted incoming walks but kept obsolete ones. Once the token
                 // moves, an extra walk could be new local work. Neither publish nor drop it.
-                agreed.verifyRepair(base, token, saved.revision)
-                return LocalVersion(null, base)
+                return if (agreed.canRepair(base, token, saved.revision)) {
+                    LocalVersion(null, base)
+                } else {
+                    LocalVersion(null, mustMatch = checkNotNull(hike))
+                }
             }
             return if (candidate?.version?.needsBranches == true) {
                 LocalVersion(null, candidate.version)
@@ -317,6 +324,7 @@ internal class RoomDriveReconciler @Inject constructor(
                 convert { reader.restore(file, bytes) }
             }
             versions.putAll(reader.records())
+            known?.mustMatch?.let { it.requireSameHead(versions.values) }
             val required = known?.required
             if (required != null && versions.values.none { it.version.covers(required) }) {
                 throw DriveHikeBusy()
@@ -511,15 +519,13 @@ internal class RoomDriveReconciler @Inject constructor(
             base.parts.isNotEmpty() &&
             base.parts[HikePart.WALKS]?.digest != candidate.version.parts[HikePart.WALKS]?.digest
 
-        fun verifyRepair(base: DriveVersion, current: String, saved: String) {
-            if (token != current || token != saved || base.fingerprint() != expected) {
-                throw DriveHikeBusy()
-            }
-        }
+        fun canRepair(base: DriveVersion, current: String, saved: String): Boolean =
+            token == current && token == saved && base.fingerprint() == expected
 
-        fun verifyEdit(base: DriveVersion, candidate: DriveHike?): DriveHike? {
-            if (walksDiffer(base, candidate)) throw DriveHikeBusy()
-            return candidate
+        fun verifyEdit(base: DriveVersion, candidate: DriveHike?, remote: Collection<DriveHike>): DriveHike? {
+            if (!walksDiffer(base, candidate)) return candidate
+            checkNotNull(candidate?.hike).requireSameHead(remote)
+            return null
         }
 
         fun matchesContent(hike: ArchivedHike?) = hike?.driveContentDigest() == state.substringAfter('-')
@@ -542,6 +548,13 @@ internal class RoomDriveReconciler @Inject constructor(
         const val RECEIPT_FIELDS = 4
         const val MAX_RECEIPTS = 8
     }
+}
+
+// Compare the entire hike after validation has removed superseded files. A separate
+// concurrent edit, even one containing the same walks, cannot settle a legacy mismatch.
+private fun ArchivedHike.requireSameHead(remote: Collection<DriveHike>) {
+    val clock = remote.firstOrNull()?.version?.clock ?: throw DriveHikeBusy()
+    if (remote.any { it.version.clock != clock || it.hike != this }) throw DriveHikeBusy()
 }
 
 private fun ArchivedHike.includes(local: ArchivedHike): Boolean {

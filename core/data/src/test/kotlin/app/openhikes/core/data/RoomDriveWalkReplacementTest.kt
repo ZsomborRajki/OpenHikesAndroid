@@ -81,6 +81,51 @@ internal class RoomDriveWalkReplacementTest : RoomDriveFixture() {
     }
 
     @Test
+    fun aLegacyWalkConflictCanSettleWhenAnotherPhoneSyncsTheExactSameHike() = runTest {
+        settleLegacyEditAfterRetry(loseCheckpoints = false)
+    }
+
+    @Test
+    fun anObsoleteFileBesideTheMatchingHikeDoesNotBlockSettlementAfterCheckpointLoss() = runTest {
+        settleLegacyEditAfterRetry(loseCheckpoints = true)
+    }
+
+    private suspend fun TestScope.settleLegacyEditAfterRetry(loseCheckpoints: Boolean) {
+        val (first, second) = paired()
+        val original = files.records.toMap()
+        second.legacyReceipt(extraWalk = true)
+        second.walks.insert(walk("local"))
+        second.hikes.updateCustomName("hill", "Offline")
+        val local = second.read()
+        if (loseCheckpoints) second.loseCheckpoints()
+        second.expectRetry()
+
+        // Identical walks are not enough while a different title would be lost.
+        first.walks.insert(walk("extra"))
+        first.walks.insert(walk("local"))
+        first.sync()
+        files.records.putAll(original)
+        val different = files.records.toMap()
+        second.expectRetry()
+        assertThat(second.read()).isEqualTo(local)
+        assertThat(files.records).isEqualTo(different)
+
+        first.hikes.updateCustomName("hill", "Offline")
+        first.sync()
+        assertThat(remote().hike).isEqualTo(local)
+        files.records.putAll(original)
+        val uploads = files.uploads
+        second.sync()
+        assertThat(remote().hike).isEqualTo(local)
+        assertThat(second.read()).isEqualTo(local)
+        files.reads.clear()
+        second.active = true
+        second.sync()
+        assertThat(files.reads).isEmpty()
+        assertThat(files.uploads).isEqualTo(uploads)
+    }
+
+    @Test
     fun aMissingFileOrANewlyActiveWalkCannotAuthorizeLegacyRepair() = runTest {
         val (_, second) = paired()
         second.legacyReceipt(extraWalk = true)
