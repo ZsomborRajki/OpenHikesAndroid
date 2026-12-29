@@ -130,7 +130,7 @@ class WeatherWarningTapJourneyTest {
             startRecordingAndNameAPlace()
             composeRule.mainClock.autoAdvance = false
             tapNotificationOf(standingWarning())
-            composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value != null }
+            composeRule.waitUntilMainLooperShows { weatherWarningRelay.pending.value?.request != null }
 
             scenario.recreate()
             composeRule.mainClock.autoAdvance = true

@@ -6,6 +6,7 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.weather.WeatherWarningCodec
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.OpenedWeatherWarning
+import app.openhikes.shell.OpenWarningRequest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -27,41 +28,46 @@ class WeatherWarningRelay @Inject constructor(
     private val weatherRepository: WeatherRepository,
     @param:ApplicationScope private val scope: CoroutineScope
 ) {
-    /** The warning last tapped, until it is shown or found to be over. */
-    private val tapped = MutableStateFlow<OpenedWeatherWarning?>(null)
-    private val pendingState = MutableStateFlow<OpenedWeatherWarning?>(null)
+    /**
+     * Only the original notification identifies the tap across later revisions and withdrawals.
+     * Each handoff has its own identity so even two taps resolving to the same warning cannot
+     * answer or consume each other.
+     */
+    internal inner class Handoff(val original: OpenedWeatherWarning, standing: OpenedWeatherWarning? = null) {
+        val request = standing?.let { warning ->
+            OpenWarningRequest(warning) { pendingState.compareAndSet(this, null) }
+        }
+    }
 
-    /** The tapped warning, once it is known to stand still and until [consume]. */
-    val pending: StateFlow<OpenedWeatherWarning?> = pendingState.asStateFlow()
+    private val pendingState = MutableStateFlow<Handoff?>(null)
+    internal val pending: StateFlow<Handoff?> = pendingState.asStateFlow()
 
     /**
      * Tells the repository before this returns, so nothing the app does as it comes up announces
      * the warning again. One that is over opens no forecast: the app stays on what it shows.
      */
     fun post(warning: OpenedWeatherWarning) {
-        tapped.value = warning
+        val tap = Handoff(warning)
+        pendingState.value = tap
+        resolve(tap)
+    }
+
+    private fun resolve(tap: Handoff) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val standing = weatherRepository.openWarning(warning)
-            if (standing == null) {
-                consume(warning)
-            } else if (tapped.compareAndSet(warning, standing)) {
-                pendingState.value = standing
-            }
+            val standing = weatherRepository.openWarning(tap.original)
+            pendingState.compareAndSet(tap, standing?.let { Handoff(tap.original, it) })
         }
     }
 
-    fun consume(warning: OpenedWeatherWarning) {
-        pendingState.compareAndSet(warning, null)
-        tapped.compareAndSet(warning, null)
-    }
-
     fun saveTo(state: Bundle) {
-        tapped.value?.let { state.putString(KEY_TAPPED_WARNING, WeatherWarningCodec.encode(it)) }
+        pendingState.value?.let { state.putString(KEY_TAPPED_WARNING, WeatherWarningCodec.encode(it.original)) }
     }
 
     /** Takes up a warning an ended process had not shown yet. */
     fun restoreFrom(state: Bundle?) {
-        if (tapped.value == null) WeatherWarningCodec.decode(state?.getString(KEY_TAPPED_WARNING))?.let(::post)
+        val warning = WeatherWarningCodec.decode(state?.getString(KEY_TAPPED_WARNING)) ?: return
+        val tap = Handoff(warning)
+        if (pendingState.compareAndSet(null, tap)) resolve(tap)
     }
 
     private companion object {

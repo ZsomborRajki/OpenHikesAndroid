@@ -19,14 +19,13 @@ internal fun OpenScreensOnRequest(
 ) {
     val currentOnOpenTrailMaker by rememberUpdatedState(onOpenTrailMaker)
     val currentOnOpenForecast by rememberUpdatedState(onOpenForecast)
-    val currentWarningRequest by rememberUpdatedState(requests.openWarningRequest)
     LaunchedEffect(requests.openTrailMakerRequestCount) {
         if (requests.openTrailMakerRequestCount > 0) currentOnOpenTrailMaker()
     }
-    LaunchedEffect(requests.openWarningRequest?.warning) {
-        val request = currentWarningRequest ?: return@LaunchedEffect
+    LaunchedEffect(requests.openWarningRequest) {
+        val request = requests.openWarningRequest ?: return@LaunchedEffect
         currentOnOpenForecast(request.warning)
-        request.onShown(request.warning)
+        request.onShown()
     }
 }
 

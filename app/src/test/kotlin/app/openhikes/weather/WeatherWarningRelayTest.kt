@@ -21,8 +21,15 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class)
 class WeatherWarningRelayTest {
     private val storm = OpenedWeatherWarning(
-        alert = WeatherTestFixtures.severeAlert("storm-1"),
+        alert = WeatherTestFixtures.severeAlert(
+            "storm-1",
+            endsAtEpochMillis = WeatherTestFixtures.DEFAULT_NOW_MILLIS + 3_600_000L
+        ),
         origin = WeatherAlertOrigin(WeatherTestFixtures.THUMSEE_COORDINATE, WeatherTestFixtures.DEFAULT_NOW_MILLIS)
+    )
+    private val revision = storm.copy(
+        alert = storm.alert.copy(id = "storm-2", replacesIds = listOf(storm.id)),
+        origin = storm.origin.copy(checkedAtEpochMillis = storm.origin.checkedAtEpochMillis + 1)
     )
     private val repository = FakeWeatherRepository()
 
@@ -34,37 +41,112 @@ class WeatherWarningRelayTest {
 
         relay.post(storm)
         assertThat(repository.openedWarnings).containsExactly(storm)
-        assertThat(relay.pending.value).isNull()
+        assertThat(relay.pending.value?.request).isNull()
 
         answer.complete(storm)
         runCurrent()
-        assertThat(relay.pending.value).isEqualTo(storm)
-        relay.consume(storm)
+        assertThat(relay.pending.value?.request?.warning).isEqualTo(storm)
+        checkNotNull(relay.pending.value?.request).onShown()
         assertThat(relay.pending.value).isNull()
     }
 
     @Test
-    fun aRestoredTapHandsTheRevisionToTheShellAndSavesItUntilShown() = runTest {
+    fun eachRestoreResolvesTheOriginalTapEvenAfterSeveralRevisions() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        repository.openWarningAnswer = { revision }
+        relay.post(storm)
+        assertThat(relay.pending.value?.request?.warning).isEqualTo(revision)
+
+        val extension = revision.copy(
+            alert = revision.alert.copy(
+                id = "storm-3",
+                replacesIds = listOf(revision.id),
+                endsAtEpochMillis = storm.origin.checkedAtEpochMillis + 10_800_000L
+            )
+        )
+        repository.openWarningAnswer = { extension }
+        val restarted = WeatherWarningRelay(repository, backgroundScope)
+        restarted.restoreFrom(Bundle().also(relay::saveTo))
+        assertThat(restarted.pending.value?.request?.warning).isEqualTo(extension)
+
+        // Only the original notification ID is known to have been withdrawn.
+        repository.openWarningAnswer = { if (it.id == storm.id) null else it }
+        val next = WeatherWarningRelay(repository, backgroundScope)
+        next.restoreFrom(Bundle().also(restarted::saveTo))
+        assertThat(repository.openedWarnings).containsExactly(storm, storm, storm)
+        assertThat(next.pending.value).isNull()
+        assertThat(Bundle().also(next::saveTo).isEmpty).isTrue()
+    }
+
+    @Test
+    fun restoringOlderSavedStateCannotDisplaceANewerTapWaitingForAnAnswer() = runTest {
         val relay = WeatherWarningRelay(repository, backgroundScope)
         relay.post(storm)
         val saved = Bundle().also(relay::saveTo)
-        val revision = storm.copy(
-            alert = storm.alert.copy(id = "storm-2", replacesIds = listOf(storm.id)),
-            origin = storm.origin.copy(checkedAtEpochMillis = storm.origin.checkedAtEpochMillis + 1)
-        )
-        repository.openWarningAnswer = { revision }
-        val restarted = WeatherWarningRelay(repository, backgroundScope)
-        restarted.restoreFrom(saved)
-        runCurrent()
+        val answer = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { answer.await() }
+        relay.post(revision)
 
-        assertThat(restarted.pending.value).isEqualTo(revision)
-        val next = WeatherWarningRelay(repository, backgroundScope)
-        next.restoreFrom(Bundle().also(restarted::saveTo))
-        // The bounded saved-state codec omits the chain of earlier issues.
-        assertThat(repository.openedWarnings.last())
-            .isEqualTo(revision.copy(alert = revision.alert.copy(replacesIds = emptyList())))
-        restarted.consume(revision)
-        assertThat(Bundle().also(restarted::saveTo).isEmpty).isTrue()
+        relay.restoreFrom(saved)
+        assertThat(repository.openedWarnings).containsExactly(storm, revision).inOrder()
+        answer.complete(null)
+        runCurrent()
+        assertThat(relay.pending.value).isNull()
+        assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
+    }
+
+    @Test
+    fun aLateAnswerCannotReviveAWithdrawnTapEvenWhenTheSameNotificationWasTappedTwice() = runTest {
+        val first = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { first.await() }
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        relay.post(storm)
+        repository.openWarningAnswer = { null }
+        relay.post(storm)
+
+        first.complete(revision)
+        runCurrent()
+        assertThat(relay.pending.value).isNull()
+        assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
+    }
+
+    @Test
+    fun aLateWithdrawalCannotClearANewerTapOfTheSameNotification() = runTest {
+        val first = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { first.await() }
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        relay.post(storm)
+        repository.openWarningAnswer = { it }
+        relay.post(storm)
+
+        first.complete(null)
+        runCurrent()
+        assertThat(relay.pending.value?.request?.warning).isEqualTo(storm)
+    }
+
+    @Test
+    fun showingAnEarlierRequestCannotConsumeANewTapWithTheSameDisplayedWarning() = runTest {
+        val relay = WeatherWarningRelay(repository, backgroundScope)
+        repository.openWarningAnswer = { revision }
+        relay.post(storm)
+        val earlier = checkNotNull(relay.pending.value?.request)
+        val answer = CompletableDeferred<OpenedWeatherWarning?>()
+        repository.openWarningAnswer = { answer.await() }
+        relay.post(revision)
+        assertThat(relay.pending.value?.request).isNull()
+        earlier.onShown()
+        assertThat(Bundle().also(relay::saveTo).isEmpty).isFalse()
+
+        answer.complete(revision)
+        runCurrent()
+        val latest = checkNotNull(relay.pending.value?.request)
+        assertThat(latest.warning).isEqualTo(earlier.warning)
+        assertThat(latest).isNotEqualTo(earlier)
+        earlier.onShown()
+        assertThat(relay.pending.value?.request).isSameInstanceAs(latest)
+        latest.onShown()
+        assertThat(relay.pending.value).isNull()
+        assertThat(Bundle().also(relay::saveTo).isEmpty).isTrue()
     }
 
     @Test
@@ -76,8 +158,8 @@ class WeatherWarningRelayTest {
         val restarted = WeatherWarningRelay(repository, backgroundScope)
         restarted.restoreFrom(saved)
         runCurrent()
-        assertThat(restarted.pending.value).isEqualTo(storm)
-        restarted.consume(storm)
+        assertThat(restarted.pending.value?.request?.warning).isEqualTo(storm)
+        checkNotNull(restarted.pending.value?.request).onShown()
         assertThat(Bundle().also(restarted::saveTo).isEmpty).isTrue()
 
         repository.openWarningAnswer = { null }
