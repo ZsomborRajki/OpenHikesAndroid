@@ -20,8 +20,11 @@ interface DriveCheckpointDao {
     @Query("DELETE FROM pending_drive_checkpoints WHERE account_id = :accountId AND hike_id = :hikeId")
     suspend fun clear(accountId: String, hikeId: String)
 
-    @Query("DELETE FROM drive_checkpoints")
-    suspend fun clearForRecovery()
+    @Query("SELECT DISTINCT account_id FROM drive_checkpoints")
+    suspend fun accounts(): List<String>
+
+    @Query("DELETE FROM drive_checkpoints WHERE account_id = :accountId")
+    suspend fun clearForRecovery(accountId: String)
 
     @Query("DELETE FROM pending_drive_checkpoints")
     suspend fun clearPendingForRecovery()

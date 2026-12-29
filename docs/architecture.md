@@ -268,8 +268,12 @@ in Settings → Backup.
     it, even inside a join. If only the agreement remains, the deletion can
     proceed from there. A different live version without the attempted write
     leaves the deletion pending.
-    If recovery replaces the portable database, the staged local copy drops all
-    Drive checkpoints and pending pulls. The backup has no sync history. The
+    If recovery replaces the portable database, the staged local copy drops
+    live checkpoints and clears pending pulls. It keeps deletion evidence from
+    both tables per account, including uploads without a reply, and strips
+    the old revision token and file ID. This can prevent a first upload when
+    a listing omits a deletion but cannot authorize a restore.
+    The backup has no sync history. The
     importer marks each newly recovered hike with its revision token, even
     when only the local database failed and the portable library still has
     receipts for a deletion. Only a receipt written after that marker can

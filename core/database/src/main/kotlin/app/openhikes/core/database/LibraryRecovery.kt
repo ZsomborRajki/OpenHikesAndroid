@@ -2,6 +2,9 @@ package app.openhikes.core.database
 
 import androidx.room.withTransaction
 import app.openhikes.core.common.storage.isDurable
+import app.openhikes.core.common.sync.DriveVersion
+import app.openhikes.core.database.dao.DriveCheckpointDao
+import app.openhikes.core.database.entity.DriveCheckpointEntity
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -43,13 +46,29 @@ class LibraryRecovery internal constructor(
         // Trail Maker drawings and recent stops stand on their own. Hike state was tied to the
         // damaged trail lines and must be rebuilt from the restored ones.
         local.hikeLocalStateDao().clearForRecovery()
-        // The backup carries no portable sync history. No account's old checkpoint, even a
-        // deletion seen without a local hike, can establish what the restored rows have seen.
-        local.driveCheckpointDao().clearForRecovery()
-        local.driveCheckpointDao().clearPendingForRecovery()
+        local.driveCheckpointDao().retainDeletionWitnesses()
         // Retain links for later edits and deletions. A historical backup cannot settle a write
         // or removal owed for the old library, so recovery itself sends nothing to Health Connect.
         local.healthConnectExportDao().clearOwedForRecovery()
+    }
+
+    // A missing listing must not turn a deleted hike into a first upload. Drop both
+    // identifiers so neither the immutable-file shortcut nor a legacy restore can
+    // use an old checkpoint as proof of agreement with the replacement library.
+    private suspend fun DriveCheckpointDao.retainDeletionWitnesses() {
+        suspend fun retain(checkpoint: DriveCheckpointEntity) {
+            if (DriveVersion.decode(checkpoint.versionJson).parts.isEmpty()) {
+                save(checkpoint.copy(revision = "", fileId = ""))
+            }
+        }
+
+        for (account in accounts()) {
+            val previous = forAccount(account)
+            clearForRecovery(account)
+            for (checkpoint in previous) retain(checkpoint)
+        }
+        for ((checkpoint) in pending()) retain(checkpoint)
+        clearPendingForRecovery()
     }
 
     fun hasRetainedLibrary(): Boolean = files.hasRetainedLibrary()
