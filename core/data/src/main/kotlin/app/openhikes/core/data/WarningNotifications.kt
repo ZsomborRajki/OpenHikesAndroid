@@ -29,6 +29,7 @@ internal class WarningNotifications(
     /** Revisions change a grade in place. Only taps can silence a post already under way. */
     private data class Mark(val grade: WeatherIssueGrade, val openedAt: Int = 0)
 
+    private var cleared: ClearedIssue? = null
     private val settled = linkedMapOf<String, Mark>()
     private var posted: PostedWeatherWarning? = null
     private val pendingSaves = Channel<PostedWeatherWarning?>(Channel.CONFLATED)
@@ -44,10 +45,8 @@ internal class WarningNotifications(
 
     /** Takes up what an earlier process kept, unless that is over: then its notification goes as well. */
     suspend fun restore(watches: Collection<WeatherAlertWatch>) {
-        val saved = store.loadWarning() ?: return
-        posted = saved
-        val kept = saved.standingAt(clock.nowEpochMillis()) ?: return withdraw()
-        keep(kept)
+        posted = store.loadWarning() ?: return
+        val kept = refreshStanding(clock.nowEpochMillis()) ?: return
         if (kept.isRead) {
             kept.history.forEach { revise(it, watches) }
             if (kept.warning.grade !in kept.history) revise(kept.warning.grade, watches)
@@ -63,11 +62,10 @@ internal class WarningNotifications(
         readings: Collection<StoredWeatherReading>
     ): OpenedWeatherWarning? {
         // A saved tap can outlive both its original end and the forecast that extended it.
-        val last = posted?.standingAt(clock.nowEpochMillis())
+        val last = refreshStanding(clock.nowEpochMillis())
         val matching = last?.forTap(warning)
         // A newer check can withdraw the opened branch before the end printed on the tap.
-        if (matching == null && last?.hasSuperseded(warning) == true) {
-            keep(last)
+        if (cleared?.supersedes(warning) == true || (matching == null && last?.hasSuperseded(warning) == true)) {
             return null
         }
         val current = matching?.takeIf { it.origin.checkedAtEpochMillis >= warning.origin.checkedAtEpochMillis }
@@ -77,9 +75,7 @@ internal class WarningNotifications(
         if (revised == null || revised == warning.grade) remember(warning.grade, watches)
         if (current.id != warning.id) remember(current.grade, watches)
         val standing = current.takeIf { it.standsAt(clock.nowEpochMillis(), readings) }
-        if (last?.isRead == true) {
-            keep(last)
-        } else if (last == null || matching != null) {
+        if (last == null || (!last.isRead && matching != null)) {
             keep(standing?.let { it.openedFrom(warning) })
         }
         return standing
@@ -99,16 +95,15 @@ internal class WarningNotifications(
         if (last.isRead && listed != null && followRead(last, reading, watches, now)) return
         val current = last.warning.updatedBy(reading, now)
         if (listed == null) {
-            val standing = last.standingAt(now)
-            if (standing == null) withdraw() else keep(standing)
+            refreshStanding(now)
         } else if (!listed) {
-            withdraw()
+            keep(null, reading)
         } else if (current.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) {
             // The milder part of a split names another issue: the severe part stays announced.
             if (last.warning.id in current.issueIds) lower(last.warning, current, watches)
             // Settled at its lower grade also with no hike under way, so an upgrade is news again.
             revise(current.grade, watches)
-            withdraw()
+            keep(null, reading)
         } else if (!last.isRead) {
             follow(current)
         } else {
@@ -197,9 +192,10 @@ internal class WarningNotifications(
         if (settled.size > WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT) settled.remove(settled.keys.first())
     }
 
-    private fun withdraw() {
-        notifier.withdraw()
-        keep(null)
+    private fun refreshStanding(now: Long): PostedWeatherWarning? {
+        val standing = posted?.standingAt(now)
+        keep(standing)
+        return standing
     }
 
     private fun follow(current: OpenedWeatherWarning) {
@@ -209,8 +205,14 @@ internal class WarningNotifications(
         runCatching { notifier.update(current) }
     }
 
-    private fun keep(next: PostedWeatherWarning?) {
-        if (next == posted) return
+    private fun keep(next: PostedWeatherWarning?, withdrawnBy: StoredWeatherReading? = null) {
+        val last = posted
+        if (next == last) return
+        if (next == null && last != null) {
+            val check = withdrawnBy?.effectiveAlertOrigin ?: last.warning.origin
+            cleared = ClearedIssue(last.history.firstOrNull()?.id ?: last.warning.id, check.checkedAtEpochMillis)
+            notifier.withdraw()
+        }
         posted = next
         pendingSaves.trySend(next)
     }
@@ -220,4 +222,10 @@ private fun OpenedWeatherWarning.openedFrom(tap: OpenedWeatherWarning): PostedWe
     val grades = if (id == tap.id) listOf(grade) else listOf(tap.grade, grade)
     val links = if (id == tap.id) emptyMap() else mapOf(id to setOf(tap.id))
     return PostedWeatherWarning(this, isRead = true, history = grades, parents = links)
+}
+
+// A saved activity can replay a tap after this process deleted the warning. Keep just the
+// last cleared issue and its check time in memory, never its place, summary or history.
+private data class ClearedIssue(val id: String, val checkedAt: Long) {
+    fun supersedes(tap: OpenedWeatherWarning) = id == tap.id && checkedAt > tap.origin.checkedAtEpochMillis
 }
