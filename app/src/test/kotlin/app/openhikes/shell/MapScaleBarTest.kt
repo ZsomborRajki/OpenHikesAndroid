@@ -3,6 +3,7 @@ package app.openhikes.shell
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,7 @@ import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -157,27 +159,7 @@ class MapScaleBarTest {
     @Test
     fun barFloatsAboveTheAttributionPillWithoutMovingOrSqueezingIt() {
         val readings = MutableStateFlow(readingAt(zoom = 12.0))
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                Box(modifier = Modifier.size(width = 411.dp, height = 891.dp)) {
-                    MapFloatingControls(
-                        shellLayout = ShellLayout.BOTTOM_SHEET,
-                        sheetDetent = SheetDetent.HALF,
-                        sheetTopOffsetProvider = { 440f },
-                        sidePanelEdge = 0.dp,
-                        overlayState = MapOverlayState(),
-                        showAttributionDialog = false,
-                        cameraChrome = MapCameraChromeState(scaleFlow = readings),
-                        onOpenMapModes = {},
-                        onOpenAttributionDialog = {},
-                        onDismissAttributionDialog = {},
-                        onOpenUrl = {},
-                        isOnHome = true
-                    )
-                }
-            }
-        }
+        showPortraitControls(readings)
         composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
         val attributionAtRest = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
             .assertIsDisplayed()
@@ -196,6 +178,56 @@ class MapScaleBarTest {
         assertThat(bar.bottom).isAtMost(attribution.top)
         assertThat(bar.left).isEqualTo(attribution.left)
         assertThat(bar.right).isLessThan(record.left)
+    }
+
+    @Test
+    fun collapsingTheSheetAfterTheFadeDoesNotBringTheBarBack() {
+        val readings = MutableStateFlow(readingAt(zoom = 12.0))
+        val detent = MutableStateFlow(SheetDetent.HALF)
+        showPortraitControls(readings, detent)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+
+        readings.value = readingAt(zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        val bar = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+        bar.assertIsDisplayed()
+
+        detent.value = SheetDetent.EXPANDED
+        composeRule.mainClock.advanceTimeByFrame()
+        bar.assertDoesNotExist()
+        composeRule.mainClock.advanceTimeBy(MAP_SCALE_BAR_LINGER_MILLIS + FADE_MILLIS)
+
+        detent.value = SheetDetent.HALF
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).assertIsDisplayed()
+        bar.assertDoesNotExist()
+    }
+
+    private fun showPortraitControls(
+        readings: StateFlow<MapScaleReading>,
+        detent: StateFlow<SheetDetent> = MutableStateFlow(SheetDetent.HALF)
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.size(width = 411.dp, height = 891.dp)) {
+                    MapFloatingControls(
+                        shellLayout = ShellLayout.BOTTOM_SHEET,
+                        sheetDetent = detent.collectAsState().value,
+                        sheetTopOffsetProvider = { 440f },
+                        sidePanelEdge = 0.dp,
+                        overlayState = MapOverlayState(),
+                        showAttributionDialog = false,
+                        cameraChrome = MapCameraChromeState(scaleFlow = readings),
+                        onOpenMapModes = {},
+                        onOpenAttributionDialog = {},
+                        onDismissAttributionDialog = {},
+                        onOpenUrl = {},
+                        isOnHome = true
+                    )
+                }
+            }
+        }
     }
 
     private fun showSlot(readings: MutableStateFlow<MapScaleReading>, unit: DistanceUnit = DistanceUnit.METRIC) {

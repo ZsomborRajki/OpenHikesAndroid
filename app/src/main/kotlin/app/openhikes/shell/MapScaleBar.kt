@@ -77,10 +77,11 @@ internal class MapScaleBarState(reading: State<MapScaleReading>) {
     private val opacity = Animatable(0f)
     val alpha by opacity.asState()
     val isVisible by derivedStateOf { alpha > 0f }
-    var shouldShow by mutableStateOf(false)
+    var canSizeBar by mutableStateOf(false)
 
     suspend fun observeVisibility() {
-        snapshotFlow { shouldShow }.collectLatest { show ->
+        // The expanded sheet removes the slot, but the fade must still start when the zoom expires.
+        snapshotFlow { isZooming && canSizeBar }.collectLatest { show ->
             opacity.animateTo(if (show) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow))
         }
     }
@@ -118,14 +119,13 @@ internal fun MapScaleBarSlot(state: MapScaleBarState, distanceUnit: DistanceUnit
     // Keeps the last bar on screen while it fades, even if the scale has become unknown.
     var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
     BoxWithConstraints(modifier = modifier) {
-        val isZooming = state.isZooming
         val lineRoomDp = if (constraints.hasBoundedWidth) {
             (maxWidth - ScaleBarHorizontalPadding * 2).value.toDouble()
         } else {
             SCALE_BAR_MAX_WIDTH_DP
         }
         // Also read while the bar fades, so its line stays true until it is gone.
-        val bar = if (isZooming || state.isVisible) {
+        val bar = if (state.isZooming || state.isVisible) {
             MapScaleBarPolicy.resolve(
                 metersPerDp = state.reading.metersPerDp,
                 maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
@@ -136,7 +136,7 @@ internal fun MapScaleBarSlot(state: MapScaleBarState, distanceUnit: DistanceUnit
         }
         SideEffect {
             if (bar != null) lastBar = bar
-            state.shouldShow = isZooming && bar != null
+            state.canSizeBar = bar != null
         }
         if (state.isVisible) {
             val shownBar = bar ?: lastBar ?: return@BoxWithConstraints
