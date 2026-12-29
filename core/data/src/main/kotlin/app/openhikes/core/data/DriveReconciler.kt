@@ -151,7 +151,7 @@ internal class RoomDriveReconciler @Inject constructor(
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
-            val history = Receipts(before.revision?.appliedRevision, connection, entry)
+            val history = Receipts(before.revision?.appliedRevision, connection, entry, live = before.hike != null)
             val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
@@ -369,18 +369,28 @@ internal class RoomDriveReconciler @Inject constructor(
      * Each line contains only tokens, digests and state. A single receipt from an older
      * build is already a one-line history. Keep the latest first for [recoverPulls].
      */
-    private class Receipts(value: String?, connection: DriveConnection, entry: Entry? = null) {
+    private class Receipts(value: String?, connection: DriveConnection, entry: Entry? = null, live: Boolean = false) {
         private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
         private val marker = entries.firstOrNull { it.value.startsWith(RECOVERED) }
 
         // A surviving receipt may describe the deletion of the very hike the archive
         // just inserted. Only receipts newer than the marker can establish a base.
-        val agreed = entries.takeWhile { it != marker }.firstOrNull { it.matches }
+        private val previous = entries.takeWhile { it != marker }.firstOrNull { it.matches }
+        private val checkpoint = entry?.saved
+
+        // Sending a deletion keeps the earlier live receipt until Drive answers. A
+        // subsequent import can match that old content exactly. Do not treat it as
+        // unchanged or fork from it. Only a validated head can confirm the deletion.
+        private val provisionalDeletion = if (live && previous?.deleted == false && checkpoint?.fileId == "") {
+            DriveVersion.decode(checkpoint.versionJson).takeIf { it.parts.isEmpty() }?.fingerprint()
+        } else {
+            null
+        }
+        val agreed = previous.takeIf { provisionalDeletion == null }
         private val awaitingVerification = marker != null && agreed == null
-        val possiblyEvicted = agreed == null && entries.count { it != marker } >= MAX_RECEIPTS
+        val possiblyEvicted = previous == null && entries.count { it != marker } >= MAX_RECEIPTS
 
         private val accountReceipt = entries.firstOrNull { it.matches }
-        private val checkpoint = entry?.saved
         private val legacyDeletion = entry?.let(::legacyRestoreBase)
 
         // The pass index only selects work. An import can finish while another hike
@@ -417,6 +427,7 @@ internal class RoomDriveReconciler @Inject constructor(
         // A restore can advance only the deletion that this account saw. Retain that
         // witness through a failed upload, including a restore by an upgrading phone.
         private val restoreBase = when {
+            provisionalDeletion != null -> provisionalDeletion
             agreed != null -> agreed.retryBase ?: agreed.deletionFingerprint
             marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true -> accountReceipt?.deletionFingerprint
             else -> legacyDeletion

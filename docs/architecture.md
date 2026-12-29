@@ -294,8 +294,11 @@ in Settings → Backup.
     so an intentional later restore in that library can sync. On upgrade, sync
     fills in that receipt if the hike is still absent. An ordinary backup import
     marks its new rows separately so even before that first sync they can
-    advance the same deletion file the account already saw. In a replacement
-    library an unmarked copy can agree with an exact match only. Sync reads the
+    advance the same deletion file the account already saw. If the phone sent
+    a deletion and lost the reply, an ordinary restore must first find that
+    exact deletion on Drive. The earlier live receipt cannot establish a base
+    even when the imported content matches it. In a replacement library an
+    unmarked copy can agree with an exact match only. Sync reads the
     listed files first. A single live version can supply additional walks, places or a
     missing custom name if it preserves every local value and the marker shows
     no subsequent edit. Otherwise both copies stay in place until they agree.

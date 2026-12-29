@@ -62,6 +62,61 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
         waitForDeletion(witness)
     }
 
+    @Test
+    fun anOrdinaryRestoreAfterALostDeletionReplyWaitsForThatExactDeletion() = runTest {
+        val (original, _) = restoreAfterLostDeletionReply()
+        waitForDeletion(original)
+    }
+
+    @Test
+    fun anOrdinaryRestoreAfterALostDeletionReplyCannotAdvanceAnotherPhonesLaterDeletion() = runTest {
+        val (original, other) = restoreAfterLostDeletionReply()
+        assertThat(importBackup(other).restoredHikeCount).isEqualTo(1)
+        other.sync()
+        other.hikes.deleteHikeById("hill")
+        other.sync()
+        val latest = remote()
+        val local = checkNotNull(original.read())
+        assertThat(latest.hike).isNull()
+        repeat(2) { original.expectRetry() }
+        assertThat(original.read()).isEqualTo(local)
+        assertThat(remote()).isEqualTo(latest)
+        assertThat(files.uploads).isEqualTo(4)
+    }
+
+    @Test
+    fun aRetryAfterVerifyingALostDeletionReplyStillRequiresTheSameDeletion() = runTest {
+        val (original, _) = restoreAfterLostDeletionReply()
+        files.beforeCreate = { throw IOException("No connection") }
+        original.expectRetry()
+        files.beforeCreate = {}
+        verifyNewerDeletionSurvives(original)
+    }
+
+    @Test
+    fun aRestoreAfterALostDeletionReplyCanAlsoLoseItsOwnReply() = runTest {
+        val (original, _) = restoreAfterLostDeletionReply()
+        files.afterCreate = { throw IOException("Lost restore reply") }
+        original.expectRetry()
+        files.afterCreate = {}
+        original.loseCheckpoints()
+        repeat(2) { original.sync() }
+        assertThat(remote().hike).isEqualTo(checkNotNull(original.read()))
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    private suspend fun TestScope.restoreAfterLostDeletionReply(): Pair<Phone, Phone> {
+        val (original, other) = paired()
+        original.hikes.deleteHikeById("hill")
+        files.afterCreate = { throw IOException("Lost reply") }
+        original.expectRetry()
+        files.afterCreate = {}
+        other.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(importBackup(original).restoredHikeCount).isEqualTo(1)
+        return original to other
+    }
+
     private suspend fun waitForDeletion(witness: Phone) {
         val deletion = files.records.toMap()
         val local = checkNotNull(witness.read())
