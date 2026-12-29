@@ -141,6 +141,7 @@
         <item quantity="many">%1$d túry čeká na telefon</item>
         <item quantity="other">%1$d túr čeká na telefon</item>
     </plurals>
+    <string name="record_unsendable">Túra může být poškozená. Nelze ji odeslat, proto zůstává na těchto hodinkách.</string>
     <string name="record_rejected">Telefon túru z těchto hodinek nepřevzal, a tak zůstává tady. Aktualizujte OpenHikes v telefonu a zkuste to znovu.</string>
     <string name="record_kept_title">Túra zachována</string>
     <string name="record_kept_waiting">Čeká se na telefon. Přenese se to samo.</string>

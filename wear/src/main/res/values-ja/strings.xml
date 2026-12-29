@@ -134,6 +134,7 @@
     <plurals name="record_waiting">
         <item quantity="other">スマートフォンへの送信待ち：%1$d件</item>
     </plurals>
+    <string name="record_unsendable">このハイキングのデータは破損している可能性があります。送信できないため、このウォッチに保管しています。</string>
     <string name="record_rejected">スマートフォンがハイキングを受け取れなかったため、このウォッチに保管しています。スマートフォンのOpenHikesを更新して、もう一度お試しください。</string>
     <string name="record_kept_title">ハイキングを保持しました</string>
     <string name="record_kept_waiting">スマートフォンへの接続を待っています。接続すると自動で送信されます。</string>

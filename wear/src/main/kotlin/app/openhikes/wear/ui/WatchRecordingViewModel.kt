@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecorder
@@ -31,12 +32,11 @@ class WatchRecordingViewModel @Inject constructor(
     val isLocationOn: StateFlow<Boolean> = location.isLocationOnIn(viewModelScope)
 
     /**
-     * The screen came to the front: ask whether the phone records now, so a Start soon after knows
-     * without waiting, and offer the kept walks if the phone is in reach.
+     * Refresh the phone's recording state before a possible Start. Only [TrailsViewModel.onShown]
+     * offers waiting walks on app entry, since this screen can open again within the same showing.
      */
     fun onShown() {
         phone.requestReadingIfQuiet()
-        sender.send()
     }
 
     fun hasPreciseLocation(): Boolean = location.hasPreciseLocation()
@@ -91,7 +91,7 @@ class WatchRecordingViewModel @Inject constructor(
     }
 
     /** Deletes a walk the phone rejected, once the hiker confirmed. */
-    fun discardRejected(walkId: String) {
-        sender.discardRejected(walkId)
+    fun discardRejected(walkId: String, version: WatchWalkVersion) {
+        sender.discardRejected(walkId, version)
     }
 }

@@ -139,6 +139,7 @@
         <item quantity="one">%1$d πεζοπορία σε αναμονή για το τηλέφωνό σας</item>
         <item quantity="other">%1$d πεζοπορίες σε αναμονή για το τηλέφωνό σας</item>
     </plurals>
+    <string name="record_unsendable">Η πεζοπορία ενδέχεται να έχει καταστραφεί. Παραμένει σε αυτό το ρολόι επειδή δεν μπορεί να σταλεί.</string>
     <string name="record_rejected">Το τηλέφωνό σας δεν μπόρεσε να παραλάβει μια πεζοπορία από αυτό το ρολόι, οπότε μένει εδώ. Ενημερώστε το OpenHikes στο τηλέφωνό σας και δοκιμάστε ξανά.</string>
     <string name="record_kept_title">Η πεζοπορία διατηρήθηκε</string>
     <string name="record_kept_waiting">Αναμονή για το τηλέφωνό σας. Θα σταλεί αυτόματα.</string>

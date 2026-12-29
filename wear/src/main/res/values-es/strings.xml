@@ -140,6 +140,7 @@
         <item quantity="many">%1$d excursiones a la espera de tu teléfono</item>
         <item quantity="other">%1$d excursiones a la espera de tu teléfono</item>
     </plurals>
+    <string name="record_unsendable">Puede que esta excursión esté dañada. Se queda en este reloj porque no se puede enviar.</string>
     <string name="record_rejected">Tu teléfono no ha podido recibir una excursión de este reloj, así que se queda aquí. Actualiza OpenHikes en tu teléfono e inténtalo de nuevo.</string>
     <string name="record_kept_title">Excursión conservada</string>
     <string name="record_kept_waiting">Esperando a tu teléfono. Se enviará automáticamente.</string>

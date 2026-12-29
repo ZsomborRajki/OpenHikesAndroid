@@ -141,6 +141,7 @@
         <item quantity="many">%1$d походов ждут телефон</item>
         <item quantity="other">%1$d похода ждут телефон</item>
     </plurals>
+    <string name="record_unsendable">Данные похода могут быть повреждены. Их не удаётся отправить, поэтому они остаются на этих часах.</string>
     <string name="record_rejected">Телефону не удалось принять поход с этих часов, поэтому он остается здесь. Обновите OpenHikes на телефоне и повторите попытку.</string>
     <string name="record_kept_title">Поход сохранен</string>
     <string name="record_kept_waiting">Ожидание телефона. Передача начнется сама.</string>

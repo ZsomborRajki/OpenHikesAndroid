@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.common.watch.WatchWalkVersion
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.WatchScreenPreviews
 import app.openhikes.wear.WatchScreenshotFixtures
@@ -107,7 +108,11 @@ fun WatchRecordingKeptPreview() {
 fun WatchRecordingKeptRejectedPreview() {
     WatchRecordingPreview(
         state = WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 5_230.0)),
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"), rejectedIds = setOf("walk-1"))
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("walk-1"),
+            rejectedVersions = mapOf("walk-1" to WatchWalkVersion("walk-1", "walk-1"))
+        )
     )
 }
 

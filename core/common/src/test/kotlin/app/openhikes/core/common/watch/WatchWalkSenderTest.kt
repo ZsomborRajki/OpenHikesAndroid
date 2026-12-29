@@ -188,6 +188,26 @@ class WatchWalkSenderTest {
     }
 
     @Test
+    fun aPreviousWatchVersionCannotHideANewPhoneRefusalWhenStorageIsFull() = runTest {
+        fixture.outbox.put(WatchWalkFixtures.walk())
+        fixture.phone.verdict = { fixture.rejected(it, 7L) }
+        fixture.started(this).send()
+        runCurrent()
+        fixture.outbox.failWrites = true
+        val updated = fixture.started(this, watchVersion = WatchWalkSenderFixture.WATCH_VERSION + 1)
+        updated.send()
+        runCurrent()
+
+        assertThat(fixture.phone.paths.count { it == WatchLinkPaths.WALK_OFFER }).isEqualTo(2)
+        val version = updated.waiting.value.rejectedVersions.getValue("walk-1")
+        val repair = WatchWalkFixtures.walk(points = 5)
+        fixture.outbox.putRaw(repair.id, repair.startedAtEpochMillis, WatchWalkCodec.encode(repair))
+        updated.discardRejected(repair.id, version).join()
+        assertThat(fixture.outbox.walk(repair.id)).isEqualTo(repair)
+        assertThat(updated.waiting.value.rejectedIds).isEmpty()
+    }
+
+    @Test
     fun aRejectionThatCouldNotBeWrittenDownStandsUntilThePhonesAppChanged() = runTest {
         fixture.outbox.put(WatchWalkFixtures.walk())
         fixture.outbox.failWrites = true
@@ -240,7 +260,7 @@ class WatchWalkSenderTest {
         runCurrent()
         assertThat(sender.waiting.value.rejectedIds).containsExactly("first", "second")
 
-        sender.discardRejected("first")
+        sender.discardRejected("first", sender.waiting.value.rejectedVersions.getValue("first"))
         runCurrent()
         assertThat(fixture.outbox.walkIds).containsExactly("second")
         assertThat(sender.waiting.value.storedIds).isEmpty()
@@ -268,7 +288,7 @@ class WatchWalkSenderTest {
             points = walk.points + walk.points.last().copy(timestampEpochMillis = walk.endedAtEpochMillis + 1_000L)
         )
         fixture.outbox.put(replacement)
-        sender.discardRejected(walk.id)
+        sender.discardRejected(walk.id, sender.waiting.value.rejectedVersions.getValue(walk.id))
         runCurrent()
 
         assertThat(fixture.outbox.walk(walk.id)).isEqualTo(replacement)
@@ -283,7 +303,7 @@ class WatchWalkSenderTest {
         sender.send()
         runCurrent()
 
-        sender.discardRejected("walk-1")
+        sender.discardRejected("walk-1", fixture.outbox.readForTransfer("walk-1")!!.version)
         runCurrent()
 
         assertThat(fixture.outbox.walkIds).containsExactly("walk-1")

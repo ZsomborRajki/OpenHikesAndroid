@@ -139,6 +139,7 @@
         <item quantity="one">%1$d túra vár a telefonra</item>
         <item quantity="other">%1$d túra vár a telefonra</item>
     </plurals>
+    <string name="record_unsendable">Lehet, hogy ez a túra sérült. Nem küldhető el, ezért ezen az órán marad.</string>
     <string name="record_rejected">A telefon nem tudta átvenni a túrát erről az óráról, ezért itt marad. Frissítse az OpenHikest a telefonon, majd próbálja újra.</string>
     <string name="record_kept_title">Túra megtartva</string>
     <string name="record_kept_waiting">Várakozás a telefonra. Magától átkerül.</string>
