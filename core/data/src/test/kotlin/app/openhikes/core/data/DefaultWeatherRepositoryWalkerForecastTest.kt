@@ -66,7 +66,7 @@ class DefaultWeatherRepositoryWalkerForecastTest {
         val raised = checkNotNull(notifier.showing)
         assertThat(raised.origin)
             .isEqualTo(WeatherAlertOrigin(north(3_000.0), checkedAtEpochMillis = clock.nowEpochMillis()))
-        assertThat(repo.openWarning(raised)).isTrue()
+        assertThat(repo.openWarning(raised)).isEqualTo(raised)
         val opened = repo.placeForecast(WeatherSubject.Place(raised.origin.coordinate, "")).first()
         assertThat(opened.badgeState.snapshot?.holdsWarning(raised, clock.nowEpochMillis())).isTrue()
     }
@@ -79,11 +79,15 @@ class DefaultWeatherRepositoryWalkerForecastTest {
         val raised = checkNotNull(notifier.showing)
 
         repo.focusOnPlace(budapest, "Budapest")
-        pass(minutes = 2)
+        pass(minutes = 1)
+        // The walk's own forecast rechecks the warning at the trailhead before the hiker moves.
+        val rechecked = raised.copy(origin = raised.origin.copy(checkedAtEpochMillis = clock.nowEpochMillis()))
+        assertThat(notifier.showing).isEqualTo(rechecked)
+        pass(minutes = 1)
         repo.hikerMoved(north(3_000.0))
         runCurrent()
         assertThat(warnings.requestedCoordinates).containsAtLeast(budapest, north(3_000.0))
-        assertThat(notifier.showing).isEqualTo(raised)
+        assertThat(notifier.showing).isEqualTo(rechecked)
 
         warnings.answer(WeatherAlerts.Clear)
         pass(minutes = 2)

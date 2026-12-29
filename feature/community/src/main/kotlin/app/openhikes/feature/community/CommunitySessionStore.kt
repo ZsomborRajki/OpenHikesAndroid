@@ -34,6 +34,7 @@ import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeLineSketchCache
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.WeatherSubject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -111,7 +112,6 @@ class CommunitySessionStore @Inject constructor(
 ) {
     private val snapshotFlow = MutableStateFlow(CommunityBrowseSnapshot())
     private val previewPhotosByOwnerFlow = MutableStateFlow<Map<String, List<CommonsTrailPhoto>>>(emptyMap())
-    private val activePreviewListingIdFlow = MutableStateFlow<String?>(null)
     private val overlayRefreshFlow = MutableStateFlow(0L)
     private val handOrderFlow = MutableStateFlow(CommunityHandOrder.None)
     private val isReorderingFlow = MutableStateFlow(false)
@@ -122,7 +122,7 @@ class CommunitySessionStore @Inject constructor(
     private val publicationLock = Any()
 
     @Volatile
-    private var activePreviewRoute: List<RouteCoordinate> = emptyList()
+    private var activePreview: CommunityListing? = null
 
     @Volatile
     private var importedHikesByListingId: Map<String, HikeId> = emptyMap()
@@ -228,16 +228,15 @@ class CommunitySessionStore @Inject constructor(
             overlayRefreshFlow.collectLatest { version ->
                 if (version == 0L) return@collectLatest
                 val current = snapshotFlow.value
-                val activePreviewId = activePreviewListingIdFlow.value
-                val previewRoute = activePreviewRoute
+                val preview = activePreview
                 val importedIds = importedHikesByListingId
-                if (!current.isBrowsing && activePreviewId == null) {
+                if (!current.isBrowsing && preview == null) {
                     communityOverlayState.clear()
                 } else {
                     val overlay = withContext(defaultDispatcher) {
-                        buildOverlay(current, activePreviewId, previewRoute, importedIds)
+                        buildOverlay(current, preview, importedIds)
                     }
-                    if (snapshotFlow.value.isBrowsing || activePreviewListingIdFlow.value != null) {
+                    if (snapshotFlow.value.isBrowsing || activePreview != null) {
                         communityOverlayState.setOverlay(overlay, mapInteractionHandler)
                     }
                 }
@@ -399,12 +398,9 @@ class CommunitySessionStore @Inject constructor(
         previewPhotosByOwnerFlow.value[ownerKey].orEmpty()
     }
 
-    fun setPreviewActive(listingId: String, route: List<RouteCoordinate>) {
-        activePreviewListingIdFlow.value = listingId
-        activePreviewRoute = route
-        if (snapshotFlow.value.isBrowsing || route.isNotEmpty()) {
-            publishOverlay()
-        }
+    fun setPreviewActive(listing: CommunityListing) {
+        activePreview = listing
+        publishOverlay()
     }
 
     /**
@@ -453,9 +449,8 @@ class CommunitySessionStore @Inject constructor(
 
     fun clearPreviewIfActive(listingId: String) {
         previewPhotosByOwnerFlow.update { it - listingId }
-        if (activePreviewListingIdFlow.value == listingId) {
-            activePreviewListingIdFlow.value = null
-            activePreviewRoute = emptyList()
+        if (activePreview?.id == listingId) {
+            activePreview = null
             if (snapshotFlow.value.isBrowsing) {
                 publishOverlay()
             } else {
@@ -611,11 +606,10 @@ class CommunitySessionStore @Inject constructor(
 
     private fun buildOverlay(
         current: CommunityBrowseSnapshot,
-        activePreviewId: String?,
-        previewRoute: List<RouteCoordinate>,
+        preview: CommunityListing?,
         importedIds: Map<String, HikeId>
     ): MapCommunityOverlay {
-        val routes = buildOverlayRoutes(current.listings, activePreviewId, previewRoute)
+        val routes = buildOverlayRoutes(current.listings, preview?.id, preview?.route.orEmpty())
         val pins = current.listings.mapNotNull { listing ->
             val coordinate = listing.pinCoordinate ?: return@mapNotNull null
             MapCommunityPinItem(
@@ -627,7 +621,7 @@ class CommunitySessionStore @Inject constructor(
                 spokenLabel = listing.title
             )
         }
-        val photoPins = buildOverlayAreaPhotoPins(current, activePreviewId)
+        val photoPins = buildOverlayAreaPhotoPins(current, preview?.id)
         val isSearching = current.phase == CommunityBrowsePhase.LOADING ||
             current.phase == CommunityBrowsePhase.REFRESHING
         val pill = if (current.isBrowsing) {
@@ -644,7 +638,8 @@ class CommunitySessionStore @Inject constructor(
             routes = routes,
             pins = pins,
             areaPhotoGroups = photoPins,
-            searchPill = pill
+            searchPill = pill,
+            previewWeather = preview?.route?.weatherPlace(preview.title)
         )
     }
 
@@ -726,3 +721,7 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 }
+
+/** The preview chip and the shell request the same midpoint, even without a trailhead pin. */
+internal fun List<RouteCoordinate>.weatherPlace(title: String): WeatherSubject.Place? =
+    getOrNull(size / 2)?.let { WeatherSubject.Place(it.coordinate, title) }

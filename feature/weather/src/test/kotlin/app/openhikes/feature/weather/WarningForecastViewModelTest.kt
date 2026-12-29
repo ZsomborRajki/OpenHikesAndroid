@@ -15,11 +15,12 @@ import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
 import com.google.common.truth.Truth.assertThat
-import java.time.Instant
+import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -40,15 +41,21 @@ class WarningForecastViewModelTest {
     private val repository = FakeWeatherRepository()
     private val savedState = SavedStateHandle()
 
+    private val staleWarning = warning.copy(
+        origin = warning.origin.copy(checkedAtEpochMillis = now - Duration.ofHours(2).toMillis())
+    )
+
+    private fun viewModel(clock: TestClock, warning: OpenedWeatherWarning = this.warning) = PlaceWeatherDetailViewModel(
+        place = WeatherSubject.Place(warning.origin.coordinate, name = ""),
+        warning = warning,
+        weatherRepository = repository,
+        userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
+        clock = clock,
+        savedState = savedState
+    )
+
     private fun TestScope.stateAt(nowEpochMillis: Long = now): WeatherDetailUiState {
-        val viewModel = PlaceWeatherDetailViewModel(
-            place = WeatherSubject.Place(warning.origin.coordinate, name = ""),
-            warning = warning,
-            weatherRepository = repository,
-            userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
-            clock = TestClock(Instant.ofEpochMilli(nowEpochMillis)),
-            savedState = savedState
-        )
+        val viewModel = viewModel(TestClock(nowEpochMillis))
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         runCurrent()
         return viewModel.uiState.value.also { collector.cancel() }
@@ -61,9 +68,49 @@ class WarningForecastViewModelTest {
     }
 
     @Test
+    fun aStaleCheckShowsItsAgeWhileLoadingAndOfflineUntilTheWarningEnds() = runTest {
+        val clock = TestClock(now)
+        val state = viewModel(clock, staleWarning).uiState
+        assertThat(state.value.badgeState).isInstanceOf(WeatherBadgeState.Loading::class.java)
+        assertThat(state.value.warningWithoutForecast).isEqualTo(staleWarning)
+        assertThat(state.value.staleWarningCheckAgeSeconds).isEqualTo(7_200L)
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { state.collect {} }
+        runCurrent()
+        assertThat(state.value.refreshStatus).isEqualTo(WeatherRefreshStatus.FAILED)
+        assertThat(state.value.warningWithoutForecast).isEqualTo(staleWarning)
+        assertThat(state.value.staleWarningCheckAgeSeconds).isEqualTo(7_200L)
+
+        clock.advanceBy(Duration.ofHours(1))
+        advanceTimeBy(WeatherDetailViewModel.CLOCK_TICK_INTERVAL_MILLIS)
+        runCurrent()
+        assertThat(state.value.warningWithoutForecast).isNull()
+        assertThat(state.value.staleWarningCheckAgeSeconds).isNull()
+    }
+
+    @Test
+    fun retryingOfflineAndGettingAFreshCheckDropsTheAgeButKeepsTheWarning() = runTest {
+        val viewModel = viewModel(TestClock(now), staleWarning)
+        val state = viewModel.uiState
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { state.collect {} }
+        runCurrent()
+        assertThat(state.value.warningWithoutForecast).isEqualTo(staleWarning)
+        assertThat(state.value.staleWarningCheckAgeSeconds).isEqualTo(7_200L)
+
+        val alerts = WeatherAlerts.Active(listOf(storm))
+        answer(alerts)
+        viewModel.onRetry()
+        runCurrent()
+        assertThat(state.value.snapshot?.standingAlertsAt(now)).isEqualTo(alerts)
+        assertThat(state.value.warningWithoutForecast).isNull()
+        assertThat(state.value.staleWarningCheckAgeSeconds).isNull()
+    }
+
+    @Test
     fun withoutAForecastTheWarningIsShownUntilItEnds() = runTest {
         val state = stateAt()
-        assertThat(state.warningWithoutForecast).isEqualTo(storm)
+        assertThat(state.warningWithoutForecast).isEqualTo(warning)
+        assertThat(state.staleWarningCheckAgeSeconds).isNull()
         assertThat(state.refreshStatus).isEqualTo(WeatherRefreshStatus.FAILED)
         // Its notification named no place, and none is looked up for it.
         assertThat(state.displayPlaceName).isNull()

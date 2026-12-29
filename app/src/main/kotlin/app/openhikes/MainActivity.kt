@@ -58,7 +58,6 @@ import app.openhikes.shell.HikeNotificationsViewModel
 import app.openhikes.shell.MapShellViewModel
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shell.OpenRecordingRequest
-import app.openhikes.shell.OpenWarningRequest
 import app.openhikes.shell.RecordingTileRequests
 import app.openhikes.shell.RecordingTileTarget
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
@@ -197,7 +196,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val effectiveLaunchConfig by launchConfigHolder.current.collectAsStateWithLifecycle()
-            val openedWarning by weatherWarningRelay.pending.collectAsStateWithLifecycle()
+            val warningHandoff by weatherWarningRelay.pending.collectAsStateWithLifecycle()
             OpenHikesTheme {
                 OpenHikesApp(
                     trailMapRenderer = trailMapRenderer,
@@ -208,7 +207,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    openWarningRequest = openedWarning?.let { OpenWarningRequest(it, weatherWarningRelay::consume) }
+                    openWarningRequest = warningHandoff?.request
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
                 CommunitySaveFailureHost(communityTrailSaver)
@@ -236,6 +235,12 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         weatherWarningRelay.saveTo(outState)
         recordingTiles.saveTo(outState, openRecordingRequest)
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // This instance kept its composition while stopped. Recheck before collection resumes.
+        weatherWarningRelay.recheckPending()
     }
 
     override fun onStart() {

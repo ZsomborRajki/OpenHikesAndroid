@@ -115,7 +115,7 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
             nowEpochMillis = now,
             refreshStatus = forecast.refreshStatus,
             hasRefreshFailure = forecast.hasRefreshFailure,
-            warningWithoutForecast = carried?.alert?.takeIf { badgeState.snapshot == null }
+            warningWithoutForecast = carried?.takeIf { badgeState.snapshot == null }
         )
     }.stateIn(
         scope = viewModelScope,
@@ -124,7 +124,7 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
             badgeState = WeatherBadgeState.Loading(place),
             nowEpochMillis = clock.nowEpochMillis(),
             refreshStatus = WeatherRefreshStatus.REFRESHING,
-            warningWithoutForecast = standingWarning(WeatherBadgeState.Loading(place), clock.nowEpochMillis())?.alert
+            warningWithoutForecast = standingWarning(WeatherBadgeState.Loading(place), clock.nowEpochMillis())
         )
     )
 

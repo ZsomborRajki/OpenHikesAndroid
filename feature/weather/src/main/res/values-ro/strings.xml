@@ -18,7 +18,9 @@
     <string name="weather_unavailable_title_here">Nicio prognoză disponibilă</string>
     <string name="weather_unavailable_title_place">Nicio prognoză pentru %1$s</string>
     <string name="weather_unavailable_body">OpenHikes nu a putut accesa Open-Meteo. Va reîncerca automat.</string>
+    <string name="weather_place_unavailable_body">OpenHikes nu a putut accesa Open-Meteo. Verificați conexiunea și reîncercați.</string>
     <string name="weather_retry_button">Reîncercați</string>
+    <string name="weather_warnings_last_checked_ago">Ultima verificare a avertizărilor acum %1$s</string>
     <string name="weather_warning_issued_by">Emisă de %1$s</string>
     <string name="weather_warning_open_hint">Deschide avertizarea completă de la %1$s</string>
     <string name="weather_warning_severity_extreme">Pericol extrem</string>

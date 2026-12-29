@@ -463,7 +463,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                 hasFilledElevation = false
             )
             sessionStore.updateResolvedListing(loadedListing)
-            sessionStore.setPreviewActive(listingId, resolved.route)
+            sessionStore.setPreviewActive(loadedListing)
             val bounds = prepared.second.boundingBox ?: resolved.bounds?.toGeoBoundingBox()
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
                 mapClaimCoordinator.requestOpeningCameraCommand(

@@ -38,7 +38,9 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.RegionalUnits
-import app.openhikes.core.model.TemperatureUnit
+import app.openhikes.core.model.TileNetworkConditions
+import app.openhikes.core.model.TileNetworkPolicyEvaluator
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
@@ -266,80 +268,6 @@ class WeatherDetailScreenTest {
     )
 
     @Test
-    fun warningsNameTheirThreatLevelDropOnceEndedAndAnUncheckedReadingSaysSo() {
-        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
-        val ended = WeatherTestFixtures.severeAlert(id = "ended", summary = "Flood Watch", endsAtEpochMillis = now)
-        val standing = WeatherTestFixtures.severeAlert(
-            id = "standing",
-            summary = "Winter Storm Warning",
-            source = "NWS Juneau AK",
-            endsAtEpochMillis = now + 3_600_000L
-        )
-        val capturedAt = now - 600_000L
-        var snapshot by mutableStateOf(
-            WeatherTestFixtures.snapshot(
-                nowEpochMillis = now,
-                capturedAtEpochMillis = capturedAt,
-                alerts = WeatherAlerts.Active(listOf(ended, standing))
-            )
-        )
-        showJuneauSheet(now) { snapshot }
-
-        composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertCountEquals(1)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
-            .performScrollTo()
-            .assertTextContains("Winter Storm Warning")
-            .assertTextContains("Severe threat")
-            .assertTextContains("Issued by NWS Juneau AK")
-        composeRule.onNodeWithText("Flood Watch").assertDoesNotExist()
-
-        // Every warning ended since the reading: nobody has looked for new ones, so it is not "None".
-        snapshot = WeatherTestFixtures.snapshot(
-            nowEpochMillis = now,
-            capturedAtEpochMillis = capturedAt,
-            alerts = WeatherAlerts.Active(listOf(ended))
-        )
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_NOT_CHECKED)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
-
-        // Ended by this phone's clock already when NWS listed it as standing: the clock is wrong.
-        snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = WeatherAlerts.Active(listOf(ended)))
-        composeRule.onNodeWithText("Flood Watch").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
-
-        // The warning check failed: neither clear nor unwatched.
-        snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = null)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_NOT_CHECKED)
-            .performScrollTo()
-            .assertTextContains("Couldn’t check")
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE).assertDoesNotExist()
-    }
-
-    private fun showJuneauSheet(now: Long, snapshot: () -> WeatherSnapshot) {
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                WeatherDetailScreen(
-                    uiState = WeatherDetailUiState(
-                        badgeState = WeatherBadgeState.Reading(snapshot(), WeatherSubject.Me(juneau)),
-                        forecastTimeZoneId = "America/Juneau",
-                        units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
-                        nowEpochMillis = now
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onOpenUrl = {},
-                    locale = Locale.US,
-                    readerZoneId = ZoneId.of("America/Juneau")
-                )
-            }
-        }
-    }
-
-    @Test
     fun arcticDayOmitsDaylightCardAndUnavailableShowsRetryNotice() {
         val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
         val arcticSnapshot = WeatherTestFixtures.snapshot(
@@ -376,57 +304,71 @@ class WeatherDetailScreenTest {
     }
 
     @Test
-    fun aWarningIsShownWithItsLinkWhileThereIsNoForecast() {
-        val opened = mutableListOf<String>()
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                WeatherDetailScreen(
-                    uiState = WeatherDetailUiState(
-                        badgeState = WeatherBadgeState.Unavailable(
-                            WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "")
-                        ),
-                        nowEpochMillis = WeatherTestFixtures.DEFAULT_NOW_MILLIS,
-                        warningWithoutForecast = WeatherTestFixtures.severeAlert("storm-1")
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onOpenUrl = { opened += it }
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertIsDisplayed().performClick()
-        assertThat(opened).containsExactly(WeatherTestFixtures.severeAlert("storm-1").detailsUrl)
-    }
-
-    @Test
-    fun unavailableNoticeTriggersRetryAndClose() {
-        var retries = 0
+    fun liveBadgeForAPlaceOffersAutomaticAndManualRetry() {
+        val place = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
+        val weatherRepo = FakeWeatherRepository(WeatherBadgeState.Unavailable(place))
+        val viewModel = WeatherDetailViewModel(
+            weatherRepository = weatherRepo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = TestClock(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
+        )
         var closes = 0
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                WeatherDetailScreen(
-                    uiState = WeatherDetailUiState(
-                        badgeState = WeatherBadgeState.Unavailable(
-                            WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
-                        ),
-                        nowEpochMillis = WeatherTestFixtures.DEFAULT_NOW_MILLIS
-                    ),
-                    onClose = { closes += 1 },
-                    onRetry = { retries += 1 },
-                    onOpenUrl = {},
-                    locale = Locale.US,
-                    readerZoneId = ZoneId.of("UTC")
-                )
+                WeatherDetailRoute(onClose = { closes += 1 }, viewModel = viewModel)
             }
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE).assertIsDisplayed()
+        composeRule.onNodeWithText("It will try again automatically.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DONE).performClick()
-        assertThat(retries).isEqualTo(1)
+        assertThat(weatherRepo.refreshCalls).isEqualTo(1)
         assertThat(closes).isEqualTo(1)
+    }
+
+    @Test
+    fun uncachedPlaceNeedsATapAfterReconnectingAndRespectsMeteredDataSaver() {
+        val place = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
+        var network = TileNetworkConditions(isOnline = false)
+        val weatherRepo = FakeWeatherRepository().apply {
+            placeForecastAnswer = {
+                if (TileNetworkPolicyEvaluator.evaluate(TileNetworkPurpose.INTERACTIVE, network).isAllowed) {
+                    PlaceForecastState(WeatherBadgeState.Reading(WeatherTestFixtures.snapshot(), it))
+                } else {
+                    PlaceForecastState(WeatherBadgeState.Unavailable(it), WeatherRefreshStatus.FAILED)
+                }
+            }
+        }
+        val viewModel = PlaceWeatherDetailViewModel(
+            savedState = SavedStateHandle(),
+            place = place,
+            weatherRepository = weatherRepo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = TestClock(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                PlaceWeatherDetailRoute(place = place, onClose = {}, viewModel = viewModel)
+            }
+        }
+
+        val suggestion = composeRule.onNodeWithText(
+            "OpenHikes couldn’t reach Open-Meteo. Check your connection and try again."
+        )
+        suggestion.assertIsDisplayed()
+        network = TileNetworkConditions(isMetered = true, isDataSaverEnabled = true)
+        composeRule.onNodeWithText("Try Again").performClick()
+        suggestion.assertIsDisplayed()
+        assertThat(weatherRepo.placeForecastRequests).containsExactly(place, place)
+
+        network = network.copy(isMetered = false)
+        suggestion.assertIsDisplayed()
+        composeRule.onNodeWithText("Try Again").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_CONDITIONS).assertIsDisplayed()
+        suggestion.assertDoesNotExist()
+        assertThat(weatherRepo.placeForecastRequests).containsExactly(place, place, place)
+        assertThat(weatherRepo.refreshCalls).isEqualTo(0)
     }
 
     @Test

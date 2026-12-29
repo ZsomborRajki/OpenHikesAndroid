@@ -18,7 +18,9 @@
     <string name="weather_unavailable_title_here">Nincs elérhető előrejelzés</string>
     <string name="weather_unavailable_title_place">Nincs előrejelzés ehhez: %1$s</string>
     <string name="weather_unavailable_body">Az OpenHikes nem érte el az Open-Meteót. Automatikusan újra próbálkozik.</string>
+    <string name="weather_place_unavailable_body">Az OpenHikes nem érte el az Open-Meteót. Ellenőrizze a kapcsolatot, és próbálja újra.</string>
     <string name="weather_retry_button">Újrapróbálkozás</string>
+    <string name="weather_warnings_last_checked_ago">Figyelmeztetések utolsó ellenőrzése: %1$s ezelőtt</string>
     <string name="weather_warning_issued_by">Kiadta: %1$s</string>
     <string name="weather_warning_open_hint">Megnyitja a teljes figyelmeztetést innen: %1$s</string>
     <string name="weather_warning_severity_extreme">Rendkívüli veszély</string>

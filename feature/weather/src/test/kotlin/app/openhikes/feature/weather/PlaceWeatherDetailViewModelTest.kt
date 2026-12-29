@@ -22,6 +22,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -62,9 +63,13 @@ class PlaceWeatherDetailViewModelTest {
     }
 
     @Test
-    fun retryAsksForThePlaceAgain() = runTest {
+    fun reconnectingLeavesThePlaceUnavailableUntilManualRetry() = runTest {
         var failing = true
-        val snapshot = WeatherTestFixtures.snapshot()
+        val clock = TestClock(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
+        val timeSinceReconnect = Duration.ofHours(1)
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = clock.now().plus(timeSinceReconnect).toEpochMilli()
+        )
         val weatherRepo = FakeWeatherRepository().apply {
             placeForecastAnswer = {
                 if (failing) {
@@ -74,7 +79,7 @@ class PlaceWeatherDetailViewModelTest {
                 }
             }
         }
-        val viewModel = viewModel(weatherRepo)
+        val viewModel = viewModel(weatherRepo, clock = clock)
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect {}
         }
@@ -82,6 +87,13 @@ class PlaceWeatherDetailViewModelTest {
         assertThat(viewModel.uiState.value.badgeState).isEqualTo(WeatherBadgeState.Unavailable(place))
 
         failing = false
+        clock.advanceBy(timeSinceReconnect)
+        advanceTimeBy(timeSinceReconnect.toMillis())
+        runCurrent()
+        assertThat(viewModel.uiState.value.nowEpochMillis).isEqualTo(clock.nowEpochMillis())
+        assertThat(weatherRepo.placeForecastRequests).containsExactly(place)
+        assertThat(viewModel.uiState.value.badgeState).isEqualTo(WeatherBadgeState.Unavailable(place))
+
         weatherRepo.placeDescription = WeatherPlaceDescription(cityName = "Budapest V.")
         viewModel.onRetry()
         runCurrent()
@@ -246,7 +258,7 @@ class PlaceWeatherDetailViewModelTest {
             // Production Android Geocoder returns a city name with a null time zone.
             placeDescription = WeatherPlaceDescription(cityName = "Shinjuku")
         }
-        val viewModel = viewModel(weatherRepo = weatherRepo, subject = tokyo, now = now)
+        val viewModel = viewModel(weatherRepo = weatherRepo, subject = tokyo, clock = TestClock(now))
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect {}
         }
@@ -272,7 +284,7 @@ class PlaceWeatherDetailViewModelTest {
             placeForecastAnswer = { PlaceForecastState(WeatherBadgeState.Reading(snapshot, it)) }
             placeDescription = null
         }
-        val nullViewModel = viewModel(weatherRepo = nullDescriptionRepo, subject = tokyo, now = now)
+        val nullViewModel = viewModel(weatherRepo = nullDescriptionRepo, subject = tokyo, clock = TestClock(now))
         val nullCollector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             nullViewModel.uiState.collect {}
         }
@@ -283,12 +295,12 @@ class PlaceWeatherDetailViewModelTest {
     private fun viewModel(
         weatherRepo: FakeWeatherRepository,
         subject: WeatherSubject.Place = place,
-        now: Instant = Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
+        clock: TestClock = TestClock(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
     ) = PlaceWeatherDetailViewModel(
         savedState = SavedStateHandle(),
         place = subject,
         weatherRepository = weatherRepo,
         userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
-        clock = TestClock(now)
+        clock = clock
     )
 }

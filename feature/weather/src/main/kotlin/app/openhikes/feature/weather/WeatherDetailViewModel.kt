@@ -100,6 +100,7 @@ class WeatherDetailViewModel @Inject constructor(
     ) { badgeAndStatus, units, _, _ ->
         WeatherDetailUiState(
             badgeState = badgeAndStatus.placed.badgeState,
+            retriesAutomatically = badgeAndStatus.placed.badgeState.subject != null,
             resolvedCityName = badgeAndStatus.placed.cityName,
             forecastTimeZoneId = badgeAndStatus.placed.timeZoneId,
             units = units,
@@ -113,6 +114,7 @@ class WeatherDetailViewModel @Inject constructor(
         initialValue = weatherRepository.placedBadge.value.let { placed ->
             WeatherDetailUiState(
                 badgeState = placed.badgeState,
+                retriesAutomatically = placed.badgeState.subject != null,
                 resolvedCityName = placed.cityName,
                 forecastTimeZoneId = placed.timeZoneId,
                 nowEpochMillis = clock.nowEpochMillis(),

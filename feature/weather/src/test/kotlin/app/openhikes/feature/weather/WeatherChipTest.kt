@@ -113,6 +113,17 @@ class WeatherChipTest {
     }
 
     @Test
+    fun aPreviewedPlaceOpensItsOwnForecastWithoutShowingAnotherTrailsTemperature() {
+        val place = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Buda Hills")
+        val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h1"), "Lakeside")
+        val opened = showSlot(about = place, reading = trail)
+
+        composeRule.onNodeWithText("12°").assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_CHIP).assertIsDisplayed().performClick()
+        assertThat(opened).containsExactly(place)
+    }
+
+    @Test
     fun aPreviewedPlaceShowsItsReadingAndOpensItsOwnForecast() {
         val place = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Buda Hills")
         val opened = showSlot(about = place, reading = place)

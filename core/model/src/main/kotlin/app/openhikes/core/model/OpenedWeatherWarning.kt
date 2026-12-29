@@ -22,6 +22,9 @@ data class OpenedWeatherWarning(
     val severity: WeatherAlertSeverity
         get() = alert.severity
 
+    val grade: WeatherIssueGrade
+        get() = WeatherIssueGrade(id, severity)
+
     /** This issue and the earlier ones it replaces. */
     val issueIds: Set<String>
         get() = alert.replacesIds.toSet() + id
@@ -63,8 +66,7 @@ data class OpenedWeatherWarning(
      * This warning as the check behind [reading] lists it at [asOfEpochMillis]: the issue that
      * updates it, or the same one with another end, as of that check. Of several it is the worst, and
      * then the one that lasts longest. It is still about the place this one was raised for, wherever
-     * within its reach that check was made. The warning itself when nothing changed, or that check
-     * does not list it.
+     * within its reach that check was made. A successful check advances the time even for an unchanged issue.
      *
      * An authority may name only the issue before in each update, so a warning that is followed over
      * several has to become the newest one to be found in the next.
@@ -72,14 +74,19 @@ data class OpenedWeatherWarning(
     fun updatedBy(reading: StoredWeatherReading, asOfEpochMillis: Long): OpenedWeatherWarning {
         val check = reading.effectiveAlertOrigin
         if (check == null || isListedBy(reading, asOfEpochMillis) != true) return this
-        val asOfCheck = origin.copy(checkedAtEpochMillis = check.checkedAtEpochMillis)
-        val current = reading.snapshot.standingIssuesOf(this, asOfEpochMillis)
+        return updatedBy(reading.snapshot.standingIssuesOf(this, asOfEpochMillis), check.checkedAtEpochMillis)
+    }
+
+    /** Picks the longest lasting of the worst standing branches eligible to carry this warning. */
+    fun updatedBy(branches: List<WeatherAlertSummary>, checkedAtEpochMillis: Long): OpenedWeatherWarning {
+        val asOfCheck = origin.copy(checkedAtEpochMillis = checkedAtEpochMillis)
+        val current = branches
             .map { copy(alert = it, origin = asOfCheck) }
-            .maxWith(compareBy({ it.severity.rank }, { it.endEpochMillis }))
+            .maxWith(issueOrder)
         val isUnchanged = current.id == id &&
             current.severity == severity &&
             current.alert.endsAtEpochMillis == alert.endsAtEpochMillis
-        return if (isUnchanged) this else current
+        return if (isUnchanged) copy(origin = asOfCheck) else current
     }
 
     /**
@@ -94,6 +101,8 @@ data class OpenedWeatherWarning(
         }
 }
 
+private val issueOrder = compareBy<OpenedWeatherWarning>({ it.severity.rank }, { it.endEpochMillis })
+
 private const val UNDATED_WARNING_MILLIS = 24 * 60 * 60 * 1_000L
 
 /**
@@ -102,4 +111,109 @@ private const val UNDATED_WARNING_MILLIS = 24 * 60 * 60 * 1_000L
  * and does not announce again a warning the hiker has opened ([isRead]).
  */
 @Serializable
-data class PostedWeatherWarning(val warning: OpenedWeatherWarning, val isRead: Boolean = false)
+data class PostedWeatherWarning(
+    val warning: OpenedWeatherWarning,
+    val isRead: Boolean = false,
+    /** The opened ID first, then revisions and milder parts in first-observed order for [WeatherAlertWatch]. */
+    val history: List<WeatherIssueGrade> = emptyList(),
+    /** The longest severe sibling, only if it outlasts the worst (extreme) branch. */
+    val survivor: WeatherAlertSummary? = null,
+    /** Replacements within [history]. Older files have only grades, without branch information. */
+    val parents: Map<String, Set<String>>? = null,
+    /** Only the opened branch's worst and longer-lived issues missing from [warning] and [survivor]. */
+    val openedBranch: List<WeatherAlertSummary> = emptyList()
+) {
+    /** Advancing time alone can change which branch to show, without extending either alert. */
+    fun standingAt(now: Long): PostedWeatherWarning? {
+        val remaining = openedBranch.filter { warning.copy(alert = it).standsAt(now) }
+        if (warning.standsAt(now)) return if (remaining == openedBranch) this else copy(openedBranch = remaining)
+        return survivor?.let { warning.copy(alert = it) }
+            ?.takeIf { it.standsAt(now) }
+            ?.let { copy(warning = it, survivor = null, openedBranch = remaining) }
+    }
+
+    /** A later check of the opened issue overrides the original end, even after its forecast is gone. */
+    fun hasSuperseded(tap: OpenedWeatherWarning): Boolean = isRead &&
+        history.firstOrNull()?.id == tap.id &&
+        warning.origin.covers(tap.origin.coordinate) &&
+        warning.origin.checkedAtEpochMillis > tap.origin.checkedAtEpochMillis
+
+    fun matchesTap(tap: OpenedWeatherWarning): Boolean = forTap(tap) != null
+
+    /** Follow a tap down its own branch, never across to an unrelated sibling. */
+    fun forTap(tap: OpenedWeatherWarning): OpenedWeatherWarning? {
+        if (!warning.origin.covers(tap.origin.coordinate)) return null
+        return (listOfNotNull(warning.alert, survivor) + openedBranch)
+            .filter { alert ->
+                alert.severity.rank <= tap.severity.rank &&
+                    (tap.id in alert.replacesIds || descendsFrom(alert.id, tap.id))
+            }
+            .map { warning.copy(alert = it) }
+            .maxWithOrNull(issueOrder)
+    }
+
+    private fun descendsFrom(id: String, ancestor: String): Boolean {
+        val links = parents ?: return id == ancestor || history.any { it.id == ancestor }
+        val seen = mutableSetOf<String>()
+        fun visit(issue: String): Boolean = issue == ancestor ||
+            (seen.add(issue) && links[issue].orEmpty().any(::visit))
+        return visit(id)
+    }
+
+    /**
+     * The first grade belongs to the actual tap. Shared predecessors qualify other branches for
+     * the overall warning, but only descendants of that ID can answer the original tap.
+     */
+    fun following(
+        standing: List<WeatherAlertSummary>,
+        checkedAtEpochMillis: Long,
+        observed: Map<String, WeatherIssueGrade>,
+        replacements: Map<String, Set<String>>
+    ): PostedWeatherWarning {
+        val grades = observed.toMutableMap()
+        val links = replacements.toMutableMap()
+        val current = warning.updatedBy(standing, checkedAtEpochMillis)
+        val issues = standing.map { current.copy(alert = it) }
+        val overall = issues.leaders()
+        val openedId = grades.keys.first()
+        val related = copy(parents = links)
+        val extra = issues.filter { related.descendsFrom(it.id, openedId) }
+            .leaders().filterNot { branch -> overall.any { it.id == branch.id } }
+        val protectedIds = (overall + extra).mapTo(mutableSetOf(openedId)) { it.id }
+        trimHistory(grades, links, protectedIds)
+        return PostedWeatherWarning(
+            warning = current,
+            isRead = true,
+            history = grades.values.toList(),
+            survivor = overall.getOrNull(1)?.alert,
+            parents = links.filterKeys { it in grades }.mapValues { it.value.intersect(grades.keys) },
+            openedBranch = extra.map { it.alert }
+        )
+    }
+
+    /** Only the worst and the one that outlasts it can ever lead without another check. */
+    private fun List<OpenedWeatherWarning>.leaders(): List<OpenedWeatherWarning> {
+        val worst = maxWithOrNull(issueOrder) ?: return emptyList()
+        val longest = maxBy { it.endEpochMillis }
+        return listOfNotNull(worst, longest.takeIf { it.endEpochMillis > worst.endEpochMillis })
+    }
+
+    /** Bridge a removed link to the ancestors still in the history, without changing grade order. */
+    private fun trimHistory(
+        grades: MutableMap<String, WeatherIssueGrade>,
+        links: MutableMap<String, Set<String>>,
+        protectedIds: Set<String>
+    ) {
+        val excess = grades.size - WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
+        if (excess <= 0) return
+        for (id in grades.keys.filterNot { it in protectedIds }.take(excess)) {
+            grades.remove(id)
+            val ancestors = links.remove(id).orEmpty() - id
+            links.replaceAll { _, ids -> if (id in ids) ids - id + ancestors else ids }
+        }
+    }
+}
+
+/** All a watch needs from an earlier issue of the standing warning. */
+@Serializable
+data class WeatherIssueGrade(val id: String, val severity: WeatherAlertSeverity)

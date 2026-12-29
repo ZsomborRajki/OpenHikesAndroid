@@ -2,11 +2,13 @@ package app.openhikes.shell
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapCommunityOverlay
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.map.RouteHighlightState
@@ -15,12 +17,16 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
@@ -52,33 +58,7 @@ class MapShellHikeWeatherTest {
         val weather = FakeWeatherRepository()
         val recordingController = FakeRecordingController()
         val locationFeed = FakeLocationFeed().apply { lastKnownCoordinateOverride = home }
-        MapShellViewModel(
-            userSettingsRepository = FakeUserSettingsRepository(),
-            hikeRepository = FakeHikeRepository(),
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            recordingController = recordingController,
-            trailWalkController = FakeTrailWalkController(),
-            routeHighlightState = RouteHighlightState(),
-            walkOverlayState = WalkOverlayState(),
-            routeEditOverlayState = RouteEditOverlayState(),
-            trailDraftOverlayState = TrailDraftOverlayState(),
-            mapCameraTracker = MapCameraTracker(),
-            trailPlacesOverlayState = TrailPlacesOverlayState(),
-            trailPhotosOverlayState = TrailPhotosOverlayState(),
-            communityOverlayState = CommunityOverlayState(),
-            photoCaptureController = PhotoCaptureController(),
-            addPlaceRequestRelay = AddPlaceRequestRelay(),
-            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-            weatherRepository = weather,
-            locationFeed = locationFeed,
-            hikerPositionFeed = FakeHikerPositionFeed(),
-            clock = TestClock(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            appReviewPrompt = FakeAppReviewPrompt()
-        )
+        startShell(weather, recordingController, locationFeed)
         advanceUntilIdle()
 
         recordingController.setSessionState(
@@ -100,5 +80,68 @@ class MapShellHikeWeatherTest {
         assertThat(weather.movedHikerCoordinates).isEmpty()
         assertThat(weather.pinnedCoordinates).isEmpty()
         assertThat(weather.alertSessions).isEmpty()
+    }
+
+    @Test
+    fun previewWithoutPinsRequestsItsWeatherWithNoLocationOrReading() {
+        verifyPreviewRequest(WeatherBadgeState.Idle)
+    }
+
+    @Test
+    fun previewWithoutPinsRequestsItsOwnWeatherWhileAnotherTrailHasTheReading() {
+        val reading = WeatherBadgeState.Reading(
+            snapshot = WeatherTestFixtures.snapshot(),
+            subject = WeatherSubject.Trail(WeatherTestFixtures.VIENNA_COORDINATE, HikeId("other"), "Other trail")
+        )
+        verifyPreviewRequest(reading)
+    }
+
+    private fun verifyPreviewRequest(initial: WeatherBadgeState) = runTest {
+        val weather = FakeWeatherRepository(initial)
+        val community = CommunityOverlayState()
+        startShell(weather, community = community)
+        advanceUntilIdle()
+
+        val place = WeatherSubject.Place(WeatherTestFixtures.THUMSEE_COORDINATE, "Lakeside")
+        community.setOverlay(MapCommunityOverlay(previewWeather = place))
+        advanceUntilIdle()
+
+        assertThat(weather.focusedPlaces).containsExactly(place.coordinate to place.name)
+        assertThat(weather.defaultHikerCoordinates).isEmpty()
+    }
+
+    private fun startShell(
+        weather: FakeWeatherRepository,
+        recordingController: FakeRecordingController = FakeRecordingController(),
+        locationFeed: FakeLocationFeed = FakeLocationFeed().apply { setPermission(LocationPermissionStatus.DENIED) },
+        community: CommunityOverlayState = CommunityOverlayState()
+    ) {
+        MapShellViewModel(
+            userSettingsRepository = FakeUserSettingsRepository(),
+            hikeRepository = FakeHikeRepository(),
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            recordingController = recordingController,
+            trailWalkController = FakeTrailWalkController(),
+            routeHighlightState = RouteHighlightState(),
+            walkOverlayState = WalkOverlayState(),
+            routeEditOverlayState = RouteEditOverlayState(),
+            trailDraftOverlayState = TrailDraftOverlayState(),
+            mapCameraTracker = MapCameraTracker(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            communityOverlayState = community,
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            weatherRepository = weather,
+            locationFeed = locationFeed,
+            hikerPositionFeed = FakeHikerPositionFeed(),
+            clock = TestClock(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            appReviewPrompt = FakeAppReviewPrompt()
+        )
     }
 }
