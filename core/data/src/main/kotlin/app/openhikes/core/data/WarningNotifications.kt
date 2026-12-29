@@ -44,11 +44,11 @@ internal class WarningNotifications(
 
     /** Takes up what an earlier process kept, unless that is over: then its notification goes as well. */
     suspend fun restore(watches: Collection<WeatherAlertWatch>) {
-        val kept = store.loadWarning() ?: return
-        posted = kept
-        if (!kept.warning.standsAt(clock.nowEpochMillis())) {
-            withdraw()
-        } else if (kept.isRead) {
+        val saved = store.loadWarning() ?: return
+        posted = saved
+        val kept = saved.standingAt(clock.nowEpochMillis()) ?: return withdraw()
+        keep(kept)
+        if (kept.isRead) {
             kept.history.forEach { revise(it, watches) }
             if (kept.warning.grade !in kept.history) revise(kept.warning.grade, watches)
         }
@@ -63,8 +63,8 @@ internal class WarningNotifications(
         readings: Collection<StoredWeatherReading>
     ): OpenedWeatherWarning? {
         // A saved tap can outlive both its original end and the forecast that extended it.
-        val last = posted
-        val matching = last?.takeIf { it.matchesTap(warning) }?.warning
+        val last = posted?.standingAt(clock.nowEpochMillis())
+        val matching = last?.forTap(warning)
         val current = matching?.takeIf { it.origin.checkedAtEpochMillis >= warning.origin.checkedAtEpochMillis }
             ?: warning
         // An old tap on a branch must not undo a later downgrade.
@@ -72,7 +72,9 @@ internal class WarningNotifications(
         if (revised == null || revised == warning.grade) remember(warning.grade, watches)
         if (current.id != warning.id) remember(current.grade, watches)
         val standing = current.takeIf { it.standsAt(clock.nowEpochMillis(), readings) }
-        if (last == null || matching != null) {
+        if (last?.isRead == true) {
+            keep(last)
+        } else if (last == null || matching != null) {
             keep(standing?.let { last?.copy(warning = it, isRead = true) ?: PostedWeatherWarning(it, isRead = true) })
         }
         return standing
@@ -88,14 +90,13 @@ internal class WarningNotifications(
     fun onChecked(reading: StoredWeatherReading, watches: Collection<WeatherAlertWatch>) {
         val last = posted ?: return
         val now = clock.nowEpochMillis()
-        if (last.isRead &&
-            last.warning.isListedBy(reading, now) != null &&
-            followRead(last, reading, watches, now)
-        ) {
-            return
-        }
+        val listed = last.warning.isListedBy(reading, now)
+        if (last.isRead && listed != null && followRead(last, reading, watches, now)) return
         val current = last.warning.updatedBy(reading, now)
-        if (!last.warning.standsAt(now, listOf(reading))) {
+        if (listed == null) {
+            val standing = last.standingAt(now)
+            if (standing == null) withdraw() else keep(standing)
+        } else if (!listed) {
             withdraw()
         } else if (current.severity.rank < WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank) {
             // The milder part of a split names another issue: the severe part stays announced.
@@ -105,6 +106,9 @@ internal class WarningNotifications(
             withdraw()
         } else if (!last.isRead) {
             follow(current)
+        } else {
+            // Only a pending upgrade remains. A previously saved sibling is no longer listed.
+            keep(last.copy(survivor = null))
         }
     }
 
@@ -116,6 +120,7 @@ internal class WarningNotifications(
         now: Long
     ): Boolean {
         val history = last.history.ifEmpty { listOf(last.warning.grade) }.associateBy { it.id }.toMutableMap()
+        val parents = last.parents.orEmpty().toMutableMap()
         val earlier = last.warning.issueIds
         val standing = mutableListOf<WeatherAlertSummary>()
         // Browsing has no interrupting watch. Use the same first-observed order as a new outing.
@@ -126,16 +131,24 @@ internal class WarningNotifications(
             val upgrade = part.severity.rank > last.warning.severity.rank ||
                 (interrupts && observers.any { !it.canInheritOpenedGrade(part) })
             if (!related || upgrade) continue
+            parents[part.id] = parents[part.id].orEmpty() + part.replacesIds
             val grade = WeatherIssueGrade(part.id, part.severity)
             if (history.put(part.id, grade) != grade) revise(grade, observers)
             if (interrupts) standing.add(part)
         }
         if (standing.isEmpty()) return false
         val current = last.warning.updatedBy(standing, checkNotNull(reading.effectiveAlertOrigin).checkedAtEpochMillis)
+        val survivor = standing.map { current.copy(alert = it) }
+            .maxBy { it.endEpochMillis }
+            .takeIf { it.endEpochMillis > current.endEpochMillis }
+            ?.alert
         // Evicting the standing issue would restore it *after* a newer branch, reversing a merge.
         val excess = history.size - WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
-        if (excess > 0) history.keys.filterNot { it == current.id }.take(excess).forEach(history::remove)
-        keep(last.copy(warning = current, history = history.values.toList()))
+        if (excess > 0) {
+            history.keys.filterNot { it == current.id || it == survivor?.id }.take(excess).forEach(history::remove)
+        }
+        val links = parents.filterKeys { it in history }.mapValues { it.value.intersect(history.keys) }
+        keep(PostedWeatherWarning(current, isRead = true, history.values.toList(), survivor, links))
         return true
     }
 

@@ -42,8 +42,16 @@ class WeatherWarningCodecTest {
             history = listOf(
                 WeatherIssueGrade("storm-1", WeatherAlertSeverity.EXTREME),
                 WeatherIssueGrade("storm-2", WeatherAlertSeverity.MODERATE),
+                WeatherIssueGrade("storm-3", WeatherAlertSeverity.SEVERE),
                 warning.grade
-            )
+            ),
+            survivor = warning.alert.copy(
+                id = "storm-3",
+                severity = WeatherAlertSeverity.SEVERE,
+                endsAtEpochMillis = warning.endEpochMillis + 1,
+                replacesIds = listOf("storm-1")
+            ),
+            parents = mapOf("storm-3" to setOf("storm-1"), warning.id to setOf("storm-1", "storm-2"))
         )
 
         assertThat(WeatherWarningCodec.decodePosted(WeatherWarningCodec.encodePosted(posted))).isEqualTo(posted)

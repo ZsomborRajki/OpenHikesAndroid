@@ -113,12 +113,37 @@ data class PostedWeatherWarning(
     val warning: OpenedWeatherWarning,
     val isRead: Boolean = false,
     /** Read revisions and milder parts of a split, in first-observed order for [WeatherAlertWatch]. */
-    val history: List<WeatherIssueGrade> = emptyList()
+    val history: List<WeatherIssueGrade> = emptyList(),
+    /** The longest severe sibling, only if it outlasts the worst (extreme) branch. */
+    val survivor: WeatherAlertSummary? = null,
+    /** Replacements within [history]. Older files have only grades, without branch information. */
+    val parents: Map<String, Set<String>>? = null
 ) {
-    fun matchesTap(tap: OpenedWeatherWarning): Boolean =
-        (tap.id in warning.issueIds || history.any { it.id == tap.id && it.severity == warning.severity }) &&
-            warning.severity.rank <= tap.severity.rank &&
-            warning.origin.covers(tap.origin.coordinate)
+    /** Advancing time alone can change which branch to show, without extending either alert. */
+    fun standingAt(now: Long): PostedWeatherWarning? {
+        if (warning.standsAt(now)) return this
+        val next = survivor?.let { warning.copy(alert = it) }
+        return if (next != null && next.standsAt(now)) copy(warning = next, survivor = null) else null
+    }
+
+    fun matchesTap(tap: OpenedWeatherWarning): Boolean = forTap(tap) != null
+
+    /** Follow a tap down its own branch, never across to an unrelated sibling. */
+    fun forTap(tap: OpenedWeatherWarning): OpenedWeatherWarning? {
+        if (!warning.origin.covers(tap.origin.coordinate)) return null
+        return listOfNotNull(warning, survivor?.let { warning.copy(alert = it) }).firstOrNull { branch ->
+            branch.severity.rank <= tap.severity.rank &&
+                (tap.id in branch.issueIds || descendsFrom(branch.id, tap.id))
+        }
+    }
+
+    private fun descendsFrom(id: String, ancestor: String): Boolean {
+        val links = parents ?: return history.any { it.id == ancestor }
+        val seen = mutableSetOf<String>()
+        fun visit(issue: String): Boolean = issue == ancestor ||
+            (seen.add(issue) && links[issue].orEmpty().any(::visit))
+        return visit(id)
+    }
 }
 
 /** All a watch needs from an earlier issue of the standing warning. */
