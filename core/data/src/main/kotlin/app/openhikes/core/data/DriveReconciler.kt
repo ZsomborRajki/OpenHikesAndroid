@@ -122,7 +122,7 @@ internal class RoomDriveReconciler @Inject constructor(
 
     private class Entry(
         val id: String,
-        val local: HikeRevisionEntity?,
+        private val local: HikeRevisionEntity?,
         val saved: DriveCheckpointEntity?,
         val remote: List<DriveFile>
     ) {
@@ -152,7 +152,7 @@ internal class RoomDriveReconciler @Inject constructor(
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
             val history = Receipts(before.revision?.appliedRevision, connection, entry)
-            val recovering = history.requiresRecovery(entry)
+            val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.agreed.takeIf { recovering })
             val here = if (recovering) {
@@ -385,15 +385,17 @@ internal class RoomDriveReconciler @Inject constructor(
 
         private val legacyDeletion = entry?.let(::legacyRestoreBase)
 
-        fun requiresRecovery(entry: Entry): Boolean = if (entry.saved == null) {
-            entry.remote.isNotEmpty() || !entry.local?.revision.isNullOrEmpty()
+        // The pass index only selects work. An import can finish while another hike
+        // is syncing, so decide from the same snapshot that supplied these receipts.
+        fun requiresRecovery(entry: Entry, before: LocalDriveHike): Boolean = if (entry.saved == null) {
+            entry.remote.isNotEmpty() || before.wasTracked
         } else {
             // Older recoveries could keep a checkpoint without the matching library.
             // An empty token alone cannot distinguish an ordinary import after
             // a deletion from a replacement library containing an older copy.
             // An unconfirmed restore checkpoint only identifies our attempt. Recheck
             // the deletion or find the attempted version on Drive before continuing.
-            val restoring = agreed?.deleted == true && entry.local?.deleted == false
+            val restoring = agreed?.deleted == true && before.hike != null
             val unverified = agreed == null && !possiblyEvicted && legacyDeletion == null
             val retry = agreed?.retryBase != null || restoring
             retry || awaitingVerification || unverified

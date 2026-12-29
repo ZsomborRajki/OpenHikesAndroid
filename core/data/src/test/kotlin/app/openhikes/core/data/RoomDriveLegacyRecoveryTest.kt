@@ -365,6 +365,32 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
     }
 
     @Test
+    fun aRestoreDuringAnotherHikesReadCannotAdvanceAnUnseenDeletion() = runTest {
+        val witness = legacyWitness()
+        witness.sync()
+        val restored = DriveHike.changed("hill", trail, remote().version, "other")
+        val deletion = DriveHike.changed("hill", null, restored.version, "other")
+        val lake = trail.copy(id = "lake", places = emptyList(), walks = emptyList())
+        files.records.clear()
+        files.records[DriveFile("first", lake.id)] = codec.encode(DriveHike.changed(lake.id, lake, null, "other"))
+        files.records[DriveFile("newer", "hill")] = codec.encode(deletion)
+        val listing = files.records.toMap()
+        files.afterRead = { file ->
+            if (file.hikeId == lake.id) {
+                assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
+            }
+        }
+
+        witness.expectRetry()
+        files.afterRead = {}
+        witness.expectRetry()
+        assertThat(witness.hikes.getHikeById(lake.id)).isNotNull()
+        assertThat(witness.read()).isNotNull()
+        assertThat(files.records).isEqualTo(listing)
+        assertThat(files.uploads).isEqualTo(2)
+    }
+
+    @Test
     fun aLocalCopyThatAppearsDuringTheFirstDeletionReadCannotAcquireItsReceipt() = runTest {
         val original = phone()
         original.seed()

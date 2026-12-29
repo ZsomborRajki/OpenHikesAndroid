@@ -17,7 +17,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** The exact local version read before a network round trip. */
-internal class LocalDriveHike(val id: String, val revision: HikeRevisionEntity?, val hike: ArchivedHike?) {
+internal class LocalDriveHike(
+    val id: String,
+    val revision: HikeRevisionEntity?,
+    val hike: ArchivedHike?,
+    val wasTracked: Boolean
+) {
     val token: String get() = revision?.revision.orEmpty()
 }
 
@@ -47,11 +52,19 @@ internal class DriveLibrary @Inject constructor(
 
     suspend fun read(id: String): LocalDriveHike {
         checkAvailable(id)
-        val (revision, snapshot) = database.withTransaction {
+        val (revision, snapshot, wasTracked) = database.withTransaction {
             val row = hikes.getHikeById(id)
             if (row?.isRecording == true) throw DriveHikeBusy()
-            if (row != null) revisions.track(id)
-            revisions.get(id) to row?.let { snapshot(it) }
+            // The token created for a first upload protects this snapshot, but
+            // only a preexisting revision can indicate a missing checkpoint.
+            val previous = revisions.get(id)
+            val revision = if (row != null && previous == null) {
+                revisions.track(id)
+                checkNotNull(revisions.get(id))
+            } else {
+                previous
+            }
+            Triple(revision, row?.let { snapshot(it) }, previous != null)
         }
         val record = snapshot?.let {
             withContext(cpu) {
@@ -59,7 +72,7 @@ internal class DriveLibrary @Inject constructor(
                 codec.sanitized(archived)
             }
         }
-        return LocalDriveHike(id, revision, record)
+        return LocalDriveHike(id, revision, record, wasTracked)
     }
 
     /**
