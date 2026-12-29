@@ -67,6 +67,10 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     private val list = OfflineCountryListReader(server, store, stateFlow, taps, ioDispatcher)
     private val pendingRecovery = mutableMapOf<String, OfflineCountryDownload>()
     private val unpersistedDownloadIds = mutableSetOf<String>()
+
+    // After a refused retry, another area's write can drop the old selection from pending.json.
+    // Remember it for cleanup only, never for reuse. After a restart the staging sweep handles it.
+    private val stagingBeforeRetry = mutableMapOf<String, List<OfflineCountryFile>>()
     private val work = OfflineCountryWorkSubmissions(
         scheduler = scheduler,
         mutationMutex = mutationMutex,
@@ -606,7 +610,8 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         val persistedFiles = reconciler.pendingFilesFor(countryId)
         val previousFiles = (persistedFiles + failed.files).distinctBy { it.fileName }
         val retryNames = retryFiles.map { it.fileName }.toSet()
-        val droppedFiles = previousFiles.filterNot { it.fileName in retryNames }
+        val staging = (previousFiles + stagingBeforeRetry[countryId].orEmpty()).distinctBy { it.fileName }
+        val droppedFiles = staging.filterNot { it.fileName in retryNames }
         // A sibling can persist a refused retry's smaller selection while the dropped bytes remain.
         // The catalog alone cannot tell us which version was staged for a newly selected file.
         val (reusable, incompatible) = retryFiles.partition { file -> previousFiles.any { it.sameArchiveAs(file) } }
@@ -625,8 +630,11 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 existingWrittenBytes = reconciler.measureStagedBytes(reusable)
             )
         }
-        if (started != null && droppedFiles.isNotEmpty()) {
-            reconciler.deleteStagedFiles(droppedFiles)
+        if (started != null) {
+            stagingBeforeRetry.remove(countryId)
+            if (droppedFiles.isNotEmpty()) reconciler.deleteStagedFiles(droppedFiles)
+        } else if (droppedFiles.isNotEmpty() && countryId !in unpersistedDownloadIds) {
+            stagingBeforeRetry[countryId] = staging
         }
         return started
     }
@@ -692,42 +700,26 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         val existing = stateFlow.value.downloads[countryId]
         val persistedFiles = reconciler.pendingFilesFor(countryId)
         val wasRecovering = countryId in stateFlow.value.recovering
-        val inMemoryOnly = countryId in unpersistedDownloadIds && persistedFiles.isEmpty() && !wasRecovering
-        return when {
-            existing == null && persistedFiles.isEmpty() && !wasRecovering -> {
-                unpersistedDownloadIds.remove(countryId)
-                true
-            }
-
-            inMemoryOnly -> {
-                unpersistedDownloadIds.remove(countryId)
-                stateFlow.update { current -> current.copy(downloads = current.downloads - countryId) }
-                true
-            }
-
-            else -> {
-                val persisted = reconciler.persistPending(
-                    (stateFlow.value.downloads - countryId).persistedEntries(unpersistedDownloadIds)
-                )
-                if (persisted) {
-                    unpersistedDownloadIds.remove(countryId)
-                    // A continuation waiting behind cancel can run as soon as the submission
-                    // lock is released. Retire this attempt first so it cannot enqueue again.
-                    stateFlow.update { current ->
-                        current.copy(
-                            downloads = current.downloads - countryId,
-                            recovering = current.recovering - countryId
-                        )
-                    }
-                    work.cancel(countryId)
-                    val filesToDelete = (existing?.files.orEmpty() + persistedFiles).distinctBy { it.fileName }
-                    if (filesToDelete.isNotEmpty()) {
-                        reconciler.deleteStagedFiles(filesToDelete)
-                    }
-                }
-                persisted
-            }
+        val needsWrite = persistedFiles.isNotEmpty() ||
+            wasRecovering ||
+            (existing != null && countryId !in unpersistedDownloadIds)
+        if (needsWrite) {
+            val remaining = (stateFlow.value.downloads - countryId).persistedEntries(unpersistedDownloadIds)
+            if (!reconciler.persistPending(remaining)) return false
         }
+        unpersistedDownloadIds.remove(countryId)
+        // A continuation waiting behind cancel can run as soon as the submission
+        // lock is released. Retire this attempt first so it cannot enqueue again.
+        stateFlow.update { current ->
+            current.copy(downloads = current.downloads - countryId, recovering = current.recovering - countryId)
+        }
+        if (needsWrite) {
+            work.cancel(countryId)
+            val staging = stagingBeforeRetry.remove(countryId).orEmpty()
+            val files = (existing?.files.orEmpty() + persistedFiles + staging).distinctBy { it.fileName }
+            if (files.isNotEmpty()) reconciler.deleteStagedFiles(files)
+        }
+        return true
     }
 }
 
