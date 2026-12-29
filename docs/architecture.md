@@ -287,11 +287,18 @@ in Settings → Backup.
     a digest of the attempted clock. If only the agreement remains, sync can
     verify its next tick against that digest and retire the attempt even
     after checkpoint loss. A different live version without the attempted
-    write leaves the deletion pending. Before sending a deletion, sync adds the
-    proposed deletion’s digest to the account’s portable receipt, replacing
-    any earlier proposal while retaining the live agreement and attempted
-    edit. This survives loss of both the reply and the local database.
-    Only a matching deletion read from Drive can confirm the proposal.
+    write leaves the deletion pending. So does an empty listing after checkpoint
+    loss if the account had a live agreement or an unconfirmed first upload.
+    Before sending a deletion, sync adds its digest to the account’s portable
+    receipt alongside the live agreement and attempted edit. A retry can join
+    another phone’s deletion. Either proposal may have landed, so sync keeps
+    up to eight distinct digests and defers a ninth send until a pass can
+    resolve the earlier proposals. After checkpoint loss it can replay an
+    exact proposal, including a join reproduced from the original hike and
+    listed deletions. Only a matching deletion or its complete retired clock
+    in a single validated file can confirm a proposal. A deliberate reimport
+    still requires one matching deletion as the sole head and binds any
+    subsequent restore retry to that parent alone.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears
     the pending table. Recovery strips the revision token and file ID to force
