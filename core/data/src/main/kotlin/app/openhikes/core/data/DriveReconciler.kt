@@ -396,7 +396,6 @@ internal class RoomDriveReconciler @Inject constructor(
         val possiblyEvicted = previous == null && entries.count { it != marker } >= MAX_RECEIPTS
 
         private val accountReceipt = entries.firstOrNull { it.matches }
-        private val legacyDeletion = entry?.let(::legacyRestoreBase)
 
         // The pass index only selects work. An import can finish while another hike
         // is syncing, so decide from the same snapshot that supplied these receipts.
@@ -409,7 +408,7 @@ internal class RoomDriveReconciler @Inject constructor(
             // An unconfirmed restore checkpoint only identifies our attempt. Recheck
             // the deletion or find the attempted version on Drive before continuing.
             val restoring = agreed?.deleted == true && before.hike != null
-            val unverified = agreed == null && !possiblyEvicted && legacyDeletion == null
+            val unverified = agreed == null && !possiblyEvicted
             val retry = agreed?.retryBase != null || restoring
             retry || awaitingVerification || unverified
         }
@@ -418,25 +417,25 @@ internal class RoomDriveReconciler @Inject constructor(
         // deletion this account already saw can stand in for its missing receipt.
         private fun legacyRestoreBase(entry: Entry): String? {
             val saved = entry.saved ?: return null
-            val unverifiedImport = agreed == null && entries.any { it.value.startsWith(RESTORED) }
-            return if (unverifiedImport &&
-                saved.revision.isEmpty() &&
-                entry.remote.singleOrNull()?.id == saved.fileId
-            ) {
-                DriveVersion.decode(saved.versionJson).takeIf { it.parts.isEmpty() }?.fingerprint()
+            val imported = entries.any { it.value.startsWith(RESTORED) }
+            val deletion = if (imported && saved.revision.isEmpty()) {
+                DriveVersion.decode(saved.versionJson).takeIf { it.parts.isEmpty() }
             } else {
                 null
             }
+            if (deletion != null && entry.remote.singleOrNull()?.id != saved.fileId) throw DriveHikeBusy()
+            return deletion?.fingerprint()
         }
 
         // A restore can advance only the deletion that this account saw. Retain that
         // witness through a failed upload, including a restore by an upgrading phone.
         private val restoreBase = when {
+            !live -> null
             provisionalDeletion != null -> provisionalDeletion
             agreed != null -> agreed.retryBase ?: agreed.deletionFingerprint
             marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
                 accountReceipt?.proposedDeletion ?: accountReceipt?.deletionFingerprint
-            else -> legacyDeletion
+            else -> entry?.let(::legacyRestoreBase)
         }
 
         // Even a receipt predating recovery can rule out a first upload on this account.
@@ -448,13 +447,16 @@ internal class RoomDriveReconciler @Inject constructor(
             (checkpoint != null && DriveVersion.decode(checkpoint.versionJson).parts.isEmpty())
 
         fun restoredDeletion(remote: Collection<DriveHike>): DriveVersion? {
-            val deletion = remote.firstOrNull() ?: return null
+            // Before any token or content comparison, require the exact deletion.
+            // Only a validated attempt can supply a live ancestor instead. The old
+            // live file may still be listed alone and match the backup byte for byte.
+            if (restoreBase == null || agreed?.observedRestore == true) return null
+            val deletion = remote.firstOrNull() ?: throw DriveHikeBusy()
             return deletion.version.takeIf {
-                restoreBase != null &&
-                    deletion.hike == null &&
+                deletion.hike == null &&
                     it.fingerprint() == restoreBase &&
                     remote.all { record -> record == deletion }
-            }
+            } ?: throw DriveHikeBusy()
         }
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion): String? {
@@ -530,6 +532,8 @@ internal class RoomDriveReconciler @Inject constructor(
         private var ancestor: DriveVersion? = null
         private var attempted: DriveVersion? = null
 
+        val observedRestore: Boolean get() = retryBase != null && ancestor != null
+
         fun confirmedPending(): String? {
             val base = ancestor
             if (state != "pending" || base == null || base.parts.isEmpty()) return null
@@ -582,6 +586,7 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
+            (state != "deleted" || local.hike == null) &&
             (token == local.token || matchesContent(local.hike))
 
         fun observe(version: DriveVersion) {
