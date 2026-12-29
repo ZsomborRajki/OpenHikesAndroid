@@ -297,6 +297,7 @@ fun HikeDetailScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     // Read out here: a lambda holding the whole state would be a new one each time any of it changed.
+    val walkToggle = uiState.walkToggle
     val headerIndex = if (uiState.showsOverview) 1 else 0
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -305,7 +306,7 @@ fun HikeDetailScreen(
             mapActions = mapActions,
             sheetActions = uiState.sheetContextActions(onPlaceAction, onPhotoAction),
             onBack = onBack,
-            onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) },
+            onToggleWalk = { onWalkAction(walkToggle) },
             weatherChip = weatherChip
         )
         if (uiState.isWalkingThisHike && uiState.walkSession.isJunctionWarningsEnabled) {
@@ -578,9 +579,10 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
         )
     }
     item(key = "follow_trail") {
+        val generation = uiState.hikeGeneration
         HikeFollowTrailCard(
             enabled = uiState.isFollowTrailShownOn,
-            onToggle = { enabled -> callbacks.onWalkAction(HikeWalkAction.SetAutoFollow(enabled)) }
+            onToggle = { enabled -> callbacks.onWalkAction(HikeWalkAction.SetAutoFollow(enabled, generation)) }
         )
     }
     item(key = "headline_stats") {

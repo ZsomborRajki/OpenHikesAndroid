@@ -99,6 +99,60 @@ class HikeDetailForegroundTest {
     }
 
     @Test
+    fun aRestoredStartCannotBorrowTheNewProcessGenerationAfterReplacement() = runTest {
+        val library = object : HikeRepository by repo {
+            override fun hikeGeneration(hikeId: HikeId) = 0L
+        }
+        coordinator.syncBackStack(listOf(firstKey))
+        val saved = SavedStateHandle()
+        val detail = createViewModel(first, library, simulated = false, savedState = saved)
+        val store = ViewModelStore().apply { put("detail", detail) }
+        detail.uiState.test {
+            advanceUntilIdle()
+            detail.onWalkAction(detail.uiState.value.walkToggle) { _, _ -> }
+            assertThat(detail.locationRequests.request.value).isNotNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+        val copy = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })
+        repo.deleteHike(first.id).getOrThrow()
+        repo.restoreHikeForTest(first.copy(customName = "Restored"))
+        store.clear()
+        val restored = createViewModel(first, library, simulated = false, savedState = copy)
+        restored.onWalkAction(HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)) { _, _ -> }
+        advanceUntilIdle()
+        assertThat(walk.startByHandCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun actionsFromThePreviousFrameCannotStartOrChangeTheRestoredHike() = runTest {
+        var generation = 1L
+        val library = object : HikeRepository by repo {
+            override fun hikeGeneration(hikeId: HikeId) = generation
+        }
+        coordinator.syncBackStack(listOf(firstKey))
+        val detail = createViewModel(first, library)
+        detail.uiState.test {
+            advanceUntilIdle()
+            val rendered = expectMostRecentItem()
+            assertThat(rendered.hikeGeneration).isEqualTo(1L)
+            val start = rendered.walkToggle
+            val follow = HikeWalkAction.SetAutoFollow(false, rendered.hikeGeneration)
+
+            generation++
+            repo.restoreHikeForTest(first.copy(customName = "Restored"))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().hikeGeneration).isEqualTo(2L)
+
+            detail.onWalkAction(start) { _, _ -> }
+            detail.onWalkAction(follow) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(walk.startByHandCalls).isEqualTo(0)
+            assertThat(walk.autoFollowChanges).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aPermissionGrantAndQueuedFollowTapBelongToTheOriginalHike() = runTest {
         var generation = 1L
         val library = object : HikeRepository by repo {
@@ -108,9 +162,9 @@ class HikeDetailForegroundTest {
         val detail = createViewModel(first, library, simulated = false)
         detail.uiState.test {
             advanceUntilIdle()
-            detail.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            detail.onWalkAction(detail.uiState.value.walkToggle) { _, _ -> }
             assertThat(detail.locationRequests.request.value).isNotNull()
-            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false, detail.uiState.value.hikeGeneration)) { _, _ -> }
             generation++
             repo.restoreHikeForTest(first.copy(customName = "Restored"))
             advanceUntilIdle()
@@ -121,9 +175,9 @@ class HikeDetailForegroundTest {
             assertThat(walk.autoFollowChanges).isEmpty()
             assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
 
-            detail.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            detail.onWalkAction(detail.uiState.value.walkToggle) { _, _ -> }
             detail.onWalkAction(grant) { _, _ -> }
-            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            detail.onWalkAction(HikeWalkAction.SetAutoFollow(false, detail.uiState.value.hikeGeneration)) { _, _ -> }
             advanceUntilIdle()
             assertThat(walk.startByHandCalls).isEqualTo(1)
             assertThat(walk.autoFollowChanges).containsExactly(first.id to false)
@@ -439,9 +493,10 @@ class HikeDetailForegroundTest {
     private fun createViewModel(
         hike: Hike,
         repository: HikeRepository = repo,
-        simulated: Boolean = true
+        simulated: Boolean = true,
+        savedState: SavedStateHandle = SavedStateHandle()
     ): HikeDetailViewModel = HikeDetailViewModel(
-        savedState = SavedStateHandle(),
+        savedState = savedState,
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         keptTileStore = FakeKeptTileStore(),

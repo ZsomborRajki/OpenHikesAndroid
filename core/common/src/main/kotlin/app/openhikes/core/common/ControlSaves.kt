@@ -51,12 +51,9 @@ enum class ControlSaveOutcome {
  */
 class ControlSaves<C : Any>(
     private val scope: CoroutineScope,
-    controls: Set<C>,
-    private val writerFor: (C) -> suspend (Boolean) -> ControlSaveOutcome
+    private val writers: Map<C, suspend (Boolean) -> ControlSaveOutcome> = emptyMap(),
+    controls: Set<C> = writers.keys
 ) {
-    constructor(scope: CoroutineScope, writers: Map<C, suspend (Boolean) -> ControlSaveOutcome>) :
-        this(scope, writers.keys, writers::getValue)
-
     private data class Request(
         val token: Long,
         val enabled: Boolean,
@@ -126,13 +123,9 @@ class ControlSaves<C : Any>(
         }
     }
 
-    fun save(control: C, enabled: Boolean) {
+    /** A tap can supply its own writer to retain the rendered target through queueing and retries. */
+    fun save(control: C, enabled: Boolean, write: suspend (Boolean) -> ControlSaveOutcome = writers.getValue(control)) {
         require(control in locks) { "No writer for $control" }
-        // Capture the target of this tap before queueing, and keep it through a retry.
-        save(control, enabled, writerFor(control))
-    }
-
-    private fun save(control: C, enabled: Boolean, write: suspend (Boolean) -> ControlSaveOutcome) {
         var token = 0L
         state.update { current ->
             token = current.nextToken + 1

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartShading
 import app.openhikes.core.model.GeoCoordinate
@@ -23,6 +24,7 @@ import app.openhikes.core.model.RouteShape
 import app.openhikes.core.model.TrailDifficultyBreakdown
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailSurfaceBreakdown
+import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.components.SheetContextActions
 
 /**
@@ -133,6 +135,10 @@ data class HikeDetailUiState(
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
 
+    /** The tap belongs to the rendered frame even if the next one is already in the state flow. */
+    val walkToggle: HikeWalkAction.ToggleWalk
+        get() = HikeWalkAction.ToggleWalk(hikeGeneration, walkSession.controlPhase, walkSession.activeWalkKey)
+
     /** Whether the *Follow This Trail* switch shows on; see [shownControlValues]. */
     val isFollowTrailShownOn: Boolean
         get() = shownControlValues[HikeControl.FOLLOW_TRAIL] ?: hike?.autoFollowEnabled ?: true
@@ -231,14 +237,14 @@ data class HikeKeptTilesState(
 }
 
 sealed interface HikeWalkAction {
-    data object ToggleWalk : HikeWalkAction
+    data class ToggleWalk(val generation: Long?, val phase: TrailWalkPhase?, val walk: AskedWalkKey?) : HikeWalkAction
     data class PermissionResult(val grantedFine: Boolean, val grantedCoarse: Boolean) : HikeWalkAction
     data object RequestEndWalk : HikeWalkAction
     data object ConfirmEndWalk : HikeWalkAction
     data object CancelEndWalk : HikeWalkAction
     data object DismissEndRefused : HikeWalkAction
     data object DismissStartRefused : HikeWalkAction
-    data class SetAutoFollow(val enabled: Boolean) : HikeWalkAction
+    data class SetAutoFollow(val enabled: Boolean, val generation: Long?) : HikeWalkAction
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
 

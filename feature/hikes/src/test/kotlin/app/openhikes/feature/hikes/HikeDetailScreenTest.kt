@@ -125,7 +125,7 @@ class HikeDetailScreenTest {
 
     @Test
     fun displaysActiveWalkAcrossDetailsAndHistoryTabsAndOpensWalkSummary() {
-        var uiState by mutableStateOf(samplePausedWalkUiState())
+        var uiState by mutableStateOf(samplePausedWalkUiState().copy(hikeGeneration = 42L))
         val progressFlow = MutableStateFlow(sampleWalkProgress())
         var openedWalkId: String? = null
         var toggledWalk = false
@@ -151,7 +151,7 @@ class HikeDetailScreenTest {
                     activeSecondsProvider = { 900.0 },
                     onWalkAction = { action ->
                         when (action) {
-                            HikeWalkAction.ToggleWalk -> toggledWalk = true
+                            uiState.walkToggle -> toggledWalk = true
                             HikeWalkAction.RequestEndWalk -> uiState = uiState.copy(showEndWalkDialog = true)
                             is HikeWalkAction.SelectTab -> uiState = uiState.copy(selectedTab = action.tab)
                             is HikeWalkAction.OpenWalkSummary -> openedWalkId = action.walkId
@@ -598,6 +598,7 @@ class HikeDetailScreenTest {
     fun followSwitchShowsTheValueBeingSavedSoASecondTapAsksForTheOpposite() {
         val requested = mutableListOf<HikeWalkAction>()
         val uiState = sampleDetailUiState().copy(
+            hikeGeneration = 42L,
             shownControlValues = mapOf(HikeControl.FOLLOW_TRAIL to false)
         )
 
@@ -626,7 +627,7 @@ class HikeDetailScreenTest {
         // Stored on, being turned off: the switch already shows off.
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("follow_trail")
         composeRule.onNodeWithTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH).assertIsOff().performClick()
-        assertThat(requested).containsExactly(HikeWalkAction.SetAutoFollow(true))
+        assertThat(requested).containsExactly(HikeWalkAction.SetAutoFollow(true, 42L))
     }
 
     private fun sampleWalkProgress(): TrailWalkProgressState = TrailWalkProgressState(

@@ -141,7 +141,7 @@ class HikeDetailViewModelTest {
             awaitItem()
             advanceUntilIdle()
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> error("Stale callback") }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> error("Stale callback") }
             advanceUntilIdle()
             assertThat(expectMostRecentItem().walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
 
@@ -149,14 +149,15 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
             assertThat(viewModel.scrubDistanceMeters.value).isWithin(1e-3).of(120.0)
 
-            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            val generation = viewModel.uiState.value.hikeGeneration
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false, generation)) { _, _ -> }
             advanceUntilIdle()
             walkController.setProgress(followMarkerProgress(hike, 200.0))
             advanceUntilIdle()
             assertThat(viewModel.scrubDistanceMeters.value).isWithin(1e-3).of(120.0)
             assertThat(walkController.lastAutoFollowChange).isEqualTo(hike.id to false)
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             assertThat(expectMostRecentItem().walkSession.phase).isEqualTo(TrailWalkPhase.PAUSED)
 
@@ -195,7 +196,7 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
 
             // Start Hike requests permission first instead of starting immediately.
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             assertThat(viewModel.locationRequests.request.value).isNotNull()
             assertThat(walkController.startByHandCalls).isEqualTo(0)
@@ -212,7 +213,7 @@ class HikeDetailViewModelTest {
                 .isEqualTo(TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED)
 
             // Fine grant starts the walk.
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             viewModel.onWalkAction(
                 HikeWalkAction.PermissionResult(grantedFine = true, grantedCoarse = true)
             ) { _, _ -> }
@@ -221,11 +222,11 @@ class HikeDetailViewModelTest {
             assertThat(expectMostRecentItem().walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
 
             // Pause then Resume also checks permission before calling resume().
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             assertThat(expectMostRecentItem().walkSession.phase).isEqualTo(TrailWalkPhase.PAUSED)
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             assertThat(viewModel.locationRequests.request.value).isNotNull()
             assertThat(walkController.resumeCalls).isEqualTo(0)
@@ -650,7 +651,7 @@ class HikeDetailViewModelTest {
             awaitItem()
             advanceUntilIdle()
 
-            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
             advanceUntilIdle()
             walkController.setSession(
                 walkController.sessionState.value.copy(

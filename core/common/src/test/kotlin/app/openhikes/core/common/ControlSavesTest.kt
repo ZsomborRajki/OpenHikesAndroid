@@ -30,20 +30,18 @@ class ControlSavesTest {
     @Test
     fun aRetryUsesTheWriterCapturedByTheOriginalTap() = runTest {
         val targets = mutableListOf<Int>()
-        var generation = 1
-        val saves = ControlSaves(this, setOf(Control.FOLLOW)) {
-            val target = generation
-            { _ ->
+        val saves = ControlSaves(this, controls = setOf(Control.FOLLOW))
+        fun tap(target: Int) {
+            saves.save(Control.FOLLOW, false) {
                 targets += target
                 ControlSaveOutcome.FAILED
             }
         }
-        saves.save(Control.FOLLOW, false)
-        generation++
+        tap(1)
         runCurrent()
         saves.retryFailed()
         runCurrent()
-        saves.save(Control.FOLLOW, false)
+        tap(2)
         runCurrent()
         assertThat(targets).containsExactly(1, 1, 2).inOrder()
     }
