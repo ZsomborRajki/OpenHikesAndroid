@@ -123,6 +123,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
@@ -268,7 +269,26 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val commonsPhotoQuestion = HikeCommonsPhotoQuestion(hikeId, hikeCommonsPhotoSearch, viewModelScope)
 
-    private val controlSaves = ControlSaves(applicationScope, controls = HikeControl.entries.toSet())
+    private val pinSaves = ControlSaves(applicationScope, controls = setOf(HikeControl.PLACE_PINS))
+
+    // A replacement row gets its own requests, confirmations and failures. Even a successful
+    // reply from an old application-scope writer can then only update the old control.
+    private inner class FollowControl(val generation: Long?) {
+        val saves = ControlSaves(applicationScope, controls = setOf(HikeControl.FOLLOW_TRAIL))
+    }
+
+    private data class FollowUi(
+        val generation: Long?,
+        val failed: Set<HikeControl>,
+        val shown: Map<HikeControl, Boolean>
+    )
+
+    private val followControl = MutableStateFlow(FollowControl(hikeRepository.hikeGeneration(hikeId)))
+    private val followUi = followControl.flatMapLatest { control ->
+        combine(control.saves.failedControls, control.saves.shownValues) { failed, shown ->
+            FollowUi(control.generation, failed, shown)
+        }
+    }
 
     // ControlSaves owns the single cold read and restarts it after a successful Follow save.
     // Only the other consumers get replay, so an old snapshot can never confirm a new save.
@@ -278,18 +298,18 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     // One observer at a time. If a deleted ID returns during this collection, restart it
     // once for the new row. Even a buffered Room emission can belong to the previous one.
-    private fun observeSnapshots() = flow {
-        do {
-            val generation = hikeRepository.hikeGeneration(hikeId)
-            var restored = false
-            hikeRepository.observeHike(hikeId)
-                .takeWhile {
-                    val current = hikeRepository.hikeGeneration(hikeId)
-                    restored = current != null && current != generation
-                    !restored
+    private fun observeSnapshots(control: FollowControl) = flow {
+        hikeRepository.observeHike(hikeId)
+            .takeWhile {
+                val current = hikeRepository.hikeGeneration(hikeId)
+                if (current != null && current != control.generation) {
+                    followControl.compareAndSet(control, FollowControl(current))
+                    false
+                } else {
+                    true
                 }
-                .collect { hike -> emit(hike?.let { DetailSnapshot(it, generation) }) }
-        } while (restored)
+            }
+            .collect { hike -> emit(hike?.let { DetailSnapshot(it, control.generation) }) }
     }
 
     // Check snapshot identity in constant time on Main, including when Back replays a prepared line.
@@ -374,7 +394,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val editUiStateFlow = combine(
         isRenamingState,
         showDeleteDialogState,
-        combine(actionErrorState, controlSaves.failedControls, controlSaves.shownValues, ::Triple),
+        combine(actionErrorState, pinSaves.failedControls, pinSaves.shownValues, ::Triple),
         combine(
             combine(exportSuccessState, archivePhotosPromptState, pendingOversizedGpx, ::Triple),
             shareState,
@@ -535,8 +555,11 @@ class HikeDetailViewModel @AssistedInject constructor(
         preparedAndShadesFlow,
         settingsKeptTilesAndStorage,
         editUiStateFlow,
-        offlineAndWalkFlow
-    ) { (entry, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle ->
+        offlineAndWalkFlow,
+        followUi
+    ) { (entry, chartShading), (settings, keptTileUsage, isLibraryUnavailable), transient, bundle, follow ->
+        // The prepared route and the switch can reach combine in either order.
+        val currentFollow = follow.takeIf { entry != null && it.generation == entry.snapshot.generation }
         val hike = entry?.hike
         val prepared = entry?.data
         HikeDetailUiState(
@@ -569,8 +592,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
             failureCount = transient.failureCount,
-            failedControlSaves = transient.failedControlSaves,
-            shownControlValues = transient.shownControlValues,
+            failedControlSaves = transient.failedControlSaves + currentFollow?.failed.orEmpty(),
+            shownControlValues = transient.shownControlValues + currentFollow?.shown.orEmpty(),
             archivePhotosPrompt = transient.archivePhotosPrompt,
             gpxLimitPrompt = transient.gpxLimitPrompt,
             exportSuccess = transient.exportSuccess,
@@ -672,7 +695,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             combine(
                 preparedHikeFlow.map { it?.data?.routeRevision }.distinctUntilChanged(),
-                controlSaves.storedValue(HikeControl.FOLLOW_TRAIL),
+                followControl.flatMapLatest { it.saves.storedValue(HikeControl.FOLLOW_TRAIL) },
                 trailWalkController.progressState
                     .map { progress ->
                         if (progress.followMarkerHikeId == hikeId) {
@@ -1177,7 +1200,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     fun onSetShowPlacePins(enabled: Boolean) {
-        controlSaves.save(HikeControl.PLACE_PINS, enabled, ::savePlacePins)
+        pinSaves.save(HikeControl.PLACE_PINS, enabled, ::savePlacePins)
     }
 
     /**
@@ -1185,9 +1208,11 @@ class HikeDetailViewModel @AssistedInject constructor(
      * hides the banner alone, as each switch already shows what is stored.
      */
     fun onControlSaveAction(action: HikeControlSaveAction) {
-        when (action) {
-            HikeControlSaveAction.RETRY -> controlSaves.retryFailed()
-            HikeControlSaveAction.DISMISS -> controlSaves.dismissFailures()
+        for (saves in listOf(pinSaves, followControl.value.saves)) {
+            when (action) {
+                HikeControlSaveAction.RETRY -> saves.retryFailed()
+                HikeControlSaveAction.DISMISS -> saves.dismissFailures()
+            }
         }
     }
 
@@ -1225,8 +1250,10 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
             HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> {
+                val control = followControl.value
+                if (action.generation != control.generation) return
                 if (action.generation != hikeRepository.hikeGeneration(hikeId)) return
-                controlSaves.save(HikeControl.FOLLOW_TRAIL, action.enabled) { enabled ->
+                control.saves.save(HikeControl.FOLLOW_TRAIL, action.enabled) { enabled ->
                     saveAutoFollow(enabled, action.generation)
                 }
             }
@@ -1337,29 +1364,31 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
-            val follow = observeSnapshots()
-                .retryWhen { cause, _ ->
-                    // Keep the last snapshot while storage recovers. Only a successful null read means deletion.
-                    when (cause) {
-                        is IOException,
-                        is SQLiteDatabaseLockedException,
-                        is SQLiteTableLockedException,
-                        is SQLiteDiskIOException -> delay(HIKE_READ_RETRY_MILLIS)
-                        else -> return@retryWhen false
+            followControl.collectLatest { control ->
+                val follow = observeSnapshots(control)
+                    .retryWhen { cause, _ ->
+                        // Keep the last snapshot while storage recovers. Only a successful null read means deletion.
+                        when (cause) {
+                            is IOException,
+                            is SQLiteDatabaseLockedException,
+                            is SQLiteTableLockedException,
+                            is SQLiteDiskIOException -> delay(HIKE_READ_RETRY_MILLIS)
+                            else -> return@retryWhen false
+                        }
+                        true
                     }
-                    true
-                }
-                .onEach(snapshots::emit)
-                .mapNotNull { it?.hike?.autoFollowEnabled }
-                .distinctUntilChanged()
-            controlSaves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
+                    .onEach(snapshots::emit)
+                    .mapNotNull { it?.hike?.autoFollowEnabled }
+                    .distinctUntilChanged()
+                control.saves.observeStored(HikeControl.FOLLOW_TRAIL, follow)
+            }
         }
         viewModelScope.launch {
             userSettingsRepository.userSettings
                 .map { it.showsPlacePins }
                 .distinctUntilChanged()
                 .catch { exception -> if (exception !is IOException) throw exception }
-                .collect { controlSaves.onStored(HikeControl.PLACE_PINS, it) }
+                .collect { pinSaves.onStored(HikeControl.PLACE_PINS, it) }
         }
     }
 

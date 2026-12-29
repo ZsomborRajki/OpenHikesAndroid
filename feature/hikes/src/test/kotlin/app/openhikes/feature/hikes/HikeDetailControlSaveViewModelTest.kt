@@ -84,6 +84,194 @@ class HikeDetailControlSaveViewModelTest {
     private val walkController = FakeTrailWalkController(autoFollowStore = repo)
 
     @Test
+    fun restoredFollowIgnoresAnOldWriteAndItsLateSuccess() = runTest {
+        restoreDuringFollowSave(succeeds = true)
+    }
+
+    @Test
+    fun restoredFollowIgnoresAnOldWriteAndItsLateFailure() = runTest {
+        restoreDuringFollowSave(succeeds = false)
+    }
+
+    private suspend fun TestScope.restoreDuringFollowSave(succeeds: Boolean) {
+        val library = RestorableLibrary()
+        val walk = FakeTrailWalkController(autoFollowStore = library)
+        val detail = createViewModel(hikeRepository = library, trailWalkController = walk)
+        detail.uiState.test {
+            advanceUntilIdle()
+            val reply = CompletableDeferred<Unit>()
+            library.holdReply = reply
+            if (!succeeds) repo.nextAutoFollowFailure = IOException("Disk full")
+            detail.setFollow(false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isFalse()
+            assertThat(library.attempts).containsExactly(1L to false)
+
+            library.restore()
+            advanceUntilIdle()
+            val restored = expectMostRecentItem()
+            assertThat(restored.hikeGeneration).isEqualTo(2L)
+            assertThat(restored.followSwitchShows()).isTrue()
+            assertThat(restored.failedControlSaves).isEmpty()
+
+            reply.complete(Unit)
+            advanceUntilIdle()
+            assertThat(detail.uiState.value.followSwitchShows()).isTrue()
+            assertThat(detail.uiState.value.failedControlSaves).isEmpty()
+            detail.setFollow(!detail.uiState.value.followSwitchShows())
+            advanceUntilIdle()
+            assertThat(library.attempts).containsExactly(1L to false, 2L to false).inOrder()
+            assertThat(expectMostRecentItem().hike?.autoFollowEnabled).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun lateSuccessCannotHideTheRestoredHikesOwnFailureOrChangeItsRetry() = runTest {
+        val library = RestorableLibrary()
+        val walk = FakeTrailWalkController(autoFollowStore = library)
+        val detail = createViewModel(hikeRepository = library, trailWalkController = walk)
+        detail.uiState.test {
+            advanceUntilIdle()
+            val oldReply = CompletableDeferred<Unit>()
+            library.holdReply = oldReply
+            detail.setFollow(false)
+            advanceUntilIdle()
+            library.restore()
+            advanceUntilIdle()
+            val restored = expectMostRecentItem()
+            assertThat(restored.followSwitchShows()).isTrue()
+            assertThat(restored.failedControlSaves).isEmpty()
+
+            library.holdReply = null
+            repo.nextAutoFollowFailure = IOException("Disk full")
+            detail.setFollow(!restored.followSwitchShows())
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
+            oldReply.complete(Unit)
+            advanceUntilIdle()
+            assertThat(detail.uiState.value.followSwitchShows()).isTrue()
+            assertThat(detail.uiState.value.failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
+
+            detail.onControlSaveAction(HikeControlSaveAction.RETRY)
+            advanceUntilIdle()
+            assertThat(library.attempts).containsExactly(1L to false, 2L to false, 2L to false).inOrder()
+            assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
+            assertThat(detail.uiState.value.followSwitchShows()).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun restoreForgetsOnlyTheOldFollowFailureAndRetryStillSavesPins() = runTest {
+        val library = RestorableLibrary()
+        val walk = FakeTrailWalkController(autoFollowStore = library)
+        val detail = createViewModel(hikeRepository = library, trailWalkController = walk)
+        detail.uiState.test {
+            advanceUntilIdle()
+            repo.nextAutoFollowFailure = IOException("Disk full")
+            settings.nextWriteFailure = IOException("Disk full")
+            detail.setFollow(false)
+            detail.onSetShowPlacePins(false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedControlSaves)
+                .containsExactly(HikeControl.FOLLOW_TRAIL, HikeControl.PLACE_PINS)
+
+            library.restore()
+            advanceUntilIdle()
+            val restored = expectMostRecentItem()
+            assertThat(restored.followSwitchShows()).isTrue()
+            assertThat(restored.failedControlSaves).containsExactly(HikeControl.PLACE_PINS)
+            detail.onControlSaveAction(HikeControlSaveAction.RETRY)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
+            assertThat(settings.currentSettings.showsPlacePins).isFalse()
+            assertThat(library.attempts).containsExactly(1L to false)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun completedSaveAndQueuedReadsCannotOverrideTheRestoredSwitchOrItsFirstTap() = runTest {
+        val library = RestorableLibrary()
+        val walk = FakeTrailWalkController(autoFollowStore = library)
+        val deliverOldOff = CompletableDeferred<Unit>()
+        val tap = CompletableDeferred<Unit>()
+        val readBack = CompletableDeferred<Unit>()
+        var reads = 0
+        lateinit var detail: HikeDetailViewModel
+        val delayed = object : HikeRepository by library {
+            override fun observeHike(hikeId: HikeId) = flow {
+                val snapshot = repo.observeHike(hikeId).first()
+                when (++reads) {
+                    2 -> deliverOldOff.await()
+                    3 -> {
+                        emit(snapshot)
+                        tap.await()
+                        // The save runs inline. Deliver the queued On before cancellation reaches this read.
+                        detail.setFollow(!detail.uiState.value.followSwitchShows())
+                    }
+                    4 -> readBack.await()
+                }
+                emit(snapshot)
+            }
+        }
+        detail = createViewModel(
+            hikeRepository = delayed,
+            trailWalkController = walk,
+            applicationScope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        )
+        detail.uiState.test {
+            advanceUntilIdle()
+            detail.setFollow(false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isFalse()
+            library.restore()
+            deliverOldOff.complete(Unit)
+            advanceUntilIdle()
+            val restored = expectMostRecentItem()
+            assertThat(restored.hikeGeneration).isEqualTo(2L)
+            assertThat(restored.followSwitchShows()).isTrue()
+            assertThat(restored.failedControlSaves).isEmpty()
+
+            tap.complete(Unit)
+            advanceUntilIdle()
+            assertThat(reads).isEqualTo(4)
+            assertThat(library.attempts).containsExactly(1L to false, 2L to false).inOrder()
+            assertThat(detail.uiState.value.followSwitchShows()).isFalse()
+            assertThat(detail.uiState.value.failedControlSaves).isEmpty()
+            readBack.complete(Unit)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().hike?.autoFollowEnabled).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private inner class RestorableLibrary : HikeRepository by repo {
+        private var generation = 1L
+        val attempts = mutableListOf<Pair<Long?, Boolean>>()
+        var holdReply: CompletableDeferred<Unit>? = null
+
+        override fun hikeGeneration(hikeId: HikeId) = generation
+
+        fun restore() {
+            generation++
+            repo.restoreHikeForTest(hike.copy(customName = "Restored"))
+        }
+
+        override suspend fun setAutoFollowEnabled(
+            hikeId: HikeId,
+            enabled: Boolean,
+            expectedGeneration: Long?
+        ): Result<Unit> {
+            attempts += expectedGeneration to enabled
+            val result = repo.setAutoFollowEnabled(hikeId, enabled)
+            holdReply?.await()
+            return result
+        }
+    }
+
+    @Test
     fun followThatFailsToSaveLeavesTheSwitchAndTheRunningWalkAloneAndCanBeRetried() = runTest {
         val viewModel = createViewModel()
         viewModel.uiState.test {
