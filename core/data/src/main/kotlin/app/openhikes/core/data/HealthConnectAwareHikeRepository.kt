@@ -32,7 +32,7 @@ internal class HealthConnectAwareHikeRepository @Inject constructor(
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
     ): Result<FinalizedRecording> {
-        healthExport.fileFinishedRecording(hikeId)
+        var filed = false
         val saved = library.finalizeRecordingDraft(
             hikeId = hikeId,
             title = title,
@@ -40,8 +40,11 @@ internal class HealthConnectAwareHikeRepository @Inject constructor(
             startedAtEpochMillis = startedAtEpochMillis,
             endedAtEpochMillis = endedAtEpochMillis,
             prepared = prepared
-        )
-        if (saved.isSuccess) healthExport.settleLater(hikeId)
+        ) {
+            healthExport.fileFinishedRecording(hikeId)
+            filed = true
+        }
+        if (filed && saved.getOrNull()?.generation != null) healthExport.settleLater(hikeId)
         return saved
     }
 

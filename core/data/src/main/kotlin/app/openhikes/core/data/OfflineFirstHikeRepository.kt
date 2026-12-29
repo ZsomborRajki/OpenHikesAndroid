@@ -653,13 +653,32 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         startedAtEpochMillis: Long,
         endedAtEpochMillis: Long,
         prepared: PreparedRecording
+    ): Result<FinalizedRecording> = finalizeRecordingDraft(
+        hikeId,
+        title,
+        customName,
+        startedAtEpochMillis,
+        endedAtEpochMillis,
+        prepared,
+        beforeCommit = null
+    )
+
+    internal suspend fun finalizeRecordingDraft(
+        hikeId: HikeId,
+        title: String,
+        customName: String?,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording,
+        beforeCommit: (suspend () -> Unit)?
     ): Result<FinalizedRecording> = recordingDraftStore.finalizeRecordingDraft(
         hikeId = hikeId,
         title = title,
         customName = customName,
         startedAtEpochMillis = startedAtEpochMillis,
         endedAtEpochMillis = endedAtEpochMillis,
-        prepared = prepared
+        prepared = prepared,
+        beforeCommit = beforeCommit
     )
 
     override suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> =

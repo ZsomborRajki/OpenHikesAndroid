@@ -25,7 +25,10 @@ class TrailRouteCommitsTest {
         commits.write(id, removed = { it }) { true }
         val finish = CompletableDeferred<Unit>()
         val recording = async(start = CoroutineStart.UNDISPATCHED) {
-            commits.writeRecording(id, line) { finish.await() }
+            commits.writeRecording(id, route = { line }) { generation ->
+                finish.await()
+                generation
+            }
         }
         val restored = async(start = CoroutineStart.UNDISPATCHED) {
             commits.write(id, removed = { it }) { true }

@@ -24,14 +24,18 @@ import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.util.Locale
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -380,23 +384,23 @@ class OfflineFirstHikeRepositoryTest {
         val config = LaunchConfigHolder(LaunchConfig.Production)
         val repo = createRepository(config, dispatcher, localStateDao = failing)
         val id = HikeId("after-commit")
-        val prepared = PreparedRecording(
-            route = listOf(RouteCoordinate(44.0, 7.0), RouteCoordinate(44.001, 7.0)),
-            distanceMeters = 111.0,
-            routeLengthMeters = 111.0,
-            recordedSeconds = 10.0,
-            elevationGainMeters = null,
-            elevationLossMeters = null,
-            startedAtEpochMillis = 12_000L
-        )
+        val prepared = preparedRecording()
         suspend fun save() = repo.finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared)
 
         repo.createOrClaimRecordingDraft(id, 12_000L, "Recorded").getOrThrow()
         failRead = true
-        assertThat(save().exceptionOrNull()).isInstanceOf(SQLiteException::class.java)
+        val committed = checkNotNull(save().getOrThrow().generation)
+        assertThat(failRead).isFalse()
         assertThat(repo.observeHike(id).first()?.isRecording).isFalse()
-        val committed = checkNotNull(repo.hikeGeneration(id))
+        assertThat(repo.hikeGeneration(id)).isEqualTo(committed)
         repo.deleteHike(id).getOrThrow()
+
+        assertThat(save().getOrThrow().generation).isEqualTo(committed)
+        assertThat(repo.hikeGeneration(id)).isNull()
+        assertThat(portableDb.hikeDao().getHikeById(id.value)).isNull()
+        assertThat(portableDb.hikeWalkDao().getByHikeId(id.value)).isEmpty()
+        assertThat(local.getByHikeId(id.value)).isNull()
+
         checkNotNull(repo.saveWatchWalk(id, "Restored", 12_000L, 22_000L, prepared).getOrThrow())
         val restored = checkNotNull(repo.hikeGeneration(id))
         assertThat(restored).isNotEqualTo(committed)
@@ -407,6 +411,74 @@ class OfflineFirstHikeRepositoryTest {
         val reopened = createRepository(config, dispatcher)
         val unrelated = reopened.finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared)
         assertThat(unrelated.getOrThrow().generation).isNull()
+    }
+
+    @Test
+    fun aRestoreDuringRecoveryEncodingKeepsItsOwnLineWalkAndLocalMetrics() = restoreDuringEncoding(confirmed = false)
+
+    @Test
+    fun aRestoreDuringRetryEncodingKeepsItsOwnLineWalkAndLocalMetrics() = restoreDuringEncoding(confirmed = true)
+
+    private fun restoreDuringEncoding(confirmed: Boolean) = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val encode = CompletableDeferred<Runnable>()
+        val held = object : CoroutineDispatcher() {
+            var paused = false
+
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (paused) check(encode.complete(block)) else block.run()
+            }
+        }
+        val config = LaunchConfigHolder(LaunchConfig.Production)
+        val commits = TrailRouteCommits()
+        val recovery = createRepository(config, dispatcher, defaultDispatcher = held, routeCommits = commits)
+        val library = createRepository(config, dispatcher, routeCommits = commits)
+        val id = HikeId("recovered")
+        val prepared = preparedRecording()
+        suspend fun save() = recovery.finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared)
+        val expected = if (confirmed) {
+            val generation = checkNotNull(save().getOrThrow().generation)
+            library.deleteHike(id).getOrThrow()
+            generation
+        } else {
+            null
+        }
+        held.paused = true
+        val pending = async { save() }
+        val resume = encode.await()
+        val replacement = prepared.copy(route = prepared.route.reversed(), elevationGainMeters = 40.0)
+        checkNotNull(library.saveWatchWalk(id, "Restored", 12_000L, 22_000L, replacement).getOrThrow())
+        val walk = portableDb.hikeWalkDao().getByHikeId(id.value).single()
+        val metrics = checkNotNull(localDb.hikeLocalStateDao().getByHikeId(id.value))
+        resume.run()
+        assertThat(pending.await().getOrThrow().generation).isEqualTo(expected)
+        val restored = checkNotNull(library.observeHike(id).first())
+        assertThat(restored.displayTitle).isEqualTo("Restored")
+        assertThat(restored.route).isEqualTo(replacement.route)
+        assertThat(commits.matches(id, TrailWalkRecord.routeRevision(replacement.route))).isTrue()
+        assertThat(portableDb.hikeWalkDao().getByHikeId(id.value)).containsExactly(walk)
+        assertThat(localDb.hikeLocalStateDao().getByHikeId(id.value)).isEqualTo(metrics)
+    }
+
+    @Test
+    fun recoveryWithNoDraftSavesOnceAndAColdRetryDoesNotClaimItsGeneration() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val config = LaunchConfigHolder(LaunchConfig.Production)
+        val repo = createRepository(config, dispatcher)
+        val id = HikeId("temporary")
+        val prepared = preparedRecording()
+        suspend fun HikeRepository.save() =
+            finalizeRecordingDraft(id, "Recorded", null, 12_000L, 22_000L, prepared).getOrThrow()
+
+        val committed = checkNotNull(repo.save().generation)
+        val walk = portableDb.hikeWalkDao().getByHikeId(id.value).single()
+        repo.renameHike(id, "Renamed").getOrThrow()
+        val repeated = repo.save()
+        assertThat(repeated.generation).isEqualTo(committed)
+        assertThat(repeated.hike.displayTitle).isEqualTo("Renamed")
+        assertThat(createRepository(config, dispatcher).save().generation).isNull()
+        assertThat(repo.observeHike(id).first()?.route).isEqualTo(prepared.route)
+        assertThat(portableDb.hikeWalkDao().getByHikeId(id.value)).containsExactly(walk)
     }
 
     @Test
@@ -446,13 +518,25 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(portableDb.hikeWalkDao().getByHikeId(activeId.value)).hasSize(1)
     }
 
+    private fun preparedRecording() = PreparedRecording(
+        route = listOf(RouteCoordinate(44.0, 7.0), RouteCoordinate(44.001, 7.0)),
+        distanceMeters = 111.0,
+        routeLengthMeters = 111.0,
+        recordedSeconds = 10.0,
+        elevationGainMeters = 5.0,
+        elevationLossMeters = null,
+        startedAtEpochMillis = 12_000L
+    )
+
     private fun createRepository(
         launchConfigHolder: LaunchConfigHolder,
         dispatcher: CoroutineDispatcher,
         localStateDao: HikeLocalStateDao = localDb.hikeLocalStateDao(),
         documents: Map<String, GpxFilePayload> = emptyMap(),
         hikeDao: HikeDao = portableDb.hikeDao(),
-        photoFileIo: PhotoFileIo = TestPhotoFileIo()
+        photoFileIo: PhotoFileIo = TestPhotoFileIo(),
+        defaultDispatcher: CoroutineDispatcher = dispatcher,
+        routeCommits: TrailRouteCommits = TrailRouteCommits()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -483,7 +567,8 @@ class OfflineFirstHikeRepositoryTest {
             launchConfigHolder = launchConfigHolder,
             clock = TestClock(),
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = defaultDispatcher,
+            routeCommits = routeCommits
         )
     }
 

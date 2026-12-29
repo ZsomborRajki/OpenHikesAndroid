@@ -69,12 +69,12 @@ internal class TrailRouteCommits @Inject constructor() {
 
     private fun generationForWrite(id: HikeId): Long = latest[id]?.generation ?: 0L
 
-    /** Return the inserted row's generation before a queued delete can advance it. */
-    suspend fun writeRecording(id: HikeId, line: List<RouteCoordinate>, transaction: suspend () -> Unit): Long =
-        write(id, route = { line }) {
-            transaction()
-            generationForWrite(id)
-        }
+    /** Capture the generation under the writer lock. An acknowledged retry publishes no line. */
+    suspend fun <T> writeRecording(
+        id: HikeId,
+        route: (T) -> List<RouteCoordinate>?,
+        transaction: suspend (Long) -> T
+    ): T = write(id, route = route) { transaction(generationForWrite(id)) }
 
     /**
      * Room can deliver a restored row before the writer resumes to publish its generation.
