@@ -77,6 +77,85 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     }
 
     @Test
+    fun openingNearTrailKeepsTheDeadlineAndDepartureEvidenceWhileTheDetailLoads() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        val arrival = checkNotNull(controller.sessionState.value.arrivingTrail)
+        val deadline = checkNotNull(giveUpAlarm.scheduledAt)
+        walkAlong(300.0)
+        controller.onAppForegrounded()
+        controller.selectForegroundHike(hike.id)
+        runCurrent()
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
+        walkAlong(400.0)
+        controller.attachForegroundHike(hike, profile)
+        runCurrent()
+        assertThat(controller.sessionState.value.arrivingTrail).isEqualTo(arrival)
+        assertThat(giveUpAlarm.scheduledAt).isEqualTo(deadline)
+        walkAlong(500.0)
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun selectingTheSameTrailWhileAndroidStartsItsServiceKeepsTheArrival() = runTest {
+        val controller = duringServiceStart {
+            onAppForegrounded()
+            selectForegroundHike(hike.id)
+        }
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        assertThat(store.stored?.seenAway).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
+    }
+
+    @Test
+    fun anArrivalCanFinishConfirmingBeforeItsSelectedDetailLoads() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        controller.onAppForegrounded()
+        controller.selectForegroundHike(hike.id)
+        runCurrent()
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
+    fun selectingTheSameTrailDuringItsFirstArrivalCheckpointKeepsTheWalk() = runTest {
+        val controller = callbackDuringCheckpoint {
+            onAppForegrounded()
+            selectForegroundHike(hike.id)
+        }
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
+    fun selectingTheSameTrailAfterARestoreEndsTheEarlierArrivalEvenOnTheSameLine() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        controller.onAppForegrounded()
+        hikeRepository.restoreHike(hike)
+        controller.selectForegroundHike(hike.id)
+        runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+    }
+
+    @Test
+    fun selectingTheSameTrailAfterAnEditEndsTheEarlierArrivalBeforeTheCallback() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        controller.onAppForegrounded()
+        hikeRepository.commitRoute(hike.copy(route = hike.route.reversed()))
+        controller.selectForegroundHike(hike.id)
+        runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+    }
+
+    @Test
     fun openingAnotherDetailEndsAnExistingArrivalBeforeItsProfileIsReady() = runTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))

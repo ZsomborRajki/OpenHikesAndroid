@@ -331,7 +331,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     selectVisitLocked(change.hikeId)
                     // No line yet, including when a second entry has the same ID.
                     detachLocked(change.hikeId)
-                    endArrivalLocked(clock.now().toEpochMilli())
+                    endConflictingArrivalLocked(clock.now().toEpochMilli())
                 }
                 is ForegroundChange.Attach -> attachIfCurrentLocked(change, retry = false)
                 is ForegroundChange.Retry -> {
@@ -352,6 +352,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     private fun selectVisitLocked(hikeId: HikeId) {
+        // Opening another detail chooses that trail immediately, even while its line is checked.
+        if (runtime.arrivingHike?.let { it.id != hikeId } == true) endArrivalLocked(clock.now().toEpochMilli())
         if (visitHikeId != hikeId) {
             visitHikeId?.let(::detachLocked)
             visitHikeId = hikeId
@@ -367,8 +369,6 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun attachIfCurrentLocked(change: ForegroundChange.Attach, retry: Boolean) {
         val hike = change.hike
         selectVisitLocked(hike.id)
-        // Opening another detail chooses that trail immediately, even while its line is checked.
-        if (runtime.arrivingHike?.let { it.id != hike.id } == true) endArrivalLocked(clock.now().toEpochMilli())
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hike.id }
         cancelVerificationLocked()
         val revision = revisionOf(hike)
@@ -591,14 +591,17 @@ internal class DefaultTrailWalkController @Inject constructor(
         // detail's verification. Only a known commit can overrule those cached lines.
         val changed = arrival != null && arrival.routeRevision != revision
         val uncertain = hikeId in editedRevisions && editedRevisions[hikeId] != revision
-        return conflictsWithVisit(hikeId, revision) ||
+        return conflictsWithVisit(hikeId, revision, requireProfile = runtime.arrivingHike == null || changed) ||
             ((changed || uncertain) && !hikeRepository.isCommittedRoute(hikeId, revision)) ||
             !hikeRepository.mayStartOnRoute(hikeId, revision)
     }
 
-    private fun conflictsWithVisit(hikeId: HikeId, revision: String?): Boolean {
+    // A new delivery needs the visible line. An arrival already under way has its own
+    // line and departure evidence while the detail opened from Near Trail is loading.
+    private fun conflictsWithVisit(hikeId: HikeId, revision: String?, requireProfile: Boolean = false): Boolean {
         val visit = visitHikeId ?: return false
-        return runtime.isAppInForeground && (visit != hikeId || runtime.foregroundRevision != revision)
+        val lineConflicts = runtime.foregroundRevision?.let { it != revision } ?: requireProfile
+        return runtime.isAppInForeground && (visit != hikeId || lineConflicts)
     }
 
     private fun endRestoredArrivalLocked(now: Long) {
@@ -609,7 +612,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun endConflictingArrivalLocked(now: Long) {
         endRestoredArrivalLocked(now)
         val arrival = runtime.arrivalConfirmation ?: return
-        if (conflictsWithVisit(arrival.hikeId, arrival.routeRevision)) endArrivalLocked(now)
+        if (conflictsWithVisit(arrival.hikeId, arrival.routeRevision) ||
+            hikeRepository.isRouteSuperseded(arrival.hikeId, arrival.routeRevision)
+        ) {
+            endArrivalLocked(now)
+        }
     }
 
     /**
@@ -1532,7 +1539,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun hasPendingSelection(hikeId: String, fromArrival: Boolean): Boolean =
         pendingForegroundChanges.any { change ->
             when (change) {
-                is ForegroundChange.Select -> true
+                is ForegroundChange.Select -> !fromArrival || change.hikeId.value != hikeId
                 is ForegroundChange.Attach -> change.hike.id.value != hikeId
                 is ForegroundChange.Detach -> !fromArrival && change.hikeId.value == hikeId
                 else -> false
