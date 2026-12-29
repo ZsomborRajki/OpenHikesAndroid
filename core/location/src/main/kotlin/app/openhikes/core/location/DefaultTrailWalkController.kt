@@ -306,7 +306,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile, generation: Long?) {
         // An untagged snapshot can only be trusted before the first deletion.
         val source = generation ?: hikeRepository.hikeGeneration(hike.id)?.takeIf { it == 0L }
-        pendingForegroundChanges.add(ForegroundChange.Attach(hike, profile, source))
+        pendingForegroundChanges.add(ForegroundChange.Attach(hike, profile, source, runtime.isAppInForeground))
         applyForegroundChanges()
     }
 
@@ -328,7 +328,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         while (true) {
             when (val change = pendingForegroundChanges.poll() ?: break) {
                 is ForegroundChange.Select -> {
-                    selectVisitLocked(change.hikeId, explicitSelection = true)
+                    selectVisitLocked(change.hikeId, selectsTrail = true)
                     // No line yet, including when a second entry has the same ID.
                     detachLocked(change.hikeId)
                     endConflictingArrivalLocked(clock.now().toEpochMilli())
@@ -351,10 +351,19 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlowsLocked(clock.now().toEpochMilli())
     }
 
-    private fun selectVisitLocked(hikeId: HikeId, explicitSelection: Boolean) {
+    // A hidden refresh can wait behind the service reply or first checkpoint until Near Trail
+    // opens. It only returns to the screen if the notification hasn't selected its trail.
+    private fun ForegroundChange.Attach.selectsTrail(): Boolean {
+        val arriving = runtime.arrivingHike ?: return false
+        return runtime.isAppInForeground && (wasInForeground || !hasQueuedVisit(arriving.id))
+    }
+
+    private fun hasQueuedVisit(hikeId: HikeId): Boolean =
+        pendingForegroundChanges.any { it is ForegroundChange.Select && it.hikeId == hikeId }
+
+    private fun selectVisitLocked(hikeId: HikeId, selectsTrail: Boolean) {
         // Opening another detail chooses that trail immediately, even while its line is checked.
-        // A retained detail can refresh or recover its line while the app stays closed.
-        if ((explicitSelection || runtime.isAppInForeground) && runtime.arrivingHike?.let { it.id != hikeId } == true) {
+        if (selectsTrail && runtime.arrivingHike?.let { it.id != hikeId } == true) {
             endArrivalLocked(clock.now().toEpochMilli())
         }
         if (visitHikeId != hikeId) {
@@ -371,7 +380,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      */
     private suspend fun attachIfCurrentLocked(change: ForegroundChange.Attach, retry: Boolean) {
         val hike = change.hike
-        selectVisitLocked(hike.id, explicitSelection = false)
+        selectVisitLocked(hike.id, selectsTrail = change.selectsTrail())
         val waiting = pendingVerification?.attachment?.takeIf { it.hike.id == hike.id }
         cancelVerificationLocked()
         val revision = revisionOf(hike)
@@ -394,7 +403,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val saved = hikeRepository.readTrailForWalk(hike.id).map { stored ->
                 stored?.let {
                     val prepared = change.profileFor(it) ?: waiting?.profileFor(it) ?: RouteProfile.from(it.route)
-                    ForegroundChange.Attach(it, prepared, generation)
+                    ForegroundChange.Attach(it, prepared, generation, change.wasInForeground)
                 }
             }
             pendingForegroundChanges.add(ForegroundChange.Checked(request, saved, generation))
@@ -609,7 +618,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             !runtime.isAppInForeground -> false
             visit == hikeId -> runtime.foregroundRevision?.let { it != revision } ?: requireProfile
             requireProfile -> true
-            else -> pendingForegroundChanges.none { it is ForegroundChange.Select && it.hikeId == hikeId }
+            else -> !hasQueuedVisit(hikeId)
         }
     }
 
@@ -1545,16 +1554,25 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     // A selection can arrive while the first write holds the lock. A manual Start belongs
     // to the tap, but an automatic departure still needs the trail that supplied its fixes.
-    private fun hasPendingSelection(hikeId: String, fromArrival: Boolean): Boolean =
-        pendingForegroundChanges.any { change ->
+    private fun hasPendingSelection(hikeId: String, fromArrival: Boolean): Boolean {
+        var resumingOther = false
+        val conflict = pendingForegroundChanges.any { change ->
             when (change) {
-                is ForegroundChange.Select -> !fromArrival || change.hikeId.value != hikeId
-                is ForegroundChange.Attach ->
-                    (!fromArrival || runtime.isAppInForeground) && change.hike.id.value != hikeId
+                is ForegroundChange.Select -> {
+                    resumingOther = false
+                    !fromArrival || change.hikeId.value != hikeId
+                }
+                is ForegroundChange.Attach -> {
+                    val other = change.hike.id.value != hikeId
+                    if (other && !change.wasInForeground) resumingOther = true
+                    other && (!fromArrival || (change.wasInForeground && runtime.isAppInForeground))
+                }
                 is ForegroundChange.Detach -> !fromArrival && change.hikeId.value == hikeId
                 else -> false
             }
         }
+        return conflict || (resumingOther && runtime.isAppInForeground)
+    }
 
     private fun hasConflictingEdit(hikeId: String, revision: String?): Boolean =
         pendingForegroundChanges.any { change ->
@@ -1681,7 +1699,8 @@ private const val ATTACH_RETRY_MILLIS = 5_000L
 private sealed interface ForegroundChange {
     data class Select(val hikeId: HikeId) : ForegroundChange
 
-    data class Attach(val hike: Hike, val profile: RouteProfile, val generation: Long?) : ForegroundChange
+    data class Attach(val hike: Hike, val profile: RouteProfile, val generation: Long?, val wasInForeground: Boolean) :
+        ForegroundChange
 
     data class Retry(val request: Verification) : ForegroundChange
 

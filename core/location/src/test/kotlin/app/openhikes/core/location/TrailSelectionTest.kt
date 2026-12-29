@@ -252,6 +252,45 @@ internal class TrailSelectionTest : BackgroundTrailFixture() {
     }
 
     @Test
+    fun openingNearTrailAfterAQueuedHiddenRefreshKeepsTheServiceAndArrival() = runTest {
+        val controller = duringServiceStart {
+            val other = checkNotNull(openedTrail.value).hike
+            detachForegroundHike(other.id)
+            attachForegroundHike(other, RouteProfile.from(other.route))
+            selectForegroundHike(hike.id)
+            onAppForegrounded()
+        }
+        runCurrent()
+        assertThat(controller.sessionState.value.isConfirmingArrival).isTrue()
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
+    }
+
+    @Test
+    fun openingNearTrailAfterQueuedHiddenRefreshesKeepsTheFirstCheckpoint() = runTest {
+        val controller = callbackDuringCheckpoint {
+            val other = checkNotNull(openedTrail.value).hike
+            repeat(2) { attachForegroundHike(other, RouteProfile.from(other.route)) }
+            onAppForegrounded()
+            selectForegroundHike(hike.id)
+        }
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(hikeRepository.openWalk(hike.id)?.isAlong(hike.route)).isTrue()
+    }
+
+    @Test
+    fun returningToTheRefreshedDetailInsteadStillPreventsTheFirstCheckpoint() = runTest {
+        val controller = callbackDuringCheckpoint {
+            val other = checkNotNull(openedTrail.value).hike
+            attachForegroundHike(other, RouteProfile.from(other.route))
+            onAppForegrounded()
+        }
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.openWalk(hike.id)).isNull()
+    }
+
+    @Test
     fun aHiddenDetailOnlyConflictsWithAnArrivalWhenItReturnsToTheScreen() = runTest {
         val (controller, tracker) = armedWithOtherDetail()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
