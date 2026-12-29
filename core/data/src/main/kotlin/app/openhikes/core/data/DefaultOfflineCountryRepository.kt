@@ -605,13 +605,15 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
         val persistedFiles = reconciler.pendingFilesFor(countryId)
         val previousFiles = (persistedFiles + failed.files).distinctBy { it.fileName }
-        val retryByName = retryFiles.associateBy { it.fileName }
-        val (retained, droppedFiles) = previousFiles.partition { it.fileName in retryByName }
-        val (reusable, changed) = retained.partition { it.sameArchiveAs(retryByName.getValue(it.fileName)) }
-        if (droppedFiles.isNotEmpty() || changed.isNotEmpty()) work.cancel(countryId)
+        val retryNames = retryFiles.map { it.fileName }.toSet()
+        val droppedFiles = previousFiles.filterNot { it.fileName in retryNames }
+        // A sibling can persist a refused retry's smaller selection while the dropped bytes remain.
+        // The catalog alone cannot tell us which version was staged for a newly selected file.
+        val (reusable, incompatible) = retryFiles.partition { file -> previousFiles.any { it.sameArchiveAs(file) } }
+        if (droppedFiles.isNotEmpty() || incompatible.isNotEmpty()) work.cancel(countryId)
         // The staging paths are shared across same-day rebuilds. Clear incompatible bytes before
         // pending.json can name the new digest, even if the process dies between those operations.
-        val started = if (changed.isNotEmpty() && !reconciler.deleteStagedFiles(changed)) {
+        val started = if (incompatible.isNotEmpty() && !reconciler.deleteStagedFiles(incompatible)) {
             failAttemptLocked(countryId, failed.attemptId, OfflineDownloadFailure.SPACE, null, null)
             null
         } else {
