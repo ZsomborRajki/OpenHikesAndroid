@@ -76,6 +76,14 @@ internal class TrailRouteCommits @Inject constructor() {
             generationForWrite(id)
         }
 
+    /**
+     * Room can deliver a restored row before the writer resumes to publish its generation.
+     * Only a non-null row for an ID still marked deleted needs to wait for that handoff.
+     */
+    suspend fun awaitRestorePublication(id: HikeId) {
+        if (writing == id && generation(id) == null) writers.withLock { Unit }
+    }
+
     /** A committed ending and its checkpoint cleanup must both precede a delete or both see it. */
     suspend fun <T> withWalkGeneration(
         id: HikeId,

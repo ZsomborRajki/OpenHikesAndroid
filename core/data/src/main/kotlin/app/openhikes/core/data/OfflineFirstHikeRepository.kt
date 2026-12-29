@@ -323,6 +323,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         trailPointDao.observeByHikeId(hikeId.value),
         hikePhotoDao.observeByHikeId(hikeId.value)
     ) { hikeWithRoute, trailPoints, photos ->
+        if (hikeWithRoute != null) routeCommits.awaitRestorePublication(hikeId)
         hikeWithRoute?.hike?.toDomain(hikeWithRoute.routeChunks, trailPoints, photos)
     }.flowOn(defaultDispatcher)
 

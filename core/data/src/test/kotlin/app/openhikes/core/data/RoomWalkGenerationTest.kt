@@ -1,5 +1,9 @@
 package app.openhikes.core.data
 
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkEndReason
@@ -9,10 +13,12 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,6 +28,49 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 internal class RoomWalkGenerationTest : RoomDriveFixture() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aRestoredRowReachesTheObserverOnlyAfterItsNewGenerationIsPublished() = runTest {
+        val device = phone()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val portable = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
+            .setQueryCoroutineContext(dispatcher)
+            .build()
+        try {
+            val commits = device.routeCommits
+            val repo = createTestLibrary(portable, device.db.local, TestClock(), dispatcher, commits)
+            val id = HikeId(trail.id)
+            val rows = trail.toRestoredRows(emptyMap())
+            val dao = portable.hikeDao()
+            dao.insertHikeWithRoute(rows.hike, rows.routeChunks)
+            val original = checkNotNull(repo.hikeGeneration(id))
+            commits.write(id, removed = { true }) { dao.deleteHikeById(id.value) }
+            val observed = async {
+                repo.observeHike(id).first { it != null }
+                repo.hikeGeneration(id)
+            }
+            runCurrent()
+            val publish = CompletableDeferred<Unit>()
+            val writer = launch {
+                commits.write(id, route = { rows.route }) {
+                    dao.insertHikeWithRoute(rows.hike, rows.routeChunks)
+                    // Room has committed and invalidated observers, before the writer resumes.
+                    publish.await()
+                }
+            }
+            runCurrent()
+            val deliveredEarly = observed.isCompleted
+            publish.complete(Unit)
+            writer.join()
+
+            assertThat(observed.await()).isEqualTo(original + 1L)
+            assertThat(deliveredEarly).isFalse()
+        } finally {
+            portable.close()
+        }
+    }
+
     @Test
     fun aFollowWriteDispatchedBeforeDeletionCannotChangeTheRestoredRow() = runTest {
         val device = phone()
