@@ -121,7 +121,7 @@ class MapScaleBarTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 Box(modifier = Modifier.width(NARROW_SLOT_WIDTH_DP.dp)) {
-                    MapScaleBarSlot(readingFlow = readings, distanceUnit = DistanceUnit.METRIC)
+                    MapScaleBarSlot(state = rememberMapScaleBarState(readings), distanceUnit = DistanceUnit.METRIC)
                 }
             }
         }
@@ -202,7 +202,7 @@ class MapScaleBarTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                MapScaleBarSlot(readingFlow = readings, distanceUnit = unit)
+                MapScaleBarSlot(state = rememberMapScaleBarState(readings), distanceUnit = unit)
             }
         }
     }

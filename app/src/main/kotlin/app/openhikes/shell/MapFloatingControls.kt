@@ -75,8 +75,8 @@ private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
 /**
  * Camera controls offered over the map. [isRotatedFlow] is a coarse flag, not the live bearing, so
  * the compass can appear and disappear without recomposing chrome on every rotation tick.
- * [bearingFlow] and [scaleFlow] do change with every camera frame; only the compass needle and the
- * scale bar leaf collect them.
+ * [bearingFlow] and [scaleFlow] do change with every camera frame. Only the compass needle
+ * and scale bar state collect them.
  */
 @Immutable
 data class MapCameraChromeState(
@@ -211,8 +211,9 @@ private data class MapChromeLayers(
 ) {
     @Composable
     fun Content(modifier: Modifier = Modifier) {
+        val scale = rememberMapScaleBarState(cameraChrome.scaleFlow)
         if (shellLayout != ShellLayout.SIDE_PANEL || isChromeHidden) {
-            Box(modifier = modifier.fillMaxSize()) { RegularChrome() }
+            Box(modifier = modifier.fillMaxSize()) { RegularChrome(scale) }
             return
         }
         val safePadding = WindowInsets.safeDrawing.asPaddingValues()
@@ -245,18 +246,19 @@ private data class MapChromeLayers(
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             if (constraints.maxWidth < requiredWidth || constraints.maxHeight < requiredHeight) {
                 CompactChrome(
+                    scale = scale,
                     count = count,
                     leadingWidthPx = leadingWidth,
                     modifier = Modifier.padding(start = start, end = end, top = safeTop, bottom = safeBottom)
                 )
             } else {
-                RegularChrome()
+                RegularChrome(scale)
             }
         }
     }
 
     @Composable
-    private fun CompactChrome(count: Int, leadingWidthPx: Int, modifier: Modifier = Modifier) {
+    private fun CompactChrome(scale: MapScaleBarState, count: Int, leadingWidthPx: Int, modifier: Modifier = Modifier) {
         ShortPanelChrome(
             actionCount = count,
             leadingWidthPx = leadingWidthPx,
@@ -264,7 +266,7 @@ private data class MapChromeLayers(
                 MapNotices(walkChrome, basemapChrome, placesChrome, communityChrome, 0.dp, 0.dp)
                 PanelSearchTipSlot(tipSlot)
             },
-            scale = { MapScaleBarSlot(cameraChrome.scaleFlow, overlayState.distanceUnit) },
+            scale = { MapScaleBarSlot(scale, overlayState.distanceUnit) },
             activity = {
                 Column {
                     activityChrome.visibleCapsule(isRecordingActive)?.let {
@@ -293,7 +295,7 @@ private data class MapChromeLayers(
     }
 
     @Composable
-    private fun BoxScope.RegularChrome() {
+    private fun BoxScope.RegularChrome(scale: MapScaleBarState) {
         val safePadding = WindowInsets.safeDrawing.asPaddingValues()
         val layoutDirection = LocalLayoutDirection.current
         val topStartPadding = leadingChromePadding(shellLayout, sidePanelEdge, safePadding, layoutDirection)
@@ -340,7 +342,7 @@ private data class MapChromeLayers(
             isOnHome = isOnHome,
             activityChrome = activityChrome,
             myLocationChrome = myLocationChrome,
-            scaleFlow = cameraChrome.scaleFlow,
+            scale = scale,
             tipSlot = tipSlot,
             isChromeHidden = isChromeHidden,
             isDimmed = isDimmed,
@@ -530,7 +532,7 @@ private fun BoxScope.MapBottomChrome(
     isOnHome: Boolean,
     activityChrome: MapActivityChromeState,
     myLocationChrome: MapMyLocationChromeState,
-    scaleFlow: StateFlow<MapScaleReading>,
+    scale: MapScaleBarState,
     tipSlot: MapTipSlotState,
     isChromeHidden: Boolean,
     isDimmed: Boolean,
@@ -560,7 +562,7 @@ private fun BoxScope.MapBottomChrome(
                 onOpenAttributionDialog = onOpenAttributionDialog
             )
             MapScaleBarSlot(
-                readingFlow = scaleFlow,
+                state = scale,
                 distanceUnit = overlayState.distanceUnit,
                 modifier = ScaleBarAboveStack
             )

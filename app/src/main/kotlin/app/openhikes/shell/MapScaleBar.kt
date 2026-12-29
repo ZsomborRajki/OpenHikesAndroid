@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,26 +66,13 @@ private val ScaleBarVerticalPadding = 4.dp
 private val ScaleBarLineHeight = 6.dp
 private val ScaleBarStroke = 1.5.dp
 
-/**
- * Scale bar that appears while the hiker zooms the map and fades out shortly after, the way it
- * does in Google Maps, so it informs a zoom without costing map the rest of the time.
- *
- * The round distance is chosen for the room the slot is given, not only the bar's usual width, so
- * on a narrow map beside the side panel the label still matches the line that is drawn.
- *
- * Isolated leaf: it alone collects [readingFlow], which changes on every camera frame, so zooming
- * and panning never recompose the map chrome around it. Panning changes the scale too, so the leaf
- * itself reads it only while the bar shows.
- */
-@Composable
-internal fun MapScaleBarSlot(
-    readingFlow: StateFlow<MapScaleReading>,
-    distanceUnit: DistanceUnit,
-    modifier: Modifier = Modifier
-) {
-    val reading by readingFlow.collectAsStateWithLifecycle()
-    var isZooming by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+@Stable
+internal class MapScaleBarState(reading: State<MapScaleReading>) {
+    val reading by reading
+    var isZooming by mutableStateOf(false)
+        private set
+
+    suspend fun observeZoom() {
         snapshotFlow { (reading.zoom * ZOOM_STEPS_PER_LEVEL).roundToInt() }
             .distinctUntilChanged()
             // The zoom the map starts at is not a zoom gesture.
@@ -94,10 +83,30 @@ internal fun MapScaleBarSlot(
                 isZooming = false
             }
     }
+}
+
+/**
+ * Observe zoom above the layout choice. The compass can move the bar into a different
+ * slot on the same frame as a zoom, or while the previous zoom is still lingering.
+ * Only the observer and the visible bar read the per-frame scale.
+ */
+@Composable
+internal fun rememberMapScaleBarState(readingFlow: StateFlow<MapScaleReading>): MapScaleBarState {
+    val reading = readingFlow.collectAsStateWithLifecycle()
+    val state = remember(reading) { MapScaleBarState(reading) }
+    LaunchedEffect(state) { state.observeZoom() }
+    return state
+}
+
+/** Choose a round distance for the space this placement gives the bar, even on a narrow map. */
+@Composable
+internal fun MapScaleBarSlot(state: MapScaleBarState, distanceUnit: DistanceUnit, modifier: Modifier = Modifier) {
     // Keeps the last bar on screen while it fades, even if the scale has become unknown.
     var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
-    val visibility = remember { MutableTransitionState(false) }
     BoxWithConstraints(modifier = modifier) {
+        val isZooming = state.isZooming
+        // A bar already showing in the previous slot need not fade in again.
+        val visibility = remember { MutableTransitionState(isZooming) }
         val lineRoomDp = if (constraints.hasBoundedWidth) {
             (maxWidth - ScaleBarHorizontalPadding * 2).value.toDouble()
         } else {
@@ -106,7 +115,7 @@ internal fun MapScaleBarSlot(
         // Also read while the bar fades, so its line stays true until it is gone.
         val bar = if (isZooming || visibility.currentState) {
             MapScaleBarPolicy.resolve(
-                metersPerDp = reading.metersPerDp,
+                metersPerDp = state.reading.metersPerDp,
                 maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
                 unit = distanceUnit
             )

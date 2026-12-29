@@ -192,6 +192,42 @@ class ShortLandscapeMapControlsTest {
     }
 
     @Test
+    fun compassComingAndGoingKeepsTheScaleUntilTheOriginalZoomExpires() {
+        showControls()
+        composeRule.mainClock.autoAdvance = false
+        val bar = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+        scale.value = MapScaleBarPolicy.reading(latitude = 47.0, zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        bar.assertIsDisplayed()
+
+        rotated.value = true
+        composeRule.mainClock.advanceTimeBy(200)
+        bar.assertIsDisplayed()
+        rotated.value = false
+        composeRule.mainClock.advanceTimeBy(200)
+        bar.assertIsDisplayed()
+
+        // Allow the original fade to finish, still inside a fresh linger from either turn.
+        composeRule.mainClock.advanceTimeBy(900)
+        bar.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h384dp-land-mdpi")
+    fun zoomInTheSameFrameAsTheCompassAppearsShowsTheScale() {
+        showControls(height = 384)
+        applyBars(right = 0)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle {
+            rotated.value = true
+            scale.value = MapScaleBarPolicy.reading(latitude = 47.0, zoom = 13.0)
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR).assertIsDisplayed()
+    }
+
+    @Test
     fun zoomDuringAWalkShowsTheScaleClearOfTheControlsAndPassesTapsToTheMap() {
         checkScaleDuringWalk(height = 200)
     }
