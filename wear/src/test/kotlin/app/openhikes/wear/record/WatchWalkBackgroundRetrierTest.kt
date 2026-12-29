@@ -68,9 +68,14 @@ class WatchWalkBackgroundRetrierTest {
     /** Runs once, as a check of the sender's has refreshed what it goes by: only its last lookup is left. */
     private var afterNextRefresh: () -> Unit = {}
 
-    /** The real check, telling [afterNextRefresh]. */
+    /** Runs once, after the sender has found the phone and before the mirror can look it up. */
+    private var beforeNextRefresh: () -> Unit = {}
+
+    /** The real check, with hooks either side of the refresh. */
     private inner class CheckWithHook(private val check: WatchWalkRecordingCheck) : WatchWalkRecordingCheck by check {
         override suspend fun refreshIfUnknown() {
+            beforeNextRefresh()
+            beforeNextRefresh = {}
             check.refreshIfUnknown()
             val hook = afterNextRefresh
             afterNextRefresh = {}
@@ -529,7 +534,7 @@ class WatchWalkBackgroundRetrierTest {
         checkExpiredAnswer(WatchPhoneRecordingState.IDLE)
     }
 
-    private suspend fun TestScope.checkExpiredAnswer(previous: WatchPhoneRecordingState) {
+    private fun TestScope.withExpiredAnswer(previous: WatchPhoneRecordingState): WatchWalkBackgroundRetrier {
         outbox.put(WatchRecordingFixtures.walk())
         val retrier = process()
         receiver.receive(reading(previous))
@@ -542,12 +547,40 @@ class WatchWalkBackgroundRetrierTest {
         // Expiry itself is no stop and must not start a round.
         assertThat(phone.sent).isEmpty()
         assertThat(outbox.walkIds).containsExactly("walk-1")
+        return retrier
+    }
+
+    private suspend fun TestScope.checkExpiredAnswer(previous: WatchPhoneRecordingState) {
+        val retrier = withExpiredAnswer(previous)
         phone.recording = WatchPhoneRecordingState.RECORDING
 
         assertThat(retrier.attempt()).isTrue()
 
         assertThat(phone.sent).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
         assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun aStalledRefreshAfterExpiryReleasesTheRoundForAnExplicitSend() = runTest {
+        val retrier = withExpiredAnswer(WatchPhoneRecordingState.IDLE)
+        beforeNextRefresh = { phone.onNextLookup = { awaitCancellation() } }
+
+        val again = async { retrier.attempt() }
+        advanceTimeBy(6_000L)
+        assertThat(again.isCompleted).isFalse()
+        runCurrent()
+
+        assertThat(again.isCompleted).isTrue()
+        assertThat(again.await()).isTrue()
+        assertThat(mirror.state.value.isAwaitingAnswer).isTrue()
+        assertThat(phone.sent).isEmpty()
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+
+        sender.send()
+        runCurrent()
+
+        assertThat(phone.sent).containsExactly(WatchLinkPaths.WALK_OFFER)
+        assertThat(outbox.walkIds).isEmpty()
     }
 
     @Test

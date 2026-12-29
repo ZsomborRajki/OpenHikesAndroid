@@ -47,7 +47,7 @@ class WatchAndPhoneRecordingCheck @Inject constructor(
             known.isAwaitingAnswer -> phone.requestReadingIfQuiet()
             // The sender found a nearby phone, so even a settled "out of reach" needs a new check.
             !known.isSettledAt(clock.monotonicMillis()) ||
-                known.display == WatchPhoneRecordingDisplay.OutOfReach -> phone.requestReading().join()
+                known.display == WatchPhoneRecordingDisplay.OutOfReach -> phone.requestReading()
         }
         phone.awaitAnswer(PHONE_ANSWER_MILLIS)
     }
