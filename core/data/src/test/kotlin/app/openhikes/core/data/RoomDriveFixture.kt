@@ -69,8 +69,11 @@ internal open class RoomDriveFixture {
 
     protected fun walk(id: String) = HikeWalkEntity(id, "hill", 77L, 123L, 300.0, 10.0)
 
-    protected inner class Phone(dispatcher: CoroutineDispatcher, reader: DriveHikeCodec) : DriveLibraryEffects {
-        val db = OpenHikesDatabases.inMemory(ApplicationProvider.getApplicationContext())
+    protected inner class Phone(
+        dispatcher: CoroutineDispatcher,
+        reader: DriveHikeCodec,
+        val db: OpenHikesDatabases = OpenHikesDatabases.inMemory(ApplicationProvider.getApplicationContext())
+    ) : DriveLibraryEffects {
         val hikes = db.portable.hikeDao()
         val photos = db.portable.hikePhotoDao()
         val walks = db.portable.hikeWalkDao()
@@ -110,14 +113,14 @@ internal open class RoomDriveFixture {
             db.local.openHelper.writableDatabase.execSQL("DELETE FROM drive_checkpoints")
         }
 
-        suspend fun failCheckpoint() {
+        suspend fun failCheckpoint(expected: ArchivedHike? = trail.copy(rawRoutePointCount = 0)) {
             val device = db.local.openHelper.writableDatabase
             device.execSQL(
                 "CREATE TRIGGER stop_checkpoint BEFORE INSERT ON drive_checkpoints " +
                     "BEGIN SELECT RAISE(ABORT, 'checkpoint failed'); END"
             )
             assertThat(runCatching { sync() }.isFailure).isTrue()
-            assertThat(read()).isEqualTo(trail.copy(rawRoutePointCount = 0))
+            assertThat(read()).isEqualTo(expected)
             device.execSQL("DROP TRIGGER stop_checkpoint")
         }
 

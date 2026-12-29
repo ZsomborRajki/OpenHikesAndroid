@@ -237,6 +237,43 @@ internal class RoomDriveReconcilerTest : RoomDriveFixture() {
     }
 
     @Test
+    fun anEditDuringTheReadPreventsAnOutdatedUploadAttempt() = runTest {
+        val (first, second) = paired()
+        first.walks.insert(walk("morning"))
+        first.sync()
+        second.hikes.updateCustomName("hill", "Earlier title")
+        val receipts = second.db.portable.hikeRevisionDao()
+        val previous = receipts.get("hill")?.appliedRevision
+        val uploads = files.uploads
+        files.afterRead = { second.hikes.updateCustomName("hill", "Later title") }
+
+        second.expectRetry()
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(receipts.get("hill")?.appliedRevision).isEqualTo(previous)
+        files.afterRead = {}
+        second.sync()
+        first.sync()
+        assertThat(first.read()).isEqualTo(second.read())
+        assertThat(remote().hike?.customName).isEqualTo("Later title")
+        assertThat(first.walks.getAllWalks().map { it.id }).containsExactly("outing", "morning")
+    }
+
+    @Test
+    fun anEditDuringAPlainUploadIsRetriedWithTheNewerTitle() = runTest {
+        val (first, second) = paired()
+        first.hikes.updateCustomName("hill", "First")
+        files.afterCreate = { first.hikes.updateCustomName("hill", "Second") }
+
+        first.expectRetry()
+        assertThat(first.read()?.customName).isEqualTo("Second")
+        files.afterCreate = {}
+        first.sync()
+        second.sync()
+        assertThat(remote().hike?.customName).isEqualTo("Second")
+        assertThat(second.read()).isEqualTo(first.read())
+    }
+
+    @Test
     fun aLocalEditDuringDownloadIsRetriedInsteadOfOverwritten() = runTest {
         val (first, second) = paired()
         first.hikes.updateAutoFollowEnabled("hill", false)

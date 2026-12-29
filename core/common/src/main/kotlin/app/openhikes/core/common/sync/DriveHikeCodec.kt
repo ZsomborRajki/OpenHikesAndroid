@@ -58,7 +58,7 @@ class DriveHikeCodec(
     inner class Reader(
         private val id: String,
         private val local: DriveHike? = null,
-        private val observe: (DriveVersion) -> Unit = {}
+        private val observe: ((DriveHike) -> Unit)? = null
     ) {
         private val heads = linkedMapOf<DriveFile, Head>()
         private val budget = limits.maxHikeRecordBytes * 2
@@ -66,7 +66,12 @@ class DriveHikeCodec(
         fun add(file: DriveFile, bytes: ByteArray) {
             val (record, size) = read(id, bytes)
             val version = record.version
-            observe(version)
+            // A portable receipt can identify a surviving write inside a join, even
+            // one a later file supersedes. Only recovery needs to reopen those writes.
+            if (observe != null) {
+                observe(record)
+                if (version.branches.isNotEmpty()) record.sources().forEach(observe)
+            }
             val clock = version.clock
             if (local?.version?.succeeds(version) == true || heads.values.any { it.clock.succeeds(clock) }) return
             val digest = version.fingerprint()
@@ -99,23 +104,67 @@ class DriveHikeCodec(
     private fun validate(record: DriveHike, id: String) {
         require(record.format == DriveHike.FORMAT && record.id == id && LibraryArchiveSanitizer.isSafeId(id))
         val version = record.version
-        require(version.clock.size in 1..MAX_WRITERS)
-        require(version.clock.all { (key, counter) -> LibraryArchiveSanitizer.isSafeId(key) && counter in 1..MAX_TICK })
-        require(version.parts.values.all { it.order in 1..version.clock.values.sum() })
+        require((version.branchDigest == null) == version.branches.isEmpty())
+        require(version.branches.size <= version.clock.size)
+        validateClock(version)
         val hike = record.hike
         if (hike == null) {
-            require(version.parts.isEmpty() && version.places.isEmpty())
+            require(version.branches.isEmpty())
+            require(version.parts.isEmpty() && version.places.isEmpty() && version.retired.isEmpty())
         } else {
             require(hike.id == id && sanitized(hike) == hike)
             require(version.parts.mapValues { it.value.digest } == hike.fingerprints())
-            require(version.places.size == hike.places.size)
             validatePlaces(hike, version)
+            if (version.branches.isNotEmpty()) validateBranches(record)
         }
     }
 
+    private fun validateClock(version: DriveVersion) {
+        require(version.clock.size in 1..DriveHike.MAX_WRITERS)
+        require(version.clock.all { (key, counter) -> LibraryArchiveSanitizer.isSafeId(key) && counter in 1..MAX_TICK })
+        require(version.parts.values.all { it.order in 1..version.clock.values.sum() })
+        require(version.retired.size < version.clock.size && version.clock.keys.containsAll(version.retired))
+    }
+
+    private fun validateBranches(record: DriveHike) {
+        val version = record.version
+        val lines = mutableMapOf<String, ArchivedHike>()
+        for (branch in version.branches) {
+            require(version.clock.succeeds(branch.clock))
+            branch.walks?.let { require(it.size <= limits.maxWalksPerHike && uniqueIds(it)) }
+            require(branch.places == null || branch.places.size <= limits.maxPlacesPerHike)
+            val source = branch.expand(record, lines)
+            val hike = requireNotNull(source.hike)
+            validateClock(source.version)
+            validatePlaces(hike, source.version)
+            // The common line was already checked. Never re-scan a long route per writer.
+            val fields = if (branch.line != null) {
+                hike
+            } else {
+                hike.copy(
+                    route = emptyList(),
+                    originalRoute = emptyList(),
+                    rawRoute = emptyList(),
+                    rawRoutePointCount = null,
+                    routeEdit = null
+                )
+            }
+            require(fields.id == record.id && sanitized(fields) == fields)
+        }
+        // A branch must be a surviving write and account for the exact published view.
+        // Rebuilding also rejects hidden fields, duplicates and a mismatched receipt.
+        require(
+            version.clock.all { (writer, tick) ->
+                writer in version.retired || version.branches.any { it.clock[writer] == tick }
+            }
+        )
+        require(DriveHike.mergeConcurrent(listOf(record)) == record)
+    }
+
     private fun validatePlaces(hike: ArchivedHike, version: DriveVersion) {
+        require(version.places.size == hike.places.size)
         // The checkpoint may include concurrent place notes, so count UTF-8 bytes.
-        require(version.encode().encodeToByteArray().size <= MAX_VERSION_BYTES)
+        require(version.checkpoint().encodeToByteArray().size <= MAX_VERSION_BYTES)
         for (place in hike.places) {
             val digest = place.digest()
             val mark = requireNotNull(version.places[digest])
@@ -151,7 +200,6 @@ class DriveHikeCodec(
 
     private companion object {
         const val MAX_VERSION_BYTES = 1_800_000
-        const val MAX_WRITERS = 256
         const val MAX_TICK = 1_000_000_000L
     }
 }

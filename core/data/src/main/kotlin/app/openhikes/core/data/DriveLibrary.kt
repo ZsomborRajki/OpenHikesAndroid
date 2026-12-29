@@ -18,7 +18,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** The exact local version read before a network round trip. */
-internal class LocalDriveHike(val id: String, val revision: HikeRevisionEntity?, val hike: ArchivedHike?) {
+internal class LocalDriveHike(
+    val id: String,
+    val revision: HikeRevisionEntity?,
+    val hike: ArchivedHike?,
+    val wasTracked: Boolean
+) {
     val token: String get() = revision?.revision.orEmpty()
 }
 
@@ -49,11 +54,19 @@ internal class DriveLibrary @Inject constructor(
 
     suspend fun read(id: String): LocalDriveHike {
         checkAvailable(id)
-        val (revision, snapshot) = database.withTransaction {
+        val (revision, snapshot, wasTracked) = database.withTransaction {
             val row = hikes.getHikeById(id)
             if (row?.isRecording == true) throw DriveHikeBusy()
-            if (row != null) revisions.track(id)
-            revisions.get(id) to row?.let { snapshot(it) }
+            // The token created for a first upload protects this snapshot, but
+            // only a preexisting revision can indicate a missing checkpoint.
+            val previous = revisions.get(id)
+            val revision = if (row != null && previous == null) {
+                revisions.track(id)
+                checkNotNull(revisions.get(id))
+            } else {
+                previous
+            }
+            Triple(revision, row?.let { snapshot(it) }, previous != null)
         }
         val record = snapshot?.let {
             withContext(cpu) {
@@ -61,7 +74,27 @@ internal class DriveLibrary @Inject constructor(
                 codec.sanitized(archived)
             }
         }
-        return LocalDriveHike(id, revision, record)
+        return LocalDriveHike(id, revision, record, wasTracked)
+    }
+
+    /**
+     * A restore may overtake a read of a newer deletion, even on a phone that deleted this hike
+     * before. Neither an agreement nor an upload attempt belongs to the row that replaced it.
+     * A repeated attempt or a deletion may need no receipt. Still validate before publishing.
+     */
+    suspend fun rememberSync(before: LocalDriveHike, receipt: (String) -> String?) {
+        val known = before.revision?.let { receipt(it.revision) }
+        database.withTransaction {
+            checkUnchanged(before, hikes.getHikeById(before.id))
+            val value = if (before.revision == null) {
+                // First sight of a remote deletion. Track it without claiming a local deletion.
+                revisions.track(before.id)
+                receipt(checkNotNull(revisions.get(before.id)).revision)
+            } else {
+                known
+            }
+            if (value != null) revisions.rememberSync(before.id, value)
+        }
     }
 
     private suspend fun snapshot(row: HikeEntity) = LibraryHikeSnapshot(
@@ -226,7 +259,7 @@ internal class DriveLibrary @Inject constructor(
         }
         if (before?.rawRoute != incoming.rawRoute) hikes.replaceRawRouteChunks(id, rows.rawRouteChunks)
         if (before?.places != incoming.places) replacePlaces(rows)
-        if (before?.walks != incoming.walks) saveWalks(rows)
+        if (before?.walks != incoming.walks) replaceWalks(rows)
         revisions.track(id)
     }
 
@@ -242,12 +275,16 @@ internal class DriveLibrary @Inject constructor(
         places.insertAll(rows.places)
     }
 
-    private suspend fun saveWalks(rows: RestoredHikeRows) {
+    private suspend fun replaceWalks(rows: RestoredHikeRows) {
+        // The merge already included concurrent walks. A delete followed by a restore can
+        // supersede others, even if this phone never saw the deletion itself.
+        val remaining = walks.getByHikeId(rows.hike.id).associateByTo(mutableMapOf()) { it.id }
         for (walk in rows.walks) {
-            val existing = walks.getById(walk.id)
-            require(existing == null || existing.hikeId == rows.hike.id)
+            val existing = remaining.remove(walk.id)
+            if (existing == null) require(walks.getById(walk.id) == null)
             if (existing != walk) walks.insert(walk)
         }
+        for (id in remaining.keys) walks.deleteById(id)
     }
 }
 

@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 @Suppress("LongParameterList")
 internal class LibraryArchiveImporter(
     private val database: OpenHikesDatabase,
+    private val recovering: Boolean,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikeWalkDao: HikeWalkDao,
@@ -141,6 +142,7 @@ internal class LibraryArchiveImporter(
                     false
                 } else {
                     insert(rows)
+                    database.hikeRevisionDao().markArchiveImport(hike.id, recovering)
                     true
                 }
             }

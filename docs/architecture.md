@@ -255,13 +255,121 @@ in Settings → Backup.
     Each hike keeps portable receipts for up to eight accounts, newest first.
     Before the first upload, a provisional receipt identifies the attempted
     local version. If the reply and the local database are lost, only a matching
-    validated Drive file establishes that base. An empty listing still allows
-    the upload to retry. A conflicting successor without the base is deferred.
+    validated Drive file establishes that base. On an empty listing, sync can
+    replay the first upload with the current writer only if the resulting
+    version matches the receipt’s digest. For an already tracked hike the
+    first writer’s suffix is a digest of the replica and random revision token,
+    so the receipt needs no writer ID. A changed writer or changed content
+    must wait for verification, as must a conflicting successor without the base.
     A receipt records the last agreed revision token, an account
     fingerprint scoped to that token, a deletion flag and separate digests of
-    the visible content and the canonical joined version. Reconnecting the same
-    account can replace its writer ID without losing that evidence. A reverted
-    edit can change the SQLite token while leaving the content unchanged.
+    the visible content and the canonical joined version. A live receipt also
+    keeps the version’s bounded counters, with each writer ID hashed against
+    that receipt’s account fingerprint. This lets a phone that lost its local
+    database verify a strict successor after the original file was retired.
+    Older receipts without counters need the matching file or a validated
+    branch. Reconnecting the same account can replace its writer ID without
+    losing that evidence. A reverted edit can change the SQLite token while
+    leaving the content unchanged.
+    Before each live upload the receipt identifies the attempted local version,
+    its content digest and the revision token of that send. An edit after a
+    lost first reply keeps the original version digest and counters separately.
+    If another phone has replaced the latest upload, a single validated strict
+    successor can settle it after checkpoint loss when both the local token
+    and content still match. An identical reimport changes the token.
+    A listing of the parent alone can
+    hide a successful upload followed by another phone’s deletion. For the
+    same content, sync replays only the exact attempted version or waits for
+    verification. Recovery writers derive from the replica and revision token
+    so another lost checkpoint need not change the writer. A later offline
+    edit keeps the attempt’s stamps on untouched fields and places. After
+    checkpoint loss, sync can recognize the attempt on Drive or reconstruct
+    its exact version from the agreement and the current field digests.
+    If neither works, the edit waits. Competing place notes can still fork
+    from the agreement when the fork repeats no attempted changes.
+    A later local deletion can retire the attempted write if Drive still lists
+    it, even inside a join. The receipt keeps the attempted writer counters
+    under hashed identifiers. A tombstone or a live join can settle the deletion
+    only if its retired clock covers the attempt. A sibling that deleted just
+    the earlier agreement leaves it pending. For edits to a live hike the
+    receipt also keeps a digest of the attempted clock. If only the agreement
+    remains, sync can verify its next tick against that digest and retire the
+    attempt even after checkpoint loss. A different live version without proof
+    of the attempted write leaves the deletion pending. So does an empty listing
+    after checkpoint loss if the account had a live agreement or an unconfirmed
+    first upload.
+    Before sending a deletion, sync adds its digest to the account’s portable
+    receipt alongside the live agreement and attempted edit. A retry can join
+    another phone’s deletion. Either proposal may have landed, so sync keeps
+    up to eight distinct proposals and defers a ninth send until a pass can
+    resolve the earlier proposals. For a join it also keeps the digest of
+    the local deletion. After checkpoint loss that digest permits an exact
+    replay alongside new edits and deletions. Older receipts can verify the
+    join from the original hike and listed deletions, leaving live edits for
+    the merge. If the proposed join is live, the receipt keeps its digest
+    and both clocks, hashing each writer once. While the hike is absent, a
+    single validated file matching that join or strictly succeeding it settles
+    the deletion. Otherwise sync can replay the exact local tombstone if one
+    head and the phone’s own writers supply its identifiers and the reconstructed
+    digest matches. Neither the live join nor its local input authorizes a restore.
+    Only a matching deletion or its complete retired clock in a single validated
+    file can confirm a tombstone proposal. While the hike is absent,
+    another phone’s independent deletion can also settle the local deletion
+    if a single validated record retires the latest attempted live write, or
+    the live agreement when no later send is outstanding. A deliberate reimport
+    still requires one matching deletion as the sole head and binds any
+    subsequent restore retry to that parent alone.
+    If recovery replaces the portable database, the staged local copy keeps
+    each account’s last known version, including a prepared pull, and clears
+    the pending table. Recovery strips the revision token and file ID to force
+    verification, except for an unconfirmed first live send. That checkpoint
+    keeps its token and original writer, with an empty file ID. Even after
+    reconnecting, sync can replay that initial tick on an empty listing if
+    rebuilding the version from the backup reproduces it exactly. A new writer
+    could bring back a hike or place another phone has already deleted.
+    The backup has no sync history. The importer marks each newly recovered
+    hike with its revision token, even when only the local database failed
+    and the portable library still has receipts. A live checkpoint or receipt
+    from before recovery requires the known version or a causal successor.
+    Until then an empty listing or an older file, even one that exactly
+    matches the backup, leaves both copies untouched. Only a receipt written
+    after the recovery marker can establish a base for edits to a recovered
+    hike on its account. If the hiker deletes the recovered copy and
+    deliberately restores it again,
+    an earlier deletion receipt can authorize that restore only when the exact
+    deletion that account saw is the sole head after discarding superseded
+    files. The provisional receipt keeps that deletion’s digest alongside
+    the attempted version until Drive answers. The checkpoint alone is no
+    proof that an upload landed.
+    A retry checks Drive for the attempted version or the exact deletion
+    this account saw, including on upgrade. If the checkpoint still matches
+    the attempted version, a validated successor covering that version can
+    also settle the restore. A further edit or deletion builds on the attempted
+    version. Before replacing that checkpoint with a follow-up edit, sync
+    keeps the original restore’s fingerprint and counters in the pending
+    receipt, hashing the writer IDs. A peer can then prove it saw the original
+    restore even if the follow-up upload never reached Drive. Without proof,
+    the old deletion alone cannot settle a new local deletion or authorize
+    a changed copy.
+    Sync also recognizes a checkpoint left by an earlier recovery when the
+    portable history is missing. A deletion checkpoint or an earlier deletion
+    receipt for that account blocks publication when Drive lists no files,
+    even if the phone sent the deletion and lost the reply. A listing of the
+    original hike alone cannot replace that evidence, even when the hike is
+    absent locally or matches a recovered copy. Sync needs the deletion or
+    a verified successor before accepting a live hike.
+    A phone seeing a deletion before it ever had the hike keeps a portable receipt
+    so an intentional later restore in that library can sync. On upgrade, sync
+    fills in that receipt if the hike is still absent. An ordinary backup import
+    marks its new rows separately so even before that first sync they can
+    advance the same deletion file the account already saw. If the phone sent
+    a deletion and lost the reply, an ordinary restore must first find that
+    exact deletion on Drive. The earlier live receipt cannot establish a base
+    even when the imported content matches it. In a replacement library an
+    unmarked copy can agree with an exact match only. Sync reads the
+    listed files first. A single live version can supply additional walks, places or a
+    missing custom name if it preserves every local value and the marker shows
+    no subsequent edit. Otherwise both copies stay in place until they agree.
     If recovery replaces the local database, an unchanged copy can follow Drive’s
     deletion. An offline edit uses the matching ancestor if it is still listed
     and a fresh writer so no lost counter is reused. If that ancestor is gone
@@ -291,6 +399,21 @@ in Settings → Backup.
     still needed after the last file is read needs another download. Concurrent
     changes to the same scalar field use logical order and a stable digest to
     break ties. An edit concurrent with a deletion survives.
+    A live version lists retired writer ticks by writer ID in `retired`. A
+    merged record keeps its surviving concurrent writes in `branches`, each
+    relative to the displayed hike, within the same record limit. The first
+    writer with a different line stores that line and its own recording walk.
+    Others with that same line reference it by digest. Each keeps its own
+    clock so a late deletion removes only the content it observed.
+    A new local edit or deletion replaces the branches. Place conflicts
+    still follow the rule above. The checkpoint retains just `branchDigest`
+    for this history. If an unchanged join needs to merge again, the reader
+    requires the immutable file or a successor. Without either, the hike
+    stays local and sync reports it incomplete. Older strict readers also
+    report incomplete sync until upgraded or the added fields disappear.
+    Older files and checkpoints keep their encoding and fingerprints. A
+    previously merged hike whose individual writes are unknown counts as
+    one live version.
   - A commit rechecks the local revision after network I/O. Open editors, active
     walks and recording drafts are left alone. A downloaded Follow change uses
     the walk controller’s lock and updates its remembered choice before the next

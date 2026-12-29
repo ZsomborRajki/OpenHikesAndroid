@@ -153,6 +153,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     private val importer = LibraryArchiveImporter(
         routeCommits = routeCommits,
         database = database,
+        recovering = false,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,
         hikeWalkDao = hikeWalkDao,
@@ -304,6 +305,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
                     val hikes = database.hikeDao()
                     val importer = LibraryArchiveImporter(
                         database = database,
+                        recovering = true,
                         hikeDao = hikes,
                         trailPointDao = database.trailPointDao(),
                         hikeWalkDao = database.hikeWalkDao(),

@@ -23,8 +23,22 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class DriveHike(val format: Int, val id: String, val version: DriveVersion, val hike: ArchivedHike?) {
+    // Place marks are keyed by content. Recovery needs the stable IDs to distinguish
+    // an edit to the same place from a deletion followed by an unrelated addition.
+    fun placeIdsByDigest(): Map<String, String> = hike?.places.orEmpty().associate { it.digest() to it.id }
+
+    internal fun sources(): List<DriveHike> = when {
+        hike == null -> emptyList()
+        version.branches.isEmpty() -> listOf(this)
+        else -> {
+            val lines = mutableMapOf<String, ArchivedHike>()
+            version.branches.map { it.expand(this, lines) }
+        }
+    }
+
     companion object {
         const val FORMAT = 1
+        internal const val MAX_WRITERS = 256
 
         /** Only an actual local deletion of a previously synced hike may mint a tombstone. */
         fun changed(id: String, hike: ArchivedHike?, base: DriveVersion?, replica: String): DriveHike {
@@ -39,19 +53,71 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
         fun merge(records: List<DriveHike>): DriveHike {
             require(records.isNotEmpty() && records.all { it.id == records.first().id })
             val current = records.filter { item -> records.none { it.version.succeeds(item.version) } }
-            if (current.size == 1) return current.single()
-            val live = current.filter { it.hike != null }
+                .groupBy { it.version.clock }.values.map(::sameClock)
+            require(current.none { it.version.needsBranches })
+            return current.singleOrNull() ?: mergeConcurrent(current)
+        }
+
+        // Older builds compacted the same siblings without storing the surviving writes.
+        // Recover those writes before merging any other head: the opaque aggregate's clock
+        // would otherwise supersede them all. Defer any other collision without losing data.
+        private fun sameClock(records: List<DriveHike>): DriveHike {
+            val first = records.first()
+            if (records.all { it == first }) return first
+            val join = requireNotNull(records.firstOrNull { it.version.branches.isNotEmpty() })
+            val opaque = join.copy(version = join.version.copy(branchDigest = null, branches = emptyList()))
+            val legacy = opaque.copy(version = opaque.version.copy(retired = emptySet()))
+            require(records.all { it == join || it == opaque || it == legacy })
+            return join
+        }
+
+        internal fun mergeConcurrent(current: List<DriveHike>): DriveHike {
             val clock = current.map { it.version.clock }.fold(emptyMap<String, Long>()) { result, next ->
                 result + next.mapValues { (writer, tick) -> maxOf(tick, result[writer] ?: 0L) }
             }
+            require(clock.size <= MAX_WRITERS)
+            // Only the latest tick per writer can support a live hike. A tombstone
+            // retires every tick it saw, even when it arrives inside a live join.
+            val retired = sortedSetOf<String>()
+            for (record in current) {
+                val version = record.version
+                for (writer in version.retiredWriters()) {
+                    if (version.clock[writer] == clock[writer]) retired.add(writer)
+                }
+            }
+            val id = current.first().id
+            if (retired.size == clock.size) {
+                return DriveHike(FORMAT, id, DriveVersion(clock.toSortedMap(), emptyMap()), null)
+            }
+            // A join is a cache of its surviving writes. Compare their original clocks,
+            // not the cache's clock, before resolving any field or merging lists.
+            val candidates = current.flatMap { it.sources() }.filter { record ->
+                record.version.clock.any { (writer, tick) -> writer !in retired && tick == clock[writer] }
+            }.distinctBy { it.version }
+            val live = candidates.filter { item -> candidates.none { it.version.succeeds(item.version) } }
+            require(live.isNotEmpty() && live.size <= clock.size)
+            return join(live, clock.toSortedMap(), retired)
+        }
+
+        private fun join(writes: List<DriveHike>, clock: Map<String, Long>, retired: Set<String>): DriveHike {
+            val ordered = writes.associateBy { it.version.fingerprint() }.toSortedMap()
+            val live = ordered.values.toList()
             val places = mergePlaces(live)
-            val joined = live.takeIf { it.isNotEmpty() }?.let { mergeLive(it, places) }
-            val stamps = joined?.fingerprints()?.mapValues { (part, digest) ->
+            val joined = mergeLive(live, places)
+            val stamps = joined.fingerprints().mapValues { (part, digest) ->
                 val latest = live.maxOf { it.version.parts.getValue(part).order }
                 PartVersion(latest, digest)
-            }.orEmpty()
+            }
             val marks = places.values.associate { it.digest to it.mark }
-            return DriveHike(FORMAT, current.first().id, DriveVersion(clock, stamps, marks), joined)
+            val result = DriveHike(FORMAT, joined.id, DriveVersion(clock, stamps, marks, retired), joined)
+            val digest = MessageDigest.getInstance("SHA-256")
+            for (key in ordered.keys) digest.update(key.encodeToByteArray())
+            val lines = mutableSetOf<String>()
+            val version = result.version.copy(
+                branchDigest = digest.digest().toHexString(),
+                branches = live.map { it.relativeTo(result, lines) }
+            )
+            return result.copy(version = version)
         }
 
         private fun mergeLive(live: List<DriveHike>, places: Map<String, PlaceEdit>): ArchivedHike {
@@ -90,13 +156,27 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
     }
 }
 
-/** Small enough to checkpoint without keeping a second copy of the hiker's line. */
+/** [checkpoint] keeps the identity of competing writes and leaves their payloads on Drive. */
 @Serializable
 data class DriveVersion(
     val clock: Map<String, Long>,
     val parts: Map<HikePart, PartVersion>,
-    val places: Map<String, PlaceMark> = emptyMap()
+    val places: Map<String, PlaceMark> = emptyMap(),
+    // A tombstone implicitly retires its entire clock. Omit the field for ordinary
+    // live records too, preserving the fingerprints of pre-existing receipts.
+    val retired: Set<String> = emptySet(),
+    val branchDigest: String? = null,
+    val branches: List<DriveBranch> = emptyList()
 ) {
+    // The local checkpoint binds the exact frontier without storing another route.
+    fun checkpoint(): String = copy(branches = emptyList()).encode()
+
+    val needsBranches: Boolean get() = branchDigest != null && branches.isEmpty()
+
+    fun covers(other: DriveVersion): Boolean = succeeds(other) || fingerprint() == other.fingerprint()
+
+    internal fun retiredWriters(): Set<String> = if (parts.isEmpty()) clock.keys else retired
+
     fun encode(): String = Json.encodeToString(this)
 
     fun contentDigest(): String = contentDigest(parts.mapValues { it.value.digest })
@@ -109,7 +189,13 @@ data class DriveVersion(
                 alternatives = mark.alternatives.map { it.copy(writes = it.writes.toSortedMap()) }
             )
         }
-        val json = DriveVersion(clock.toSortedMap(), parts.toSortedMap(), ordered).encode()
+        val json = DriveVersion(
+            clock.toSortedMap(),
+            parts.toSortedMap(),
+            ordered,
+            retired.toSortedSet(),
+            branchDigest
+        ).encode()
         return MessageDigest.getInstance("SHA-256").digest(json.encodeToByteArray()).toHexString()
     }
 
@@ -127,7 +213,8 @@ data class DriveVersion(
             saved.associate { place ->
                 val digest = place.digest()
                 digest to (places[digest] ?: PlaceMark(replica, next.getValue(replica)))
-            }
+            },
+            if (digests.isEmpty()) emptySet() else retiredWriters() - replica
         )
     }
 
@@ -136,7 +223,7 @@ data class DriveVersion(
     }
 }
 
-internal fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
+fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
     this != other && other.all { (writer, tick) -> (this[writer] ?: 0L) >= tick }
 
 /** Each surviving concurrent write matters, even when two phones chose the same value. */
@@ -217,18 +304,11 @@ private val ArchivedWalk.isRecording: Boolean get() = endReason == TrailWalkEndR
  * route edit. The logical order of a change is the number of changes it has seen, with the
  * digest breaking ties for simultaneous edits of the same field. No phone clock participates.
  */
-internal fun ArchivedHike.fingerprints(): Map<HikePart, String> {
+internal fun ArchivedHike.fingerprints(sharedLine: String? = null): Map<HikePart, String> {
     require(photos.isEmpty() && pendingCommunityPhotos.isEmpty() && !commonsPhotosAsked)
-    val line = copy(
-        customName = null,
-        style = ArchivedRouteStyle(),
-        autoFollowEnabled = true,
-        places = emptyList(),
-        walks = walks.filter { it.isRecording }
-    )
     val fields = ArchivedHike(id, title = "", distanceMeters = 0.0, dateEpochMillis = 0L)
     return mapOf(
-        HikePart.TRAIL to line.digest(),
+        HikePart.TRAIL to (sharedLine ?: line().digest()),
         HikePart.NAME to fields.copy(customName = customName).digest(),
         HikePart.STYLE to fields.copy(style = style).digest(),
         HikePart.FOLLOW to fields.copy(autoFollowEnabled = autoFollowEnabled).digest(),
@@ -236,6 +316,14 @@ internal fun ArchivedHike.fingerprints(): Map<HikePart, String> {
         HikePart.WALKS to fields.copy(walks = walks).digest()
     )
 }
+
+internal fun ArchivedHike.line() = copy(
+    customName = null,
+    style = ArchivedRouteStyle(),
+    autoFollowEnabled = true,
+    places = emptyList(),
+    walks = walks.filter { it.isRecording }
+)
 
 /** Compare the synchronized content without considering writer IDs, edit order or SQLite tokens. */
 fun ArchivedHike.driveContentDigest(): String = contentDigest(fingerprints())
