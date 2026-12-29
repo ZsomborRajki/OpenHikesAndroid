@@ -234,12 +234,16 @@ internal class RoomDriveReconciler @Inject constructor(
             val ancestor = agreed?.baseFor(this, remote)
             val unchanged = history.unchanged(this, remote)
 
-            // Even a matched ancestor can precede a write whose upload response was lost.
-            fun fork() = "${connection.replica}.${UUID.randomUUID()}"
+            // A retry can lose its own response and checkpoint. Keep the fork
+            // reproducible for this revision, separate from its first upload.
+            fun fork() = firstWriter(connection.replica, "recovery:$token")
             val restored = history.restore(this, remote, unchanged, ::fork)
             return when {
                 unchanged -> null
-                ancestor != null -> agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()), remote)
+                ancestor != null -> {
+                    val edit = agreed.verifyEdit(ancestor, record(ancestor, agreed.token, fork()), remote)
+                    agreed.replay(edit) { record(ancestor, agreed.token)?.version }
+                }
                 hike == null -> {
                     // A pull would erase the unsent deletion. Without its exact base we
                     // cannot tell which live writes it saw, so preserve both sides.
@@ -545,7 +549,7 @@ internal class RoomDriveReconciler @Inject constructor(
             // A validated attempt can instead supply a live ancestor for a retry.
             val deletion = remote.singleOrNull()
             val live = remote.singleOrNull { it.hike != null }
-            return when {
+            val restored = when {
                 hasFirstAttempt && remote.isEmpty() -> firstUpload(checkNotNull(local.hike), remote)
                     ?: throw DriveHikeBusy()
                 agreed?.observedRestore == true -> null
@@ -559,8 +563,9 @@ internal class RoomDriveReconciler @Inject constructor(
                     val base = retainedBase(remote, live.version)
                     agreed.concurrentEdit(DriveHike.changed(local.id, local.hike, base, fork()), live)
                 }
-                else -> throw DriveHikeBusy()
-            }
+                else -> agreed?.supersededRestore(local, savedVersion(remote), remote) ?: throw DriveHikeBusy()
+            } ?: return null
+            return agreed?.replay(restored) { savedVersion(remote) } ?: restored
         }
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion): String? {
@@ -577,7 +582,7 @@ internal class RoomDriveReconciler @Inject constructor(
                 else -> {
                     // The upload may land without a reply, or fail before sending
                     // and leave only the witnessed deletion. Retain both proofs.
-                    val witness = restoring?.let { ".$it" }.orEmpty()
+                    val witness = restoring?.let { ".$it!${version.contentDigest()}" }.orEmpty()
                     "$token:${connection.fingerprint(token)}:pending:${version.fingerprint()}$witness"
                 }
             }
@@ -630,7 +635,8 @@ internal class RoomDriveReconciler @Inject constructor(
         val retained = state.startsWith("retained-")
         val deleted = state == "deleted" || retained
         private val expected = fields.last().substringBefore('.')
-        private val extra = fields.last().substringAfter('.', "").ifEmpty { null }
+        private val extra = fields.last().substringBefore('!').substringAfter('.', "").ifEmpty { null }
+        private val attemptContent = fields.last().substringAfter('!', "").ifEmpty { null }
         val deletionFingerprint = expected.takeIf { deleted }
         val retryBase = extra.takeIf { state == "pending" }
         val firstAttempt = expected.takeIf { state == "pending" && retryBase == null && proposedDeletion == null }
@@ -651,7 +657,38 @@ internal class RoomDriveReconciler @Inject constructor(
             return when {
                 version.parts.isEmpty() -> "$prior~$digest"
                 state == "pending" || digest == expected || digest == attempt -> null
-                else -> "${prior.substringBefore('.')}.$digest"
+                else -> "${prior.substringBefore('.')}.$digest!${version.contentDigest()}"
+            }
+        }
+
+        // A successor that saw our exact provisional restore also proves it
+        // landed. Let merge discard the unchanged attempt. A newer deletion
+        // descended only from the same parent cannot supply that proof.
+        fun supersededRestore(local: LocalDriveHike, saved: DriveVersion?, remote: Collection<DriveHike>): DriveHike? {
+            if (retryBase == null || saved == null || saved.fingerprint() != expected) return null
+            val covered = remote.any { it.version.covers(saved) }
+            return if (covered && local.hike?.driveContentDigest() == saved.contentDigest()) {
+                DriveHike(DriveHike.FORMAT, local.id, saved, local.hike)
+            } else {
+                null
+            }
+        }
+
+        // The listing may show only the parent after a peer retired our upload.
+        // Recreate its exact version, including the writer, or wait. A different
+        // local edit still needs its own fork. Older receipts lack a content digest.
+        fun replay(candidate: DriveHike?, original: () -> DriveVersion?): DriveHike? {
+            val pending = if (retryBase != null && !observedRestore) expected else attempt
+            if (pending == null || candidate?.hike == null) return candidate
+            val content = candidate.version.contentDigest()
+            val previous = attemptContent ?: attempted?.contentDigest()
+            return when {
+                previous != null && content != previous -> candidate
+                candidate.version.fingerprint() == pending -> candidate
+                else -> {
+                    val version = original()?.takeIf { it.fingerprint() == pending } ?: throw DriveHikeBusy()
+                    if (version.contentDigest() == content) candidate.copy(version = version) else candidate
+                }
             }
         }
 

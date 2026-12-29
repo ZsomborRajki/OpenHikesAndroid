@@ -271,8 +271,13 @@ in Settings → Backup.
     branch. Reconnecting the same account can replace its writer ID without
     losing that evidence. A reverted edit can change the SQLite token while
     leaving the content unchanged.
-    During an update the same receipt also holds the attempted local version’s
-    digest. After checkpoint loss an offline edit still forks from the agreement.
+    During an update or a restore the receipt also holds digests of the
+    attempted local version and its content. A listing of the parent alone can
+    hide a successful upload followed by another phone’s deletion. For the
+    same content, sync replays only the exact attempted version or waits for
+    verification. Recovery writers derive from the replica and revision token
+    so another lost checkpoint need not change the writer. A different offline
+    edit after checkpoint loss still forks from the agreement.
     A later local deletion can retire the attempted write if Drive still lists
     it, even inside a join. If only the agreement remains, the deletion can
     proceed from there. A different live version without the attempted write
@@ -303,8 +308,10 @@ in Settings → Backup.
     files. The provisional receipt keeps that deletion’s digest alongside
     the attempted version until Drive answers. The checkpoint alone is no
     proof that an upload landed.
-    With or without it a retry checks Drive for the attempted version or
-    the exact deletion this account saw, including on upgrade.
+    A retry checks Drive for the attempted version or the exact deletion
+    this account saw, including on upgrade. If the checkpoint still matches
+    the attempted version and the hike is unchanged, a validated successor
+    covering that version can also settle the restore.
     Sync also recognizes a checkpoint left by an earlier recovery when the
     portable history is missing. A deletion checkpoint or an earlier deletion
     receipt for that account blocks publication when Drive lists no files,
