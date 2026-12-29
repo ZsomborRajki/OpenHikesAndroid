@@ -198,14 +198,10 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         private suspend fun acknowledge(before: LocalDriveHike, joined: DriveHike, history: Receipts, fileId: String) {
-            if (before.hike == null && before.revision?.deleted != true) {
-                library.rememberRemoteDeletion(before) { history.update(receipt(it, joined)) }
-                // No local hike or deletion appears in the index until an actual insert.
-                save(joined, "", fileId)
-            } else {
-                revisions.rememberSync(before.id, history.update(receipt(before.token, joined)))
-                save(joined, before.token, fileId)
-            }
+            library.rememberSync(before) { history.update(receipt(it, joined)) }
+            // A remote-only deletion has no local index entry until an actual insert.
+            val remoteOnly = before.hike == null && before.revision?.deleted != true
+            save(joined, if (remoteOnly) "" else before.token, fileId)
         }
 
         private fun receipt(token: String, record: DriveHike, retained: String? = null): String {
@@ -350,13 +346,13 @@ internal class RoomDriveReconciler @Inject constructor(
         ): DriveFile {
             val bytes = convert { codec.encode(result) }
             if (here != null) {
-                save(here, before.token, "")
                 // Even a first upload can land without a reply, then be retired by another phone.
                 // Keep the attempted local version through checkpoint loss without treating it as
                 // an agreement. A merged upload may contain remote changes not yet applied here.
-                history.attempt(before.token, connection, here.version)?.let {
-                    revisions.rememberSync(before.id, history.update(it))
+                history.attempt(before.token, connection, here.version)?.let { attempt ->
+                    library.rememberSync(before) { history.update(attempt) }
                 }
+                save(here, before.token, "")
             }
             return files.create(access, result.id, bytes)
         }

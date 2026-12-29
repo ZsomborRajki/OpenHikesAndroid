@@ -391,6 +391,29 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
     }
 
     @Test
+    fun restoringDuringANewerDeletionReadCannotAcquireThatDeletionAsItsBase() = runTest {
+        val (original, other) = paired()
+        original.hikes.deleteHikeById("hill")
+        original.sync()
+        other.sync()
+        assertThat(importBackup(other).restoredHikeCount).isEqualTo(1)
+        other.sync()
+        other.hikes.deleteHikeById("hill")
+        other.sync()
+        val latest = remote()
+        val uploads = files.uploads
+        assertThat(latest.hike).isNull()
+        files.afterRead = { assertThat(importBackup(original).restoredHikeCount).isEqualTo(1) }
+
+        original.expectRetry()
+        files.afterRead = {}
+        repeat(2) { original.expectRetry() }
+        assertThat(original.read()).isNotNull()
+        assertThat(remote()).isEqualTo(latest)
+        assertThat(files.uploads).isEqualTo(uploads)
+    }
+
+    @Test
     fun aLocalCopyThatAppearsDuringTheFirstDeletionReadCannotAcquireItsReceipt() = runTest {
         val original = phone()
         original.seed()
