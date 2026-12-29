@@ -15,6 +15,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakePhotoFileIo
@@ -66,11 +67,12 @@ class AddHikePlaceStagingTest {
         "content://media/picker/0/test/media/${++pickCount}".also { photoFileIo.registerPickedUri(it, bytes, assetId) }
 
     @Test
-    fun removingAPhotoWhileAddIsAttachingIsRefusedAndBothPhotosAreSaved() = runTest {
+    fun editsWhileAddIsAttachingAreRefusedAndBothPhotosAreSaved() = runTest {
         val hikeId = HikeId("h-remove-while-saving")
         val initial = GeoCoordinate(47.7185, 12.8318)
         val repo = ridgeRepository(hikeId)
-        val viewModel = createViewModel(repo, hikeId, initial)
+        val overlay = TrailPlacesOverlayState()
+        val viewModel = createViewModel(repo, hikeId, initial, overlayState = overlay)
         advanceUntilIdle()
         viewModel.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG, KNOWN_ASSET), pick(NEW_JPEG, NEW_ASSET)))
         advanceUntilIdle()
@@ -81,8 +83,22 @@ class AddHikePlaceStagingTest {
         viewModel.onConfirmAdd()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.isSaving).isTrue()
+        assertThat(overlay.claims.value.values.single().overlay.showCenterPlacementPin).isFalse()
         viewModel.onRemoveStagedPhoto(second.id)
+        viewModel.onSetStagingPhoto(true)
+        viewModel.onStageLibraryPhotos(listOf(pick(TINY_JPEG, "media:99")))
+        viewModel.onContinueWithoutFailedPhotos()
+        viewModel.onNameChange("Windy Col", "Viewpoint")
+        viewModel.onNoteChange("Exposed")
+        viewModel.onSymbolChange(null)
+        requireNotNull(overlay.claims.value.values.single().handler)
+            .onPlacementCoordinateChanged(GeoCoordinate(47.7, 12.8))
         advanceUntilIdle()
+        assertThat(viewModel.coordinate.value).isEqualTo(initial)
+        assertThat(viewModel.nameDraft.value.text).isEmpty()
+        assertThat(viewModel.noteDraft.value).isEmpty()
+        assertThat(viewModel.uiState.value.symbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(viewModel.uiState.value.isStagingPhoto).isFalse()
 
         // The attachment pass started with both photos, so neither may vanish from under it.
         assertThat(viewModel.uiState.value.stagedPhotos).containsExactly(first, second).inOrder()

@@ -26,6 +26,7 @@ object PhotoCaptureDate {
     private const val MAX_MINUTE = 59
     private const val LEAP_SECOND = 60
     private const val MAX_STANDARD_SECOND = 59
+    private const val MILLISECOND_DIGITS = 3
     private const val MILLIS_PER_SECOND = 1000L
 
     private val EXIF_WALL_FORMAT: DateTimeFormatter =
@@ -84,21 +85,27 @@ object PhotoCaptureDate {
         }
     }
 
-    /**
-     * Selects the highest-priority valid EXIF timestamp (`DateTimeOriginal` > `DateTimeDigitized` >
-     * TIFF `DateTime`).
-     */
+    /** Each EXIF date has its own offset and fraction. Never borrow either from another date. */
+    data class ExifTimestamp(val dateTime: String?, val offset: String?, val subsecond: String? = null) {
+        fun epochMillis(fallbackZone: ZoneId): Long? =
+            parseExifTimestamp(dateTime, offset, fallbackZone)?.plus(subsecondMillis())
+
+        private fun subsecondMillis(): Long {
+            val fraction = subsecond?.trim().orEmpty()
+            if (fraction.isEmpty() || fraction.any { it !in '0'..'9' }) return 0L
+            return fraction.take(MILLISECOND_DIGITS).padEnd(MILLISECOND_DIGITS, '0').toLong()
+        }
+    }
+
+    /** Selects the first valid date, retaining whole seconds if its fraction is absent or malformed. */
     fun resolveCaptureTimestamp(
-        dateTimeOriginal: String?,
-        offsetTimeOriginal: String?,
-        dateTimeDigitized: String?,
-        offsetTimeDigitized: String?,
-        tiffDateTime: String?,
-        offsetTime: String?,
+        original: ExifTimestamp,
+        digitized: ExifTimestamp? = null,
+        tiff: ExifTimestamp? = null,
         fallbackZone: ZoneId = ZoneId.systemDefault()
-    ): Long? = parseExifTimestamp(dateTimeOriginal, offsetTimeOriginal, fallbackZone)
-        ?: parseExifTimestamp(dateTimeDigitized, offsetTimeDigitized, fallbackZone)
-        ?: parseExifTimestamp(tiffDateTime, offsetTime, fallbackZone)
+    ): Long? = original.epochMillis(fallbackZone)
+        ?: digitized?.epochMillis(fallbackZone)
+        ?: tiff?.epochMillis(fallbackZone)
 
     /**
      * Formats [epochMillis] as a local EXIF wall-clock timestamp (`yyyy:MM:dd HH:mm:ss`).

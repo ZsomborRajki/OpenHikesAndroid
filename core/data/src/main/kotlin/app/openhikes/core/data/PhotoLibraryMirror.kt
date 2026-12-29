@@ -1,8 +1,10 @@
 package app.openhikes.core.data
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import app.openhikes.core.common.IoDispatcher
@@ -81,14 +83,20 @@ internal class MediaStorePhotoLibraryMirror @Inject constructor(
                 // there is none. On a device the resolver always wraps a descriptor.
                 (output as? FileOutputStream)?.fd?.sync()
             }
-            val publishValues = ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }
-            resolver.update(insertedUri, publishValues, null, null)
-            PhotoAssetIdentity.mediaStoreImage(ContentUris.parseId(insertedUri))
-                ?: throw IOException("MediaStore returned no row ID")
+            resolver.publishImage(insertedUri)
         }.onFailure {
             runCatching { resolver.delete(insertedUri, null, null) }
         }
+    }
+
+    private fun ContentResolver.publishImage(uri: Uri): String {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.IS_PENDING, 0)
+        }
+        if (update(uri, values, null, null) != 1) {
+            throw IOException("Unable to publish MediaStore entry")
+        }
+        return PhotoAssetIdentity.mediaStoreImage(ContentUris.parseId(uri))
+            ?: throw IOException("MediaStore returned no row ID")
     }
 }

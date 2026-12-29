@@ -24,7 +24,7 @@ import app.openhikes.core.ui.components.TypedText
 /** The same name and note limits apply to adding a place and editing one. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PlaceTextField(typed: TypedText, tag: String, namePlaceholder: String? = null) {
+internal fun PlaceTextField(typed: TypedText, tag: String, namePlaceholder: String? = null, enabled: Boolean = true) {
     val isName = namePlaceholder != null
     val bound = if (isName) TextBound.TITLE else TextBound.NOTES
     var limited by remember { mutableStateOf(false) }
@@ -51,6 +51,7 @@ internal fun PlaceTextField(typed: TypedText, tag: String, namePlaceholder: Stri
     }
     OutlinedTextField(
         state = typed.state,
+        enabled = enabled,
         inputTransformation = transformation,
         label = { Text(stringResource(if (isName) R.string.places_field_name else R.string.places_field_note)) },
         placeholder = { Text(namePlaceholder ?: stringResource(R.string.places_field_note_placeholder)) },

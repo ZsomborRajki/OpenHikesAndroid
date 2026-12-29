@@ -33,7 +33,8 @@ internal data class AddHikePlaceDraft(
     val symbolId: String?,
     val note: String,
     val coordinate: GeoCoordinate,
-    val photos: List<Photo>
+    val photos: List<Photo>,
+    val isPinAnchored: Boolean = false
 ) {
     init {
         requireId(placeId)
@@ -88,7 +89,8 @@ internal data class AddHikePlaceDraft(
             name: PlaceNameDraft,
             note: String,
             coordinate: GeoCoordinate,
-            photosBeingCopied: List<StagedPlacePhoto>
+            photosBeingCopied: List<StagedPlacePhoto>,
+            isPinAnchored: Boolean = false
         ) = AddHikePlaceDraft(
             placeId = placeId,
             name = name.text.cutTo(TextBound.TITLE),
@@ -96,6 +98,7 @@ internal data class AddHikePlaceDraft(
             symbolId = form.symbol?.rawValue,
             note = note.cutTo(TextBound.NOTES),
             coordinate = coordinate,
+            isPinAnchored = isPinAnchored,
             photos = (form.stagedPhotos + photosBeingCopied).map { photo ->
                 Photo(
                     id = photo.id,

@@ -4,10 +4,13 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -139,6 +142,33 @@ class AddHikePlaceReturnTest {
     @After
     fun tearDown() {
         cleanupScope.cancel()
+    }
+
+    @Test
+    fun attachingLocksTheFormUntilTheHikerCanCorrectAndRetryAFailedAttachment() {
+        startAttachment()
+        val controls = listOf(
+            OpenHikesTestTags.HIKE_PLACE_ADDER_NAME,
+            OpenHikesTestTags.HIKE_PLACE_ADDER_NOTE,
+            OpenHikesTestTags.TRAIL_PLACE_KIND_PICKER,
+            OpenHikesTestTags.HIKE_PLACE_ADDER_CAMERA,
+            OpenHikesTestTags.HIKE_PLACE_ADDER_LIBRARY,
+            OpenHikesTestTags.HIKE_PLACE_ADDER_REMOVE_PHOTO
+        )
+        controls.forEach { composeRule.onNodeWithTag(it).assertIsNotEnabled() }
+
+        repo.nextPhotoSaveFailure = IOException("Disk full")
+        attachment.complete(Unit)
+        waitUntilShown { viewModel.uiState.value.photoAttachFailureCount == 1 }
+        composeRule.runOnIdle { viewModel.onDismissPhotoAttachError() }
+        controls.forEach { composeRule.onNodeWithTag(it).assertIsEnabled() }
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_NAME).performTextReplacement("Windy Col")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD).performClick()
+
+        waitUntilShown { backStack.lastOrNull() is HikePlaceDetailRoute }
+        val hike = savedHike()
+        assertThat(hike.places.single().name).isEqualTo("Windy Col")
+        assertThat(hike.photos.single().placeId).isEqualTo(hike.places.single().id)
     }
 
     @Test

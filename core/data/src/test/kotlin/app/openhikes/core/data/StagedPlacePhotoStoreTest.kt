@@ -137,6 +137,7 @@ class StagedPlacePhotoStoreTest {
         val singleDelete = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
         val bulkReleaseA = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
         val bulkReleaseB = requireNotNull(store.stageCameraBytes(newId(), TINY_JPEG))
+        val unrelated = File(rootDir, "staged-other").apply { mkdir() }
         val deadProcessLeftover = File(rootDir, "staged-dead-process-id.img").apply { writeBytes(TINY_JPEG) }
 
         store.delete(singleDelete.id)
@@ -154,6 +155,7 @@ class StagedPlacePhotoStoreTest {
         val swept = store.sweepAbandoned()
         assertThat(swept).isEqualTo(1)
         assertThat(deadProcessLeftover.exists()).isFalse()
+        assertThat(unrelated.isDirectory).isTrue()
         assertThat(store.fileForId(keep.id).exists()).isTrue()
 
         // Simulating a later launch: a fresh store instance has no active IDs, so sweep removes the leftover.
@@ -189,9 +191,9 @@ class StagedPlacePhotoStoreTest {
         store.reclaim(listOf(ofTheDraft.id, "committed"))
 
         assertThat(store.sweepAbandoned()).isEqualTo(1)
-        assertThat(store.hasOriginal(ofNoDraft.id)).isFalse()
-        assertThat(store.hasOriginal("committed")).isFalse()
-        assertThat(store.hasOriginal(ofTheDraft.id)).isTrue()
+        assertThat(store.restore(ofNoDraft.id)).isNull()
+        assertThat(store.restore("committed")).isNull()
+        assertThat(store.restore(ofTheDraft.id)).isNotNull()
         assertThat(store.readOriginalBytes(ofTheDraft.id)).isEqualTo(TINY_JPEG)
         assertThat(store.drawPreview(ofTheDraft.id)).isEqualTo(TINY_JPEG)
         assertThat(aProcess { throw IOException("No such file") }.drawPreview("committed")).isNull()
@@ -226,7 +228,7 @@ class StagedPlacePhotoStoreTest {
         val left = launch { store.stagePickedUri(abandoned, "content://media/picker/0/local/2") }
         runCurrent()
 
-        assertThat(store.hasOriginal(finished)).isFalse()
+        assertThat(store.restore(finished)).isNull()
         assertThat(rootDir.list()).hasLength(2)
         // The sweep of this launch leaves a copy that is still running alone.
         assertThat(store.sweepAbandoned()).isEqualTo(0)
@@ -241,11 +243,91 @@ class StagedPlacePhotoStoreTest {
 
         restOfTheFile.complete(Unit)
         assertThat(copy.await()?.id).isEqualTo(finished)
-        assertThat(store.hasOriginal(finished)).isTrue()
+        assertThat(store.restore(finished)).isNotNull()
         assertThat(store.readOriginalBytes(finished)).isEqualTo(TINY_JPEG)
         assertThat(rootDir.list()).hasLength(1)
         File(rootDir, "staged-$abandoned.part").writeBytes(TINY_JPEG)
         assertThat(aProcess().sweepAbandoned()).isEqualTo(2)
+    }
+
+    @Test
+    fun aPickAndItsIdentityAreReclaimedAndCleanedUpTogether() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val root = tempFolder.newFolder("staged_pick")
+        val picker = TestPhotoFileIo()
+        val uri = "content://media/picker/0/local/7"
+        picker.pickedByUri[uri] = PickedImagePayload(TINY_JPEG, "media:7")
+        fun process() = DiskStagedPlacePhotoStore(root, picker, backgroundScope, dispatcher, previewRenderer = { null })
+        val earlier = process()
+        val keep = requireNotNull(earlier.stagePickedUri(newId(), uri))
+        val damaged = requireNotNull(earlier.stagePickedUri(newId(), uri))
+        val interrupted = requireNotNull(earlier.stagePickedUri(newId(), uri))
+        // Recreate a process death just before the rename and a truncated identity record.
+        val partial = File(root, "staged-${interrupted.id}.part")
+        check(requireNotNull(earlier.fileForId(interrupted.id).parentFile).renameTo(partial))
+        File(earlier.fileForId(damaged.id).parentFile, "asset").writeBytes(byteArrayOf(0))
+
+        val restored = process()
+        assertThat(restored.stagePickedUri(keep.id, "missing")).isNull()
+        restored.reclaim(listOf(keep.id, damaged.id))
+        assertThat(restored.restore(interrupted.id)).isNull()
+        assertThat(restored.restore(damaged.id)).isNull()
+        assertThat(restored.sweepAbandoned()).isEqualTo(1)
+        assertThat(partial.exists()).isFalse()
+        assertThat(restored.restore(keep.id)).isEqualTo(keep)
+        assertThat(restored.readOriginalBytes(keep.id)).isEqualTo(TINY_JPEG)
+        restored.delete(damaged.id)
+        restored.releaseInBackground(listOf(keep.id))
+        runCurrent()
+        assertThat(root.list()).isEmpty()
+    }
+
+    @Test
+    fun completionMarkersStayWithTheirDraftAndAreSweptWithoutIt() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val root = tempFolder.newFolder("staged_pick")
+        val picker = TestPhotoFileIo()
+        val uri = "content://media/picker/0/local/7"
+        picker.pickedByUri[uri] = PickedImagePayload(TINY_JPEG, "media:7")
+        fun process() = DiskStagedPlacePhotoStore(root, picker, backgroundScope, dispatcher, previewRenderer = { null })
+        val earlier = process()
+        val completed = requireNotNull(earlier.stagePickedUri(newId(), uri))
+        earlier.releaseInBackground(listOf(completed.id), keepCompletion = true)
+        runCurrent()
+        assertThat(earlier.sweepAbandoned()).isEqualTo(0)
+        assertThat(root.walk().filter { it.isFile }.map { it.length() }.toList()).containsExactly(0L)
+
+        val restored = process()
+        restored.reclaim(listOf(completed.id))
+        assertThat(restored.sweepAbandoned()).isEqualTo(0)
+        assertThat(restored.wasCompleted(completed.id)).isTrue()
+        assertThat(restored.restore(completed.id)).isNull()
+        assertThat(restored.readOriginalBytes(completed.id)).isNull()
+        assertThat(process().sweepAbandoned()).isEqualTo(1)
+        assertThat(root.list()).isEmpty()
+    }
+
+    @Test
+    fun aBlockedCompletionMarkerLeavesThePickRecoverableUntilRelease() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val root = tempFolder.newFolder("staged_pick")
+        val picker = TestPhotoFileIo()
+        val uri = "content://media/picker/0/local/7"
+        picker.pickedByUri[uri] = PickedImagePayload(TINY_JPEG, "media:7")
+        val store = DiskStagedPlacePhotoStore(root, picker, backgroundScope, dispatcher, previewRenderer = { null })
+        val pick = requireNotNull(store.stagePickedUri(newId(), uri))
+        check(File(store.fileForId(pick.id).parentFile, "completed").mkdir())
+
+        store.releaseInBackground(listOf(pick.id), keepCompletion = true)
+        runCurrent()
+        assertThat(store.wasCompleted(pick.id)).isFalse()
+        assertThat(store.sweepAbandoned()).isEqualTo(0)
+        assertThat(store.restore(pick.id)).isEqualTo(pick)
+        assertThat(store.readOriginalBytes(pick.id)).isEqualTo(TINY_JPEG)
+
+        store.releaseInBackground(listOf(pick.id))
+        runCurrent()
+        assertThat(root.list()).isEmpty()
     }
 
     private fun newId(): String = UUID.randomUUID().toString()

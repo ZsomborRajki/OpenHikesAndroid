@@ -123,8 +123,9 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
         )
     }
 
-    if (current.showCenterPlacementPin) {
-        CenterPlacementPinOverlay(
+    if (current.hasPlacementPin) {
+        PlacementPinOverlay(
+            coordinate = current.placementCoordinate,
             mapState = mapState,
             viewportPadding = viewportPadding,
             symbol = current.placementSymbol,
@@ -239,7 +240,8 @@ internal fun PlacePinTarget(
 }
 
 @Composable
-private fun CenterPlacementPinOverlay(
+private fun MapOverlayScope.PlacementPinOverlay(
+    coordinate: GeoCoordinate?,
     mapState: MapState,
     viewportPadding: PaddingValues,
     symbol: TrailPlaceSymbol?,
@@ -267,31 +269,34 @@ private fun CenterPlacementPinOverlay(
                     currentHandlerProvider()?.onPlacementCoordinateChanged(projected)
                 }
         }
+    }
 
-        Box(
-            contentAlignment = Alignment.Center,
+    val placement = if (coordinate == null) {
+        Modifier.fillMaxSize().padding(viewportPadding)
+    } else {
+        Modifier.placedAt(
+            position = Position(longitude = coordinate.longitude, latitude = coordinate.latitude),
+            alignment = Alignment.Center
+        )
+    }
+    Box(modifier = placement, contentAlignment = Alignment.Center) {
+        Surface(
+            color = symbol.tintColor(),
+            contentColor = Color.White,
+            shape = CircleShape,
+            border = BorderStroke(PlacePinBorderWidth, Color.White),
+            shadowElevation = PlacePinShadowElevation,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(viewportPadding)
+                .size(PlacementPinVisualDiameter)
+                .semantics { contentDescription = description }
+                .testTag(OpenHikesTestTags.HIKE_PLACE_PLACEHOLDER_PIN)
         ) {
-            Surface(
-                color = symbol.tintColor(),
-                contentColor = Color.White,
-                shape = CircleShape,
-                border = BorderStroke(PlacePinBorderWidth, Color.White),
-                shadowElevation = PlacePinShadowElevation,
-                modifier = Modifier
-                    .size(PlacementPinVisualDiameter)
-                    .semantics { contentDescription = description }
-                    .testTag(OpenHikesTestTags.HIKE_PLACE_PLACEHOLDER_PIN)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(symbol.iconRes()),
-                        contentDescription = null,
-                        modifier = Modifier.size(PlacementPinIconSize)
-                    )
-                }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(symbol.iconRes()),
+                    contentDescription = null,
+                    modifier = Modifier.size(PlacementPinIconSize)
+                )
             }
         }
     }
