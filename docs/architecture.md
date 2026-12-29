@@ -306,8 +306,14 @@ in Settings → Backup.
     the local deletion. After checkpoint loss that digest permits an exact
     replay alongside new edits and deletions. Older receipts can verify the
     join from the original hike and listed deletions, leaving live edits for
-    the merge. Only a matching deletion or its complete retired clock
-    in a single validated file can confirm a proposal. While the hike is absent,
+    the merge. If the proposed join is live, the receipt keeps its digest
+    and both clocks, hashing each writer once. While the hike is absent, a
+    single validated file matching that join or strictly succeeding it settles
+    the deletion. Otherwise sync can replay the exact local tombstone if one
+    head and the phone’s own writers supply its identifiers and the reconstructed
+    digest matches. Neither the live join nor its local input authorizes a restore.
+    Only a matching deletion or its complete retired clock in a single validated
+    file can confirm a tombstone proposal. While the hike is absent,
     another phone’s independent deletion can also settle the local deletion
     if a single validated record retires the latest attempted live write, or
     the live agreement when no later send is outstanding. A deliberate reimport

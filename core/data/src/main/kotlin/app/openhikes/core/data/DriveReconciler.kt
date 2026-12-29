@@ -297,9 +297,22 @@ internal class RoomDriveReconciler @Inject constructor(
             remote: Collection<DriveHike>,
             fork: () -> String
         ): DriveHike? {
-            // The deletion itself already retired any interrupted edit.
-            agreed.confirmedDeletion?.let { return DriveHike(DriveHike.FORMAT, id, it, null) }
+            // A live join proves our deletion landed even when another writer advanced
+            // past a tick it retired. This evidence applies only while the row is absent.
+            if (agreed.joins.any { it.confirmedBy(remote) }) return null
+            // A create can fail before sending. Replay the exact local input even if
+            // the competing edit already replaced the original agreement.
+            return agreed.confirmedDeletion?.let { DriveHike(DriveHike.FORMAT, id, it, null) }
+                ?: agreed.joins.firstNotNullOfOrNull { it.replay(remote, connection.replica, fork()) }
+                ?: replayDeletion(history, agreed, remote, fork)
+        }
 
+        private fun LocalDriveHike.replayDeletion(
+            history: Receipts,
+            agreed: Receipt,
+            remote: Collection<DriveHike>,
+            fork: () -> String
+        ): DriveHike? {
             // A peer may have retired our latest write independently. Replay an
             // exact proposal if possible. Otherwise the surviving heads suffice,
             // without treating the peer’s deletion as one we sent.
@@ -428,8 +441,7 @@ internal class RoomDriveReconciler @Inject constructor(
                 // Keep the attempted local version through checkpoint loss without treating it as
                 // an agreement. A merged upload may contain remote changes not yet applied here.
                 library.rememberSync(before) { token ->
-                    // A join of deletions can have a different clock from our own.
-                    val proposal = if (here.hike == null && result.hike == null) result.version else here.version
+                    val proposal = if (here.hike == null) result.version else here.version
                     history.attempt(token, connection, proposal, here.version)?.let(history::update)
                 }
                 save(here, before.token, "")
@@ -632,7 +644,7 @@ internal class RoomDriveReconciler @Inject constructor(
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion, local: DriveVersion): String? {
             val live = agreed?.confirmedPending()
-            val restoring = restoreParent?.takeIf { version.parts.isNotEmpty() }
+            val restoring = restoreParent?.takeIf { local.parts.isNotEmpty() }
             return when {
                 // A read proved the pending write landed. Keep its original token and
                 // live content as the base even if the next edit never reaches Drive.
@@ -641,7 +653,10 @@ internal class RoomDriveReconciler @Inject constructor(
                 agreed != null && (restoring == null || agreed.retained) ->
                     agreed.withAttempt(version, local, token)
                 // A local checkpoint can outlive an evicted portable receipt.
-                version.parts.isEmpty() -> "$token:${connection.fingerprint(token)}:pending:~${version.fingerprint()}"
+                local.parts.isEmpty() -> {
+                    val owner = connection.fingerprint(token)
+                    "$token:$owner:pending:~${LiveJoin.proposal(version, local, owner)}"
+                }
                 else -> {
                     // The upload may land without a reply, or fail before sending
                     // and leave only the witnessed deletion. Retain both proofs.
@@ -693,19 +708,23 @@ internal class RoomDriveReconciler @Inject constructor(
         // Preserve the live agreement and any attempted edit while the hike is absent.
         // On reimport the proposal can only identify a deletion to verify on Drive.
         private val prior = value.substringBefore('~')
+        private val fields = prior.substringBefore('%').split(':')
 
         // Only a published join can confirm a restore. Its local component can
         // prove a replay even if later heads hide the original sibling deletions.
         private val proposals = value.substringAfter('~', "").ifEmpty { null }?.split(',')
             ?.associateBy { it.substringBefore('+') }
-        val proposedDeletions = proposals?.keys
-        val replayDeletions = proposals.orEmpty().values.flatMap { it.split('+') }.toSet()
+
+        // An empty set still blocks reimport. A live join and its unpublished
+        // local input are both ineligible as parents of a restore.
+        val proposedDeletions = proposals?.filterValues { '@' !in it }?.keys
+        val joins = proposals.orEmpty().values.filter { '@' in it }.map { LiveJoin(fields[1], it) }
+        val replayDeletions = proposals.orEmpty().values.flatMap { it.substringBefore('@').split('+') }.toSet()
         var confirmedDeletion: DriveVersion? = null
             private set
         var retired = false
             private set
         val hasDeletion get() = proposedDeletions != null || retired
-        private val fields = prior.substringBefore('%').split(':')
         private val sentClock = prior.substringAfter('%', "").ifEmpty { null }?.let { ReceiptClock(fields[1], it) }
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
@@ -754,11 +773,11 @@ internal class RoomDriveReconciler @Inject constructor(
         fun withAttempt(version: DriveVersion, local: DriveVersion, revision: String): String? {
             val digest = version.fingerprint()
             return when {
-                version.parts.isEmpty() -> {
+                local.parts.isEmpty() -> {
                     // The next join may never reach Drive. Do not lose an earlier
                     // deletion a peer could already have restored.
                     val sent = proposals.orEmpty().toMutableMap()
-                    sent.putIfAbsent(digest, if (local == version) digest else "$digest+${local.fingerprint()}")
+                    sent.putIfAbsent(digest, LiveJoin.proposal(version, local, fields[1]))
                     if (sent.size > MAX_PROPOSALS) throw DriveHikeBusy()
                     "$prior~${sent.values.joinToString(",")}"
                 }
@@ -1056,6 +1075,57 @@ private class ReceiptClock(private val owner: String, encoded: String) {
     }
 
     fun succeededBy(version: DriveVersion) = version.receiptClock(owner).succeeds(clock)
+
+    fun deletion(writers: Set<String>): DriveVersion? {
+        val names = writers.associateBy { "$owner:$it".digest() }
+        if (!names.keys.containsAll(clock.keys)) return null
+        return DriveVersion(clock.mapKeys { names.getValue(it.key) }, emptyMap())
+    }
+}
+
+// A tombstone proposal is the published digest, optionally followed by +local.
+// A live join adds the two bounded, hashed clocks. Only the exact join or a
+// strict successor in a single validated file can settle it without replay.
+private class LiveJoin(owner: String, encoded: String) {
+    private val digest = encoded.substringBefore('+')
+    private val local = encoded.substringAfter('+').substringBefore('@')
+    private val ticks = encoded.substringAfter('@').split(';')
+    private val publishedClock = ReceiptClock(owner, ticks.joinToString(",") { it.substringBefore('/') })
+    private val localClock = ReceiptClock(
+        owner,
+        ticks.filter { '/' in it }.joinToString(",") { it.substringBefore('=') + "=" + it.substringAfter('/') }
+    )
+
+    fun confirmedBy(remote: Collection<DriveHike>) = remote.any {
+        it.version.fingerprint() == digest || publishedClock.succeededBy(it.version)
+    }
+
+    fun replay(remote: Collection<DriveHike>, replica: String, fork: String): DriveHike? =
+        remote.firstNotNullOfOrNull { record ->
+            // Recover names only from this head and our own writers. Never infer
+            // counters from the head, which may contain a genuine newer edit.
+            localClock.deletion(record.version.clock.keys + replica + fork)
+                ?.takeIf { it.fingerprint() == local }
+                ?.let { DriveHike(DriveHike.FORMAT, record.id, it, null) }
+        }
+
+    companion object {
+        fun proposal(version: DriveVersion, local: DriveVersion, owner: String): String {
+            val digest = version.fingerprint()
+            if (local == version) return digest
+            val joined = "$digest+${local.fingerprint()}"
+            return if (version.parts.isEmpty()) joined else "$joined@${clocks(version, local, owner)}"
+        }
+
+        private fun clocks(version: DriveVersion, local: DriveVersion, owner: String): String {
+            // Store each hashed writer once across both clocks, even at the
+            // maximum number of proposals per account and accounts per hike.
+            val deletion = local.receiptClock(owner)
+            return version.receiptClock(owner).entries.joinToString(";") { (writer, tick) ->
+                "$writer=$tick" + deletion[writer]?.let { "/$it" }.orEmpty()
+            }
+        }
+    }
 }
 
 private fun Collection<DriveHike>.succeedsClock(owner: String, encoded: String): Boolean {
