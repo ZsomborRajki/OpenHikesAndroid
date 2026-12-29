@@ -319,7 +319,15 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                         OfflineRemovalKind.CANCEL_DOWNLOAD ->
                             removal.takeUnless { isRetried || cancelDownloadLocked(removal.countryId) }
 
-                        OfflineRemovalKind.DELETE_COUNTRY -> deleteCountryLocked(removal, stopsDownload = !isRetried)
+                        OfflineRemovalKind.DELETE_COUNTRY -> {
+                            // A later retry of an addition or repair still needs this build, even on disk
+                            // while it reads the list. Only a different build can stand on its own.
+                            if (isRetried && removal.download?.build == removal.installed?.build) {
+                                return@withContext OfflineRemovalOutcome.NothingToRemove
+                            }
+                            deleteCountryLocked(removal, stopsDownload = !isRetried)
+                        }
+
                         OfflineRemovalKind.REMOVE_EXTRAS -> removal.takeUnless { trimCountryLocked(removal) }
                     }
                     if (left == null) OfflineRemovalOutcome.Removed else OfflineRemovalOutcome.Failed(left)
