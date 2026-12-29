@@ -213,7 +213,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val state = when {
                 retained != null -> "retained-$retained"
                 record.hike == null -> "deleted"
-                else -> "live2-${record.version.contentDigest()}"
+                else -> record.version.liveState()
             }
             return "$token:$owner:$state:${record.version.fingerprint()}"
         }
@@ -434,15 +434,21 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         fun attempt(token: String, connection: DriveConnection, version: DriveVersion): String? {
+            val live = agreed?.confirmedPending()
             val restoring = restoreBase?.takeIf { version.parts.isNotEmpty() }
-            if (agreed != null && restoring == null) {
+            return when {
+                // A read proved the pending write landed. Keep its original token and
+                // live content as the base even if the next edit never reaches Drive.
+                live != null -> Receipt(live, connection).withAttempt(version) ?: live
                 // A failed tombstone upload must not displace the live write it retired.
-                return agreed.withAttempt(version)
+                agreed != null && restoring == null -> agreed.withAttempt(version)
+                else -> {
+                    // The upload may land without a reply, or fail before sending
+                    // and leave only the witnessed deletion. Retain both proofs.
+                    val witness = restoring?.let { ".$it" }.orEmpty()
+                    "$token:${connection.fingerprint(token)}:pending:${version.fingerprint()}$witness"
+                }
             }
-            // Retain both proofs until Drive answers. The upload may land without a
-            // reply, or fail before sending and leave only the witnessed deletion.
-            val witness = restoring?.let { ".$it" }.orEmpty()
-            return "$token:${connection.fingerprint(token)}:pending:${version.fingerprint()}$witness"
         }
 
         fun needsVerifiedPull(staleCheckpoint: Boolean, remote: Collection<DriveHike>) =
@@ -493,6 +499,12 @@ internal class RoomDriveReconciler @Inject constructor(
         private val attempt = extra.takeUnless { state == "pending" }
         private var ancestor: DriveVersion? = null
         private var attempted: DriveVersion? = null
+
+        fun confirmedPending(): String? {
+            val base = ancestor
+            if (state != "pending" || base == null || base.parts.isEmpty()) return null
+            return "$token:${fields[1]}:${base.liveState()}:$expected"
+        }
 
         fun withAttempt(version: DriveVersion): String? {
             if (state == "pending" || version.parts.isEmpty()) return null
@@ -563,6 +575,8 @@ private fun ArchivedHike.includes(local: ArchivedHike): Boolean {
         places.filter { it in saved } == local.places &&
         walks.toHashSet().containsAll(local.walks)
 }
+
+private fun DriveVersion.liveState() = "live2-${contentDigest()}"
 
 private fun DriveConnection.fingerprint(token: String) = "$token:${account.id}".digest()
 

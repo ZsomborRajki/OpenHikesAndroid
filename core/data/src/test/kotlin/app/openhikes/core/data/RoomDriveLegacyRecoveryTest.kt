@@ -156,14 +156,29 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
 
     @Test
     fun aConfirmedRestoreWithALostReplyStillAllowsAnEditWithTheCheckpointPresent() = runTest {
+        retryInterruptedEdit(loseCheckpoints = false)
+    }
+
+    private suspend fun TestScope.retryInterruptedEdit(loseCheckpoints: Boolean) {
         val witness = recoveringOverDeletion()
         assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
         files.afterCreate = { throw IOException("Lost reply") }
         witness.expectRetry()
         files.afterCreate = {}
+        if (loseCheckpoints) witness.loseCheckpoints()
         witness.hikes.updateCustomName("hill", "Newer name")
-        repeat(2) { witness.sync() }
+        val restored = files.records.toMap()
+        files.beforeCreate = { throw IOException("No connection") }
+        witness.expectRetry()
+        files.beforeCreate = {}
+        assertThat(files.records).isEqualTo(restored)
+        if (loseCheckpoints) witness.loseCheckpoints()
+        witness.sync()
         assertThat(remote().hike?.customName).isEqualTo("Newer name")
+        assertThat(remote().hike).isEqualTo(witness.read())
+        files.reads.clear()
+        witness.sync()
+        assertThat(files.reads).isEmpty()
         assertThat(files.uploads).isEqualTo(4)
     }
 
@@ -177,16 +192,7 @@ internal class RoomDriveLegacyRecoveryTest : RoomDriveFixture() {
 
     @Test
     fun aDeliberateRestoreCanRebaseAnEditAfterLosingItsUploadReplyAndCheckpoint() = runTest {
-        val witness = recoveringOverDeletion()
-        assertThat(importBackup(witness).restoredHikeCount).isEqualTo(1)
-        files.afterCreate = { throw IOException("Lost reply") }
-        witness.expectRetry()
-        files.afterCreate = {}
-        witness.loseCheckpoints()
-        witness.hikes.updateCustomName("hill", "Newer name")
-        repeat(2) { witness.sync() }
-        assertThat(remote().hike?.customName).isEqualTo("Newer name")
-        assertThat(files.uploads).isEqualTo(4)
+        retryInterruptedEdit(loseCheckpoints = true)
     }
 
     @Test
