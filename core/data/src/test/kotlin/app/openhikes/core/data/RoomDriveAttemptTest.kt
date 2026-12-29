@@ -13,6 +13,58 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 internal class RoomDriveAttemptTest : RoomDriveFixture() {
     @Test
+    fun recoveringAPublishedRenameDoesNotReviveItWhenAnotherPhoneDeletesItDuringRetry() = runTest {
+        val first = publishedRename()
+        val second = phone()
+        val rename = files.records.keys.last()
+        first.loseCheckpoints()
+        files.afterRead = { file ->
+            if (file == rename) {
+                files.afterRead = {}
+                second.sync()
+                assertThat(second.read()?.customName).isEqualTo("Morning")
+                second.hikes.deleteHikeById("hill")
+                second.sync()
+            }
+        }
+        first.sync()
+        first.sync()
+        second.sync()
+        assertThat(first.read()).isNull()
+        assertThat(second.read()).isNull()
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    @Test
+    fun anAttemptSupersededByADeletionStillProvesTheRenameReachedDrive() = runTest {
+        val first = publishedRename()
+        val second = phone()
+        second.sync()
+        second.hikes.deleteHikeById("hill")
+        files.afterCreate = { throw IOException("Reply lost") }
+        second.expectRetry()
+        files.afterCreate = {}
+        assertThat(files.records).hasSize(2)
+
+        first.loseCheckpoints()
+        first.sync()
+        assertThat(first.read()).isNull()
+        assertThat(remote().hike).isNull()
+        assertThat(files.uploads).isEqualTo(3)
+    }
+
+    @Test
+    fun aWalkAddedAfterThePublishedRenameStillReachesDrive() = runTest {
+        val first = publishedRename()
+        first.loseCheckpoints()
+        first.walks.insert(walk("later"))
+        first.sync()
+        assertThat(remote().hike?.walks?.map { it.id }).containsExactly("outing", "later")
+        assertThat(remote().hike).isEqualTo(first.read())
+    }
+
+    @Test
     fun deletingAnUnacknowledgedRenameRetiresItEvenWithItsOriginalStillListed() = runTest {
         val first = lostRename()
         first.sync()
@@ -97,6 +149,13 @@ internal class RoomDriveAttemptTest : RoomDriveFixture() {
     }
 
     private suspend fun TestScope.lostRename(): Phone {
+        val first = publishedRename()
+        first.hikes.deleteHikeById("hill")
+        first.loseCheckpoints()
+        return first
+    }
+
+    private suspend fun TestScope.publishedRename(): Phone {
         val first = phone()
         first.seed()
         first.sync()
@@ -105,8 +164,6 @@ internal class RoomDriveAttemptTest : RoomDriveFixture() {
         first.expectRetry()
         files.afterCreate = {}
         assertThat(files.records).hasSize(2)
-        first.hikes.deleteHikeById("hill")
-        first.loseCheckpoints()
         return first
     }
 }

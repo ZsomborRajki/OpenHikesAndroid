@@ -542,7 +542,13 @@ internal class RoomDriveReconciler @Inject constructor(
             return null
         }
 
-        fun matchesContent(hike: ArchivedHike?) = hike?.driveContentDigest() == state.substringAfter('-')
+        fun matchesContent(hike: ArchivedHike?): Boolean {
+            val digest = hike?.driveContentDigest() ?: return false
+            // Only a validated file or branch proves the attempt landed. If nothing
+            // changed since then, let its successors (including deletions) resolve it
+            // instead of publishing the same edit again from the older agreement.
+            return digest == state.substringAfter('-') || digest == attempted?.contentDigest()
+        }
 
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
             (token == local.token || matchesContent(local.hike))
