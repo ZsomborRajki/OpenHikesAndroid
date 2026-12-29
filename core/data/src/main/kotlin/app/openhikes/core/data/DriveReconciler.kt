@@ -547,7 +547,7 @@ internal class RoomDriveReconciler @Inject constructor(
         ): DriveHike? {
             // Only a deliberate restore can advance the exact, sole surviving head.
             // A validated attempt can instead supply a live ancestor for a retry.
-            val deletion = remote.singleOrNull()
+            val soleHead = remote.singleOrNull()
             val live = remote.singleOrNull { it.hike != null }
             val restored = when {
                 hasFirstAttempt && remote.isEmpty() -> firstUpload(checkNotNull(local.hike), remote)
@@ -557,8 +557,8 @@ internal class RoomDriveReconciler @Inject constructor(
                     verifyWitness(remote)
                     null
                 }
-                deletion != null && deletion.hike == null && deletion.version.fingerprint() == restoreBase ->
-                    DriveHike.changed(local.id, local.hike, deletion.version, fork())
+                soleHead?.matchesDeletion(restoreBase) == true ->
+                    DriveHike.changed(local.id, local.hike, soleHead.version, fork())
                 agreed?.retained == true && live != null -> {
                     val base = retainedBase(remote, live.version)
                     agreed.concurrentEdit(DriveHike.changed(local.id, local.hike, base, fork()), live)
@@ -803,6 +803,8 @@ internal class RoomDriveReconciler @Inject constructor(
         const val MAX_RECEIPTS = 8
     }
 }
+
+private fun DriveHike.matchesDeletion(witness: String) = hike == null && version.fingerprint() == witness
 
 // Compare the entire hike after validation has removed superseded files. A separate
 // concurrent edit, even one containing the same walks, cannot settle a legacy mismatch.
