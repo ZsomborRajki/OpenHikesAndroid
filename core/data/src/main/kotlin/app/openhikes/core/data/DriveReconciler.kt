@@ -350,7 +350,9 @@ internal class RoomDriveReconciler @Inject constructor(
                 // Keep the attempted local version through checkpoint loss without treating it as
                 // an agreement. A merged upload may contain remote changes not yet applied here.
                 library.rememberSync(before) { token ->
-                    history.attempt(token, connection, here.version)?.let(history::update)
+                    // A join of deletions can have a different clock from our own.
+                    val proposal = if (here.hike == null && result.hike == null) result.version else here.version
+                    history.attempt(token, connection, proposal)?.let(history::update)
                 }
                 save(here, before.token, "")
             }
@@ -381,13 +383,16 @@ internal class RoomDriveReconciler @Inject constructor(
         // Sending a deletion keeps the earlier live receipt until Drive answers. A
         // subsequent import can match that old content exactly. Do not treat it as
         // unchanged or fork from it. Only a validated head can confirm the deletion.
-        private val provisionalDeletion = if (live && previous?.deleted == false && checkpoint?.fileId == "") {
-            DriveVersion.decode(checkpoint.versionJson).takeIf { it.parts.isEmpty() }?.fingerprint()
-        } else {
-            null
+        private val provisionalDeletion = when {
+            !live -> null
+            previous?.proposedDeletion != null -> previous.proposedDeletion
+            // Older builds stored the proposal only in the local checkpoint.
+            previous?.deleted == false && checkpoint?.fileId == "" ->
+                DriveVersion.decode(checkpoint.versionJson).takeIf { it.parts.isEmpty() }?.fingerprint()
+            else -> null
         }
         val agreed = previous.takeIf { provisionalDeletion == null }
-        private val awaitingVerification = marker != null && agreed == null
+        private val awaitingVerification = agreed == null && (marker != null || provisionalDeletion != null)
         val possiblyEvicted = previous == null && entries.count { it != marker } >= MAX_RECEIPTS
 
         private val accountReceipt = entries.firstOrNull { it.matches }
@@ -429,7 +434,8 @@ internal class RoomDriveReconciler @Inject constructor(
         private val restoreBase = when {
             provisionalDeletion != null -> provisionalDeletion
             agreed != null -> agreed.retryBase ?: agreed.deletionFingerprint
-            marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true -> accountReceipt?.deletionFingerprint
+            marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
+                accountReceipt?.proposedDeletion ?: accountReceipt?.deletionFingerprint
             else -> legacyDeletion
         }
 
@@ -437,6 +443,7 @@ internal class RoomDriveReconciler @Inject constructor(
         // A phone that deleted the hike kept a nonempty token, and a lost upload reply
         // leaves no file ID. Neither makes a tombstone safe to ignore or to advance.
         private fun witnessedDeletion() = accountReceipt?.deleted == true ||
+            accountReceipt?.proposedDeletion != null ||
             accountReceipt?.retryBase != null ||
             (checkpoint != null && DriveVersion.decode(checkpoint.versionJson).parts.isEmpty())
 
@@ -459,6 +466,8 @@ internal class RoomDriveReconciler @Inject constructor(
                 live != null -> Receipt(live, connection).withAttempt(version) ?: live
                 // A failed tombstone upload must not displace the live write it retired.
                 agreed != null && restoring == null -> agreed.withAttempt(version)
+                // A local checkpoint can outlive an evicted portable receipt.
+                version.parts.isEmpty() -> "$token:${connection.fingerprint(token)}:pending:~${version.fingerprint()}"
                 else -> {
                     // The upload may land without a reply, or fail before sending
                     // and leave only the witnessed deletion. Retain both proofs.
@@ -503,7 +512,11 @@ internal class RoomDriveReconciler @Inject constructor(
     }
 
     private class Receipt(val value: String, connection: DriveConnection) {
-        private val fields = value.split(':')
+        // Preserve the live agreement and any attempted edit while the hike is absent.
+        // On reimport the proposal can only identify a deletion to verify on Drive.
+        private val prior = value.substringBefore('~')
+        val proposedDeletion = value.substringAfter('~', "").ifEmpty { null }
+        private val fields = prior.split(':')
         val token = fields.first()
         val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
         private val state = fields.getOrNull(2).orEmpty()
@@ -524,9 +537,12 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         fun withAttempt(version: DriveVersion): String? {
-            if (state == "pending" || version.parts.isEmpty()) return null
             val digest = version.fingerprint()
-            return if (digest == expected || digest == attempt) null else "${value.substringBefore('.')}.$digest"
+            return when {
+                version.parts.isEmpty() -> "$prior~$digest"
+                state == "pending" || digest == expected || digest == attempt -> null
+                else -> "${prior.substringBefore('.')}.$digest"
+            }
         }
 
         // Edits still fork from the agreement so competing place notes survive. A

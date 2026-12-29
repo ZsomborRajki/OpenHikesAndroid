@@ -267,7 +267,11 @@ in Settings → Backup.
     A later local deletion can retire the attempted write if Drive still lists
     it, even inside a join. If only the agreement remains, the deletion can
     proceed from there. A different live version without the attempted write
-    leaves the deletion pending.
+    leaves the deletion pending. Before sending a deletion, sync adds the
+    proposed deletion’s digest to the account’s portable receipt, replacing
+    any earlier proposal while retaining the live agreement and attempted
+    edit. This survives loss of both the reply and the local database.
+    Only a matching deletion read from Drive can confirm the proposal.
     If recovery replaces the portable database, the staged local copy drops
     live checkpoints and clears pending pulls. It keeps deletion evidence from
     both tables per account, including uploads without a reply, and strips
