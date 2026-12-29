@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.map.MapClaim
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailFollowClaim
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 
@@ -19,7 +22,7 @@ class OpenHikeRequest internal constructor(
         val route = HikeDetailRoute(hikeId)
         val changed = controllers.backStack.lastOrNull { it is HikeDetailRoute } != route
         controllers.returnToOrOpen(route, exitSearch)
-        owner.finish(changed && controllers.navigator.currentRoute == route)
+        owner.finish(controllers.takeIf { changed && it.navigator.currentRoute == route })
     }
 }
 
@@ -28,7 +31,7 @@ class OpenHikeRequest internal constructor(
  * way, leave its service in charge until Resume and, for that exact notification, until the
  * shell has made its navigation decision. Never wait for a form, a profile or the next fix.
  */
-internal class OpenHikeRequests(private val walks: TrailWalkController) {
+internal class OpenHikeRequests(private val walks: TrailWalkController, private val claims: MapClaimCoordinator) {
     var pending by mutableStateOf<OpenHikeRequest?>(null)
         private set
     private var awaitingResume = false
@@ -51,11 +54,46 @@ internal class OpenHikeRequests(private val walks: TrailWalkController) {
         if (!awaitingNavigation) foreground()
     }
 
-    fun finish(opened: Boolean) {
+    fun finish(opened: ShellNavControllers?) {
         val request = pending ?: return
-        if (opened && opensArrival()) walks.selectForegroundHike(request.hikeId)
+        if (opened != null && opensArrival()) select(opened, request)
         pending = null
         if (awaitingNavigation) foreground()
+    }
+
+    private fun select(shell: ShellNavControllers, request: OpenHikeRequest) {
+        var route = HikeDetailRoute(request.hikeId)
+        reserve(shell, route, fromNotification = true)
+        // Even a Back followed by a second navigation can precede the next frame. Only reserve
+        // new details during this arrival. Later visits use the ordinary stack reconciliation.
+        shell.navigator.onStackChanged = {
+            val next = shell.backStack.lastOrNull { it is HikeDetailRoute } as? HikeDetailRoute
+            if (next != route) {
+                if (next != null && walks.sessionState.value.arrivingTrail?.arrivalId == request.arrivalId) {
+                    route = next
+                    reserve(shell, next, fromNotification = false)
+                } else {
+                    shell.navigator.onStackChanged = null
+                    claims.syncBackStack(shell.backStack.toList())
+                }
+            }
+        }
+    }
+
+    private fun reserve(shell: ShellNavControllers, route: HikeDetailRoute, fromNotification: Boolean) {
+        val hikeId = route.hikeId
+        val loading = TrailFollowClaim(
+            publishIfPresent = {
+                walks.selectForegroundHike(hikeId)
+                true
+            },
+            release = { walks.detachForegroundHike(hikeId) }
+        )
+        claims.openTrail(
+            shell.backStack.toList(),
+            MapClaim(route, shell.backStack.lastIndexOf(route), selectedHikeId = hikeId, trailFollow = loading),
+            fromNotification = fromNotification
+        )
     }
 
     fun onStop(recreating: Boolean) {
@@ -65,7 +103,7 @@ internal class OpenHikeRequests(private val walks: TrailWalkController) {
     }
 
     fun cancelArrivalRequest() {
-        if (pending?.arrivalId != null) finish(opened = false)
+        if (pending?.arrivalId != null) finish(opened = null)
     }
 
     private fun foreground() {

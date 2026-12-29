@@ -35,6 +35,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
@@ -95,6 +96,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var mapClaims: MapClaimCoordinator
 
     @Inject
     lateinit var hikeWeatherSync: HikeWeatherSync
@@ -159,7 +163,7 @@ class MainActivity : ComponentActivity() {
 
     private val recordingTiles = RecordingTileRequests()
     private var openRecordingRequest by mutableStateOf<OpenRecordingRequest?>(null)
-    private val hikeRequests by lazy { OpenHikeRequests(trailWalkController) }
+    private val hikeRequests by lazy { OpenHikeRequests(trailWalkController, mapClaims) }
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
     private var openTrailMakerRequestCount by mutableIntStateOf(0)
     private var openSharedHikeRequest by mutableStateOf<Pair<Int, SharedHikeLinkId>?>(null)

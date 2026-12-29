@@ -91,6 +91,9 @@ class OpenHikesNavigator(
     val returnedTo: NavKey?
         get() = currentRoute.takeIf { returnDepth == backStack.size }
 
+    /** A selection made before the detail has a ViewModel must also end before the next frame. */
+    var onStackChanged: (() -> Unit)? = null
+
     /**
      * Pushes [route] unless it is already the top entry on [backStack].
      */
@@ -98,6 +101,7 @@ class OpenHikesNavigator(
         if (backStack.lastOrNull() == route) return
         returnDepth = 0
         backStack.add(route)
+        onStackChanged?.invoke()
     }
 
     /**
@@ -129,6 +133,7 @@ class OpenHikesNavigator(
             val closes = if (index > newest) key !is HoldsBackRoute else index < newest && key == route
             if (closes) backStack.removeAt(index)
         }
+        onStackChanged?.invoke()
         if (isCovered && guard == null) {
             returnDepth = backStack.indexOf(route) + 1
         } else if (currentRoute == route) {
@@ -149,6 +154,7 @@ class OpenHikesNavigator(
             navigate(next)
         } else {
             backStack.add(returnDepth, next)
+            onStackChanged?.invoke()
             returnDepth += 1
         }
     }
@@ -176,6 +182,7 @@ class OpenHikesNavigator(
         } else if (backStack.lastOrNull() != route) {
             backStack.add(route)
         }
+        onStackChanged?.invoke()
     }
 
     /**
@@ -188,6 +195,7 @@ class OpenHikesNavigator(
         if (index < 1) return
         val givesWay = returnDepth in 1..index || backStack.lastIndexOf(route) > index
         if (givesWay) removeEntry(index) else backStack[index] = route
+        onStackChanged?.invoke()
     }
 
     /**
@@ -196,6 +204,7 @@ class OpenHikesNavigator(
     fun pop(): Boolean {
         if (backStack.size <= 1) return false
         removeEntry(backStack.lastIndex)
+        onStackChanged?.invoke()
         return true
     }
 
@@ -246,6 +255,7 @@ class OpenHikesNavigator(
                 removeEntry(index)
             }
         }
+        onStackChanged?.invoke()
     }
 
     /**

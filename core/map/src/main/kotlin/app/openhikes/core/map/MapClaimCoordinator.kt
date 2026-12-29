@@ -172,6 +172,27 @@ class MapClaimCoordinator @Inject constructor() {
     }
 
     /**
+     * The shell opened a trail before its detail could register. Select it in the same critical
+     * section that retires the old owner. A retained detail supplies its profile immediately.
+     * Otherwise its real claim will replace the loading claim, including when the row is gone.
+     */
+    fun openTrail(activeKeysInOrder: List<Any>, loading: MapClaim, fromNotification: Boolean) {
+        synchronized(lock) {
+            val selection = requireNotNull(loading.trailFollow)
+            val retained = claimsByRoute[loading.routeKey]?.trailFollow
+            if (retained == null) {
+                claimsByRoute[loading.routeKey] = loading
+            } else if (fromNotification) {
+                // A service reply can be pending. Queue the explicit visit before the retained
+                // profile, which until Resume still looks like a background refresh.
+                foregroundTrail = selection
+                selection.publishIfPresent()
+            }
+            syncBackStack(activeKeysInOrder)
+        }
+    }
+
+    /**
      * Synchronizes claim depths and membership against [activeKeysInOrder] (bottom to top),
      * atomically removing claims whose routes left the back stack.
      */
