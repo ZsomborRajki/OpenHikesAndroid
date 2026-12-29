@@ -233,17 +233,15 @@ internal class RoomDriveReconciler @Inject constructor(
             staleCheckpoint: Boolean
         ): DriveHike? {
             val agreed = history.agreed
-            // The deletion already retired any interrupted edit. Replay its exact
-            // clock alongside every head before trying to reconstruct that edit.
-            if (revision?.deleted == true) {
-                agreed?.confirmedDeletion?.let { return DriveHike(DriveHike.FORMAT, id, it, null) }
-            }
-            val ancestor = agreed?.baseFor(this, remote) { record(it, agreed.token)?.version }
-            val unchanged = history.unchanged(this, remote)
 
             // A retry can lose its own response and checkpoint. Keep the fork
             // reproducible for this revision, separate from its first upload.
             fun fork() = firstWriter(connection.replica, "recovery:$token")
+            if (revision?.deleted == true && agreed?.proposedDeletion != null) {
+                return retryDeletion(history, agreed, remote, ::fork)
+            }
+            val ancestor = agreed?.baseFor(this, remote) { record(it, agreed.token)?.version }
+            val unchanged = history.unchanged(this, remote)
             val restored = history.restore(this, remote, unchanged, ::fork)
             return when {
                 unchanged -> null
@@ -270,6 +268,28 @@ internal class RoomDriveReconciler @Inject constructor(
                 history.ambiguous(remote, hike) -> throw DriveHikeBusy()
                 else -> DriveHike.changed(id, hike, null, firstWriter(connection.replica, token))
             }
+        }
+
+        // A stale listing can show the original hike or even an earlier deletion.
+        // Never replace a proposal with a new fork. A failed checkpoint write or
+        // another lost reply would then leave no proof for a peer’s later restore.
+        private fun LocalDriveHike.retryDeletion(
+            history: Receipts,
+            agreed: Receipt,
+            remote: Collection<DriveHike>,
+            fork: () -> String
+        ): DriveHike {
+            // The deletion itself already retired any interrupted edit.
+            agreed.confirmedDeletion?.let { return DriveHike(DriveHike.FORMAT, id, it, null) }
+
+            val witness = checkNotNull(agreed.proposedDeletion)
+            val ancestor = agreed.baseFor(this, remote) { record(it, agreed.token)?.version }
+            val restored = history.restore(this, remote, unchanged = false, fork)
+            // Either the normal writer or a recovery fork may have sent it.
+            return restored?.takeIf { it.matchesDeletion(witness) }
+                ?: record(ancestor, agreed.token)?.takeIf { it.matchesDeletion(witness) }
+                ?: record(ancestor, agreed.token, fork())?.takeIf { it.matchesDeletion(witness) }
+                ?: throw DriveHikeBusy()
         }
 
         private fun LocalDriveHike.record(saved: DriveCheckpointEntity?, history: Receipts): LocalVersion {
@@ -652,7 +672,7 @@ internal class RoomDriveReconciler @Inject constructor(
         val retryBase = extra.takeIf { state == "pending" }
         val firstAttempt = expected.takeIf { state == "pending" && retryBase == null && proposedDeletion == null }
         private val attempt = extra.takeUnless { state == "pending" }
-        val hasPendingEdit = retryBase != null || attempt != null
+        val hasPendingEdit = retryBase != null || attempt != null || proposedDeletion != null
         private var ancestor: DriveVersion? = null
         private var attempted: DriveVersion? = null
         private var attemptedPlaces = emptyMap<String, String>()
