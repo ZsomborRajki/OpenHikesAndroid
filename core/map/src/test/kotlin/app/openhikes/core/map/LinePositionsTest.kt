@@ -42,6 +42,23 @@ class LinePositionsTest {
     }
 
     @Test
+    fun communityLinesTakeTheShortWay() {
+        bothWays.forEach { line ->
+            assertShortSteps(communityLineFeatures(line).features.map { it.geometry.coordinates })
+        }
+    }
+
+    @Test
+    fun aLineThatTouchesThe180thMeridianOrStartsAnewThereStaysOnItsSide() {
+        assertLongitudes(toLinePositions(listOf(179.99, -180.0).map { GeoCoordinate(-16.8, it) }), 179.99, 180.0)
+        assertLongitudes(toLinePositions(listOf(-179.99, 180.0).map { GeoCoordinate(-16.8, it) }), -179.99, -180.0)
+
+        val (before, after) = toPositionLines(listOf(eastward.take(2), eastward.drop(2)))
+        assertLongitudes(before, 179.985, 179.995)
+        assertLongitudes(after, -179.995, -179.985)
+    }
+
+    @Test
     fun theColorsOfALineTakeTheShortWay() {
         bothWays.forEach { line ->
             for (blended in listOf(true, false)) {
