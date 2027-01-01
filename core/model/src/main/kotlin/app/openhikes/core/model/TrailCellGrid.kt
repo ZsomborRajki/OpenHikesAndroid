@@ -26,7 +26,6 @@ object TrailCellGrid {
     const val ROW_COUNT = 180 * CELLS_PER_DEGREE
     const val COLUMN_COUNT = 360 * CELLS_PER_DEGREE
     const val ARCHIVE_ZOOM = 11
-    const val MAXIMUM_ROUTE_SPAN_METERS = 20_000.0
     const val MAXIMUM_MEMBER_COUNT = 500
     const val REACH_METERS = 10_500.0
 
@@ -50,8 +49,8 @@ object TrailCellGrid {
     }
 
     /**
-     * Cells whose stored routes (each keyed by midpoint, max span [MAXIMUM_ROUTE_SPAN_METERS])
-     * could cross into [box].
+     * Cells whose stored routes could cross into [box]. Each route is kept by its midpoint and spans
+     * at most 20 km, so [REACH_METERS] is half of that and a little more.
      */
     fun cellsReaching(box: CuratedTrailBoundingBox): List<TrailCell> {
         val valid = box.south.isFinite() &&

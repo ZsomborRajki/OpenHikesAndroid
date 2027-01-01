@@ -26,6 +26,7 @@ OpenHikesAndroid/
 ├── core/
 │   ├── model/                   # Pure JVM: Hike, HikeWalk, TrailPoint,
 │   │                            #   RouteProfile, RouteBoundary, coordinates,
+│   │                            #   RecordingFixPolicy, AutoPauseWatch,
 │   │                            #   tile/offline manifest models (zero Android deps)
 │   ├── common/                  # Pure JVM: Coroutine dispatchers, Clock,
 │   │                            #   Result/error types, geometry, GPX codecs,
@@ -42,8 +43,7 @@ OpenHikesAndroid/
 │   ├── data/                    # Repositories (single source of truth), GPX
 │   │                            #   import/export, file stores, orphan sweeps
 │   ├── location/                # Location feed abstraction, FGS recording engine,
-│   │                            #   crash-safe TrackJournal, AutoPauseWatch,
-│   │                            #   motion sensors, RecordingFixPolicy,
+│   │                            #   crash-safe TrackJournal, motion sensors,
 │   │                            #   Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
@@ -430,8 +430,9 @@ in Settings → Backup.
   - `hikes/<n>/hike.json`: one `ArchivedHike` per finished hike, holding the
     `hikes` row (titles, route style, `RouteEdit`, surface and difficulty
     breakdowns), the current, original, and raw routes as point lists with
-    `RouteBoundary`, provenance, and motion kept, places, finished walks, and
-    photo metadata. `rawRoutePointCount` tells a recording that never kept a raw
+    `RouteBoundary`, provenance, and motion kept, places, finished walks,
+    photo metadata, and the community photos the hike is still owed
+    (`pendingCommunityPhotos`). `rawRoutePointCount` tells a recording that never kept a raw
     trace (`0`) from one whose trace was lost; backups from before it was written
     leave it out, and `RouteAssembly.isWholeWith` reads the answer from the
     Check Route state. A restore counts a record whose raw trace is not that
@@ -439,6 +440,8 @@ in Settings → Backup.
   - `hikes/<n>/photos/<k>.<ext>`: photo originals, named by
     `ArchivedPhoto.file`. Folder and file names are counters, never ids or
     titles.
+  - `library-complete.json`: how many hikes and photos the backup holds, always
+    the last entry. A restore refuses a file without it as cut short.
   - Never written: `HikeLocalState`, recording and Trail Maker drafts, track
     journals, offline archives, and a photo's photo-library asset id.
   - Restore merges by hike id. A hike already in the library stays exactly as

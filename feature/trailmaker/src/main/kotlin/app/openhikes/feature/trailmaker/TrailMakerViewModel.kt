@@ -195,7 +195,8 @@ class TrailMakerViewModel @Inject constructor(
 
     /**
      * Whether a leg drawn without a path follows one now that an offline area holds it, which the
-     * route card says, once, until the hiker next changes the drawing.
+     * route card says, once, until the line is next edited or cleared. Choosing another path for a
+     * leg does not count.
      */
     private var followsPathsFromOfflineMaps: Boolean = false
 
