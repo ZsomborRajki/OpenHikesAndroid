@@ -3,12 +3,15 @@ package app.openhikes.feature.routeedit
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.RouteEditOverlayState
+import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteStep
+import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimSpan
 import app.openhikes.core.testing.FakeRouteStretchRouter
 import app.openhikes.core.testing.MainDispatcherRule
@@ -106,6 +109,43 @@ class RouteEditUndoTest {
         assertThat(overlay.endHandle).isEqualTo(drivenHome.coordinate)
         assertThat(viewModel.uiState.value.trailingCarriedOfferMeters).isNotNull()
         assertThat(viewModel.uiState.value.hasSteps).isTrue()
+    }
+
+    /** Builds that kept the pause and the fix past it when the stretch after a pause was removed. */
+    @Test
+    fun aRemoveSavedWithItsPauseIsNoChangeOnOpeningAndUndoesToTheOriginal() = runTest(testDispatcher) {
+        val drive = List(3) {
+            RouteCoordinate(
+                latitude = 47.2 + it * 0.001,
+                longitude = 12.0,
+                boundary = if (it == 0) RouteBoundary.PAUSED else null
+            )
+        }
+        val route = walked + drive
+        val savedThen = walked + drive.first()
+        val distances = RouteTrim.distances(route)
+        val repository = repositoryOf(route)
+        val edited = EditedLine.build(
+            whole = savedThen,
+            distances = RouteTrim.distances(savedThen),
+            cuts = EditedLine.Cuts(),
+            replacing = route,
+            steps = EditedLine.Steps(made = listOf(RouteStep.Pause(distances[walked.lastIndex], distances.last())))
+        )!!
+        assertThat(repository.applyRouteEdit(HIKE, route, edited)).isEqualTo(RouteEditOutcome.Saved(savedThen))
+
+        val viewModel = openEditor(repository)
+        assertThat(viewModel.uiState.value.hasChanges).isFalse()
+        viewModel.onSave()
+        advanceUntilIdle()
+        assertThat(repository.observeHike(HIKE).first()!!.route).isEqualTo(savedThen)
+
+        viewModel.make(RouteEditAction.UndoStep)
+        assertThat(overlay.line.coordinates).isEqualTo(route.map { it.coordinate })
+        assertUncut()
+        viewModel.onSave()
+        advanceUntilIdle()
+        assertThat(repository.observeHike(HIKE).first()!!.route).isEqualTo(route)
     }
 
     private fun assertUncut() {

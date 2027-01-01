@@ -94,6 +94,29 @@ class RouteStepsAtAPauseTest {
     }
 
     @Test
+    fun aWayHomeJoinedAcrossThePauseNeitherClimbsNorDescendsTheRide() {
+        val heights = listOf(500.0, 510.0, 520.0, 530.0, 540.0, 100.0, 110.0, 120.0, 130.0)
+        val climbing = ride.mapIndexed { index, point -> point.copy(elevationMeters = heights[index]) }
+        val around = GeoCoordinate(0.001, 0.02)
+        val ways = mapOf(
+            offTheEnd to listOf(ride[5].coordinate, around, ride[0].coordinate),
+            offTheStart to listOf(ride[8].coordinate, around, ride[4].coordinate)
+        )
+
+        for ((removed, way) in ways) {
+            val cut = RouteSteps.applying(removed, climbing)
+            val closed = RouteSteps.applying(closing(way), cut)
+            val before = HikeRouteStatistics.from(RouteGeometry.routeLengthMeters(cut), cut)
+            val after = HikeRouteStatistics.from(RouteGeometry.routeLengthMeters(closed), closed)
+
+            assertThat(closed.size).isGreaterThan(cut.size)
+            assertThat(before.elevationGainMeters).isGreaterThan(0.0)
+            assertThat(after.elevationGainMeters).isEqualTo(before.elevationGainMeters)
+            assertThat(after.elevationLossMeters).isEqualTo(before.elevationLossMeters)
+        }
+    }
+
+    @Test
     fun aLoopClosedAfterACutThatTookThePointBesideTheHandleHasNoPauseInIt() {
         val line = ride.take(5)
         val offThePoint = RouteTrim.SNAP_METERS - 0.01

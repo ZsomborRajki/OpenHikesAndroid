@@ -29,7 +29,6 @@ import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
 import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.RouteTrimHandle
-import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.TrailBreakdown
 import app.openhikes.core.model.TrailDifficulty
 import app.openhikes.core.model.TrailSurface
@@ -323,56 +322,6 @@ class RouteEditStoreTest {
             .isEqualTo(RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED))
         assertThat(portableDb.hikeDao().getHikeById(hikeId.value)).isNull()
     }
-
-    @Test
-    fun aRemovedStretchSavedWithItsPauseIsPutRightByTheNextEditAndRevertsToTheOriginal() = runTest {
-        val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val repo = createRepository(LaunchConfig(), dispatcher)
-        val hikeId = HikeId("driven-home")
-        val startMillis = 1_780_000_000_000L
-        val route = sampleWalkThenDriveRoute(startMillis).mapIndexed { index, point ->
-            point.copy(
-                timestampEpochMillis = startMillis + index * 75_000L + if (index > 5) 1_800_000L else 0L,
-                boundary = if (index == 6) RouteBoundary.PAUSED else null
-            )
-        }
-        seedRecordedHikeWithExtraWalk(repo, hikeId, route, RouteGeometry.routeLengthMeters(route), dispatcher)
-        val distances = RouteTrim.distances(route)
-        val removed = RouteStep.Pause(distances[5], distances.last())
-        // Builds before this one kept the pause and the fix after it.
-        val savedThen = route.take(7)
-        val edited = EditedLine.build(
-            whole = savedThen,
-            distances = RouteTrim.distances(savedThen),
-            cuts = EditedLine.Cuts(),
-            replacing = route,
-            steps = EditedLine.Steps(made = listOf(removed), moving = setOf(RouteTrimHandle.END))
-        )!!
-        assertThat(repo.applyRouteEdit(hikeId, route, edited)).isEqualTo(RouteEditOutcome.Saved(savedThen))
-        assertThat(recordedWalk(repo, hikeId).endedAtEpochMillis).isEqualTo(route[6].timestampEpochMillis)
-
-        val sources = repo.loadRouteEditSources(hikeId)!!
-        assertThat(sources.current).isEqualTo(savedThen)
-        val line = RouteTrimLine.measure(sources, steps = sources.edit!!.steps)
-        assertThat(line.route).isEqualTo(route.take(6))
-        val next = EditedLine.build(
-            whole = line.route,
-            distances = line.distances,
-            cuts = EditedLine.Cuts(range = distances[1]..line.totalMeters),
-            replacing = sources.current,
-            cutBefore = line.endsMovedBySteps,
-            steps = EditedLine.Steps(line.steps, line.endsMovedBySteps, line.recordedSeconds)
-        )!!
-        assertThat(repo.applyRouteEdit(hikeId, savedThen, next)).isEqualTo(RouteEditOutcome.Saved(next.route))
-
-        assertThat(next.route).isEqualTo(route.subList(1, 6))
-        assertThat(recordedWalk(repo, hikeId).endedAtEpochMillis).isEqualTo(route[5].timestampEpochMillis)
-        assertThat(repo.revertRouteEdit(hikeId, next.route)).isEqualTo(RouteEditOutcome.Saved(route))
-        assertThat(recordedWalk(repo, hikeId).endedAtEpochMillis).isEqualTo(route.last().timestampEpochMillis)
-    }
-
-    private suspend fun recordedWalk(repo: OfflineFirstHikeRepository, hikeId: HikeId) =
-        repo.observeWalks(hikeId).first().first { it.endReason == TrailWalkEndReason.RECORDED }
 
     @Test
     fun reversePreservesTimedHikeDurationWhileClearingPointTimestamps() = runTest {
