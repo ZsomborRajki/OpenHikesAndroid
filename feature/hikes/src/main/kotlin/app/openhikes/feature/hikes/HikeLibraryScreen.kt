@@ -63,6 +63,7 @@ import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rememberReorderListState
 import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.picker.launchPicker
@@ -387,6 +388,9 @@ private fun HikeLibraryRowsList(
         firstHikeId = firstHikeId,
         itemCount = hikes.size
     )
+    val hikeIds = remember(hikes) { hikes.map { it.id.value } }
+    val moveHike = remember(onMoveHike) { { id: String, offset: Int -> onMoveHike(HikeId(id), offset) } }
+    val reorderList = rememberReorderListState(hikeIds, uiState.isReordering, moveHike, listState)
     val hasActiveAtTop = uiState.activeHikeId != null && firstHikeId == uiState.activeHikeId
     val minMovableIndex = if (hasActiveAtTop) 1 else 0
     LazyColumn(
@@ -417,8 +421,8 @@ private fun HikeLibraryRowsList(
                 onDeleteClick = { onRequestDelete(hike) },
                 // By id, never by the row's index, which would run every row a landing hike or a new sort
                 // shifts, and means another hike once the list has changed.
-                onMoveUp = { onMoveHike(hike.id, -1) },
-                onMoveDown = { onMoveHike(hike.id, 1) },
+                onMoveUp = { reorderList.onMoveRow(hike.id.value, -1) },
+                onMoveDown = { reorderList.onMoveRow(hike.id.value, 1) },
                 onRequestReorder = rowReorderTrigger,
                 lines = lines
             )

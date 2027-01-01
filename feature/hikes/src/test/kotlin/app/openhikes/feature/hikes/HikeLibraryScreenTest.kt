@@ -20,9 +20,11 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -474,14 +476,7 @@ class HikeLibraryScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun theListKeepsItsPlaceAcrossAScreenOpenedOverItAndGoesToTheTopForANewOrderOrAHikeStartedMeanwhile() {
-        val hikes = (0 until LONG_LIBRARY).map { index ->
-            HikeSummary(
-                id = HikeId("h-$index"),
-                title = "Hike $index",
-                distanceMeters = 1_000.0,
-                dateEpochMillis = 1_000_000L - index
-            )
-        }
+        val hikes = longLibrary()
         var uiState by mutableStateOf(HikeLibraryUiState(hikes = hikes))
         // Whether the library is on top; a screen opened over it takes it out of composition, as Nav3 does.
         var isOnTop by mutableStateOf(true)
@@ -536,6 +531,104 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(recording.id.value)).assertIsDisplayed()
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeMovedPastTheTopOfTheViewportStaysInSight() {
+        val order = showLongLibraryBeingReordered()
+
+        // To the very top, and then from the middle of the list, past the first hike shown.
+        moveUp("h-1")
+        assertThat(order().take(2)).containsExactly("h-1", "h-0").inOrder()
+        assertThat(isFullyShown("h-1")).isTrue()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToKey("h-10")
+        repeat(3) {
+            moveUp("h-12")
+            assertThat(isFullyShown("h-12")).isTrue()
+        }
+        assertThat(order().indexOf("h-12")).isEqualTo(9)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeMovedPastTheBottomOfTheViewportStaysInSight() {
+        val order = showLongLibraryBeingReordered()
+        val lastShown = order().last { isFullyShown(it) }
+
+        repeat(2) {
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(lastShown)).performClick()
+            composeRule.waitForIdle()
+            assertThat(isFullyShown(lastShown)).isTrue()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun movingTheFirstHikeDownShowsTheOneThatTakesItsPlace() {
+        val order = showLongLibraryBeingReordered()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown("h-0")).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(order().take(2)).containsExactly("h-1", "h-0").inOrder()
+        assertThat(isFullyShown("h-1")).isTrue()
+        assertThat(isFullyShown("h-0")).isTrue()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeStaysInSightWhenItsNewPlacesComeAfterTheTaps() {
+        val saves = mutableListOf<() -> Unit>()
+        val order = showLongLibraryBeingReordered(onSave = { saves += it })
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToKey("h-10")
+
+        repeat(2) { moveUp("h-11") }
+        saves.forEach { save ->
+            composeRule.runOnIdle(save)
+            composeRule.waitForIdle()
+            assertThat(isFullyShown("h-11")).isTrue()
+        }
+        assertThat(order().indexOf("h-11")).isEqualTo(9)
+    }
+
+    /** Applies each move as the view model does, once [onSave] runs it, and answers the order so far. */
+    private fun showLongLibraryBeingReordered(onSave: (() -> Unit) -> Unit = { it() }): () -> List<String> {
+        var uiState by mutableStateOf(HikeLibraryUiState(hikes = longLibrary(), isReordering = true))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = uiState,
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onMoveHike = { id, offset ->
+                        onSave {
+                            val from = uiState.hikes.indexOfFirst { it.id == id }
+                            val moved = uiState.hikes.toMutableList().apply { add(from + offset, removeAt(from)) }
+                            uiState = uiState.copy(hikes = moved)
+                        }
+                    }
+                )
+            }
+        }
+        return { uiState.hikes.map { it.id.value } }
+    }
+
+    private fun moveUp(hikeId: String) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveUp(hikeId)).performClick()
+        composeRule.waitForIdle()
+    }
+
+    /** Whether the row is laid out wholly inside the list's viewport. */
+    private fun isFullyShown(hikeId: String): Boolean {
+        val row = composeRule.onAllNodesWithTag(OpenHikesTestTags.hikeRow(hikeId))
+            .fetchSemanticsNodes().singleOrNull() ?: return false
+        val viewport = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).fetchSemanticsNode().boundsInRoot
+        val top = row.positionInRoot.y
+        return top >= viewport.top && top + row.size.height <= viewport.bottom
+    }
+
     private fun rowActionLabels(hike: HikeSummary): List<String> =
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hike.id.value))
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
@@ -545,6 +638,15 @@ class HikeLibraryScreenTest {
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
             .single { it.label == label }
         assertThat(action.action()).isTrue()
+    }
+
+    private fun longLibrary(): List<HikeSummary> = (0 until LONG_LIBRARY).map { index ->
+        HikeSummary(
+            id = HikeId("h-$index"),
+            title = "Hike $index",
+            distanceMeters = 1_000.0,
+            dateEpochMillis = 1_000_000L - index
+        )
     }
 
     private fun sampleReorderHikes(): Triple<HikeSummary, HikeSummary, HikeSummary> = Triple(
