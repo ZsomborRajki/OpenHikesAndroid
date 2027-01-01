@@ -188,7 +188,7 @@ class RouteEditViewModel @AssistedInject constructor(
             RouteEditAction.OutAndBack -> if (!uiStateFlow.value.keptEndsMeet) makeWholeStep(RouteStep.OutAndBack)
             RouteEditAction.CloseLoop -> closeLoop()
             RouteEditAction.StartLoopHere -> startLoopAtCut()
-            RouteEditAction.UndoStep -> undoLastStep()
+            RouteEditAction.UndoStep -> undoNewestChange()
             else -> Unit
         }
     }
@@ -519,8 +519,14 @@ class RouteEditViewModel @AssistedInject constructor(
         }
     }
 
-    private fun undoLastStep() {
+    /** Takes back the newest change: what the handles cut, which is newer than any step, or else the last step. */
+    private fun undoNewestChange() {
         if (!session.canUndo) return
+        if (session.isTrimmed) {
+            session.clearCuts()
+            publishAll()
+            return
+        }
         holdingSteps {
             val (nextSteps, cuts) = session.buildUndoTarget()
             redrawWith(nextSteps, cuts = cuts)

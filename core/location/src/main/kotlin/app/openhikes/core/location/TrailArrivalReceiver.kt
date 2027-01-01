@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationManager
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.elevation.SeaLevelHeights
 import app.openhikes.core.model.LocationFix
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -30,11 +31,14 @@ class TrailArrivalReceiver : BroadcastReceiver() {
     lateinit var clock: HikeClock
 
     @Inject
+    lateinit var heights: SeaLevelHeights
+
+    @Inject
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
-        val fix = newestFix(intent, clock) ?: return
+        val fix = newestFix(intent, clock, heights) ?: return
         val pendingResult: PendingResult? = goAsync()
         applicationScope.launch {
             try {
@@ -49,12 +53,12 @@ class TrailArrivalReceiver : BroadcastReceiver() {
         const val ACTION_FIX = "app.openhikes.location.action.TRAIL_ARRIVAL_FIX"
 
         /** The newest fix [intent] carries, from a batch or alone; `null` for anything else it says. */
-        internal fun newestFix(intent: Intent, clock: HikeClock): LocationFix? {
+        internal fun newestFix(intent: Intent, clock: HikeClock, heights: SeaLevelHeights): LocationFix? {
             if (intent.action != ACTION_FIX) return null
             val batch = intent.getParcelableArrayExtra(LocationManager.KEY_LOCATIONS, Location::class.java)
             val single = intent.getParcelableExtra(LocationManager.KEY_LOCATION_CHANGED, Location::class.java)
             val newest = batch?.filterNotNull()?.maxByOrNull { it.elapsedRealtimeNanos } ?: single
-            return newest?.toLocationFix(clock)
+            return newest?.toLocationFix(clock, heights)
         }
     }
 }

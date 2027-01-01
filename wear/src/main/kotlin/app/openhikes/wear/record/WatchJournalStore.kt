@@ -1,8 +1,10 @@
 package app.openhikes.wear.record
 
 import android.content.Context
+import app.openhikes.core.common.elevation.SeaLevelHeights
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchJournalRead
+import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.WatchJournalEntry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -59,15 +61,19 @@ interface WatchJournalStore {
  * entry down with them. Reading changes nothing on disk ([WatchJournalCodec.decode]).
  */
 @Singleton
-class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
+class FileWatchJournalStore(
+    private val directory: File,
+    private val heightOfEarlierVersion: (RecordingPoint) -> Double?
+) : WatchJournalStore {
     @Inject
-    constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, DIRECTORY))
+    constructor(@ApplicationContext context: Context, heights: SeaLevelHeights) :
+        this(File(context.noBackupFilesDir, DIRECTORY), heights::ofEarlierVersion)
 
     private val file = File(directory, FILE_NAME)
 
     override fun read(): WatchJournalRead? {
         if (!file.exists()) return null
-        return WatchJournalCodec.decode(file.readBytes())
+        return WatchJournalCodec.decode(file.readBytes(), heightOfEarlierVersion)
     }
 
     override fun begin(began: WatchJournalEntry.Began) {

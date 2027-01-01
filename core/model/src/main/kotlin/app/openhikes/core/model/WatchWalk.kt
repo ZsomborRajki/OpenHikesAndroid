@@ -56,11 +56,18 @@ data class WatchWalk(
      * as at Stop: then the journal is done. It [coversContentsOf] it, but for the points it took back
      * when the walk paused itself ([WatchJournalEntry.AutoPaused]): a journal that lacks the record of
      * that pause, which a full disk refused or damage lost ([allowingReplayGaps]), still has them.
+     *
+     * Heights do not tell them apart: an app version that recorded them above the ellipsoid may have
+     * kept the walk, and its journal is read with the same fixes above sea level.
      */
-    fun coversJournal(journaled: WatchWalk, allowingReplayGaps: Boolean = false): Boolean = coversContentsOf(
-        journaled.copy(points = journaled.points.filterNot(::tookBack)),
-        allowingReplayGaps
-    )
+    fun coversJournal(journaled: WatchWalk, allowingReplayGaps: Boolean = false): Boolean =
+        withoutHeights(points).coversContentsOf(
+            journaled.withoutHeights(journaled.points.filterNot(::tookBack)),
+            allowingReplayGaps
+        )
+
+    private fun withoutHeights(points: List<RecordingPoint>): WatchWalk =
+        copy(points = points.map { it.copy(elevationMeters = null) })
 
     /**
      * Whether [point] can only be the scatter of a rest this walk paused itself for: recorded in a

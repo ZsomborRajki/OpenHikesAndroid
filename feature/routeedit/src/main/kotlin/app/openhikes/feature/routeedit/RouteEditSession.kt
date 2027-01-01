@@ -447,6 +447,21 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         return next
     }
 
+    /**
+     * Puts both handles back on the ends of the line, with no pause taken off. Not by [moveHandle],
+     * which leaves a handle that stands there already the pause it takes off.
+     */
+    fun clearCuts() {
+        val currentLine = line ?: return
+        startMeters = 0.0
+        endMeters = currentLine.totalMeters
+        pausesTakenOff = RouteTrim.EndPauses.NONE
+        startAnchor = currentLine to startMeters
+        endAnchor = currentLine to endMeters
+        cachedBaseOverlay = null
+    }
+
+    /** The steps without the last one, and the cuts it was made on, which go back to the handles. */
     fun buildUndoTarget(): Pair<List<RouteStep>, EditedLine.Cuts> {
         val next = steps.toMutableList()
         var cuts = EditedLine.Cuts()

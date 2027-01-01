@@ -5,6 +5,7 @@ import android.location.Location
 import android.location.LocationManager
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.seaLevelHeights
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +28,7 @@ class TrailArrivalReceiverTest {
             )
         )
 
-        val fix = TrailArrivalReceiver.newestFix(intent, clock)
+        val fix = TrailArrivalReceiver.newestFix(intent, clock, seaLevelHeights())
 
         assertThat(fix?.latitude).isEqualTo(47.3)
         assertThat(fix?.timestampEpochMillis).isEqualTo(clock.epochMillisAt(9_000L))
@@ -38,7 +39,7 @@ class TrailArrivalReceiverTest {
         val intent = Intent(TrailArrivalReceiver.ACTION_FIX)
             .putExtra(LocationManager.KEY_LOCATION_CHANGED, location(46.5, takenAt = 3_000L))
 
-        assertThat(TrailArrivalReceiver.newestFix(intent, clock)?.latitude).isEqualTo(46.5)
+        assertThat(TrailArrivalReceiver.newestFix(intent, clock, seaLevelHeights())?.latitude).isEqualTo(46.5)
     }
 
     @Test
@@ -49,8 +50,8 @@ class TrailArrivalReceiverTest {
         val foreignAction = Intent("other.action")
             .putExtra(LocationManager.KEY_LOCATION_CHANGED, location(46.5, takenAt = 3_000L))
 
-        assertThat(TrailArrivalReceiver.newestFix(providerChange, clock)).isNull()
-        assertThat(TrailArrivalReceiver.newestFix(foreignAction, clock)).isNull()
+        assertThat(TrailArrivalReceiver.newestFix(providerChange, clock, seaLevelHeights())).isNull()
+        assertThat(TrailArrivalReceiver.newestFix(foreignAction, clock, seaLevelHeights())).isNull()
     }
 
     /** Taken when elapsed realtime was [takenAt]; the satellites' time says the opposite order. */

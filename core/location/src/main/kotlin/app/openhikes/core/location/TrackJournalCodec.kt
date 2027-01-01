@@ -61,7 +61,8 @@ internal fun List<DecodedJournalRecord>.cutAfter(cutoffEpochMillis: Long): Journ
 
 /**
  * Little-endian binary codec for the `recording.otrk` fixed-width record journal (64-byte header
- * followed by 44-byte track point records). The header's unused bytes hold a [TrackHoldMark].
+ * followed by 44-byte track point records). The header says whether the heights are above sea level
+ * ([TrackHeights]), and its unused bytes hold a [TrackHoldMark].
  */
 internal object TrackJournalCodec {
     const val HEADER_BYTE_COUNT = 64
@@ -90,7 +91,7 @@ internal object TrackJournalCodec {
         val buffer = ByteBuffer.allocate(HEADER_BYTE_COUNT).order(ByteOrder.LITTLE_ENDIAN)
         buffer.put(MAGIC)
         buffer.putShort(FORMAT_VERSION)
-        buffer.putShort(0)
+        buffer.putShort(TrackHeights.ABOVE_SEA_LEVEL)
         buffer.putLong(uuid.mostSignificantBits)
         buffer.putLong(uuid.leastSignificantBits)
         buffer.putDouble(startedAtEpochMillis / MILLIS_PER_SECOND)

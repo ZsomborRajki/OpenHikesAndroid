@@ -15,7 +15,7 @@ class FileWatchJournalStoreTest {
     val folder = TemporaryFolder()
 
     private val directory by lazy { File(folder.root, "recording") }
-    private val store by lazy { FileWatchJournalStore(directory) }
+    private val store by lazy { FileWatchJournalStore(directory, heightOfEarlierVersion = { null }) }
     private val began = WatchJournalEntry.Began("walk-1", 1_000L, null)
     private val point = WatchJournalEntry.Point(RecordingPoint(47.0, 19.0, 6_000L, 5.0))
 
@@ -32,7 +32,7 @@ class FileWatchJournalStoreTest {
         store.append(listOf(point))
         store.append(listOf(WatchJournalEntry.Paused(7_000L), WatchJournalEntry.Resumed(9_000L)))
 
-        assertThat(entries(FileWatchJournalStore(directory).read()))
+        assertThat(entries(FileWatchJournalStore(directory, heightOfEarlierVersion = { null }).read()))
             .containsExactly(began, point, WatchJournalEntry.Paused(7_000L), WatchJournalEntry.Resumed(9_000L))
             .inOrder()
     }

@@ -112,4 +112,17 @@ class WatchWalkTest {
         assertThat(walkUntil(300, way).coversJournal(journaled)).isFalse()
         assertThat(stoppedAtRest.coversJournal(walkUntil(321, way + scatter))).isFalse()
     }
+
+    /** An app update between the Stop that kept the walk and its journal going: the heights are read anew. */
+    @Test
+    fun aJournalWhoseHeightsAreReadAboveSeaLevelIsCoveredByTheWalkKeptWithThemAboveTheEllipsoid() {
+        val kept = walk(listOf(point(5, 47.0), point(10, 47.0001)).map { it.copy(elevationMeters = 545.0) })
+        val journaled = kept.copy(points = kept.points.map { it.copy(elevationMeters = 500.0) })
+
+        assertThat(kept.coversJournal(journaled)).isTrue()
+        assertThat(kept.coversJournal(journaled, allowingReplayGaps = true)).isTrue()
+        assertThat(kept.covers(journaled)).isFalse()
+        val elsewhere = journaled.copy(points = journaled.points.map { it.copy(longitude = 19.1) })
+        assertThat(kept.coversJournal(elsewhere)).isFalse()
+    }
 }

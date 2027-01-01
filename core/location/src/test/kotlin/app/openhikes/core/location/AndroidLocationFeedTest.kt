@@ -16,6 +16,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyPolicy
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFixPolicy
+import app.openhikes.core.testing.seaLevelHeights
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.time.Duration
@@ -67,7 +68,7 @@ class AndroidLocationFeedTest {
         val manager = context.getSystemService(LocationManager::class.java)
         shadowLocationManager = Shadows.shadowOf(manager)
         shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
-        feed = AndroidLocationFeed(context, clock, keptOnPhone)
+        feed = AndroidLocationFeed(context, clock, keptOnPhone, seaLevelHeights())
     }
 
     @Test
@@ -251,6 +252,7 @@ class AndroidLocationFeedTest {
             context = context,
             clock = clock,
             keptOnPhone = keptOnPhone,
+            heights = seaLevelHeights(),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -274,6 +276,7 @@ class AndroidLocationFeedTest {
             context = context,
             clock = clock,
             keptOnPhone = keptOnPhone,
+            heights = seaLevelHeights(),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -299,6 +302,7 @@ class AndroidLocationFeedTest {
             context = context,
             clock = clock,
             keptOnPhone = keptOnPhone,
+            heights = seaLevelHeights(),
             registrar = registrar,
             permissionReader = { permission }
         )
@@ -317,6 +321,7 @@ class AndroidLocationFeedTest {
             context = context,
             clock = clock,
             keptOnPhone = keptOnPhone,
+            heights = seaLevelHeights(),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -343,6 +348,7 @@ class AndroidLocationFeedTest {
             context = context,
             clock = clock,
             keptOnPhone = keptOnPhone,
+            heights = seaLevelHeights(),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -429,6 +435,7 @@ class AndroidLocationFeedTest {
             context = context,
             clock = clock,
             keptOnPhone = keptOnPhone,
+            heights = seaLevelHeights(),
             registrar = registrar,
             permissionReader = { LocationPermissionStatus.GRANTED_FINE }
         )
@@ -471,6 +478,7 @@ class AndroidLocationFeedTest {
         context = context,
         clock = clock,
         keptOnPhone = keptOnPhone,
+        heights = seaLevelHeights(),
         registrar = registrar,
         permissionReader = { LocationPermissionStatus.GRANTED_FINE }
     )

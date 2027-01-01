@@ -10,6 +10,7 @@ import app.cash.turbine.test
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.seaLevelHeights
 import com.google.common.truth.Truth.assertThat
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
@@ -32,7 +33,7 @@ class PlatformWatchLocationSourceTest {
     private val application: Application = ApplicationProvider.getApplicationContext()
     private val watch = shadowOf(application.getSystemService(LocationManager::class.java))
     private val clock = TestClock()
-    private val source = PlatformWatchLocationSource(application, HikeClock(clock))
+    private val source = PlatformWatchLocationSource(application, HikeClock(clock), seaLevelHeights())
 
     @Before
     fun aWatchWithBothProvidersAndLocationAllowed() {

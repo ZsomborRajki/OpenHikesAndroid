@@ -4,9 +4,6 @@ import app.openhikes.core.model.CARTO_ZOOM_OFFSET
 import app.openhikes.core.model.ReliefContourFigures
 import app.openhikes.core.model.ReliefContours
 import app.openhikes.core.model.ReliefHeights
-import kotlin.math.floor
-import org.maplibre.compose.sources.TileCoordinate
-import org.maplibre.compose.util.VisibleBounds
 import org.maplibre.spatialk.geojson.BoundingBox
 
 /**
@@ -44,15 +41,6 @@ internal object OpenHikesReliefContourSpec {
     }
 
     /**
-     * Canonical tile zoom requested by MapLibre Native for the 512 px contour `CustomGeometrySource`
-     * at [cameraZoom], or `null` below [CONTOURS_MIN_ZOOM].
-     */
-    fun canonicalContourZoom(cameraZoom: Double): Int? {
-        val floored = floor(cameraZoom).toInt()
-        return if (floored < CONTOURS_MIN_ZOOM) null else floored.coerceAtMost(CONTOURS_MAX_ZOOM)
-    }
-
-    /**
      * Contour interval for a canonical contour/label tile at [zoom], shared by line and figure
      * renderers so labels never appear for an interval that the contour line source does not draw.
      */
@@ -75,25 +63,7 @@ internal object OpenHikesReliefContourSpec {
         )
     }
 
-    /**
-     * Returns `true` when [tile] matches the active contour zoom for [cameraZoom] and overlaps
-     * [visibleBounds] (accounting for antimeridian / wrapped world longitudes).
-     */
-    fun isTileVisibleInViewport(tile: TileCoordinate, cameraZoom: Double, visibleBounds: VisibleBounds): Boolean =
-        isTileVisibleInViewport(
-            tile = tile,
-            cameraZoom = cameraZoom,
-            viewportBounds = BoundingBox(
-                southwest = visibleBounds.southwest,
-                northeast = visibleBounds.northeast
-            )
-        )
-
-    fun isTileVisibleInViewport(tile: TileCoordinate, cameraZoom: Double, viewportBounds: BoundingBox): Boolean {
-        val activeZoom = canonicalContourZoom(cameraZoom) ?: return false
-        return tile.zoomLevel == activeZoom && boundsIntersect(tile.bounds, viewportBounds)
-    }
-
+    /** Whether the two overlap, on whichever copy of the world the viewport is. */
     internal fun boundsIntersect(tileBounds: BoundingBox, viewportBounds: BoundingBox): Boolean {
         val latOverlaps = tileBounds.northeast.latitude >= viewportBounds.southwest.latitude &&
             tileBounds.southwest.latitude <= viewportBounds.northeast.latitude

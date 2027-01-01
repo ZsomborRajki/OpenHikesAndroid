@@ -13,6 +13,7 @@ import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.seaLevelHeights
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -154,7 +155,7 @@ internal class RecordingEngineLaunch(
             time = satelliteTime.toEpochMilli()
             elapsedRealtimeNanos = clock.monotonicMillis() * NANOS_PER_MILLI
         }
-        locationFeed.emitFix(location.toLocationFix(hikeClock))
+        locationFeed.emitFix(location.toLocationFix(hikeClock, seaLevelHeights()))
     }
 
     /** Start, two legs either side of a pause, and the clock moved on past the last point. */
