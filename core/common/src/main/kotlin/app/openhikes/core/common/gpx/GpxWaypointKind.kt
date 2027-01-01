@@ -13,7 +13,8 @@ import app.openhikes.core.model.TrailPlaceSymbol
  * **Without a time it is a place**, whatever its symbol and name, as on iOS: no photo of ours lacks
  * one, so an untimed *Photo* is somebody else's viewpoint, or a place our exporter wrote under that
  * name. A time that cannot be true still counts as one here: a camera whose clock was never set took
- * a photo all the same.
+ * a photo all the same. Text that is no time at all does not: neither app writes any, so keeping the
+ * waypoint as a place loses nothing, where iOS leaves it out.
  *
  * **Beside a time the symbol decides first**, because it is the file saying what the waypoint is:
  * *Photo* there is a photo, and one of the eight [TrailPlaceSymbol]s is a place, whatever it is

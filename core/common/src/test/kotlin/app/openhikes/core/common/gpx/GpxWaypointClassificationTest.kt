@@ -73,13 +73,58 @@ class GpxWaypointClassificationTest {
         val track = parse(
             waypoints(
                 wpt(47.7186, """<name>Eagle Rock</name><desc>Best at dusk</desc><sym>Photo</sym>"""),
-                wpt(47.7187, """<time></time><name>Photo</name><sym> PHOTO </sym>""")
+                wpt(47.7187, """<time></time><name>Photo</name><sym> PHOTO </sym>"""),
+                wpt(47.7188, """<time>last summer</time><name>Old bridge</name><sym>Photo</sym>""")
             )
         )
 
         assertThat(track.places.map { Triple(it.name, it.symbol, it.note) })
-            .containsExactly(Triple("Eagle Rock", null, "Best at dusk"), Triple("Photo", null, "")).inOrder()
+            .containsExactly(
+                Triple("Eagle Rock", null, "Best at dusk"),
+                Triple("Photo", null, ""),
+                Triple("Old bridge", null, "")
+            ).inOrder()
         assertThat(track.photos).isEmpty()
+    }
+
+    @Test
+    fun placesAndPhotosStayWhatTheyAreThroughRepeatedExportsAndImports() {
+        val imported = parse(
+            waypoints(
+                wpt(47.7186, """<name>Photo</name><cmt>Best at dusk</cmt><sym>Photo</sym>"""),
+                wpt(47.7187, """$TIMED<name>Photo</name><desc>Photo by Ada</desc><sym>Photo</sym>""")
+            )
+        )
+        var track = imported
+
+        repeat(2) {
+            val hike = springHike()
+            val places = track.places.mapIndexed { index, place ->
+                TrailPoint(
+                    id = "place-$index",
+                    hikeId = hike.id,
+                    coordinate = place.coordinate,
+                    name = place.name,
+                    symbol = place.symbol,
+                    note = place.note
+                )
+            }
+            val photos = track.photos.mapIndexed { index, photo ->
+                HikePhoto(
+                    id = "photo-$index",
+                    hikeId = hike.id,
+                    capturedAtEpochMillis = checkNotNull(photo.capturedAtEpochMillis),
+                    coordinate = photo.coordinate,
+                    importedAuthorName = photo.authorName
+                )
+            }
+            track = parse(GpxExporter.exportXml(hike.copy(places = places, photos = photos)))
+        }
+
+        assertThat(imported.places).hasSize(1)
+        assertThat(imported.photos).hasSize(1)
+        assertThat(track.places).isEqualTo(imported.places)
+        assertThat(track.photos).isEqualTo(imported.photos)
     }
 
     @Test
