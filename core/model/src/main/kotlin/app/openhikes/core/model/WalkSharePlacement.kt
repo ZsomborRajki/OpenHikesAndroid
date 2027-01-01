@@ -17,6 +17,13 @@ private const val GRID_THIRDS = 3
 private const val CONTROLS_GAP = 12.0
 private const val CONTROLS_MARGIN = 8.0
 
+// In dp. Rounding can leave a box stepped away from a margin and back a hair short of it.
+private const val STEP_TOLERANCE = 0.01
+
+// In dp. A box as wide as the card can measure a hair under it, and the sideways drift of a drag
+// straight up would take it to the other margin.
+private const val LEAST_ROOM = 1.0
+
 /**
  * The lines a dragged box is sitting on, which the editor draws while the finger is down, in the
  * card's dp.
@@ -90,7 +97,8 @@ fun WalkShareLayout.Companion.drawnCenter(
  *
  * The drag starts from where the box is drawn, not from the stored center, which a box held against
  * a margin never reaches: starting from there would leave the box stuck at the edge until the finger
- * had covered the gap. At rest nothing snaps, so the editor draws exactly what the export does.
+ * had covered the gap. At rest nothing snaps, so the editor draws exactly what the export does. An
+ * axis the box has no room to move on keeps what it had stored.
  *
  * @param others the other boxes on the card, as drawn, which this one lines up with: edge to the
  *   same edge, middle to middle.
@@ -109,20 +117,28 @@ fun WalkShareLayout.Companion.target(
         return WalkShareTarget(center = drawn, guides = WalkShareGuides.Empty, stored = center)
     }
     val safe = safeFrame(canvas)
-    val across = snappedAxis(
-        proposed = drawn.x + translation.width,
-        half = boxSize.width / HALF,
-        room = AxisSpan(lower = safe.minX, middle = canvas.width / HALF, upper = safe.maxX),
-        others = others.map { AxisSpan(it.minX, it.midX, it.maxX) },
-        snapDistance = snapDistance
-    )
-    val down = snappedAxis(
-        proposed = drawn.y + translation.height,
-        half = boxSize.height / HALF,
-        room = AxisSpan(lower = safe.minY, middle = canvas.height / HALF, upper = safe.maxY),
-        others = others.map { AxisSpan(it.minY, it.midY, it.maxY) },
-        snapDistance = snapDistance
-    )
+    val across = if (hasRoom(boxSize.width, safe.width)) {
+        snappedAxis(
+            proposed = drawn.x + translation.width,
+            half = boxSize.width / HALF,
+            room = AxisSpan(lower = safe.minX, middle = canvas.width / HALF, upper = safe.maxX),
+            others = others.map { AxisSpan(it.minX, it.midX, it.maxX) },
+            snapDistance = snapDistance
+        )
+    } else {
+        AxisLine(center = drawn.x, guide = null, held = center.x)
+    }
+    val down = if (hasRoom(boxSize.height, safe.height)) {
+        snappedAxis(
+            proposed = drawn.y + translation.height,
+            half = boxSize.height / HALF,
+            room = AxisSpan(lower = safe.minY, middle = canvas.height / HALF, upper = safe.maxY),
+            others = others.map { AxisSpan(it.minY, it.midY, it.maxY) },
+            snapDistance = snapDistance
+        )
+    } else {
+        AxisLine(center = drawn.y, guide = null, held = center.y)
+    }
     return WalkShareTarget(
         center = WalkSharePoint(x = across.center, y = down.center),
         guides = WalkShareGuides(vertical = across.guide, horizontal = down.guide),
@@ -167,9 +183,10 @@ fun WalkShareLayout.Companion.fitFactor(measuredBoxSize: WalkShareSize, canvas: 
 }
 
 /**
- * Moves a box one accessibility step (`min(width, height) * STEP_FRACTION`) from where it is drawn,
- * stopped at the margin the way a drag is. Never snapped: a step smaller than the pull would leave
- * the box stuck on a line, and *Center* is the way to the middle.
+ * The center to store for a box moved one accessibility step (`min(width, height) * STEP_FRACTION`)
+ * from where it is drawn. Never snapped: a step smaller than the pull would leave the box stuck on a
+ * line, and *Center* is the way to the middle. A step that comes to a margin holds the box against
+ * it, and the axis the step is not on keeps what it had stored.
  */
 fun WalkShareLayout.Companion.stepped(
     center: WalkSharePoint,
@@ -177,26 +194,25 @@ fun WalkShareLayout.Companion.stepped(
     boxSize: WalkShareSize,
     canvas: WalkShareSize
 ): WalkSharePoint {
-    val drawn = drawnCenter(center, boxSize, canvas)
+    val dx = step.direction.dx
+    val dy = step.direction.dy
     val distance = min(canvas.width, canvas.height) * STEP_FRACTION
-    val moved = WalkSharePoint(
-        x = drawn.x + step.direction.dx * distance,
-        y = drawn.y + step.direction.dy * distance
-    )
-    return clampedCenter(moved, boxSize = boxSize, canvas = canvas)
+    val margin = max(0.0, dx + dy)
+    val drawn = drawnCenter(center, boxSize, canvas)
+    val held = drawnCenter(WalkSharePoint(x = margin, y = margin), boxSize, canvas)
+    return if (dx != 0.0) {
+        val reached = abs(held.x - drawn.x) <= distance + STEP_TOLERANCE
+        center.copy(x = if (reached) margin else (drawn.x + dx * distance) / canvas.width)
+    } else {
+        val reached = abs(held.y - drawn.y) <= distance + STEP_TOLERANCE
+        center.copy(y = if (reached) margin else (drawn.y + dy * distance) / canvas.height)
+    }
 }
 
 /**
- * Places a box on the card's vertical middle at the height it is drawn at.
+ * The center to store for a box put on the card's vertical middle, at the height it had.
  */
-fun WalkShareLayout.Companion.centered(
-    center: WalkSharePoint,
-    boxSize: WalkShareSize,
-    canvas: WalkShareSize
-): WalkSharePoint {
-    val drawn = drawnCenter(center, boxSize, canvas)
-    return clampedCenter(WalkSharePoint(x = canvas.width / HALF, y = drawn.y), boxSize = boxSize, canvas = canvas)
-}
+fun WalkShareLayout.Companion.centered(center: WalkSharePoint): WalkSharePoint = center.copy(x = 1.0 / HALF)
 
 /**
  * Which ninth of the usable card a box drawn at [center] is in, which is what TalkBack reads back
@@ -249,9 +265,12 @@ private fun clampAxis(value: Double, half: Double, lower: Double, upper: Double)
         min(max(value, lower + half), upper - half)
     }
 
+/** Whether a box of [length] can be moved in [room]. One that cannot has nothing to line up. */
+private fun hasRoom(length: Double, room: Double): Boolean = room - length >= LEAST_ROOM
+
 /**
- * One axis of [target]: the center on this axis, the line it sits on if any, and 0 or 1 when that
- * line is a margin, which is what is stored for it.
+ * One axis of [target], for a box with room to move on it: the center on this axis, the line it sits
+ * on if any, and 0 or 1 when that line is a margin, which is what is stored for it.
  */
 private fun snappedAxis(
     proposed: Double,
@@ -263,9 +282,6 @@ private fun snappedAxis(
     val first = room.lower + half
     val last = room.upper - half
     return when {
-        // A box with no room to move has nothing to line up.
-        half * HALF >= room.upper - room.lower ->
-            AxisLine(center = (room.lower + room.upper) / HALF, guide = null, held = null)
         // Dragged to a margin or past it: stopped there, and held against it.
         proposed <= first -> AxisLine(center = first, guide = room.lower, held = 0.0)
         proposed >= last -> AxisLine(center = last, guide = room.upper, held = 1.0)

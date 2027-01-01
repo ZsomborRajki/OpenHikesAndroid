@@ -416,7 +416,7 @@ class WalkShareViewModelTest {
             assertThat(updated.selectedWidget).isEqualTo(WalkShareWidget.ROUTE)
 
             first.onAction(WalkShareAction.StepWidget(WalkShareWidget.STATS, WalkShareStep.DOWN, boxSize))
-            first.onAction(WalkShareAction.CenterWidget(WalkShareWidget.STATS, boxSize))
+            first.onAction(WalkShareAction.CenterWidget(WalkShareWidget.STATS))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().layout.stats.center.x).isWithin(1e-6).of(0.5)
             cancelAndIgnoreRemainingEvents()
