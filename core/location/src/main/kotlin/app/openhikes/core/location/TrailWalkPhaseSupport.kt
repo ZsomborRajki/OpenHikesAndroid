@@ -30,7 +30,7 @@ internal class TrailWalkPhaseSupport(
         runtime.signal(ActivityHaptic.PAUSED)
         runtime.activeRecord = paused
         runtime.isLocationOff = false
-        runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
+        runtime.syncWalkPauseReminder(paused)
         runtime.publishLiveUpdate(now)
         runtime.syncLocationFeed()
         syncJunctionGuide()
@@ -133,7 +133,7 @@ internal class TrailWalkPhaseSupport(
         val registration = runtime.syncLocationFeed()
         return if (registration?.isTaken == true) {
             runtime.isLocationConfirmed = true
-            runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
+            runtime.syncWalkPauseReminder(resumed)
             syncJunctionGuide()
             runtime.signal(ActivityHaptic.RESUMED)
             publishFlows(now)

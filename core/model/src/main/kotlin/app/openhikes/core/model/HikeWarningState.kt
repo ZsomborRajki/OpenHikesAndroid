@@ -242,6 +242,22 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
         }
     }
 
+    /** A warning not posted yet, or whose post may still be refused, names the trail as it is called now. */
+    fun renameTrail(trailTitle: String) {
+        pendingWarnings.replaceAll { _, warning -> warning.naming(trailTitle) }
+        spent.replaceAll { _, warning -> warning.copy(proposal = warning.proposal.naming(trailTitle)) }
+    }
+
+    private fun PendingWarning.naming(trailTitle: String): PendingWarning = when (val payload = reminder.payload) {
+        is HikeReminderPayload.LeftTheTrail -> copy(
+            reminder = reminder.copy(payload = payload.copy(trailTitle = trailTitle))
+        )
+        is HikeReminderPayload.AfterDark -> copy(
+            reminder = reminder.copy(payload = payload.copy(trailTitle = trailTitle))
+        )
+        else -> this
+    }
+
     fun stopFollowing() {
         delivered = WalkWarnings()
         offTrail = offTrail.reset()

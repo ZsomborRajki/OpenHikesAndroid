@@ -306,6 +306,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override fun observeHike(hikeId: HikeId): Flow<Hike?> =
         hikesState.map { list -> list.firstOrNull { it.id == hikeId } }
 
+    override fun observeDisplayTitle(hikeId: HikeId): Flow<String?> =
+        hikesState.map { list -> list.firstOrNull { it.id == hikeId }?.displayTitle }.distinctUntilChanged()
+
     override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = hikesState.map { list ->
         list.firstOrNull { it.id == hikeId && !it.isRecording && it.route.isNotEmpty() }?.let { hike ->
             HikeMapRoute(

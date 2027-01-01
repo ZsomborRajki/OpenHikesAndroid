@@ -28,6 +28,10 @@ interface HikeDao {
     @Query("SELECT * FROM hikes WHERE id = :hikeId LIMIT 1")
     fun observeHikeWithRoute(hikeId: String): Flow<HikeWithRouteRow?>
 
+    /** The name the hiker sees, as `Hike.displayTitle` words it, without the route. */
+    @Query("SELECT COALESCE(NULLIF(custom_name, ''), title) FROM hikes WHERE id = :hikeId")
+    fun observeDisplayTitle(hikeId: String): Flow<String?>
+
     @Query("SELECT * FROM hikes WHERE id = :hikeId LIMIT 1")
     suspend fun getHikeById(hikeId: String): HikeEntity?
 
