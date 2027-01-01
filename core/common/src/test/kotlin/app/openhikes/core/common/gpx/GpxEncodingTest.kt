@@ -61,6 +61,31 @@ class GpxEncodingTest {
     }
 
     @Test
+    fun utf8UnderASingleByteDeclarationIsReadAsUtf8() {
+        listOf("ISO-8859-1", "windows-1252", "ISO-8859-2").forEach { declared ->
+            assertWithMessage(declared).that(nameRead(gpx(declared, "$NAME – 5 €").encodeToByteArray()))
+                .isEqualTo("$NAME – 5 €")
+        }
+    }
+
+    @Test
+    fun oneByteThatIsNotUtf8KeepsTheDeclaredEncodingForTheWholeFile() {
+        // "Ã¼" in ISO-8859-1 is the two bytes of a UTF-8 "ü"; the last letter of the name is not UTF-8.
+        val bytes = gpx("ISO-8859-1", "Ã¼ ${"a".repeat(20_000)} ß").toByteArray(Charsets.ISO_8859_1)
+
+        assertThat(nameRead(bytes)).startsWith("Ã¼ a")
+    }
+
+    @Test
+    fun aMultiByteEncodingIsBelievedEvenWhereItsBytesAreValidUtf8() {
+        // The two bytes of this letter in GBK are a "ȫ" in UTF-8.
+        val name = "全"
+        val bytes = gpx("GBK", name).toByteArray(Charset.forName("GBK"))
+
+        assertThat(nameRead(bytes)).isEqualTo(name)
+    }
+
+    @Test
     fun bytesThatDoNotFitTheEncodingAreRefusedAndNeverReplaced() {
         val latinBytes = listOf("UTF-8", "no-such-encoding", "US-ASCII")
             .map { gpx(it, NAME).toByteArray(Charsets.ISO_8859_1) }

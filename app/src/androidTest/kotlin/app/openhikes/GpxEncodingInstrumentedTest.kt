@@ -32,14 +32,21 @@ class GpxEncodingInstrumentedTest {
     }
 
     @Test
+    fun utf8UnderASingleByteDeclarationIsReadAsUtf8() {
+        listOf("ISO-8859-1", "windows-1252").forEach { declared ->
+            assertThat(nameOfTrackIn(declared, "Großer Rundweg", written = "UTF-8")).isEqualTo("Großer Rundweg")
+        }
+    }
+
+    @Test
     fun bytesThatAreNotOfTheDeclaredEncodingAreStillRefused() {
         val latinBytes = gpx(declared = "UTF-8", name = "Großer Rundweg").toByteArray(Charsets.ISO_8859_1)
 
         assertThat(GpxParser.parseAll(latinBytes)).isEqualTo(GpxParseResult.Failure(GpxImportFailure.UNREADABLE))
     }
 
-    private fun nameOfTrackIn(encoding: String, name: String): String? {
-        val result = GpxParser.parseAll(gpx(encoding, name).toByteArray(Charset.forName(encoding)))
+    private fun nameOfTrackIn(declared: String, name: String, written: String = declared): String? {
+        val result = GpxParser.parseAll(gpx(declared, name).toByteArray(Charset.forName(written)))
         assertThat(result).isInstanceOf(GpxParseResult.Success::class.java)
         return (result as GpxParseResult.Success<List<GpxTrack>>).value.single().name
     }
