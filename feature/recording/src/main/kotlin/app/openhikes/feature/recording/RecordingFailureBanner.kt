@@ -2,6 +2,7 @@ package app.openhikes.feature.recording
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,7 +88,8 @@ private fun RecordingFailureActions(
     onAction: (RecordingAction) -> Unit
 ) {
     val context = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // A button that does not fit beside the one before it goes below, rather than being squeezed.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canRetrySave) {
             Button(
                 onClick = { onAction(RecordingAction.RetrySave) },
