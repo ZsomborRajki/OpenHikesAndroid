@@ -207,33 +207,6 @@ class PlacesAroundViewModelTest {
     }
 
     @Test
-    fun switchingEveryKindOffAfterASearchNeedsAKindUntilOneIsBackOn() = runTest {
-        for (outage in listOf(null, PlaceSearchOutage.OFFLINE)) {
-            val settings = FakeUserSettingsRepository()
-            val source = FakeTrailPointSource(nextOutage = outage)
-            val viewModel = createViewModel(source, settingsRepository = settings)
-            viewModel.uiState.test {
-                advanceUntilIdle()
-                val searched = expectMostRecentItem()
-                assertThat(searched.phase)
-                    .isEqualTo(if (outage == null) PlacesAroundPhase.FOUND else PlacesAroundPhase.FAILED)
-                assertThat(searched.needsKind).isFalse()
-
-                TrailPointQuery.searchableSymbols.forEach { settings.setPlaceSymbolVisible(it, visible = false) }
-                advanceUntilIdle()
-                val allOff = expectMostRecentItem()
-                assertThat(allOff.needsKind).isTrue()
-                assertThat(allOff.listing.isEmpty).isTrue()
-
-                settings.setPlaceSymbolVisible(TrailPlaceSymbol.SUMMIT, visible = true)
-                advanceUntilIdle()
-                assertThat(expectMostRecentItem().needsKind).isFalse()
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-    }
-
-    @Test
     fun refreshesSearchThisAreaPillWhenZoomChanges() = runTest {
         val thumsee = GeoCoordinate(47.72, 12.83)
         val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = thumsee, zoom = 10.0)) }

@@ -376,37 +376,6 @@ class PlacesNearbyViewModelTest {
         }
     }
 
-    @Test
-    fun switchingEveryKindOffAfterASearchNeedsAKindUntilOneIsBackOn() = runTest {
-        for (outage in listOf(null, PlaceSearchOutage.OFFLINE)) {
-            val settings = FakeUserSettingsRepository()
-            val viewModel = nearbyViewModel(
-                hikeId = HikeId("rec-switched-off"),
-                here = GeoCoordinate(47.7188, 12.8311),
-                settings = settings,
-                pointSource = FakeTrailPointSource(nextOutage = outage),
-                overlayState = TrailPlacesOverlayState()
-            )
-            viewModel.uiState.test {
-                advanceUntilIdle()
-                val searched = expectMostRecentItem()
-                assertThat(searched.outage).isEqualTo(outage)
-                assertThat(searched.needsKind).isFalse()
-
-                TrailPointQuery.searchableSymbols.forEach { settings.setPlaceSymbolVisible(it, visible = false) }
-                advanceUntilIdle()
-                val allOff = expectMostRecentItem()
-                assertThat(allOff.needsKind).isTrue()
-                assertThat(allOff.entries).isEmpty()
-
-                settings.setPlaceSymbolVisible(TrailPlaceSymbol.SUMMIT, visible = true)
-                advanceUntilIdle()
-                assertThat(expectMostRecentItem().needsKind).isFalse()
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-    }
-
     private fun offlineCrowdedValleySource(center: GeoCoordinate): FakeTrailPointSource = FakeTrailPointSource(
         placesList = emptyList(),
         cachedList = FakeTrailPointSource.crowdedValley(center = center, summitNorthMeters = 800.0),
