@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
@@ -54,7 +55,6 @@ import kotlinx.coroutines.withContext
 
 private val ViewerTouchTarget = 48.dp
 private val ToolbarDestructiveGap = 16.dp
-private const val DISPLAY_MAX_EDGE_PX = 2688
 
 /**
  * Stateful route binding [HikePhotoViewerViewModel] to [HikePhotoViewerScreen]. [onShowOnMap]
@@ -347,4 +347,4 @@ private fun PhotoViewerDialogs(uiState: HikePhotoViewerUiState, onAction: (HikeP
 }
 
 private fun decodeDisplayBitmap(bytes: ByteArray): ImageBitmap? =
-    PhotoBitmapDecoder.decodeUprightBitmap(bytes, DISPLAY_MAX_EDGE_PX)?.asImageBitmap()
+    PhotoBitmapDecoder.decodeUprightBitmap(bytes, HikePhotoStore.DISPLAY_MAX_EDGE_PX)?.asImageBitmap()
