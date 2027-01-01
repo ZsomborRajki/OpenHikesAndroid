@@ -38,6 +38,11 @@ import kotlinx.serialization.json.Json
  * Every time in it is on the hike clock, which [clock] is in the app, and the metadata marks that
  * clock at each write ([TrackJournalMetadata.clockMark]), so a recovery carries the same one on.
  *
+ * Every height in it is above sea level, which the track file's header says. An app version before that
+ * recorded heights above the WGS84 ellipsoid. A session it left is read with those put right
+ * ([heightOfEarlierVersion]), and its file is rewritten so before anything is appended to it, or the
+ * hike would hold both kinds.
+ *
  * ## A write that fails
  *
  * Whatever a point, a pause, a resume or an Auto-Pause's cut could not write, to either file, stays
@@ -79,7 +84,9 @@ class TrackJournal(
     },
     private val flushScope: CoroutineScope? = null,
     /** Deletes one journal file; replaced only by tests that make a deletion fail. */
-    private val deleteFile: (File) -> Boolean = File::delete
+    private val deleteFile: (File) -> Boolean = File::delete,
+    /** The height above sea level of a point that holds one above the ellipsoid; `null` leaves it out. */
+    private val heightOfEarlierVersion: (RecordingPoint) -> Double? = { null }
 ) : RecordingDraftPlacesJournal {
     val journalFile: File = File(directory, JOURNAL_FILE_NAME)
     val metadataFile: File = File(directory, METADATA_FILE_NAME)
@@ -416,7 +423,7 @@ class TrackJournal(
                 // header cannot be read, fails here and is kept.
                 TrackJournalSession(
                     metadata = loadedMeta,
-                    points = decodeValidatedPoints(journalFile, loadedMeta),
+                    points = decodeValidatedPoints(readTrack(), loadedMeta),
                     sharePlaces = if (loadedMeta.isSettled) null else placesFile.read(loadedMeta)
                 )
             }
@@ -437,7 +444,7 @@ class TrackJournal(
                     // Saved, discarded or never started: nothing may be appended to it again.
                     throw TrackJournalException.Io("The journal no longer holds an unsaved recording")
                 }
-                val journalBytes = journalFile.readBytes()
+                val journalBytes = readTrack()
                 val header = TrackJournalCodec.decodeHeader(journalBytes)
                 if (!TrackJournalCodec.headerMatchesMetadata(
                         header,
@@ -446,6 +453,9 @@ class TrackJournal(
                     )
                 ) {
                     throw TrackJournalException.InvalidHeader("Journal header does not match metadata")
+                }
+                if (!TrackHeights.areAboveSeaLevel(readTrackHeader(journalFile))) {
+                    writeAtomicFile(journalFile, journalBytes)
                 }
 
                 val reopened = openTrackFile()
@@ -507,6 +517,9 @@ class TrackJournal(
             }
         }
     }
+
+    /** The track file's bytes, with every height above sea level whichever app version wrote it. */
+    private fun readTrack(): ByteArray = TrackHeights.aboveSeaLevel(journalFile.readBytes(), heightOfEarlierVersion)
 
     private fun openTrackFile() = OpenTrack(journalFile, handleFactory.open(journalFile), onCut = { cutCount.value++ })
 

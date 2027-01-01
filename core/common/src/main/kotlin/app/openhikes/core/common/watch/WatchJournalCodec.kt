@@ -38,6 +38,10 @@ sealed interface WatchJournalRead {
  * it still counts. A point reads back by [WatchWalk.isValidPoint], the very rule the watch kept it
  * by, and every other value is checked as the link checks it (a bounded id and trail name), so a
  * damaged file can never put an impossible point into a hike.
+ *
+ * Heights are above sea level. A version before that wrote them above the WGS84 ellipsoid, and its
+ * journal may be carried on by this one, so each start and each resume says which the points after it
+ * have: no version writes a point before one of its own.
  */
 object WatchJournalCodec {
     private const val SCHEMA_VERSION = 1
@@ -57,16 +61,21 @@ object WatchJournalCodec {
         return (json.encodeToString(entry.toWire()) + "\n").encodeToByteArray()
     }
 
-    fun decode(bytes: ByteArray): WatchJournalRead {
+    /**
+     * Reads a journal. [heightOfEarlierVersion] gives the height above sea level of a point written with
+     * one above the ellipsoid; `null` leaves it out.
+     */
+    fun decode(bytes: ByteArray, heightOfEarlierVersion: (RecordingPoint) -> Double? = { null }): WatchJournalRead {
         val entries = ArrayList<WatchJournalEntry>()
         var skipped = 0
         var lineStart = 0
         var lineEnd = bytes.indexOf(NEWLINE, from = lineStart)
         var opened = true
+        val lines = LineReader(heightOfEarlierVersion)
         while (lineEnd >= 0 && opened) {
             // An empty line is the newline a write put after a torn tail: no record at all.
             if (lineEnd > lineStart) {
-                val entry = decodeLine(bytes.decodeToString(lineStart, lineEnd))
+                val entry = lines.read(bytes.decodeToString(lineStart, lineEnd))
                 when {
                     // Began opens the journal, and only it does: a journal without one is no walk.
                     entries.isEmpty() -> if (entry is WatchJournalEntry.Began) entries += entry else opened = false
@@ -89,8 +98,21 @@ object WatchJournalCodec {
         }
     }
 
-    private fun decodeLine(line: String): WatchJournalEntry? =
-        runCatching { json.decodeFromString<EntryWire>(line) }.getOrNull()?.toModel()
+    /** Reads the lines of one journal in their order, with every height above sea level. */
+    private class LineReader(private val heightOfEarlierVersion: (RecordingPoint) -> Double?) {
+        private var isAboveSeaLevel = false
+
+        fun read(line: String): WatchJournalEntry? {
+            val wire = runCatching { json.decodeFromString<EntryWire>(line) }.getOrNull() ?: return null
+            if (wire.kind == BEGAN || wire.kind == RESUMED) isAboveSeaLevel = wire.isAboveSeaLevel
+            val entry = wire.toModel()
+            return if (entry is WatchJournalEntry.Point && !isAboveSeaLevel) {
+                entry.copy(point = entry.point.copy(elevationMeters = heightOfEarlierVersion(entry.point)))
+            } else {
+                entry
+            }
+        }
+    }
 
     private fun ByteArray.indexOf(byte: Byte, from: Int): Int {
         for (index in from until size) if (this[index] == byte) return index
@@ -104,7 +126,8 @@ object WatchJournalCodec {
             walkId = walkId,
             at = startedAtEpochMillis,
             trailName = trailName,
-            clockMark = clockMark
+            clockMark = clockMark,
+            isAboveSeaLevel = true
         )
         is WatchJournalEntry.Point -> EntryWire(
             kind = POINT,
@@ -113,7 +136,12 @@ object WatchJournalCodec {
         )
         is WatchJournalEntry.Paused -> EntryWire(kind = PAUSED, at = atEpochMillis)
         is WatchJournalEntry.AutoPaused -> EntryWire(kind = AUTO_PAUSED, at = sinceEpochMillis)
-        is WatchJournalEntry.Resumed -> EntryWire(kind = RESUMED, at = atEpochMillis, clockMark = clockMark)
+        is WatchJournalEntry.Resumed -> EntryWire(
+            kind = RESUMED,
+            at = atEpochMillis,
+            clockMark = clockMark,
+            isAboveSeaLevel = true
+        )
         WatchJournalEntry.Unreadable -> error("An unreadable record is only ever read")
     }
 
@@ -155,7 +183,8 @@ private data class EntryWire(
     val at: Long? = null,
     val trailName: String? = null,
     @SerialName("p") val point: WalkPointWire? = null,
-    @SerialName("c") val clockMark: HikeClockMark? = null
+    @SerialName("c") val clockMark: HikeClockMark? = null,
+    @SerialName("h") val isAboveSeaLevel: Boolean = false
 )
 
 /**
