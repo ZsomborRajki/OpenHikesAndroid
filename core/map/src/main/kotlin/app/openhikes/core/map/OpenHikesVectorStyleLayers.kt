@@ -371,7 +371,8 @@ internal fun OpenHikesVectorBaseLayers(
                         distanceUnit = distanceUnit,
                         palette = palette,
                         sourceSpec = sourceSpec,
-                        contourTileProviderFactory = contourTileProviderFactory
+                        contourTileProviderFactory = contourTileProviderFactory,
+                        retries = retries
                     )
                 }
                 OpenHikesVectorLayerSlot.WATER -> OpenHikesWaterLayers(
@@ -566,14 +567,16 @@ private fun OpenHikesReliefLayers(
     distanceUnit: DistanceUnit,
     palette: OpenHikesVectorPalette,
     sourceSpec: OpenHikesVectorSourceSpec,
-    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
+    retries: LiveMapTileRetries?
 ) {
     OpenHikesReliefShadingLayer(reliefStyle = reliefStyle, revision = sourceSpec.reliefRevision)
     OpenHikesReliefContourLayers(
         distanceUnit = distanceUnit,
         palette = palette,
         revision = sourceSpec.reliefRevision,
-        contourTileProviderFactory = contourTileProviderFactory
+        contourTileProviderFactory = contourTileProviderFactory,
+        retries = retries
     )
     OpenHikesReliefContourLabelsLayer(
         reliefStyle = reliefStyle,
@@ -605,7 +608,8 @@ private fun OpenHikesReliefContourLayers(
     distanceUnit: DistanceUnit,
     palette: OpenHikesVectorPalette,
     revision: String,
-    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
+    retries: LiveMapTileRetries?
 ) {
     key(revision, distanceUnit) {
         val contourProvider = remember(distanceUnit, contourTileProviderFactory) {
@@ -621,10 +625,7 @@ private fun OpenHikesReliefContourLayers(
             },
             provider = contourProvider
         )
-        ContourTileInvalidationEffect(
-            contourSource = contourSource,
-            contourProvider = contourProvider
-        )
+        if (retries != null) ContourTileInvalidationEffect(contourSource, contourProvider, retries)
         ContourLineLayer(
             id = "openhikes-relief-contours-plain",
             source = contourSource,
@@ -680,25 +681,15 @@ private fun ContourLineLayer(
 @Composable
 private fun ContourTileInvalidationEffect(
     contourSource: CustomGeometrySource,
-    contourProvider: OpenHikesReliefContourTileProvider
+    contourProvider: OpenHikesReliefContourTileProvider,
+    retries: LiveMapTileRetries
 ) {
     val mapState = LocalMapState.current
-    LaunchedEffect(mapState, contourSource, contourProvider) {
+    LaunchedEffect(mapState, contourSource, contourProvider, retries) {
         val activeMap = mapState ?: return@LaunchedEffect
-        contourProvider.collectInvalidations(
-            isTileVisible = { tile ->
-                val viewport = activeMap.viewport
-                viewport == null ||
-                    OpenHikesReliefContourSpec.isTileVisibleInViewport(
-                        tile = tile,
-                        cameraZoom = viewport.cameraPosition.zoom,
-                        visibleBounds = viewport.visibleBounds
-                    )
-            },
-            onInvalidate = { tile ->
-                activeMap.style.sources[contourSource]?.invalidateTile(tile)
-            }
-        )
+        contourProvider.collectInvalidations(retries) { tile ->
+            activeMap.style.sources[contourSource]?.invalidateTile(tile.toTileCoordinate())
+        }
     }
 }
 
