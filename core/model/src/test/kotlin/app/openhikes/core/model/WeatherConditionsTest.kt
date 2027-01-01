@@ -60,6 +60,8 @@ class WeatherConditionsTest {
         val received = snapshot.copy(receivedAtEpochMillis = receivedAt)
         assertThat(received.ageSeconds(receivedAt + 5_000L)).isEqualTo(5L)
         assertThat(received.isStale(receivedAt + 29L * 60L * 1_000L)).isFalse()
-        assertThat(received.stalenessEpochMillis()).isEqualTo(receivedAt + 30L * 60L * 1_000L)
+        assertThat(received.millisUntilStale(receivedAt + 60_000L)).isEqualTo(29L * 60L * 1_000L)
+        // Once the clock that was fast is put right, the provider's time tells the age.
+        assertThat(received.ageSeconds(capturedAt + 5_000L)).isEqualTo(5L)
     }
 }

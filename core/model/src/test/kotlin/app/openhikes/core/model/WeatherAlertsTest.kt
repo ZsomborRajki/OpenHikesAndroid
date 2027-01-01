@@ -45,6 +45,24 @@ class WeatherAlertsTest {
     }
 
     @Test
+    fun aWarningListedPastItsEndIsDroppedOnceItsCheckIsOld() {
+        val over = WeatherAlerts.Active(listOf(extreme.copy(endsAtEpochMillis = now - 60_000L)))
+
+        assertThat(snapshot(over, capturedAt = now).standingAlertsAt(now + 1_799_999L)).isEqualTo(over)
+        assertThat(snapshot(over, capturedAt = now).standingAlertsAt(now + 1_800_000L)).isNull()
+    }
+
+    @Test
+    fun aCheckMadeByAFastClockKeepsItsTrueAgeOnceTheClockIsPutRight() {
+        val day = 86_400_000L
+        val reading = snapshot(WeatherAlerts.Clear, capturedAt = now)
+            .copy(alertOrigin = WeatherAlertOrigin(boulder, now + day, clockAheadMillis = day))
+
+        assertThat(reading.areAlertsStale(now + 1_799_999L)).isFalse()
+        assertThat(reading.areAlertsStale(now + 1_800_000L)).isTrue()
+    }
+
+    @Test
     fun aCheckFromBeforeTheClockWasSetBackIsOlderThanAnyMadeSince() {
         val beforeSetBack = WeatherAlertOrigin(boulder, now + 3_600_000L)
         val sinceSetBack = WeatherAlertOrigin(boulder, now - 60_000L)

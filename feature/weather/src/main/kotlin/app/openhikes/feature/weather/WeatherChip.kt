@@ -203,7 +203,7 @@ private fun rememberWeatherStaleness(
             val now = nowEpochMillisProvider()
             isStale = snapshot.isStale(now, policy)
             if (!isStale) {
-                delay((snapshot.stalenessEpochMillis(policy) - now).coerceAtLeast(0L))
+                delay(snapshot.millisUntilStale(now, policy))
                 isStale = true
             }
         }

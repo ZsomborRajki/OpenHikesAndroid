@@ -30,13 +30,15 @@ data class OpenedWeatherWarning(
         get() = alert.replacesIds.toSet() + id
 
     /**
-     * When it is over as far as the device knows without another check: at the end the authority
-     * gave, or a day after the check when there is no end after it, for want of one or because the
-     * clock was wrong then.
+     * When it is over by the clock of its check, as far as the device knows without another: at the
+     * end the authority gave (see [WeatherAlertOrigin.endOf]), or a day after the check for want of one.
      */
     val endEpochMillis: Long
-        get() = alert.endsAtEpochMillis?.takeIf { it > origin.checkedAtEpochMillis }
-            ?: (origin.checkedAtEpochMillis + UNDATED_WARNING_MILLIS)
+        get() = endAt(origin.checkedAtEpochMillis)
+
+    /** [endEpochMillis] by the clock as it is at [asOfEpochMillis], which may have been set back since. */
+    fun endAt(asOfEpochMillis: Long): Long = alert.endsAtEpochMillis?.let { origin.endOf(it, asOfEpochMillis) }
+        ?: (origin.madeAt(asOfEpochMillis) + UNDATED_WARNING_MILLIS)
 
     /**
      * Whether the warning check behind [reading] lists this warning, or an update of it, as standing
@@ -54,13 +56,13 @@ data class OpenedWeatherWarning(
 
     /**
      * Whether this warning still stands at [asOfEpochMillis] as far as the device knows: by the
-     * newest of [readings] with a say in it, and otherwise until [endEpochMillis].
+     * newest of [readings] with a say in it, and otherwise until [endAt].
      */
     fun standsAt(asOfEpochMillis: Long, readings: Collection<StoredWeatherReading> = emptyList()): Boolean = readings
         .filter { isListedBy(it, asOfEpochMillis) != null }
         .maxByOrNull { it.effectiveAlertOrigin?.recencyAt(asOfEpochMillis) ?: Long.MIN_VALUE }
         ?.let { isListedBy(it, asOfEpochMillis) }
-        ?: (asOfEpochMillis < endEpochMillis)
+        ?: (asOfEpochMillis < endAt(asOfEpochMillis))
 
     /**
      * This warning as the check behind [reading] lists it at [asOfEpochMillis]: the issue that
@@ -74,12 +76,12 @@ data class OpenedWeatherWarning(
     fun updatedBy(reading: StoredWeatherReading, asOfEpochMillis: Long): OpenedWeatherWarning {
         val check = reading.effectiveAlertOrigin
         if (check == null || isListedBy(reading, asOfEpochMillis) != true) return this
-        return updatedBy(reading.snapshot.standingIssuesOf(this, asOfEpochMillis), check.checkedAtEpochMillis)
+        return updatedBy(reading.snapshot.standingIssuesOf(this, asOfEpochMillis), check)
     }
 
     /** Picks the longest lasting of the worst standing branches eligible to carry this warning. */
-    fun updatedBy(branches: List<WeatherAlertSummary>, checkedAtEpochMillis: Long): OpenedWeatherWarning {
-        val asOfCheck = origin.copy(checkedAtEpochMillis = checkedAtEpochMillis)
+    fun updatedBy(branches: List<WeatherAlertSummary>, check: WeatherAlertOrigin): OpenedWeatherWarning {
+        val asOfCheck = check.copy(coordinate = origin.coordinate)
         val current = branches
             .map { copy(alert = it, origin = asOfCheck) }
             .maxWith(issueOrder)
@@ -166,13 +168,13 @@ data class PostedWeatherWarning(
      */
     fun following(
         standing: List<WeatherAlertSummary>,
-        checkedAtEpochMillis: Long,
+        check: WeatherAlertOrigin,
         observed: Map<String, WeatherIssueGrade>,
         replacements: Map<String, Set<String>>
     ): PostedWeatherWarning {
         val grades = observed.toMutableMap()
         val links = replacements.toMutableMap()
-        val current = warning.updatedBy(standing, checkedAtEpochMillis)
+        val current = warning.updatedBy(standing, check)
         val issues = standing.map { current.copy(alert = it) }
         val overall = issues.leaders()
         val openedId = grades.keys.first()

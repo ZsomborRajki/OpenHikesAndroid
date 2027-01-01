@@ -73,6 +73,24 @@ internal class DefaultWeatherRepositoryClockTest : WeatherWarningFixture() {
     }
 
     @Test
+    fun withoutASignalAWarningOnAFastClockStandsUntilItsEndAndNoLongerThanTheQuarterHour() = runTest {
+        val trueNow = Instant.parse("2026-06-15T10:14:00Z")
+        answerByTheProvidersClock { trueNow }
+        clock.set(trueNow.plus(Duration.ofDays(1)))
+        warnOf(storm.copy(endsAtEpochMillis = trueNow.plus(Duration.ofHours(5)).toEpochMilli()))
+        val repo = repository(backgroundScope)
+        walkUnder(repo)
+        val reading = checkNotNull(repo.badgeState.value.snapshot)
+        val posted = notifier.postedAlerts.single().first
+
+        assertThat(reading.standingAlertsAt(millisIn(Duration.ofMinutes(299))))
+            .isEqualTo(WeatherAlerts.Active(listOf(posted)))
+        assertThat(reading.standingAlertsAt(millisIn(Duration.ofMinutes(315)))).isNull()
+        assertThat(notifier.showing?.standsAt(millisIn(Duration.ofMinutes(299)))).isTrue()
+        assertThat(notifier.showing?.standsAt(millisIn(Duration.ofMinutes(315)))).isFalse()
+    }
+
+    @Test
     fun aCheckAfterTheClockIsPutRightStillUpdatesAndWithdrawsTheNotification() = runTest {
         setClockBack(Duration.ofHours(-1))
         warnOf(storm)

@@ -75,7 +75,8 @@ private fun StoredWeatherReading.toPayload(): StoredReadingPayload {
             AlertOriginPayload(
                 latitude = origin.coordinate.latitude,
                 longitude = origin.coordinate.longitude,
-                checkedAtEpochMillis = origin.checkedAtEpochMillis
+                checkedAtEpochMillis = origin.checkedAtEpochMillis,
+                clockAheadMillis = origin.clockAheadMillis
             )
         }
     )
@@ -319,7 +320,7 @@ private fun AlertsPayload.toDomainOrNull(): WeatherAlerts? = when {
 
 private fun AlertOriginPayload.toDomainOrNull(): WeatherAlertOrigin? = takeIf { checkedAtEpochMillis > 0L }
     ?.let { runCatching { GeoCoordinate(latitude, longitude) }.getOrNull() }
-    ?.let { WeatherAlertOrigin(coordinate = it, checkedAtEpochMillis = checkedAtEpochMillis) }
+    ?.let { WeatherAlertOrigin(it, checkedAtEpochMillis, clockAheadMillis.coerceAtLeast(0L)) }
 
 @Serializable
 private data class StoredReadingPayload(
@@ -344,7 +345,12 @@ private data class StoredReadingPayload(
 )
 
 @Serializable
-private data class AlertOriginPayload(val latitude: Double, val longitude: Double, val checkedAtEpochMillis: Long)
+private data class AlertOriginPayload(
+    val latitude: Double,
+    val longitude: Double,
+    val checkedAtEpochMillis: Long,
+    val clockAheadMillis: Long = 0L
+)
 
 @Serializable
 private data class ConditionsPayload(

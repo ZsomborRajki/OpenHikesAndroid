@@ -257,8 +257,6 @@ data class WeatherAlertSummary(
     val replacesIds: List<String> = emptyList(),
     val languageTag: String? = null
 ) {
-    fun hasEndedAt(asOfEpochMillis: Long): Boolean = endsAtEpochMillis?.let { it <= asOfEpochMillis } ?: false
-
     companion object {
         fun worstFirst(summaries: List<WeatherAlertSummary>): List<WeatherAlertSummary> =
             summaries.sortedByDescending { it.severity.rank }
@@ -287,30 +285,31 @@ sealed interface WeatherAlerts {
         }
 
     /**
-     * The alerts still standing at [asOfEpochMillis], for a check whose answer arrived at
-     * [checkedAtEpochMillis], both by this device's clock. A cached reading keeps the warnings it was
-     * fetched with, so ones the authority said have ended since are dropped.
-     *
-     * A warning whose end had already passed by this device's clock when it was checked was still
-     * listed as standing by the authority then, so the clock is wrong rather than the warning over:
-     * it is kept until the next check replaces it.
+     * The alerts still standing at [asOfEpochMillis], for an answer that arrived at
+     * [checkedAtEpochMillis], both by this device's clock, which was [clockAheadMillis] fast then. A
+     * cached reading keeps the warnings it was fetched with, so ones the authority said have ended
+     * since are dropped (see [WeatherAlertOrigin.endOf]).
      *
      * When every warning has ended since, nobody has checked for new ones, so the answer is `null`
      * ("not checked") rather than [Clear].
      */
-    fun standingAt(asOfEpochMillis: Long, checkedAtEpochMillis: Long): WeatherAlerts? = when (this) {
-        Clear, Unavailable -> this
-        is Active -> {
-            val standing = alerts.filterNot { alert ->
-                alert.hasEndedAt(asOfEpochMillis) && !alert.hasEndedAt(checkedAtEpochMillis)
-            }
-            when {
-                standing.size == alerts.size -> this
-                standing.isEmpty() -> null
-                else -> Active(standing)
+    fun standingAt(asOfEpochMillis: Long, checkedAtEpochMillis: Long, clockAheadMillis: Long = 0L): WeatherAlerts? =
+        when (this) {
+            Clear, Unavailable -> this
+            is Active -> {
+                val standing = alerts.filterNot { alert ->
+                    val end = alert.endsAtEpochMillis?.let {
+                        WeatherAlertOrigin.endOf(it, asOfEpochMillis, checkedAtEpochMillis, clockAheadMillis)
+                    }
+                    end != null && end <= asOfEpochMillis
+                }
+                when {
+                    standing.size == alerts.size -> this
+                    standing.isEmpty() -> null
+                    else -> Active(standing)
+                }
             }
         }
-    }
 }
 
 /**
@@ -321,9 +320,24 @@ sealed interface WeatherAlerts {
  * [checkedAtEpochMillis] is this device's wall clock as the answer arrived, never the provider's
  * time: a check's age, and which warnings have ended since, compare that clock with itself. It is
  * kept across a restart, so it cannot be the monotonic clock.
+ *
+ * [clockAheadMillis] is how far that clock was ahead of the forecast provider's then, or zero while
+ * the two agree (see [WeatherSnapshot.clockAheadMillis]).
  */
 @Serializable
-data class WeatherAlertOrigin(val coordinate: GeoCoordinate, val checkedAtEpochMillis: Long) {
+data class WeatherAlertOrigin(
+    val coordinate: GeoCoordinate,
+    val checkedAtEpochMillis: Long,
+    val clockAheadMillis: Long = 0L
+) {
+    /** When the check was made by the clock as it is at [asOfEpochMillis], also if it was put right since. */
+    fun madeAt(asOfEpochMillis: Long): Long =
+        if (checkedAtEpochMillis > asOfEpochMillis) checkedAtEpochMillis - clockAheadMillis else checkedAtEpochMillis
+
+    /** See the companion's [endOf]. */
+    fun endOf(endsAtEpochMillis: Long, asOfEpochMillis: Long): Long =
+        endOf(endsAtEpochMillis, asOfEpochMillis, checkedAtEpochMillis, clockAheadMillis)
+
     /**
      * Orders checks by when they were made, greatest last. One that lies ahead of [asOfEpochMillis]
      * was made before the device's clock was set back, so it is older than any that does not.
@@ -342,6 +356,27 @@ data class WeatherAlertOrigin(val coordinate: GeoCoordinate, val checkedAtEpochM
         /** See [recencyAt]. */
         fun recency(checkedAtEpochMillis: Long, asOfEpochMillis: Long): Long =
             if (checkedAtEpochMillis > asOfEpochMillis) Long.MIN_VALUE + checkedAtEpochMillis else checkedAtEpochMillis
+
+        /**
+         * When a warning the authority ends at [endsAtEpochMillis] is over by this device's clock: later
+         * by as much as the clock was ahead at the check. One listed past its end even so, by an
+         * authority slow to drop it or a clock a few minutes fast, stands no longer than its check is
+         * fresh, so without a connection it does not look current for hours. After the clock was set
+         * back, the authority's own time counts.
+         */
+        fun endOf(
+            endsAtEpochMillis: Long,
+            asOfEpochMillis: Long,
+            checkedAtEpochMillis: Long,
+            clockAheadMillis: Long
+        ): Long {
+            val end = endsAtEpochMillis + clockAheadMillis
+            return when {
+                asOfEpochMillis < checkedAtEpochMillis -> endsAtEpochMillis
+                end > checkedAtEpochMillis -> end
+                else -> checkedAtEpochMillis + WeatherPollingPolicy.Standard.stalenessMillis
+            }
+        }
     }
 }
 
@@ -371,21 +406,35 @@ data class WeatherSnapshot(
     val agedFromEpochMillis: Long
         get() = receivedAtEpochMillis ?: capturedAtEpochMillis
 
-    fun ageSeconds(asOfEpochMillis: Long): Long = max(0L, asOfEpochMillis - agedFromEpochMillis) / MILLIS_PER_SECOND
+    /**
+     * How far this device's clock was ahead of the provider's as the reading arrived. The provider
+     * rounds its time down to the quarter hour, so a smaller difference says nothing and is zero.
+     */
+    val clockAheadMillis: Long
+        get() = (agedFromEpochMillis - capturedAtEpochMillis).takeIf { it > PROVIDER_TIME_SLACK_MILLIS } ?: 0L
 
-    fun stalenessEpochMillis(policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long =
-        agedFromEpochMillis + policy.stalenessMillis
+    fun ageSeconds(asOfEpochMillis: Long): Long = ageMillis(asOfEpochMillis) / MILLIS_PER_SECOND
+
+    fun millisUntilStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long =
+        max(0L, policy.stalenessMillis - ageMillis(asOfEpochMillis))
 
     fun isStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Boolean =
-        max(0L, asOfEpochMillis - agedFromEpochMillis) >= policy.stalenessMillis
+        ageMillis(asOfEpochMillis) >= policy.stalenessMillis
+
+    /** An arrival still ahead was stamped before the clock was set back: the provider's time is the better one. */
+    private fun ageMillis(asOfEpochMillis: Long): Long {
+        val start = agedFromEpochMillis.takeIf { it <= asOfEpochMillis } ?: capturedAtEpochMillis
+        return max(0L, asOfEpochMillis - start)
+    }
 
     /**
-     * When [alerts] were checked, or `null` when this reading has no warning check result.
+     * When [alerts] were checked by the clock as it is at [asOfEpochMillis] (see
+     * [WeatherAlertOrigin.madeAt]), or `null` when this reading has no warning check result.
      * Readings that do not carry an explicit [alertOrigin] (freshly fetched without carrying over,
      * or loaded from an older persisted payload) use [agedFromEpochMillis].
      */
-    val alertsCheckedAtEpochMillis: Long?
-        get() = if (alerts == null) null else alertOrigin?.checkedAtEpochMillis ?: agedFromEpochMillis
+    fun alertsCheckedAt(asOfEpochMillis: Long): Long? =
+        if (alerts == null) null else alertOrigin?.madeAt(asOfEpochMillis) ?: agedFromEpochMillis
 
     /**
      * Whether the warning check behind [alerts] is stale (or absent) at [asOfEpochMillis].
@@ -393,7 +442,7 @@ data class WeatherSnapshot(
      * a new forecast arrives.
      */
     fun areAlertsStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Boolean {
-        val checkedAt = alertsCheckedAtEpochMillis ?: return true
+        val checkedAt = alertsCheckedAt(asOfEpochMillis) ?: return true
         return max(0L, asOfEpochMillis - checkedAt) >= policy.stalenessMillis
     }
 
@@ -401,10 +450,11 @@ data class WeatherSnapshot(
      * The warnings this reading holds that still stand at [asOfEpochMillis]: `null` when it was not
      * checked or every warning it held has ended since (see [WeatherAlerts.standingAt]).
      */
-    fun standingAlertsAt(asOfEpochMillis: Long): WeatherAlerts? {
-        val checkedAt = alertsCheckedAtEpochMillis ?: return null
-        return alerts?.standingAt(asOfEpochMillis = asOfEpochMillis, checkedAtEpochMillis = checkedAt)
-    }
+    fun standingAlertsAt(asOfEpochMillis: Long): WeatherAlerts? = alerts?.standingAt(
+        asOfEpochMillis = asOfEpochMillis,
+        checkedAtEpochMillis = alertOrigin?.checkedAtEpochMillis ?: agedFromEpochMillis,
+        clockAheadMillis = alertOrigin?.clockAheadMillis ?: 0L
+    )
 
     /**
      * Whether [warning], or an update of it, still stands in this reading at [asOfEpochMillis].
@@ -472,5 +522,6 @@ data class WeatherSnapshot(
 
     companion object {
         private const val MILLIS_PER_SECOND = 1_000L
+        private const val PROVIDER_TIME_SLACK_MILLIS = 20L * 60L * 1_000L
     }
 }

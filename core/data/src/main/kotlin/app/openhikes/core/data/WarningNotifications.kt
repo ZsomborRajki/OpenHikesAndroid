@@ -141,8 +141,7 @@ internal class WarningNotifications(
             if (interrupts) standing.add(part)
         }
         if (standing.isEmpty()) return false
-        val checkedAt = checkNotNull(reading.effectiveAlertOrigin).checkedAtEpochMillis
-        keep(last.following(standing, checkedAt, history, parents))
+        keep(last.following(standing, checkNotNull(reading.effectiveAlertOrigin), history, parents))
         return true
     }
 

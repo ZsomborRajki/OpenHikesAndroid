@@ -147,6 +147,9 @@ class WidgetSnapshotsTest {
         val shared = WeatherBadgeState.Reading(snapshot, subject).toSharedWeatherReading()
 
         assertThat(shared?.isExpired(arrivedAt)).isFalse()
+        // A clock put right by a second changes nothing; one set back an hour leaves the age unknown.
+        assertThat(shared?.isExpired(arrivedAt - 1_000L)).isFalse()
+        assertThat(shared?.isExpired(arrivedAt - 3_600_000L)).isTrue()
     }
 
     @Test

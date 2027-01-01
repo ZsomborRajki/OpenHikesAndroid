@@ -266,7 +266,8 @@ class WeatherReadingCodecTest {
     fun roundTripsExplicitAlertOriginAndRejectsMalformedOrigin() {
         val origin = WeatherAlertOrigin(
             coordinate = GeoCoordinate(40.015, -105.27),
-            checkedAtEpochMillis = 1_749_992_800_000L
+            checkedAtEpochMillis = 1_749_992_800_000L,
+            clockAheadMillis = 3_600_000L
         )
         val subject = WeatherSubject.Me(GeoCoordinate(40.016, -105.27))
         val withOrigin = StoredWeatherReading(sampleSnapshot.copy(alertOrigin = origin), subject)

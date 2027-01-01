@@ -48,13 +48,21 @@ internal class AlertingWeatherReadingSource(
     override suspend fun recheckWarnings(reading: WeatherSnapshot, coordinate: GeoCoordinate): WeatherSnapshot =
         reading.checkedBy(checkAlerts(coordinate))
 
-    private fun WeatherSnapshot.checkedBy(check: CheckedAlerts?): WeatherSnapshot =
-        if (check == null) withoutAlerts() else copy(alerts = check.alerts, alertOrigin = check.origin)
+    private fun WeatherSnapshot.checkedBy(check: CheckedAlerts?): WeatherSnapshot = if (check == null) {
+        withoutAlerts()
+    } else {
+        val origin = WeatherAlertOrigin(check.coordinate, check.arrivedAtEpochMillis, clockAheadMillis)
+        copy(alerts = check.alerts, alertOrigin = origin)
+    }
 
-    private class CheckedAlerts(val alerts: WeatherAlerts, val origin: WeatherAlertOrigin)
+    private class CheckedAlerts(
+        val alerts: WeatherAlerts,
+        val coordinate: GeoCoordinate,
+        val arrivedAtEpochMillis: Long
+    )
 
     private suspend fun checkAlerts(coordinate: GeoCoordinate): CheckedAlerts? = try {
-        CheckedAlerts(alertSource.fetchAlerts(coordinate), WeatherAlertOrigin(coordinate, clock.nowEpochMillis()))
+        CheckedAlerts(alertSource.fetchAlerts(coordinate), coordinate, clock.nowEpochMillis())
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
