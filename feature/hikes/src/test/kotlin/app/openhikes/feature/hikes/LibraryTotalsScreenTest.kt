@@ -112,19 +112,19 @@ class LibraryTotalsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT)
             .assertIsDisplayed()
             .assertContentDescriptionEquals(
-                "So far this year, you’ve hiked 62.5 km, farther than by this day last year (22.0 km)."
+                "So far this year, you’ve hiked 62.5 kilometers, farther than by this day last year (22.0 kilometers)."
             )
         composeRule.onNodeWithText("farther than by this day last year", substring = true, useUnmergedTree = true)
             .assertExists()
 
         totals = sampleHighlightTotals(lastYearByNowMeters = 64_000.0)
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
-            "So far this year, you’ve hiked 62.5 km, about as far as by this day last year (64.0 km)."
+            "So far this year, you’ve hiked 62.5 kilometers, about as far as by this day last year (64.0 kilometers)."
         )
 
         totals = sampleHighlightTotals(lastYearByNowMeters = 80_000.0)
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
-            "So far this year, you’ve hiked 62.5 km, not as far as by this day last year (80.0 km)."
+            "So far this year, you’ve hiked 62.5 kilometers, not as far as by this day last year (80.0 kilometers)."
         )
         composeRule.onNodeWithText("haven’t hiked as far", substring = true, useUnmergedTree = true).assertExists()
 

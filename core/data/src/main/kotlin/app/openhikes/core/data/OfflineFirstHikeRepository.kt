@@ -501,7 +501,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             }
             if (hikeDao.updateExistingHikeWithRoute(existing, fill.newChunks)) fill else null
         } ?: return@withContext false
-        totalsRevisionCounter.incrementAndGet()
         syncFilledElevationCacheIfUnchanged(hikeId, committed)
         true
     }

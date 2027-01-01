@@ -30,6 +30,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCameraCommand
@@ -61,7 +62,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 
 private val BrokenPhotoIconSize = 48.dp
-private const val DISPLAY_MAX_EDGE_PX = 2688
 private const val MUTED_TEXT_ALPHA = 0.8f
 private const val MUTED_ICON_ALPHA = 0.6f
 
@@ -267,7 +267,7 @@ fun CommunityPhotoViewerScreen(
     decodedPhotos: Map<String, ImageBitmap> = emptyMap(),
     barsInitiallyVisible: Boolean = true,
     loadPhoto: suspend (CommonsTrailPhoto) -> ImageBitmap? = { photo ->
-        decodeFileBitmap(photo.localFilePath, DISPLAY_MAX_EDGE_PX)
+        decodeFileBitmap(photo.localFilePath, HikePhotoStore.DISPLAY_MAX_EDGE_PX)
     }
 ) {
     val photos = uiState.photos

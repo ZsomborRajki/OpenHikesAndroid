@@ -117,7 +117,9 @@ enum class HikeListSort(val rawValue: String) {
  *
  * A library is either in a built-in [HikeListSort] order or in the hiker's own manual order
  * (indicated by any listed hike carrying a non-null [HikeSummary.listOrder]). The active hike
- * (recording or being walked) is always pinned at the top without altering its stored position.
+ * (recording or being walked) is always pinned at the top. [arrange] leaves its stored position
+ * alone; [move] answers with every row as shown, so a library reordered meanwhile keeps that hike
+ * at the top afterwards, as on iOS.
  */
 object HikeListOrder {
     fun isCustom(hikes: List<HikeSummary>): Boolean = hikes.any { it.listOrder != null }

@@ -59,6 +59,8 @@ interface HikePhotoStore {
         const val DIRECTORY_NAME = LibraryStorage.PHOTO_DIRECTORY_NAME
         const val THUMBNAILS_DIR_NAME = "thumbnails"
         const val THUMBNAIL_MAX_EDGE_PX = 512
+
+        /** The longest edge a photo is decoded to for the screen, full-screen viewers included. */
         const val DISPLAY_MAX_EDGE_PX = 2688
         const val THUMBNAIL_JPEG_QUALITY = 80
         const val CAMERA_JPEG_QUALITY = 90
