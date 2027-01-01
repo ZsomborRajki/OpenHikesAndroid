@@ -41,6 +41,7 @@ class RecordingAddPlaceViewModelTest {
                 )
             )
         )
+        val source = FakeTrailPointSource()
         val viewModel = RecordingAddPlaceViewModel(
             rawHikeId = hikeId.value,
             latitude = here.latitude,
@@ -48,7 +49,7 @@ class RecordingAddPlaceViewModelTest {
             hikeRepository = repo,
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            trailPointSource = FakeTrailPointSource()
+            trailPointSource = source
         )
 
         viewModel.uiState.test {
@@ -68,7 +69,8 @@ class RecordingAddPlaceViewModelTest {
             assertThat(persisted.name).isEqualTo("Thumsee Car Park")
             assertThat(persisted.id).isNotEqualTo(picked.id)
             assertThat(afterPick.openedPlaceId).isEqualTo(persisted.id)
-            // Still listed, now as the hike's.
+            // Still listed, now as the hike's, and without asking again.
+            assertThat(source.searchCount).isEqualTo(1)
             assertThat(afterPick.suggestions.filter { it.isOnHike }.map { it.place.name })
                 .containsExactly("Thumsee Car Park")
             cancelAndIgnoreRemainingEvents()

@@ -653,7 +653,7 @@ object NearbyPlaceSuggestions {
 
     /**
      * Of [found], one of each element within reach of [around], nearest first, marked as added where
-     * [held] has that element. Left out instead, a spot whose only place is on the hike would read as
+     * [held] has it from OpenStreetMap; the hiker's own places mark none. Left out instead, a spot whose only place is on the hike would read as
      * having none. Only what can still be added counts toward [MAXIMUM_SUGGESTIONS].
      */
     fun suggestions(
@@ -672,13 +672,14 @@ object NearbyPlaceSuggestions {
                 }
             }
         }
+        val heldFromMap = held.filter { it.osm != null }
         var room = MAXIMUM_SUGGESTIONS
         return candidates
             .sortedBy { it.second }
             .map { (place, _) ->
                 TrailPlaceAroundEntry(
                     row = TrailPlaceRow(place = place),
-                    isAdded = TrailPlaceHolding.isSameElement(place, held)
+                    isAdded = TrailPlaceHolding.holds(place, heldFromMap)
                 )
             }
             .takeWhile { entry ->

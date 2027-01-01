@@ -257,19 +257,21 @@ object TrailPlaceHolding {
 
     /**
      * Whether [held] has [place] already. Two OpenStreetMap elements are two places however near they
-     * stand, as a hut and the spring beside it are. Only where one of the two has no element to
-     * compare, the hiker's own or a GPX file's, does standing within [ALREADY_MARKED_METERS] make
-     * them the same place.
+     * stand, as a hut and the spring beside it are, unless they share a kind and a name within
+     * [ALREADY_MARKED_METERS]: a hut is often mapped as a point and again as its building. Where one
+     * of the two has no element to compare, the hiker's own or a GPX file's, standing that near is
+     * enough.
      */
     fun holds(place: TrailPoint, held: Collection<TrailPoint>): Boolean = held.any { existing ->
-        val element = place.osm
-        val other = existing.osm
-        if (element != null && other != null) {
-            element.isSameElement(other)
-        } else {
-            RouteGeometry.distanceMeters(existing.coordinate, place.coordinate) <= ALREADY_MARKED_METERS
-        }
+        isSameElement(place, listOf(existing)) || (
+            (place.osm == null || existing.osm == null || isNamedAlike(place, existing)) &&
+                RouteGeometry.distanceMeters(existing.coordinate, place.coordinate) <= ALREADY_MARKED_METERS
+            )
     }
+
+    /** Two without a name are not alike: nothing says that two springs side by side are one. */
+    private fun isNamedAlike(place: TrailPoint, other: TrailPoint): Boolean =
+        place.name.isNotBlank() && place.name == other.name && place.symbol == other.symbol
 
     fun unheld(found: List<TrailPoint>, held: List<TrailPoint>): List<TrailPoint> = found.filterNot { holds(it, held) }
 }

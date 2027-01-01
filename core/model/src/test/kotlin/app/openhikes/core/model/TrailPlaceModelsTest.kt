@@ -185,6 +185,36 @@ class TrailPlaceModelsTest {
     }
 
     @Test
+    fun aHutMappedAgainAsItsBuildingIsOnePlaceOnlyWithTheSameNameAndKindNearby() {
+        val hut = TrailPoint(
+            id = "h1:osm-node-1",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7200, 12.8300),
+            name = "Hut",
+            symbol = TrailPlaceSymbol.SHELTER.rawValue,
+            osm = TrailPlaceOsm("node", 1L)
+        )
+        // 11 m north of the hut.
+        val building = hut.copy(
+            id = "osm-way-2",
+            coordinate = GeoCoordinate(47.7201, 12.8300),
+            osm = TrailPlaceOsm("way", 2L)
+        )
+
+        assertThat(TrailPlaceHolding.holds(building, listOf(hut))).isTrue()
+        val suggested = NearbyPlaceSuggestions.suggestions(listOf(building), hut.coordinate, held = listOf(hut))
+        assertThat(suggested.single().isAdded).isTrue()
+
+        val others = listOf(
+            building.copy(name = "Winter Room"),
+            building.copy(symbol = TrailPlaceSymbol.WATER.rawValue),
+            building.copy(coordinate = GeoCoordinate(47.7204, 12.8300))
+        )
+        for (other in others) assertThat(TrailPlaceHolding.holds(other, listOf(hut))).isFalse()
+        assertThat(TrailPlaceHolding.holds(building.copy(name = ""), listOf(hut.copy(name = "")))).isFalse()
+    }
+
+    @Test
     fun aroundListingSeparatesOnTrailAndNearbyEntries() {
         val onTrailPlace = TrailPoint(
             id = "p-on",
