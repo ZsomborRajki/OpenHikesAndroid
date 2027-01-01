@@ -26,6 +26,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -215,6 +216,22 @@ class OfflineCountryDownloadExecutorTest {
         assertThat(phone.callbacks.failures).doesNotContain(OfflineDownloadFailure.SPACE)
     }
 
+    @Test
+    fun aClockSetBackDoesNotStopTheProgressShown() = runTest {
+        val phone = Phone(StandardTestDispatcher(testScheduler))
+        val shown = mutableListOf<Long>()
+        phone.server.onChunk = { onProgress ->
+            phone.clock.set(phone.clock.now().minus(Duration.ofDays(1)))
+            phone.clock.advanceBy(Duration.ofMillis(OfflineCountryDownloadExecutor.PROGRESS_THROTTLE_MILLIS))
+            onProgress(CHUNK_BYTES + 1L)
+            shown += phone.callbacks.download.writtenBytes
+        }
+
+        phone.executor.execute("AT", phone.callbacks)
+
+        assertThat(shown).containsExactly(CHUNK_BYTES + 1L)
+    }
+
     /** What Android's file streams throw: the errno is in the cause. */
     private fun writeError(errno: Int) = IOException("write failed", ErrnoException("write", errno))
 
@@ -226,13 +243,17 @@ class OfflineCountryDownloadExecutorTest {
         val policy = MutablePolicy(TileNetworkConditions(isOnline = true, isMetered = false))
         val server = OneChunkServer()
         val callbacks = RecordingCallbacks(initialDownload(country))
-        val executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher)
+        val clock = TestClock(100_000L)
+        val executor = OfflineCountryDownloadExecutor(store, server, policy, clock, dispatcher)
         val partial = store.partialFileFor(country.files.single())
     }
 
     private class OneChunkServer : OfflineCountryServer {
         var error: IOException? = null
         var onError: () -> Unit = {}
+
+        /** Runs once the chunk is reported, with what reports more. */
+        var onChunk: (onProgress: (Long) -> Unit) -> Unit = {}
         var transferCount = 0
             private set
 
@@ -250,6 +271,7 @@ class OfflineCountryDownloadExecutorTest {
             partialFile.parentFile?.mkdirs()
             partialFile.appendBytes(ByteArray(CHUNK_BYTES.toInt()))
             onProgress(partialFile.length())
+            onChunk(onProgress)
             error?.let {
                 onError()
                 throw it

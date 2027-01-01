@@ -60,6 +60,8 @@ class VectorTileArchivesManager @Inject constructor(
 
     private var currentManifest: VectorTileArchiveManifest
     private var sinceEpochMillis: Long
+
+    /** By [OpenHikesClock.monotonicMillis], so a clock set back never holds off the next read. */
     private var lastReadAtMillis: Long? = null
     private var lastReadFailedFlag: Boolean = false
 
@@ -167,7 +169,7 @@ class VectorTileArchivesManager @Inject constructor(
             val last = lastReadAtMillis
             when {
                 reading != null -> reading
-                last != null && clock.nowEpochMillis() - last < minIntervalMillis -> null
+                last != null && clock.monotonicMillis() - last < minIntervalMillis -> null
                 !isAllowed -> {
                     lastReadFailedFlag = true
                     null
@@ -194,7 +196,7 @@ class VectorTileArchivesManager @Inject constructor(
             .getOrNull()
         // A call broken off by the scope's end may also say so as an I/O failure.
         currentCoroutineContext().ensureActive()
-        val completedAt = clock.nowEpochMillis()
+        val completedAt = clock.monotonicMillis()
         synchronized(stateLock) {
             lastReadAtMillis = completedAt
             lastReadFailedFlag = fetched == null
