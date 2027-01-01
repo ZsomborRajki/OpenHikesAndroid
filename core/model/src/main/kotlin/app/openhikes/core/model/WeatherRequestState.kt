@@ -70,6 +70,10 @@ enum class WeatherRequestReason {
  * Per-subject freshness, backoff, owed-movement, and bounded LRU memory governing when weather
  * requests may be issued.
  *
+ * A forecast that arrives while its warning check fails counts as a success here, and the warnings
+ * alone are owed again on the ladder of a failed forecast ([recordWarningCheck]), until they are
+ * answered or the next forecast asks for both.
+ *
  * It lives as long as the process, so every time here is the clock's monotonic one, never the wall
  * clock: one set back would hold the next request off until it had caught up. The age of a reading,
  * which is kept across a restart, is [WeatherSnapshot]'s to tell.
@@ -79,7 +83,9 @@ class WeatherRequestState {
         var lastSuccessMillis: Long? = null,
         var failureCount: Int = 0,
         var nextAttemptMillis: Long? = null,
-        var owesMovement: Boolean = false
+        var owesMovement: Boolean = false,
+        var failedWarningChecks: Int = 0,
+        var nextWarningCheckMillis: Long? = null
     )
 
     private val entries = LinkedHashMap<String, Entry>()
@@ -100,6 +106,7 @@ class WeatherRequestState {
         update(key) { entry ->
             if (willRequest) {
                 entry.owesMovement = false
+                entry.nextWarningCheckMillis = null
             } else if (reason == WeatherRequestReason.MOVEMENT) {
                 entry.owesMovement = true
             }
@@ -112,8 +119,36 @@ class WeatherRequestState {
             entry.lastSuccessMillis = nowMillis
             entry.failureCount = 0
             entry.nextAttemptMillis = null
+            entry.nextWarningCheckMillis = null
         }
     }
+
+    /**
+     * Records what became of the warning check of the forecast [recordSuccess] was last told of, or
+     * of a later one of its warnings alone. A place with no authority to ask [isAnswered] as well.
+     */
+    fun recordWarningCheck(
+        key: String,
+        isAnswered: Boolean,
+        nowMillis: Long,
+        policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard
+    ) {
+        val entry = entries[key] ?: return
+        entry.failedWarningChecks = if (isAnswered) 0 else entry.failedWarningChecks + 1
+        entry.nextWarningCheckMillis =
+            if (isAnswered) null else nowMillis + policy.retryDelayMillis(entry.failedWarningChecks)
+    }
+
+    /** Whether the warnings alone are to be asked for now; the caller that is told so does ask. */
+    fun shouldRecheckWarnings(key: String, nowMillis: Long): Boolean {
+        val entry = entries[key] ?: return false
+        val isDue = entry.nextWarningCheckMillis?.let { nowMillis >= it } == true
+        if (isDue) entry.nextWarningCheckMillis = null
+        return isDue
+    }
+
+    /** When the warnings alone of [key] are next to be asked for, or `null` while none are owed. */
+    fun nextWarningCheckMillis(key: String): Long? = entries[key]?.nextWarningCheckMillis
 
     fun recordFailure(
         key: String,

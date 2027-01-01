@@ -42,13 +42,14 @@ internal class AlertingWeatherReadingSource(
         // A forecast failure leaves this scope and cancels the warning request with it.
         val forecast = forecastSource.fetchReading(coordinate).copy(receivedAtEpochMillis = clock.nowEpochMillis())
         if (!alerts.isCompleted) onForecast(forecast.withoutAlerts())
-        val resolved = alerts.await()
-        if (resolved == null) {
-            forecast.withoutAlerts()
-        } else {
-            forecast.copy(alerts = resolved.alerts, alertOrigin = resolved.origin)
-        }
+        forecast.checkedBy(alerts.await())
     }
+
+    override suspend fun recheckWarnings(reading: WeatherSnapshot, coordinate: GeoCoordinate): WeatherSnapshot =
+        reading.checkedBy(checkAlerts(coordinate))
+
+    private fun WeatherSnapshot.checkedBy(check: CheckedAlerts?): WeatherSnapshot =
+        if (check == null) withoutAlerts() else copy(alerts = check.alerts, alertOrigin = check.origin)
 
     private class CheckedAlerts(val alerts: WeatherAlerts, val origin: WeatherAlertOrigin)
 

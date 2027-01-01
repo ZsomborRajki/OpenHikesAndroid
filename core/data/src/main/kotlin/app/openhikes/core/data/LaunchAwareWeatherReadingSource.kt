@@ -61,6 +61,12 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
         }
     }
 
+    override suspend fun recheckWarnings(reading: WeatherSnapshot, coordinate: GeoCoordinate): WeatherSnapshot {
+        val config = launchConfigHolder.current.value
+        val asksNobody = config.weatherScenarioName != null || config.isUiTesting
+        return if (asksNobody) reading else productionSource.recheckWarnings(reading, coordinate)
+    }
+
     companion object {
         private const val SEEDED_TEMP_C = 12.0
         private const val SEEDED_APPARENT_C = 10.0
