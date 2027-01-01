@@ -169,6 +169,7 @@ class WalkSummaryViewModelTest {
             assertThat(loaded.canShare).isTrue()
             assertThat((loaded.graph as WalkSummaryGraph.Profile).coverage.ranges).isEmpty()
             assertThat(loaded.figures?.ascentMeters).isNull()
+            assertThat(loaded.trailAscentMeters).isNull()
             cancelAndIgnoreRemainingEvents()
         }
         assertThat(overlayState.coverageOverlay.value).isNull()
