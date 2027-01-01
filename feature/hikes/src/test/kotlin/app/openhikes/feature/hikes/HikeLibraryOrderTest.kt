@@ -16,6 +16,7 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import java.util.Locale
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -56,6 +57,22 @@ class HikeLibraryOrderTest {
             assertThat(awaitItem().hikes.map { it.id.value }).containsExactly("d", "c", "b", "a").inOrder()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun aNewLanguageSortsTheNamesAgain() = runTest {
+        val settings = FakeUserSettingsRepository().apply { setHikeListSort(HikeListSort.ALPHABETICAL) }
+        val hikes = fourHikes().take(2).zip(listOf("Åre", "Zinkgruvan")) { hike, title -> hike.copy(title = title) }
+        val viewModel = createViewModel(FakeHikeRepository(hikes), settings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onLocaleShown(Locale.ENGLISH)
+        advanceUntilIdle()
+        assertThat(viewModel.shownIds()).containsExactly("a", "b").inOrder()
+
+        viewModel.onLocaleShown(Locale.forLanguageTag("sv"))
+        advanceUntilIdle()
+        assertThat(viewModel.shownIds()).containsExactly("b", "a").inOrder()
     }
 
     @Test
@@ -106,6 +123,31 @@ class HikeLibraryOrderTest {
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.actionError).isNull()
         assertThat(viewModel.shownIds()).containsExactly("a", "b", "d", "c").inOrder()
+    }
+
+    @Test
+    fun movesKeepToTheirHikesWhileTheLibraryChangesAroundThem() = runTest {
+        val repo = FakeHikeRepository(fourHikes())
+        val viewModel = createViewModel(repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        val gate = CompletableDeferred<Unit>()
+        repo.saveOrderGate = gate
+        viewModel.onEnterReorderMode()
+        viewModel.onMoveHike(HikeId("c"), -1)
+        advanceUntilIdle()
+        // Both come from another device while the move is being saved.
+        repo.restoreHikeForTest(fourHikes().first().copy(id = HikeId("new"), dateEpochMillis = 50_000L))
+        repo.deleteHike(HikeId("a"))
+        advanceUntilIdle()
+        viewModel.onMoveHike(HikeId("d"), -1)
+        // Gone: nothing to move.
+        viewModel.onMoveHike(HikeId("a"), 1)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(viewModel.shownIds()).containsExactly("new", "c", "d", "b").inOrder()
     }
 
     private fun createViewModel(

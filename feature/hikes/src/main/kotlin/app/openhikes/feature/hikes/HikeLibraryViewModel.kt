@@ -29,6 +29,7 @@ import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -93,6 +94,7 @@ class HikeLibraryViewModel @Inject constructor(
     private val isReorderingState = MutableStateFlow(false)
     private val orderActions = Channel<OrderAction>(Channel.UNLIMITED)
     private var moveRun = MoveRun()
+    private val localeState = MutableStateFlow(Locale.getDefault())
 
     private val settingsFlow = userSettingsRepository.userSettings.catch { exception ->
         if (exception is IOException) {
@@ -158,13 +160,15 @@ class HikeLibraryViewModel @Inject constructor(
     private val arrangedLibrary = combine(
         hikeRepository.hikes,
         settingsFlow,
-        activityState
-    ) { rawHikes, settings, activity ->
+        activityState,
+        localeState
+    ) { rawHikes, settings, activity, locale ->
         ArrangedLibrary(
             hikes = HikeListOrder.arrange(
                 hikes = rawHikes,
                 activeHikeId = activity.activeHikeId,
-                sort = settings.hikeListSort
+                sort = settings.hikeListSort,
+                locale = locale
             ),
             isCustomOrder = HikeListOrder.isCustom(rawHikes),
             settings = settings,
@@ -299,6 +303,11 @@ class HikeLibraryViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    /** The language on screen, which names are sorted by: this outlives the activity a new one restarts. */
+    fun onLocaleShown(locale: Locale) {
+        localeState.value = locale
     }
 
     fun onSelectSort(sort: HikeListSort) {

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -68,6 +69,7 @@ import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.util.Locale
 
 private val HorizontalPadding = 16.dp
 private val InnerSpacing = 10.dp
@@ -98,6 +100,8 @@ fun HikeLibraryRoute(
 ) {
     NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
     InteractionHapticsEffect(viewModel.moveHaptics)
+    val locales = LocalConfiguration.current.locales
+    LaunchedEffect(locales) { viewModel.onLocaleShown(Locale.getDefault()) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by historyViewModel.uiState.collectAsStateWithLifecycle()
     if (history.isShown) {
