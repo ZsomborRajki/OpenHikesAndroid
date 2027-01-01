@@ -288,6 +288,35 @@ class FollowAnchorTest {
         }
     }
 
+    /**
+     * A trail whose two ways drift up to some 20 m apart, as a phone in a pocket records them, walked out
+     * along the one stored as the way home. Here and there the other is out of reach for a few fixes, and
+     * that does not yet make the hiker one who walks against the trail.
+     */
+    @Test
+    fun anOutAndBackWhoseWaysDriftApartIsFollowedHome() {
+        for (seed in listOf(11L, 23L, 27L)) {
+            val random = java.util.Random(seed)
+            var drift = Spot(0.0)
+            fun drifting(north: Double): Spot {
+                drift = Spot(
+                    north = 0.8 * drift.north + 4.8 * random.nextGaussian(),
+                    east = 0.8 * drift.east + 4.8 * random.nextGaussian()
+                )
+                return Spot(north + drift.north, drift.east)
+            }
+            val out = (0..150).map { it * 10.0 }
+            val corners = (out + out.reversed().drop(1)).map(::drifting)
+            val trail = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+            val follow = Follow(trail)
+
+            FollowFixtures.walk(corners.reversed(), stepMeters = 5.0).map(follow::to)
+
+            assertWithMessage("seed $seed").that(follow.coverage.fractionComplete(trail.totalDistanceMeters))
+                .isAtLeast(TrailWalkPolicy.REACHED_END_FRACTION)
+        }
+    }
+
     /** Both ends of the loop are in the window all the way round. */
     @Test
     fun aShortLoopIsFollowedRoundToItsEndEitherWay() {
@@ -334,22 +363,62 @@ class FollowAnchorTest {
             .isAtLeast(TrailWalkPolicy.REACHED_END_FRACTION)
     }
 
-    /**
-     * Walked against the way they are stored, two legs look like a way out and a way back while both
-     * are within the tie, about 50 m either side of their hairpin. These are 23 degrees apart, too
-     * far for that, so the course changes nothing; under 20 the match may read the neighbor there.
-     */
+    /** Against the way they are stored the leg beside the hiker's runs the way of their course, and theirs does not. */
     @Test
     fun switchbacksAreFollowedToTheirEndEitherWay() {
-        val corners = (0..6).map { bend -> Spot(north = bend * 60.0, east = if (bend % 2 == 0) 0.0 else 300.0) }
-        val zigzag = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+        val zigzag = (0..6).map { bend -> Spot(north = bend * 60.0, east = if (bend % 2 == 0) 0.0 else 300.0) }
+        val trails = mapOf(
+            "a zigzag" to zigzag,
+            "25 m apart" to FollowFixtures.switchbackCorners(legMeters = 100.0, apartMeters = 25.0),
+            "long, 25 m apart" to FollowFixtures.switchbackCorners(legMeters = 200.0, apartMeters = 25.0),
+            "15 m apart" to FollowFixtures.switchbackCorners(legMeters = 200.0, apartMeters = 15.0)
+        )
+        for ((name, corners) in trails) {
+            val trail = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+            val noise = if (name == "15 m apart") 0.0 else 3.0
 
-        assertFollows(zigzag, FollowFixtures.walk(corners, noiseMeters = 4.0)) { it }
+            assertFollows(trail, FollowFixtures.walk(corners, noiseMeters = noise), name) { it }
+            assertFollows(trail, FollowFixtures.walk(corners.reversed(), noiseMeters = noise), "$name, down") {
+                trail.totalDistanceMeters - it
+            }
+        }
+    }
 
-        val down = FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)
-        val matches = down.map(Follow(zigzag)::to)
-        assertThat(matches).isEqualTo(down.map { it.copy(courseDegrees = null) }.map(Follow(zigzag)::to))
-        assertThat(matches.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(0.0)
+    /** Just turned, the leg beside theirs may be the way back; further down the hiker is on their own. */
+    @Test
+    fun aHikerWhoTurnsBackOnSwitchbacksIsFollowedDownToTheStart() {
+        val corners = FollowFixtures.switchbackCorners(legMeters = 200.0, apartMeters = 25.0)
+        val trail = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+        // Halfway along the sixth leg.
+        val up = corners.take(11) + Spot(725.0, 100.0)
+        val follow = Follow(trail)
+
+        val matches = FollowFixtures.walk(up + up.reversed().drop(1), noiseMeters = 3.0).map(follow::to)
+        val down = matches.drop(matches.size / 2)
+
+        down.forEachIndexed { index, match ->
+            val left = 1_825.0 * (down.lastIndex - index) / down.lastIndex
+            if (left < 1_400.0) {
+                assertWithMessage("$left m before the start").that(match.distanceAlongRouteMeters)
+                    .isWithin(FOLLOW_TOLERANCE_METERS).of(left)
+            }
+        }
+    }
+
+    /** Going on along the way down they were on, not along the leg beside it. */
+    @Test
+    fun aWalkRestoredOnItsWayDownSwitchbacksStaysOnItsLeg() {
+        val corners = FollowFixtures.switchbackCorners(legMeters = 200.0, apartMeters = 15.0)
+        val trail = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+        // The second leg, 15 m past the first, is walked from its west end to its east end.
+        val along = 600.0 + 200.0 + 15.0
+        val follow = Follow(trail, FollowAnchor.restored(along + 150.0, TrailWalkDirection.TOWARDS_START))
+
+        for (step in 0..14) {
+            val match = follow.to(fix(Spot(615.0, 50.0 + step * 7.0), course = 90.0, second = step * 5))
+            assertWithMessage("fix $step").that(match.distanceAlongRouteMeters)
+                .isWithin(LAG_METERS).of(along + 150.0 - step * 7.0)
+        }
     }
 
     /** Recorded up, stopped at the hut, and resumed 40 m further on for the way down. */
@@ -373,11 +442,16 @@ class FollowAnchorTest {
     }
 
     /** Every fix of [fixes] matches about where the hiker is, walked meters turned into a place by [along]. */
-    private fun assertFollows(profile: RouteProfile, fixes: List<LocationFix>, along: (Double) -> Double) {
+    private fun assertFollows(
+        profile: RouteProfile,
+        fixes: List<LocationFix>,
+        walk: String = "walked",
+        along: (Double) -> Double
+    ) {
         val follow = Follow(profile)
         fixes.forEachIndexed { index, fix ->
             val walked = profile.totalDistanceMeters * index / fixes.lastIndex
-            assertWithMessage("fix $index of ${fixes.lastIndex}")
+            assertWithMessage("$walk, fix $index of ${fixes.lastIndex}")
                 .that(follow.to(fix).distanceAlongRouteMeters)
                 .isWithin(FOLLOW_TOLERANCE_METERS).of(along(walked))
         }

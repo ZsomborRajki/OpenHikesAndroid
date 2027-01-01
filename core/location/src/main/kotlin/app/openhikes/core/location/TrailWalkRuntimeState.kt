@@ -351,7 +351,7 @@ internal class TrailWalkRuntimeState(
         // A walk that grew out of the matches so far goes on from them. One restored at launch has
         // only its last match, and one started by hand none.
         followAnchor = followAnchor?.takeIf { it.distanceMeters == record.lastFollowedDistanceMeters }
-            ?: record.lastFollowedDistanceMeters?.let(FollowAnchor::restored)
+            ?: record.lastFollowedDistanceMeters?.let { FollowAnchor.restored(it, record.coverage.direction) }
         endedGenerations.remove(hike.id)
         pendingStart = null
         isLocationConfirmed = false

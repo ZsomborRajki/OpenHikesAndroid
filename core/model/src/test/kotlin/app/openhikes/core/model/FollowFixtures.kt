@@ -46,6 +46,17 @@ internal object FollowFixtures {
         Spot(0.0, apartMeters)
     )
 
+    /** Eight legs of [legMeters], [apartMeters] from each other, between two straight stretches of 600 m. */
+    fun switchbackCorners(legMeters: Double, apartMeters: Double): List<Spot> = buildList {
+        add(Spot(0.0))
+        repeat(8) { leg ->
+            val north = 600.0 + leg * apartMeters
+            val sides = listOf(Spot(north), Spot(north, legMeters))
+            addAll(if (leg % 2 == 0) sides else sides.reversed())
+        }
+        add(Spot(1_200.0 + 7 * apartMeters))
+    }
+
     /** One accepted fix, [second] seconds in. A hiker standing still has no [course]. */
     fun fix(spot: Spot, course: Double?, second: Int): LocationFix {
         val place = coordinate(spot)

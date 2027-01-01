@@ -273,9 +273,30 @@ class RouteProfile private constructor(
         )
     }
 
-    private fun candidateSegmentRange(referenceDistance: Double): IntRange {
-        val lowDist = (referenceDistance - CONTINUITY_WINDOW_METERS).coerceAtLeast(0.0)
-        val highDist = (referenceDistance + CONTINUITY_WINDOW_METERS).coerceAtMost(totalDistanceMeters)
+    /**
+     * How far [coordinate] is from the leg [on] lies on, which runs [bearingDegrees]. A match stays as
+     * near the last one as the tolerance lets it, so its own [RouteProjection.offRouteMeters] can be up
+     * to that much more.
+     */
+    internal fun offLegMeters(coordinate: GeoCoordinate, on: RouteProjection, bearingDegrees: Double): Double {
+        val candidates = ArrayList<NearestCandidate>()
+        collectCandidates(
+            coordinate,
+            candidateSegmentRange(on.distanceAlongRouteMeters, SAME_LEG_METERS),
+            candidates,
+            null
+        )
+        return candidates
+            .filter { it.runsWithin(SAME_LEG_DEGREES, bearingDegrees) }
+            .minOfOrNull { it.offRouteMeters } ?: on.offRouteMeters
+    }
+
+    private fun candidateSegmentRange(
+        referenceDistance: Double,
+        reachMeters: Double = CONTINUITY_WINDOW_METERS
+    ): IntRange {
+        val lowDist = (referenceDistance - reachMeters).coerceAtLeast(0.0)
+        val highDist = (referenceDistance + reachMeters).coerceAtMost(totalDistanceMeters)
         val startIdx = (distances.partitionPoint { it < lowDist } - 1).coerceIn(0, coordinates.lastIndex - 1)
         val endIdx = distances.partitionPoint { it < highDist }.coerceIn(startIdx, coordinates.lastIndex - 1)
         return startIdx..endIdx
@@ -328,7 +349,7 @@ class RouteProfile private constructor(
             tied
         }
         val pool = if (headingDegrees != null) {
-            preferred.filter { candidate -> runsWithHeading(candidate, headingDegrees) }.ifEmpty { preferred }
+            preferred.filter { it.runsWithin(RIGHT_ANGLE_DEGREES, headingDegrees) }.ifEmpty { preferred }
         } else {
             preferred
         }
@@ -337,9 +358,6 @@ class RouteProfile private constructor(
                 .thenBy { it.offRouteMeters }
         ) ?: best
     }
-
-    private fun runsWithHeading(candidate: NearestCandidate, headingDegrees: Double): Boolean =
-        RouteGeometry.bearingDifference(candidate.bearingDegrees, headingDegrees) < RIGHT_ANGLE_DEGREES
 
     private data class NearestCandidate(
         val segmentIndex: Int,
@@ -351,6 +369,9 @@ class RouteProfile private constructor(
     ) {
         val bearingDegrees: Double
             get() = (kotlin.math.atan2(dx, dy) * RAD_TO_DEG + FULL_TURN_DEGREES) % FULL_TURN_DEGREES
+
+        fun runsWithin(degrees: Double, headingDegrees: Double): Boolean =
+            RouteGeometry.bearingDifference(bearingDegrees, headingDegrees) < degrees
     }
 
     private fun nearestIndex(sorted: List<Double>, target: Double): Int {
@@ -370,6 +391,12 @@ class RouteProfile private constructor(
         const val FOLLOW_MATCH_THRESHOLD_METERS = 75.0
         const val TIE_BREAK_TOLERANCE_METERS = 20.0
         const val CONTINUITY_WINDOW_METERS = 1_000.0
+
+        /** A little more than a match may lag behind the hiker, [TIE_BREAK_TOLERANCE_METERS]. */
+        private const val SAME_LEG_METERS = 25.0
+
+        /** Less than any hairpin turns, more than one leg winds. */
+        private const val SAME_LEG_DEGREES = 60.0
         private const val ENDPOINT_RESERVE = 2
         private const val BUCKET_SAMPLE_COUNT = 2
         private const val FULL_TURN_DEGREES = 360.0

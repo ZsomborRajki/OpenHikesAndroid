@@ -342,30 +342,41 @@ class WatchTrailFollowerTest {
         }
     }
 
-    /** Down switchbacks stored the way up, 26 degrees apart: the course moves no junction warning. */
+    /** Down switchbacks stored the way up, where the legs beside the hiker's run the way they walk. */
     @Test
-    fun switchbacksWalkedTheOtherWayWarnOfTheSameJunctionsWithACourse() {
-        val corners = (0..6).map { bend -> Spot(north = bend * 70.0, east = if (bend % 2 == 0) 0.0 else 300.0) }
-        val leg = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray())).totalDistanceMeters / 6
-        val fixes = FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)
-        for (fromHairpin in 10..140 step 10) {
-            val switchbacks = outAndBack(corners).copy(
-                lengthMeters = 6 * leg,
-                junctions = listOf(3 * leg - fromHairpin, 3 * leg + fromHairpin).map {
-                    TrailJunction(
-                        it,
-                        towardsEnd = JunctionManeuver.TURN_LEFT,
-                        towardsStart = JunctionManeuver.KEEP_RIGHT
-                    )
-                }
-            )
-            fun warnings(walked: List<LocationFix>): List<JunctionCue> {
-                val follower = WatchTrailFollower(switchbacks, startedAtEpochMillis = 0L)
-                return walked.mapNotNull { follower.onFix(it, it.timestampEpochMillis, junctionWarningsEnabled = true) }
+    fun switchbacksWalkedTheOtherWayWarnOfEachJunctionOnceForThatWay() {
+        val zigzag = (0..6).map { bend -> Spot(north = bend * 70.0, east = if (bend % 2 == 0) 0.0 else 300.0) }
+        val trails = listOf(
+            zigzag,
+            FollowFixtures.switchbackCorners(legMeters = 100.0, apartMeters = 25.0),
+            FollowFixtures.switchbackCorners(legMeters = 200.0, apartMeters = 25.0)
+        )
+        for (corners in trails) {
+            val meters = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray())).totalDistanceMeters
+            val junctions = listOf(-250.0, 0.0, 250.0).map {
+                TrailJunction(
+                    meters / 2.0 + it,
+                    towardsEnd = JunctionManeuver.TURN_LEFT,
+                    towardsStart = JunctionManeuver.KEEP_RIGHT
+                )
             }
+            val switchbacks = outAndBack(corners).copy(lengthMeters = meters, junctions = junctions)
+            for ((walked, maneuver) in listOf(
+                corners to JunctionManeuver.TURN_LEFT,
+                corners.reversed() to JunctionManeuver.KEEP_RIGHT
+            )) {
+                val follower = WatchTrailFollower(switchbacks, startedAtEpochMillis = 0L)
+                val cues = FollowFixtures.walk(walked, noiseMeters = 3.0).mapNotNull {
+                    follower.onFix(it, it.timestampEpochMillis, junctionWarningsEnabled = true)
+                }
 
-            assertWithMessage("$fromHairpin m from the hairpin").that(warnings(fixes))
-                .isEqualTo(warnings(fixes.map { it.copy(courseDegrees = null) }))
+                val walk = "$meters m, $maneuver"
+                assertWithMessage(walk).that(cues.map { it.maneuver }.toSet()).containsExactly(maneuver)
+                assertWithMessage(walk).that(cues.filter { it.isImminent }.map { it.junctionIndex })
+                    .containsExactly(0, 1, 2)
+                assertWithMessage(walk).that(cues.filterNot { it.isImminent }.map { it.junctionIndex })
+                    .containsExactly(0, 1, 2)
+            }
         }
     }
 
