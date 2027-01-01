@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** The area's id settles equal builds, so that a border is drawn alike whatever order the index has. */
+private val NEWEST_BUILD_FIRST =
+    compareByDescending<InstalledCountryRecord> { it.country.build }.thenBy { it.country.id }
+
 /**
  * Holds opened [PMTilesArchive] handles for all currently installed offline countries.
  *
@@ -48,6 +52,8 @@ class OfflineCountryArchives @Inject constructor() :
     /**
      * Reopens archives for [records] from [store], atomically swaps the active handle list,
      * closes replaced handles, and returns any unopenable roles keyed by country id.
+     * The newest build comes first, so wherever two areas downloaded a refresh apart hold the same
+     * tile or square, every reader gets it as the newer one has it.
      * Keep serving the old handles until [commit] accepts the replacements and persists the index.
      * Throwing [IOException] from [commit] discards the replacements.
      */
@@ -66,7 +72,7 @@ class OfflineCountryArchives @Inject constructor() :
             }.toMap()
         }
 
-        for (record in records) {
+        for (record in records.sortedWith(NEWEST_BUILD_FIRST)) {
             openCountry(record, store, unopenable, firstOpenedAt = { file -> routingSince[file] ?: nextRevision })
                 ?.let(nextOpened::add)
         }
@@ -131,7 +137,6 @@ class OfflineCountryArchives @Inject constructor() :
             ?.let { "${it.path}#${it.sha256}" }
         return OpenedCountry(
             id = record.country.id,
-            build = record.country.build,
             bounds = record.country.bounds,
             basemap = basemap,
             extras = archivesByRole[OfflineFileRole.EXTRAS],
@@ -211,8 +216,7 @@ class OfflineCountryArchives @Inject constructor() :
         }
 
     /**
-     * Reads each of [keys] out of the first area whose [archiveOf] file holds it, newest build first,
-     * so the seam between two areas downloaded a refresh apart reads as the newer one has it.
+     * Reads each of [keys] out of the first area whose [archiveOf] file holds it.
      */
     private fun <K> readSquares(
         keys: List<K>,
@@ -221,9 +225,7 @@ class OfflineCountryArchives @Inject constructor() :
     ): Map<K, ByteArray> {
         if (keys.isEmpty()) return emptyMap()
         return synchronized(lock) {
-            val archives = openedCountries
-                .sortedByDescending { it.build }
-                .mapNotNull(archiveOf)
+            val archives = openedCountries.mapNotNull(archiveOf)
             if (archives.isEmpty()) return@synchronized emptyMap()
             val found = LinkedHashMap<K, ByteArray>()
             for (key in keys.distinct()) {
@@ -286,7 +288,6 @@ class OfflineCountryArchives @Inject constructor() :
     @Suppress("LongParameterList")
     private class OpenedCountry(
         val id: String,
-        val build: String,
         val bounds: OfflineBounds,
         val basemap: PMTilesArchive,
         val extras: PMTilesArchive?,
