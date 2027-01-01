@@ -43,7 +43,7 @@ internal class RoomDriveDerivedValuesTest : RoomDriveFixture() {
                 editor.trim()
                 val edited = checkNotNull(editor.read())
                 val order = if (editorFirst) listOf(editor, viewer) else listOf(viewer, editor)
-                repeat(2) { order.forEach { it.sync() } }
+                repeat(2) { for (phone in order) phone.sync() }
                 assertThat(editor.read()).isEqualTo(edited)
                 assertThat(viewer.read()).isEqualTo(edited)
                 assertThat(remote().hike).isEqualTo(edited)
@@ -86,6 +86,55 @@ internal class RoomDriveDerivedValuesTest : RoomDriveFixture() {
             first.sync()
             second.sync()
             assertThat(files.uploads).isEqualTo(uploads)
+        }
+    }
+
+    @Test
+    fun aTrimSurvivesValuesARenameAndAThirdPhoneInAnyOrderOfSyncs() = runTest {
+        for ((seed, turns) in listOf("ABC", "ACB", "BAC", "BCA", "CAB", "CBA").withIndex()) {
+            files.records.clear()
+            val (editor, viewer) = pairedWithoutHeights()
+            val other = phone().also { it.sync() }
+            val phones = mapOf('A' to editor, 'B' to viewer, 'C' to other)
+            // The heights and the breakdowns can be ready at different times, with a sync between.
+            viewer.fillHeights(seed + 1, this)
+            if (seed % 2 == 0) viewer.sync()
+            viewer.storeBreakdowns(seed + 1, this)
+            editor.trim()
+            other.storeBreakdowns(seed + 9, this)
+            viewer.hikes.updateCustomName("hill", "Ridge")
+            repeat(2) { for (turn in turns) phones.getValue(turn).sync() }
+            for (phone in phones.values) {
+                assertThat(phone.read()).isEqualTo(trimmed.copy(customName = "Ridge", rawRoutePointCount = 0))
+            }
+            assertThat(files.records).hasSize(1)
+        }
+    }
+
+    @Test
+    fun anUploadOfDerivedValuesWithoutAReplyIsRepeatedAndStillLosesToATrim() = runTest {
+        for (seed in 1..VALUES) {
+            files.records.clear()
+            val (editor, viewer) = pairedWithoutHeights()
+            viewer.storeBreakdowns(seed, this)
+            val landed = seed % 2 == 0
+            if (landed) {
+                files.afterCreate = { throw IOException("No reply") }
+            } else {
+                files.beforeCreate = { throw IOException("Offline") }
+            }
+            viewer.expectRetry()
+            files.beforeCreate = {}
+            files.afterCreate = {}
+            val editorFirst = seed % 4 < 2
+            // Without its checkpoint, a phone needs the file it last agreed on to repeat an upload.
+            if (landed || !editorFirst) viewer.loseCheckpoints()
+            viewer.hikes.updateCustomName("hill", "Ridge")
+            editor.trim()
+            val order = if (editorFirst) listOf(editor, viewer) else listOf(viewer, editor)
+            repeat(2) { for (phone in order) phone.sync() }
+            assertThat(viewer.read()).isEqualTo(trimmed.copy(customName = "Ridge", rawRoutePointCount = 0))
+            assertThat(editor.read()).isEqualTo(viewer.read())
         }
     }
 
