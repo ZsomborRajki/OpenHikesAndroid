@@ -41,7 +41,6 @@ class OpenHikesReliefContourSpecTest {
                     maxZoom = band.canonicalZoom
                 )
                 assertThat(labelZoom).isEqualTo(lineZoom)
-                assertThat(labelZoom).isEqualTo(OpenHikesReliefContourSpec.canonicalContourZoom(cameraZoom))
 
                 val lineInterval = OpenHikesReliefContourSpec.interval(lineZoom!!, ReliefContours.Unit.METERS)
                 val labelInterval = OpenHikesReliefContourSpec.interval(labelZoom!!, ReliefContours.Unit.METERS)
@@ -83,9 +82,8 @@ class OpenHikesReliefContourSpecTest {
     }
 
     @Test
-    fun isTileVisibleInViewportChecksCanonicalZoomAndAntimeridianBounds() {
-        val tile = TileCoordinate(zoomLevel = 14, x = 8780, y = 5714)
-        val bounds = tile.bounds
+    fun boundsIntersectOnEveryCopyOfTheWorld() {
+        val bounds = TileCoordinate(zoomLevel = 14, x = 8780, y = 5714).bounds
         val overlappingViewport = BoundingBox(
             southwest = Position(bounds.southwest.longitude - 0.01, bounds.southwest.latitude - 0.01),
             northeast = Position(bounds.northeast.longitude + 0.01, bounds.northeast.latitude + 0.01)
@@ -99,10 +97,9 @@ class OpenHikesReliefContourSpecTest {
             northeast = Position(bounds.northeast.longitude + 360.0 + 0.01, bounds.northeast.latitude + 0.01)
         )
 
-        assertThat(OpenHikesReliefContourSpec.isTileVisibleInViewport(tile, 14.7, overlappingViewport)).isTrue()
-        assertThat(OpenHikesReliefContourSpec.isTileVisibleInViewport(tile, 15.0, overlappingViewport)).isFalse()
-        assertThat(OpenHikesReliefContourSpec.isTileVisibleInViewport(tile, 14.2, distantViewport)).isFalse()
-        assertThat(OpenHikesReliefContourSpec.isTileVisibleInViewport(tile, 14.2, wrappedViewport)).isTrue()
+        assertThat(OpenHikesReliefContourSpec.boundsIntersect(bounds, overlappingViewport)).isTrue()
+        assertThat(OpenHikesReliefContourSpec.boundsIntersect(bounds, distantViewport)).isFalse()
+        assertThat(OpenHikesReliefContourSpec.boundsIntersect(bounds, wrappedViewport)).isTrue()
     }
 
     // Mirrors MapLibre Native src/mln/util/tile_cover.cpp coveringZoomLevel() for non-raster 512 px sources.

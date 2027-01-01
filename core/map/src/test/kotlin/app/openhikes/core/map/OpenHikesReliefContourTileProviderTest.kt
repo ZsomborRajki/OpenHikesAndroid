@@ -11,6 +11,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,7 @@ import org.maplibre.compose.sources.TileCoordinate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenHikesReliefContourTileProviderTest {
+    private val liveMap = LiveMapTileRetries(TestClock())
     private val tileAddress = TileAddress(z = 14, x = 8780, y = 5714)
     private val tileCoordinate = TileCoordinate(zoomLevel = 14, x = 8780, y = 5714)
 
@@ -56,164 +58,119 @@ class OpenHikesReliefContourTileProviderTest {
     }
 
     @Test
-    fun temporaryFailureRetriesWithBoundedBackoffAndStopsOnSuccess() = runTest {
-        val hillside = syntheticHeights(tileAddress)
+    fun aTileWithoutItsHeightsIsAskedForAgainSecondsLaterAndThenEveryMinuteUntilTheyAreRead() = runTest {
         var attempts = 0
-        val source = FakeReliefSquaresSource {
-            attempts += 1
-            if (attempts <= 2) {
-                ReliefHeightsAnswer.Unavailable(partial = null)
-            } else {
-                ReliefHeightsAnswer.Heights(hillside)
+        val provider = createProvider(
+            FakeReliefSquaresSource {
+                attempts += 1
+                if (attempts <= 3) UNREADABLE else ReliefHeightsAnswer.Heights(syntheticHeights(tileAddress))
             }
+        )
+        val invalidations = collect(provider)
+
+        val waits = listOf(
+            OpenHikesReliefContourTileProvider.FIRST_RETRY_MILLIS,
+            MissingSquareTileRetries.RETRY_AFTER_MILLIS,
+            MissingSquareTileRetries.RETRY_AFTER_MILLIS
+        )
+        waits.forEachIndexed { failures, wait ->
+            assertThat(provider.loadTile(tileCoordinate).features).isEmpty()
+            advanceTimeBy(wait - 1)
+            assertThat(invalidations).hasSize(failures)
+            advanceTimeBy(2)
+            assertThat(invalidations).hasSize(failures + 1)
         }
-        val provider = createProvider(source = source)
-        val invalidations = mutableListOf<TileCoordinate>()
-        val collector = backgroundScope.launch {
-            provider.collectInvalidations(
-                isTileVisible = { true },
-                onInvalidate = { tile -> invalidations.add(tile) }
-            )
-        }
-        runCurrent()
-
-        assertThat(provider.loadTile(tileCoordinate).features).isEmpty()
-        runCurrent()
-        assertThat(invalidations).isEmpty()
-
-        // First retry fires at +2 s; tile fails a second time -> next retry scheduled at +4 s.
-        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
-        runCurrent()
-        assertThat(invalidations).containsExactly(tileCoordinate)
-        assertThat(provider.loadTile(tileCoordinate).features).isEmpty()
-        runCurrent()
-
-        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
-        runCurrent()
-        assertThat(invalidations).hasSize(1)
-
-        // Second retry fires at +4 s; server has recovered -> loadTile succeeds and stops retries.
-        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
-        runCurrent()
-        assertThat(invalidations).hasSize(2)
         assertThat(provider.loadTile(tileCoordinate).features).isNotEmpty()
-        runCurrent()
+        advanceTimeBy(2 * MissingSquareTileRetries.RETRY_AFTER_MILLIS)
 
-        advanceTimeBy(60_000L)
-        runCurrent()
-        assertThat(invalidations).hasSize(2)
-        collector.cancel()
+        assertThat(invalidations).hasSize(3)
     }
 
     @Test
-    fun severalTilesFailingTogetherAreAllRetriedWhenTheirBackoffEnds() = runTest {
-        val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
-        val provider = createProvider(source = source)
-        val invalidations = mutableListOf<TileCoordinate>()
-        val collector = backgroundScope.launch {
-            provider.collectInvalidations(
-                isTileVisible = { true },
-                onInvalidate = { tile -> invalidations.add(tile) }
-            )
-        }
-        runCurrent()
-        val tiles = (0 until 3).map { offset -> TileCoordinate(zoomLevel = 14, x = 8780L + offset, y = 5714L) }
+    fun severalTilesFailingTogetherAreAllAskedForAgain() = runTest {
+        val provider = createProvider(FakeReliefSquaresSource { UNREADABLE })
+        val invalidations = collect(provider)
 
-        tiles.forEach { tile -> provider.loadTile(tile) }
-        runCurrent()
-        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
-        runCurrent()
+        repeat(3) { offset -> provider.loadTile(TileCoordinate(zoomLevel = 14, x = 8780L + offset, y = 5714L)) }
+        advanceTimeBy(OpenHikesReliefContourTileProvider.FIRST_RETRY_MILLIS + 1)
 
-        assertThat(invalidations).containsExactlyElementsIn(tiles)
-        collector.cancel()
+        assertThat(invalidations).containsExactlyElementsIn(List(3) { tileAddress.copy(x = tileAddress.x + it) })
     }
 
     @Test
-    fun persistentFailureCapsBackoffRetriesAtMaxAttempts() = runTest {
-        val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
-        val provider = createProvider(source = source)
-        val invalidations = mutableListOf<TileCoordinate>()
-        val collector = backgroundScope.launch {
-            provider.collectInvalidations(
-                isTileVisible = { true },
-                onInvalidate = { tile ->
-                    invalidations.add(tile)
-                    backgroundScope.launch { provider.loadTile(tile) }
-                }
-            )
-        }
-        runCurrent()
+    fun aTileTurnedAwayByAPausedServerIsAskedForAgainOnceThePauseIsOver() = runTest {
+        val provider = createProvider(
+            FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null, pausedForMillis = PAUSE_MILLIS) }
+        )
+        val invalidations = collect(provider)
 
         provider.loadTile(tileCoordinate)
-        runCurrent()
+        advanceTimeBy(PAUSE_MILLIS)
+        assertThat(invalidations).isEmpty()
+        advanceTimeBy(TileBackoff.PAUSE_MARGIN_MS + 1)
 
-        // 2s + 4s + 8s + 16s = 30s -> exactly 4 retries, then stops.
-        advanceTimeBy(120_000L)
-        runCurrent()
-        assertThat(invalidations).hasSize(ContourTileRetryTracker.MAX_RETRY_ATTEMPTS)
-        collector.cancel()
+        assertThat(invalidations).containsExactly(tileAddress)
     }
 
     @Test
-    fun missingSquareArrivalImmediatelyInvalidatesIncompleteTileEvenAfterBackoffCap() = runTest {
-        val neededSquare = ReliefHeights.squaresUnder(tileAddress).first()
+    fun missingSquareArrivalImmediatelyInvalidatesIncompleteTile() = runTest {
         val source =
             FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = syntheticHeights(tileAddress)) }
-        val provider = createProvider(source = source)
-        val invalidations = mutableListOf<TileCoordinate>()
-        val collector = backgroundScope.launch {
-            provider.collectInvalidations(
-                isTileVisible = { true },
-                onInvalidate = { tile -> invalidations.add(tile) }
-            )
-        }
-        runCurrent()
+        val provider = createProvider(source)
+        val invalidations = collect(provider)
 
-        // Partial tile loads immediately and registers for retry + square arrival.
         assertThat(provider.loadTile(tileCoordinate).features).isNotEmpty()
         runCurrent()
         assertThat(invalidations).isEmpty()
 
-        // Missing square arrives from another tile/shading fetch before the 2 s timer.
-        source.emitAvailableSquares(setOf(neededSquare))
+        source.emitAvailableSquares(setOf(ReliefHeights.squaresUnder(tileAddress).first()))
         runCurrent()
-        assertThat(invalidations).containsExactly(tileCoordinate)
-        collector.cancel()
+        assertThat(invalidations).containsExactly(tileAddress)
     }
 
     @Test
-    fun offscreenOrOfflineIncompleteTilesAreNotInvalidated() = runTest {
-        val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
-        val policy = FakeTileNetworkPolicy(allowInteractive = true)
-        val missingTiles = MissingReliefTiles()
-        val provider = createProvider(source = source, policy = policy, missingTiles = missingTiles)
-        var visible = false
-        val invalidations = mutableListOf<TileCoordinate>()
-        val collector = backgroundScope.launch {
-            provider.collectInvalidations(
-                isTileVisible = { visible },
-                onInvalidate = { tile -> invalidations.add(tile) }
-            )
-        }
-        runCurrent()
+    fun aTileWhoseSquareArrivedAndWhoseTimeCameWhileTheMapWasCoveredIsAskedForOnReturn() = runTest {
+        val source = FakeReliefSquaresSource { UNREADABLE }
+        val provider = createProvider(source)
+        val invalidations = collect(provider, isMapSeen = false)
+        val other = TileCoordinate(zoomLevel = 14, x = 2000, y = 5714)
 
-        // Offscreen tile drops without invalidating when timer fires.
         provider.loadTile(tileCoordinate)
-        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
-        runCurrent()
+        source.emitAvailableSquares(setOf(ReliefHeights.squaresUnder(tileAddress).first()))
+        provider.loadTile(other)
+        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS + 1)
         assertThat(invalidations).isEmpty()
 
-        // Tile loaded while offline never schedules a retry timer: it is noted for when the map is
-        // made anew with a connection.
-        visible = true
+        backgroundScope.launch { liveMap.keepInSight() }
+        runCurrent()
+        assertThat(invalidations).containsExactly(tileAddress, other.toTileAddress())
+    }
+
+    @Test
+    fun aTileLoadedOfflineIsNotedForTheNewSourceAndNotInvalidated() = runTest {
+        val policy = FakeTileNetworkPolicy(allowInteractive = true)
+        val missingTiles = MissingReliefTiles()
+        val provider = createProvider(FakeReliefSquaresSource { UNREADABLE }, policy, missingTiles)
+        val invalidations = collect(provider)
+
         policy.allowed.value = false
         missingTiles.takeNoted()
         provider.loadTile(tileCoordinate)
         assertThat(missingTiles.takeNoted()).isTrue()
-        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
-        runCurrent()
+        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS + 1)
+
         assertThat(invalidations).isEmpty()
-        collector.cancel()
+    }
+
+    private fun TestScope.collect(
+        provider: OpenHikesReliefContourTileProvider,
+        isMapSeen: Boolean = true
+    ): List<TileAddress> {
+        val invalidations = ArrayList<TileAddress>()
+        if (isMapSeen) backgroundScope.launch { liveMap.keepInSight() }
+        backgroundScope.launch { provider.collectInvalidations(liveMap, invalidations::add) }
+        runCurrent()
+        return invalidations
     }
 
     private fun TestScope.createProvider(
@@ -225,8 +182,7 @@ class OpenHikesReliefContourTileProviderTest {
         tileNetworkPolicy = policy,
         missingTiles = missingTiles,
         unit = ReliefContours.Unit.METERS,
-        defaultDispatcher = StandardTestDispatcher(testScheduler),
-        nowMs = { testScheduler.currentTime }
+        defaultDispatcher = StandardTestDispatcher(testScheduler)
     )
 
     private fun syntheticHeights(tile: TileAddress): ReliefHeights {
@@ -266,5 +222,10 @@ class OpenHikesReliefContourTileProviderTest {
         override val allowsInteractiveRequests: StateFlow<Boolean> = allowed
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value, simulatesOffline = !allowed.value)
+    }
+
+    private companion object {
+        val UNREADABLE = ReliefHeightsAnswer.Unavailable(partial = null)
+        const val PAUSE_MILLIS = 600_000L
     }
 }

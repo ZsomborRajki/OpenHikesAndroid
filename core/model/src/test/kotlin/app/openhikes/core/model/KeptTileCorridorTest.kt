@@ -64,6 +64,30 @@ class KeptTileCorridorTest {
     }
 
     @Test
+    fun aLineAcrossThe180thMeridianKeepsTheTilesOnBothItsSidesAndNoneAroundTheWorld() {
+        val eastward = listOf(179.97, 179.995, -179.995, -179.97).map { point(FIJI_LATITUDE, it) }
+
+        listOf(eastward, eastward.reversed()).forEach { line ->
+            val corridor = KeptTileCorridor.around(line)
+
+            listOf(179.98, 179.999, -179.999, -179.98).forEach { longitude ->
+                assertThat(corridor.contains(tileAt(FIJI_LATITUDE, longitude))).isTrue()
+            }
+            listOf(-170.0, 0.0, 170.0).forEach { longitude ->
+                assertThat(corridor.contains(tileAt(FIJI_LATITUDE, longitude))).isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun aLineThatEndsShortOfThe180thMeridianKeepsTheTilesNearItOnTheOtherSide() {
+        val corridor = KeptTileCorridor.around(listOf(point(FIJI_LATITUDE, 179.98), point(FIJI_LATITUDE, 179.999)))
+
+        assertThat(corridor.contains(tileAt(FIJI_LATITUDE, -179.997))).isTrue()
+        assertThat(corridor.contains(tileAt(FIJI_LATITUDE, -179.9))).isFalse()
+    }
+
+    @Test
     fun anEmptyRouteKeepsNothing() {
         val corridor = KeptTileCorridor.around(emptyList())
 
@@ -98,6 +122,7 @@ class KeptTileCorridorTest {
     private companion object {
         const val START_LATITUDE = 47.0
         const val START_LONGITUDE = 11.0
+        const val FIJI_LATITUDE = -16.8
         const val ZOOM = 16
         const val METERS_PER_DEGREE = 111_320.0
     }

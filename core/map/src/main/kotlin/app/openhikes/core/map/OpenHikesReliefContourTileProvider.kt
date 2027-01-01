@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import android.os.SystemClock
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.ReliefHeightsAnswer
 import app.openhikes.core.data.ReliefSquaresSource
@@ -15,12 +14,7 @@ import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -68,10 +62,9 @@ internal class OpenHikesReliefContourTileProvider(
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val missingTiles: MissingReliefTiles,
     private val unit: ReliefContours.Unit,
-    private val defaultDispatcher: CoroutineDispatcher,
-    nowMs: () -> Long = SystemClock::elapsedRealtime
+    private val defaultDispatcher: CoroutineDispatcher
 ) : GeometryTileProvider {
-    private val retryTracker = ContourTileRetryTracker(nowMs = nowMs)
+    private val retries = MissingSquareTileRetries<ElevationSquare>(firstRetryMillis = FIRST_RETRY_MILLIS)
 
     override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<LineString, JsonObject> {
         val address = tile.toTileAddress()
@@ -81,9 +74,9 @@ internal class OpenHikesReliefContourTileProvider(
             null
         }
         val heights = if (interval != null) {
-            resolveHeights(tile = tile, address = address)
+            resolveHeights(address)
         } else {
-            retryTracker.markComplete(tile)
+            retries.markComplete(address)
             null
         }
         return if (interval == null || heights == null) {
@@ -96,45 +89,43 @@ internal class OpenHikesReliefContourTileProvider(
     }
 
     /**
-     * Observes newly fetched elevation squares and bounded backoff retry deadlines, invoking
-     * [onInvalidate] for visible contour tiles that previously loaded empty or partial due to a
-     * transient elevation failure while connected.
+     * Has every tile drawn without some of its heights drawn again ([onInvalidate]), as
+     * [MissingSquareTileRetries] says. Runs until cancelled.
      */
-    suspend fun collectInvalidations(
-        isTileVisible: (TileCoordinate) -> Boolean,
-        onInvalidate: (TileCoordinate) -> Unit
-    ) {
-        retryTracker.collectInvalidations(
-            availableSquares = reliefSquaresSource.availableSquares,
-            isNetworkAllowed = { tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed },
-            isTileVisible = isTileVisible,
+    suspend fun collectInvalidations(liveMap: LiveMapTileRetries, onInvalidate: (TileAddress) -> Unit) {
+        retries.collect(
+            liveMap = liveMap,
+            arrivals = reliefSquaresSource.availableSquares,
+            networkAllowed = tileNetworkPolicy.allowsInteractiveRequests,
             onInvalidate = onInvalidate
         )
     }
 
-    private suspend fun resolveHeights(tile: TileCoordinate, address: TileAddress): ReliefHeights? {
+    private suspend fun resolveHeights(address: TileAddress): ReliefHeights? {
         val missing = missingTiles.live
         val asked = missing.asked()
         val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(address, allowNetwork = allowNetwork)) {
             is ReliefHeightsAnswer.Heights -> {
-                retryTracker.markComplete(tile)
+                retries.markComplete(address)
                 answer.heights
             }
             is ReliefHeightsAnswer.Unavailable -> {
                 missing.note(asked)
                 if (allowNetwork) {
-                    retryTracker.markIncomplete(
-                        tile = tile,
-                        requiredSquares = ReliefHeights.squaresUnder(address).toSet()
+                    retries.markIncomplete(
+                        tile = address,
+                        squares = ReliefHeights.squaresUnder(address).toSet(),
+                        pausedForMillis = answer.pausedForMillis
                     )
                 } else {
-                    retryTracker.markComplete(tile)
+                    // Noted above: the source is made anew when the connection comes back.
+                    retries.markComplete(address)
                 }
                 answer.partial
             }
             ReliefHeightsAnswer.Unshaded -> {
-                retryTracker.markComplete(tile)
+                retries.markComplete(address)
                 null
             }
         }
@@ -144,6 +135,9 @@ internal class OpenHikesReliefContourTileProvider(
         const val CONTOUR_KIND_PROPERTY = "contour_kind"
         const val KIND_PLAIN = "plain"
         const val KIND_INDEX = "index"
+
+        /** A height square whose connection dropped may be asked for again at once, unlike a route square. */
+        const val FIRST_RETRY_MILLIS = 2_000L
 
         private val EMPTY_CONTOURS = FeatureCollection<LineString, JsonObject>(emptyList())
         private val PLAIN_PROPS = buildJsonObject { put(CONTOUR_KIND_PROPERTY, JsonPrimitive(KIND_PLAIN)) }
@@ -194,153 +188,5 @@ internal class OpenHikesReliefContourTileProvider(
                 latitude = Mercator.latitude(unitY.coerceIn(0.0, 1.0))
             )
         }
-    }
-}
-
-/**
- * Tracks incomplete contour tiles (empty or partial after transient remote DEM failures) so they
- * can be invalidated immediately when a missing square arrives or retried with bounded exponential
- * backoff while still visible in the viewport.
- */
-internal class ContourTileRetryTracker(private val nowMs: () -> Long) {
-    private val lock = Any()
-    private val pending = object : LinkedHashMap<TileCoordinate, PendingTile>(
-        MAX_TRACKED_TILES + 1,
-        MAP_LOAD_FACTOR,
-        true
-    ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileCoordinate, PendingTile>?): Boolean =
-            size > MAX_TRACKED_TILES
-    }
-    private val scheduleSignal = Channel<Unit>(Channel.CONFLATED)
-
-    fun markComplete(tile: TileCoordinate) {
-        synchronized(lock) {
-            pending.remove(tile)
-        }
-    }
-
-    fun markIncomplete(tile: TileCoordinate, requiredSquares: Set<ElevationSquare>) {
-        synchronized(lock) {
-            val nextAttempts = (pending[tile]?.attempts ?: 0) + 1
-            val nextRetryAtMs = if (nextAttempts <= MAX_RETRY_ATTEMPTS) {
-                nowMs() + (INITIAL_BACKOFF_MS shl (nextAttempts - 1))
-            } else {
-                null
-            }
-            pending[tile] = PendingTile(
-                requiredSquares = requiredSquares,
-                attempts = nextAttempts,
-                nextRetryAtMs = nextRetryAtMs
-            )
-        }
-        scheduleSignal.trySend(Unit)
-    }
-
-    suspend fun collectInvalidations(
-        availableSquares: Flow<Set<ElevationSquare>>,
-        isNetworkAllowed: () -> Boolean,
-        isTileVisible: (TileCoordinate) -> Boolean,
-        onInvalidate: (TileCoordinate) -> Unit
-    ) {
-        coroutineScope {
-            launch {
-                availableSquares.collect { arrived ->
-                    if (arrived.isEmpty()) return@collect
-                    val matching = removeMatchingTiles(arrived)
-                    for (tile in matching) {
-                        if (isTileVisible(tile)) {
-                            onInvalidate(tile)
-                        }
-                    }
-                }
-            }
-            launch {
-                runBoundedRetryLoop(isNetworkAllowed, isTileVisible, onInvalidate)
-            }
-        }
-    }
-
-    private suspend fun runBoundedRetryLoop(
-        isNetworkAllowed: () -> Boolean,
-        isTileVisible: (TileCoordinate) -> Boolean,
-        onInvalidate: (TileCoordinate) -> Unit
-    ) {
-        while (true) {
-            scheduleSignal.tryReceive()
-            val earliest = earliestRetryDeadlineMs()
-            val waitMs = if (earliest != null) earliest - nowMs() else null
-            when {
-                earliest == null -> scheduleSignal.receive()
-                waitMs != null && waitMs > 0L -> withTimeoutOrNull(waitMs) { scheduleSignal.receive() }
-                else -> dispatchDueRetries(isNetworkAllowed, isTileVisible, onInvalidate)
-            }
-        }
-    }
-
-    private fun dispatchDueRetries(
-        isNetworkAllowed: () -> Boolean,
-        isTileVisible: (TileCoordinate) -> Boolean,
-        onInvalidate: (TileCoordinate) -> Unit
-    ) {
-        val dueTiles = popDueRetries(nowMs())
-        for (tile in dueTiles) {
-            if (isNetworkAllowed() && isTileVisible(tile)) {
-                onInvalidate(tile)
-            } else {
-                markComplete(tile)
-            }
-        }
-    }
-
-    private fun earliestRetryDeadlineMs(): Long? = synchronized(lock) {
-        var earliest: Long? = null
-        for (entry in pending.values) {
-            val retryAt = entry.nextRetryAtMs ?: continue
-            if (earliest == null || retryAt < earliest) {
-                earliest = retryAt
-            }
-        }
-        earliest
-    }
-
-    private fun popDueRetries(currentMs: Long): List<TileCoordinate> = synchronized(lock) {
-        val due = ArrayList<TileCoordinate>()
-        // Through the entry, not `pending[tile] = ...`: in an access-ordered map a put moves the
-        // entry to the end, and the next step of this loop would throw.
-        for (entry in pending.entries) {
-            val retryAt = entry.value.nextRetryAtMs
-            if (retryAt != null && retryAt <= currentMs) {
-                due.add(entry.key)
-                entry.setValue(entry.value.copy(nextRetryAtMs = null))
-            }
-        }
-        due
-    }
-
-    private fun removeMatchingTiles(arrived: Set<ElevationSquare>): List<TileCoordinate> = synchronized(lock) {
-        val matching = ArrayList<TileCoordinate>()
-        val iterator = pending.entries.iterator()
-        while (iterator.hasNext()) {
-            val (tile, state) = iterator.next()
-            if (state.requiredSquares.any { it in arrived }) {
-                matching.add(tile)
-                iterator.remove()
-            }
-        }
-        matching
-    }
-
-    private data class PendingTile(
-        val requiredSquares: Set<ElevationSquare>,
-        val attempts: Int,
-        val nextRetryAtMs: Long?
-    )
-
-    companion object {
-        const val MAX_RETRY_ATTEMPTS = 4
-        const val INITIAL_BACKOFF_MS = 2_000L
-        private const val MAX_TRACKED_TILES = 32
-        private const val MAP_LOAD_FACTOR = 0.75f
     }
 }
