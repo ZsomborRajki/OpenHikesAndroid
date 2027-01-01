@@ -131,7 +131,7 @@ sealed interface WatchRecordingState {
      * A journal is on disk but cannot be read: Start waits until it is read or discarded.
      * [mayBeSettled] when the disk failed while the journal, or the walks kept for the phone, were
      * read: then the journal may hold no walk, or one already kept, so no notification says that a
-     * hike waits.
+     * hike waits, unless the recording service held one ([WatchRecorder.carryOnAfterRestart]).
      */
     data class Unreadable(val discardFailed: Boolean = false, val mayBeSettled: Boolean = false) :
         WatchRecordingState

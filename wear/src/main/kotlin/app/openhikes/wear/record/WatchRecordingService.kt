@@ -57,7 +57,8 @@ import kotlinx.coroutines.withContext
  *
  * As on the phone, a hike must not end unnoticed because memory ran out, the app crashed, or location
  * was taken away. While it holds a walk in the foreground the service is [Service.START_STICKY]:
- * Android starts it again within seconds, later under memory pressure, with no intent, and it has the
+ * Android starts it again within seconds, later under memory pressure or when the process ends over and
+ * over (over a minute by the fourth time), with no intent, and it has the
  * walk carried on or told of ([WatchRecorder.carryOnAfterRestart]). Nothing makes such a restart enter
  * the foreground in time, so it does so only for a walk that goes on.
  *

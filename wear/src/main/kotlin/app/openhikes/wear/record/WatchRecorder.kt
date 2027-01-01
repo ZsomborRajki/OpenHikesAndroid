@@ -389,10 +389,13 @@ class WatchRecorder @Inject constructor(
      * without the hiker, or stays paused, when it can (`carriesOnByItself`). [enterForeground] puts
      * the service in the foreground, and answers `false` when Android refuses that; it is asked only
      * for a walk that is to go on. A walk that the hiker carried on, saved or discarded first is left
-     * alone, and one that cannot go on waits for them.
+     * alone, and one that cannot go on waits for them. So does one whose journal the disk will not
+     * read, asked twice: the service held a walk, so here its silence is not that of a settled one.
      */
     fun carryOnAfterRestart(enterForeground: suspend () -> Boolean): Job = act {
         if (mutableState.value == WatchRecordingState.Loading) readJournal()
+        if (mutableState.value.isUnread) readJournal()
+        if (mutableState.value.isUnread) mutableState.value = WatchRecordingState.Unreadable()
         val walk = interrupted ?: tooShortToOffer ?: return@act
         val found = mutableState.value as? WatchRecordingState.Interrupted
         val isBack = walk.carriesOnByItself(clock) &&
@@ -965,6 +968,10 @@ class WatchRecorder @Inject constructor(
         const val PAUSE_RETRY_MILLIS = 15_000L
     }
 }
+
+/** Whether the disk failed as the walk was read, so that nothing is known of it yet. */
+private val WatchRecordingState.isUnread: Boolean
+    get() = this is WatchRecordingState.Unreadable && mayBeSettled
 
 /**
  * Whether a walk whose process ended comes back without the hiker: one they paused stays so, however

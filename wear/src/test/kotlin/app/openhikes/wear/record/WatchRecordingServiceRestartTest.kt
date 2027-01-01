@@ -131,7 +131,8 @@ class WatchRecordingServiceRestartTest {
 
     /** The journal of a hike with a fix ten meters on every five seconds, cut off ten seconds ago. */
     private fun leaveAHikeUnderWay(fixes: Int = 3, isPaused: Boolean = false) {
-        val began = WatchJournalEntry.Began("walk-1", START_MILLIS, null)
+        clock.set(Instant.ofEpochMilli(START_MILLIS))
+        val began = WatchJournalEntry.Began("walk-1", START_MILLIS, null, HikeClock(clock).mark())
         val session = WatchRecordingSession.begin(began)
         val entries = mutableListOf<WatchJournalEntry>(began)
         repeat(fixes) { index ->
@@ -141,7 +142,7 @@ class WatchRecordingServiceRestartTest {
         }
         if (isPaused) entries += checkNotNull(session.pauseEntry(session.lastRecordedAtEpochMillis))
         journal.bytes = entries.map(WatchJournalCodec::encodeLine).reduce(ByteArray::plus)
-        clock.set(Instant.ofEpochMilli(session.lastRecordedAtEpochMillis + 10_000L))
+        clock.advanceBy(Duration.ofMillis(session.lastRecordedAtEpochMillis + 10_000L - START_MILLIS))
     }
 
     private fun foregroundId(process: Process): Int? = shadowOf(process.service).lastForegroundNotification
@@ -240,6 +241,73 @@ class WatchRecordingServiceRestartTest {
         assertThat(told.current).isEqualTo(process.state)
         assertThat(foregroundId(process)).isNull()
         assertThat(shadowOf(process.service).isStoppedBySelf).isTrue()
+    }
+
+    @Test
+    fun theWatchsOwnClockChangedMeanwhileDoesNotDecideWhetherAHikeIsRecent() = runTest {
+        for (changedBy in listOf(Duration.ofHours(2), Duration.ofHours(-2))) {
+            leaveAHikeUnderWay()
+            clock.set(clock.now().plus(changedBy))
+            // Ten seconds have passed so far, and a second short of five minutes after this.
+            clock.advanceBy(Duration.ofSeconds(289))
+            val recent = Process(this)
+            recent.restart()
+            val active = recent.state as WatchRecordingState.Active
+            assertWithMessage("$changedBy").that(active.clock.activeMillisAtAnchor).isEqualTo(15_000L)
+
+            leaveAHikeUnderWay()
+            clock.set(clock.now().plus(changedBy))
+            clock.advanceBy(Duration.ofSeconds(290))
+            val old = Process(this)
+            old.restart()
+            assertWithMessage("$changedBy").that(old.state).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+            told.hide()
+        }
+    }
+
+    @Test
+    fun aProcessEndedAgainAsTheHikeGoesOnLeavesItOneHikeWithNoGroundAdded() = runTest {
+        leaveAHikeUnderWay()
+        val first = Process(this)
+        first.restart()
+        val before = (first.state as WatchRecordingState.Active).distanceMeters
+
+        clock.advanceBy(Duration.ofSeconds(30))
+        val second = Process(this)
+        second.restart()
+
+        val active = second.state as WatchRecordingState.Active
+        assertThat(active.walkId).isEqualTo("walk-1")
+        assertThat(active.distanceMeters).isEqualTo(before)
+        assertThat(active.clock.activeMillisAtAnchor).isEqualTo(15_000L)
+        assertThat(outbox.walk("walk-1")).isNull()
+    }
+
+    @Test
+    fun aHikeTheDiskWillNotReadIsToldOfForTheServiceHeldOne() = runTest {
+        leaveAHikeUnderWay()
+        journal.failReads = true
+        val process = Process(this)
+
+        process.restart()
+
+        assertThat(process.state).isEqualTo(WatchRecordingState.Unreadable())
+        assertThat(told.current).isEqualTo(process.state)
+        assertThat(journal.bytes).isNotNull()
+        assertThat(shadowOf(process.service).isStoppedBySelf).isTrue()
+    }
+
+    @Test
+    fun aHikeTheDiskReadsOnlyTheSecondTimeGoesOn() = runTest {
+        leaveAHikeUnderWay()
+        journal.failReads = true
+        val process = Process(this)
+        journal.failReads = false
+
+        process.restart()
+
+        assertThat((process.state as WatchRecordingState.Active).walkId).isEqualTo("walk-1")
+        assertThat(told.shown).isEmpty()
     }
 
     @Test
