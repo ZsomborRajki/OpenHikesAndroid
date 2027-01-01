@@ -180,7 +180,7 @@ internal class OfflineCountryReconciler @Inject constructor(
     fun findGainedMandatoryDownloads(
         state: OfflineCountriesState
     ): List<Pair<OfflineCountry, List<OfflineCountryFile>>> {
-        if (state.holdings != OfflineHoldingsState.READY || state.recovering.isNotEmpty()) return emptyList()
+        if (state.holdings != OfflineHoldingsState.READY) return emptyList()
         return state.installed.values.mapNotNull { record ->
             val id = record.country.id
             val listed = if (state.isSettled(id) && !state.needsRepair(id)) state.offeredBuild(record) else null

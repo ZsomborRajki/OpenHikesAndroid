@@ -145,6 +145,8 @@ class OfflineCountryDownloadExecutorTest {
         assertThat(transferCancelled).isTrue()
         assertThat(store.partialFileFor(country.files.single()).readBytes()).isEqualTo(firstChunk)
         assertThat(callbacks.failures).isEmpty()
+        assertThat(callbacks.download.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
+        assertThat(callbacks.download.writtenBytes).isEqualTo(firstChunk.size.toLong())
     }
 
     @Test
@@ -340,6 +342,11 @@ class OfflineCountryDownloadExecutorTest {
             )
             return OfflineCountryDownloadExecutor.PendingTransitionResult.Committed(download)
         }
+
+        override suspend fun finishStaged(
+            countryId: String,
+            download: OfflineCountryDownload
+        ): OfflineDownloadExecutionResult = OfflineDownloadExecutionResult.COMPLETED
 
         override suspend fun failVerification(
             countryId: String,
