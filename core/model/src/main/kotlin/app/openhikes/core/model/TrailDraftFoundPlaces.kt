@@ -26,17 +26,13 @@ object TrailDraftFoundPlaces {
         return added
     }
 
-    /** Whether [place] is of a kind in [symbols]; one of no known kind is always shown. */
-    fun isShownAmong(place: TrailPoint, symbols: Set<TrailPlaceSymbol>): Boolean =
-        place.symbolKind?.let { it in symbols } ?: true
-
     /**
      * The places in [places] the line passes, which a save keeps: within
      * [TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS] of the line [anchors] were measured on
      * ([TrailPlaceOrder.anchors], too much work for the main thread along a long one), each once. A
      * leg still routing, or one that found no path, is measured as the straight line it is drawn and
      * saved as, and the way back of a loop counts like any other leg. What counts as the same place is
-     * [TrailPlaceHolding.holds], the rule a search offers by, so nothing offered is dropped here.
+     * [TrailPlaceHolding.holds], the rule a search offers by; of two that are, the first found stays.
      */
     fun onTheLine(places: List<TrailPoint>, anchors: Map<String, TrailPlaceAnchor>): List<TrailPoint> {
         val kept = ArrayList<TrailPoint>()
@@ -48,17 +44,23 @@ object TrailDraftFoundPlaces {
 }
 
 /**
- * The found places [among] these that the map draws a pin for: of a kind switched on in
- * [shownSymbols], and not where a stop already stands (within
+ * The found places [among] these that the map draws a pin for: each as a kind switched on in
+ * [shownSymbols] ([drawnAmong]), and not where a stop already stands (within
  * [TrailPlaceHolding.ALREADY_MARKED_METERS]), whose pin would otherwise sit under the stop's.
  * Removing that stop brings the place's pin back.
  */
 fun TrailDraftEngine.placesShown(
     shownSymbols: Set<TrailPlaceSymbol>,
     among: List<TrailPoint> = places
-): List<TrailPoint> = among.filter { place ->
-    TrailDraftFoundPlaces.isShownAmong(place, shownSymbols) &&
-        waypoints.none { stop ->
-            RouteGeometry.distanceMeters(stop.coordinate, place.coordinate) <= TrailPlaceHolding.ALREADY_MARKED_METERS
-        }
+): List<TrailPoint> = among.mapNotNull { it.drawnAmong(shownSymbols) }.filter { place ->
+    waypoints.none { stop ->
+        RouteGeometry.distanceMeters(stop.coordinate, place.coordinate) <= TrailPlaceHolding.ALREADY_MARKED_METERS
+    }
 }
+
+/**
+ * The found place [placeId] as its pin is drawn, or as it was found once every kind it is has been
+ * switched off; `null` for one the drawing does not hold.
+ */
+fun TrailDraftEngine.foundPlaceShown(placeId: String, shownSymbols: Set<TrailPlaceSymbol>): TrailPoint? =
+    foundPlace(placeId)?.let { it.drawnAmong(shownSymbols) ?: it }

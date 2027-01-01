@@ -65,6 +65,8 @@ import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.model.drawnAmong
+import app.openhikes.core.model.foundPlaceShown
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
@@ -805,7 +807,7 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private val placesOfShownKinds: List<TrailPoint>
-        get() = engine.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownPlaceSymbols) }
+        get() = engine.places.mapNotNull { it.drawnAmong(shownPlaceSymbols) }
 
     private val shownPhotos: List<CommonsTrailPhoto>
         get() = if (photosShown) photoFinder.photos else emptyList()
@@ -1445,7 +1447,7 @@ class TrailMakerViewModel @Inject constructor(
      * it. The place stays found: its pin hides under the stop, and comes back if the stop is removed.
      */
     private fun addStopFromFoundPlace(placeId: String) {
-        val place = engine.foundPlace(placeId) ?: return
+        val place = engine.foundPlaceShown(placeId, shownPlaceSymbols) ?: return
         selection = null
         val name = place.name.ifBlank { stopWords.placeKind(place.symbolKind) }
         engine.addStop(
@@ -1887,6 +1889,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerUiProjectionInput(
                 drawing = drawingEnabled,
                 engine = engine,
+                drawnPlaceSymbols = shownPlaceSymbols,
                 distanceUnit = distanceUnit,
                 routeColoring = routeColoring,
                 hasColoringSaveError = hasColoringSaveError,

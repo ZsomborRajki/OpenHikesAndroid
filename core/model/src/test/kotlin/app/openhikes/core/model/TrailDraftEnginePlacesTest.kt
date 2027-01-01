@@ -81,8 +81,7 @@ class TrailDraftEnginePlacesTest {
     @Test
     fun aSecondPlaceOnTheSameSpotIsKeptOnlyWithoutTheFirst() {
         val engine = triangle()
-        val hutAgain = place("hut-shelter", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.SHELTER, name = "")
-            .copy(osm = null)
+        val hutAgain = place("hut-shelter", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.SHELTER, name = hut.name)
         engine.addPlaces(listOf(hut, hutAgain))
 
         assertThat(engine.placesOnTheLine()).containsExactly(hut)
@@ -140,6 +139,21 @@ class TrailDraftEnginePlacesTest {
         engine.removeById(stop.id)
 
         assertThat(engine.placesShown(shownKinds)).containsExactly(hut, spring).inOrder()
+    }
+
+    @Test
+    fun aPeakThatIsAViewpointTooIsDrawnAsTheKindSwitchedOn() {
+        val engine = triangle()
+        val kinds = listOf(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.VIEWPOINT)
+        engine.addPlaces(listOf(summit.copy(kinds = kinds)))
+
+        for (kind in kinds) {
+            assertThat(engine.placesShown(setOf(kind)).single().symbolKind).isEqualTo(kind)
+            assertThat(engine.foundPlaceShown("summit", setOf(kind))?.symbolKind).isEqualTo(kind)
+        }
+        assertThat(engine.placesShown(setOf(TrailPlaceSymbol.WATER))).isEmpty()
+        assertThat(engine.foundPlaceShown("summit", setOf(TrailPlaceSymbol.WATER))?.symbolKind)
+            .isEqualTo(TrailPlaceSymbol.SUMMIT)
     }
 
     @Test
