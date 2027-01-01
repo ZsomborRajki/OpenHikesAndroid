@@ -62,6 +62,15 @@ class RouteGeometryTest {
     }
 
     @Test
+    fun aLongitudeNearAnotherIsMovedByWholeTurnsAndOnlyWhereItMust() {
+        assertThat(RouteGeometry.longitudeNear(-179.5, reference = 179.5)).isEqualTo(180.5)
+        assertThat(RouteGeometry.longitudeNear(179.5, reference = -179.5)).isEqualTo(-180.5)
+        assertThat(RouteGeometry.longitudeNear(-179.5, reference = 540.0)).isEqualTo(540.5)
+        assertThat(RouteGeometry.longitudeNear(12.8257, reference = -100.1)).isEqualTo(12.8257)
+        assertThat(RouteGeometry.longitudeNear(-180.0, reference = 0.0)).isEqualTo(-180.0)
+    }
+
+    @Test
     fun aLongitudeOnTheMapComesBackDigitForDigit() {
         listOf(0.0, 12.8257, -0.1, 1e-9, 179.99999999999997, -180.0, 180.0).forEach { longitude ->
             assertWithMessage("$longitude").that(RouteGeometry.normalizedLongitude(longitude)).isEqualTo(longitude)

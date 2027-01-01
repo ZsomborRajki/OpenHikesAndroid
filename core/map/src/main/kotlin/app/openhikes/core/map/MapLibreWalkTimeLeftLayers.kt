@@ -198,5 +198,3 @@ internal fun WalkTimeLeftShieldLayer(walkTimeLeftState: StateFlow<MapWalkTimeLef
         iconAllowOverlap = const(true)
     )
 }
-
-private fun GeoCoordinate.toPosition(): Position = Position(longitude = longitude, latitude = latitude)

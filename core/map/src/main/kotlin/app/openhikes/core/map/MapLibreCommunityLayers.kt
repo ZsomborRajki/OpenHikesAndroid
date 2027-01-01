@@ -143,9 +143,7 @@ private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, outli
     routes.forEach { route ->
         if (route.coordinates.size >= 2) {
             key("$idPrefix-${route.listingId}-${route.isPreviewed}") {
-                val positions = remember(route.coordinates) {
-                    route.coordinates.map { Position(longitude = it.longitude, latitude = it.latitude) }
-                }
+                val positions = remember(route.coordinates) { toLinePositions(route.coordinates) }
                 val featureCollection = remember(positions) {
                     FeatureCollection<LineString, JsonObject?>(
                         listOf(Feature(geometry = LineString(positions), properties = null))
