@@ -7,6 +7,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -31,6 +32,7 @@ data class SegmentProjection(val fraction: Double, val offRouteMeters: Double, v
  * Geodesic and local tangent-plane geometry utilities shared across GPX import, route profiles,
  * statistics, and matching.
  */
+@Suppress("TooManyFunctions")
 object RouteGeometry {
     private const val EARTH_RADIUS_METERS = 6_371_008.8
     private const val DEGREES_IN_HALF_TURN = 180.0
@@ -118,6 +120,16 @@ object RouteGeometry {
 
     /** The short way round between two longitudes [delta] degrees apart, wrapped as [normalizedLongitude] is. */
     fun normalizedLongitudeDelta(delta: Double): Double = normalizedLongitude(delta)
+
+    /**
+     * [longitude] moved by the whole turns that bring it within half a turn of [reference], past ±180
+     * where it must: what runs across the 180° meridian is then one stretch of numbers. One already that
+     * near comes back as it is, digit for digit.
+     */
+    fun longitudeNear(longitude: Double, reference: Double): Double {
+        val turns = round((longitude - reference) / DEGREES_IN_FULL_TURN)
+        return if (turns == 0.0) longitude else longitude - turns * DEGREES_IN_FULL_TURN
+    }
 
     /**
      * [longitude] in `[-180, 180]`, however many turns outside it was. One already in there comes

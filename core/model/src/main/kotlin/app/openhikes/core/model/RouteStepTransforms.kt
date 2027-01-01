@@ -34,15 +34,18 @@ internal object RouteStepTransforms {
         }
     }
 
+    /**
+     * Takes the stretch out, leaving a pause where it was. One that reaches an end of [line] has nothing
+     * past it to pause before, so it is a cut, and takes the pause at its other edge with it.
+     */
     fun paused(line: List<RouteCoordinate>, startMeters: Double, endMeters: Double): List<RouteCoordinate> {
-        val sides = RouteStepSides.split(line, startMeters, endMeters) ?: return line
+        val distances = RouteTrim.distances(line)
+        val total = distances.last()
         return when {
-            sides.reachesStart -> {
-                sides.tail[0] = sides.tail[0].copy(boundary = null, provenance = null)
-                sides.tail
-            }
-            sides.reachesEnd -> sides.head
+            startMeters <= 0.0 -> RouteTrim.trimmed(line, endMeters, total, distances)
+            endMeters >= total -> RouteTrim.trimmed(line, 0.0, startMeters, distances)
             else -> {
+                val sides = RouteStepSides.split(line, startMeters, endMeters, distances) ?: return line
                 sides.tail[0] = sides.tail[0].copy(boundary = RouteBoundary.PAUSED, provenance = null)
                 sides.head + sides.tail
             }
@@ -66,17 +69,27 @@ internal object RouteStepTransforms {
             if (index > 0 && !point.isPauseBoundary) point.copy(provenance = RouteProvenance.INFERRED) else point
         }
 
+    /**
+     * Joins the end of [line] to its start along [path]. A path found while an end of the line stood
+     * across a pause that an earlier step now takes off is joined across a pause of its own there, or
+     * the ride would be walked ground.
+     */
     fun closed(line: List<RouteCoordinate>, path: RoutePath): List<RouteCoordinate> {
         val first = line.firstOrNull()
         val last = line.lastOrNull()
         if (first == null || last == null || isSameSpot(first, last)) return line
+        val way = path.points.toMutableList()
+        val beginsApart = way.isNotEmpty() && !isSameSpot(last, way.first())
+        val endsApart = way.isNotEmpty() && !isSameSpot(way.last(), first)
+        if (beginsApart) way[0] = way[0].copy(boundary = RouteBoundary.PAUSED, provenance = null)
         val home = RouteCoordinate(
             latitude = first.latitude,
             longitude = first.longitude,
             elevationMeters = first.elevationMeters,
-            provenance = RouteProvenance.INFERRED
+            provenance = if (endsApart) null else RouteProvenance.INFERRED,
+            boundary = if (endsApart) RouteBoundary.PAUSED else null
         )
-        return line + between(path.points, after = last, before = home) + home
+        return line + between(way, after = last, before = home) + home
     }
 
     fun rotated(line: List<RouteCoordinate>, meters: Double): List<RouteCoordinate> {
@@ -147,12 +160,7 @@ fun RouteTrimLine.replacementEndpoints(startMeters: Double, endMeters: Double): 
 }
 
 private object RouteStepSides {
-    data class Sides(
-        val head: MutableList<RouteCoordinate>,
-        val tail: MutableList<RouteCoordinate>,
-        val reachesStart: Boolean,
-        val reachesEnd: Boolean
-    )
+    data class Sides(val head: MutableList<RouteCoordinate>, val tail: MutableList<RouteCoordinate>)
 
     fun split(
         line: List<RouteCoordinate>,
@@ -171,11 +179,7 @@ private object RouteStepSides {
         val tailBegin = absorbTailPauses(tail, line, distances)
         val indicesDisjoint = headEnd == null || tailBegin == null || headEnd < tailBegin
         val valid = head.isNotEmpty() && tail.isNotEmpty() && indicesDisjoint
-        return if (valid) {
-            Sides(head = head, tail = tail, reachesStart = lower <= 0.0, reachesEnd = upper >= total)
-        } else {
-            null
-        }
+        return if (valid) Sides(head = head, tail = tail) else null
     }
 
     private fun sliceHead(

@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
@@ -271,7 +270,10 @@ private fun RouteTrimSpan?.cutEnds(lastPoint: Int): List<RouteTrimSpan> = if (th
     )
 }
 
-/** This line through [clip]: all its points there, or its ends and the [sampled] points between them. */
+/**
+ * This line through [clip]: all its points there, or its ends and the [sampled] points between them. The
+ * short way is taken here and not once for the whole line, so that [clip]'s spots are on it too.
+ */
 private fun List<Position>.through(clip: RouteTrimSpan, sampled: List<Int>?): List<Position> {
     val line = this
     val points = clip.firstIndex..clip.lastIndex
@@ -283,7 +285,7 @@ private fun List<Position>.through(clip: RouteTrimSpan, sampled: List<Int>?): Li
             for (index in points.sampledWith(sampled)) add(line[index])
         }
         clip.endSpot?.let { add(it.toPosition()) }
-    }
+    }.takingTheShortWay()
 }
 
 private fun IntRange.sampledWith(sampled: List<Int>): List<Int> = if (first >= last) {
@@ -291,5 +293,3 @@ private fun IntRange.sampledWith(sampled: List<Int>): List<Int> = if (first >= l
 } else {
     listOf(first) + sampled.within(first + 1..<last) + last
 }
-
-private fun GeoCoordinate.toPosition(): Position = Position(longitude = longitude, latitude = latitude)

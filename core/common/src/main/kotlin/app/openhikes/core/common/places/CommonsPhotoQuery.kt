@@ -28,10 +28,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Approved Wikimedia Commons photograph metadata returned by `prop=imageinfo`.
- */
-
-/**
  * Batched `prop=imageinfo` response preserving every answered page ID (including rejected pages)
  * so callers can negatively cache unusable Commons files without re-fetching them.
  */

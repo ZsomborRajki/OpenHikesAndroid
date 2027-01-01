@@ -81,7 +81,7 @@ class HikingRoutesTileProviderTest {
         val invalidated = collect(provider)
 
         provider.loadTile(tile)
-        advanceTimeBy(HikingRoutesTileRetries.RETRY_AFTER_MILLIS + 1)
+        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS + 1)
         assertThat(invalidated).isEmpty()
 
         network.value = true
@@ -95,7 +95,7 @@ class HikingRoutesTileProviderTest {
         val invalidated = collect(provider)
 
         provider.loadTile(tile)
-        advanceTimeBy(HikingRoutesTileRetries.RETRY_AFTER_MILLIS - 1)
+        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS - 1)
         assertThat(invalidated).isEmpty()
         advanceTimeBy(2)
 
@@ -114,7 +114,7 @@ class HikingRoutesTileProviderTest {
         runCurrent()
 
         visible.cancel()
-        advanceTimeBy(HikingRoutesTileRetries.RETRY_AFTER_MILLIS + 1)
+        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS + 1)
         assertThat(invalidated).isEmpty()
         assertThat(source.asked).hasSize(2)
 
@@ -213,7 +213,7 @@ class HikingRoutesTileProviderTest {
         provider.loadTile(tile)
         available = true
         provider.loadTile(tile)
-        advanceTimeBy(HikingRoutesTileRetries.RETRY_AFTER_MILLIS + 1)
+        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS + 1)
 
         assertThat(invalidated).isEmpty()
     }

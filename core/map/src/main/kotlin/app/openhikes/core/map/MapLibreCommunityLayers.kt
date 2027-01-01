@@ -136,6 +136,9 @@ internal fun CommunityPreviewedRouteLayers(
     CommunityRoutesLayerGroup(routes = previewed, outline = outline, idPrefix = "community-preview")
 }
 
+internal fun communityLineFeatures(coordinates: List<GeoCoordinate>): FeatureCollection<LineString, JsonObject?> =
+    FeatureCollection(listOf(Feature(geometry = LineString(toLinePositions(coordinates)), properties = null)))
+
 @Composable
 @MaplibreComposable
 private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, outline: MapLineOutline, idPrefix: String) {
@@ -143,14 +146,7 @@ private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, outli
     routes.forEach { route ->
         if (route.coordinates.size >= 2) {
             key("$idPrefix-${route.listingId}-${route.isPreviewed}") {
-                val positions = remember(route.coordinates) {
-                    route.coordinates.map { Position(longitude = it.longitude, latitude = it.latitude) }
-                }
-                val featureCollection = remember(positions) {
-                    FeatureCollection<LineString, JsonObject?>(
-                        listOf(Feature(geometry = LineString(positions), properties = null))
-                    )
-                }
+                val featureCollection = remember(route.coordinates) { communityLineFeatures(route.coordinates) }
                 val source = rememberGeoJsonSource(data = GeoJsonData.Features(featureCollection))
                 val plan = buildCommunityRouteRenderPlan(route, outline, fallbackTint)
                 LineLayer(

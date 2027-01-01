@@ -28,6 +28,7 @@ import app.openhikes.core.model.RoutePath
 import app.openhikes.core.model.RouteStep
 import app.openhikes.core.model.RouteSteps
 import app.openhikes.core.model.RouteTrim
+import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailBreakdown
 import app.openhikes.core.model.TrailDifficulty
 import app.openhikes.core.model.TrailSurface

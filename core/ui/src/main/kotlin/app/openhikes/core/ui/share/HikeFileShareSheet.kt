@@ -33,6 +33,9 @@ object HikeFileShareSheet {
     } catch (_: IllegalArgumentException) {
         // FileProvider refuses a file outside the folders it serves.
         false
+    } catch (_: SecurityException) {
+        // A device policy can refuse the sheet or the grant.
+        false
     }
 
     // Only OpenHikes's own activities are queried, and an app always sees its own package.
