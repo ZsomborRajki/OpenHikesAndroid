@@ -112,7 +112,7 @@ internal fun OpenHikesShellStage(
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
     capsuleDialogs: ShellActivityCapsuleDialogsState,
-    activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks,
+    capsuleCallbacks: ShellActivityCapsuleDialogCallbacks,
     cameraActions: ShellMapCameraActions,
     attributionActions: ShellAttributionActions,
     topSearch: ShellTopSearch,
@@ -176,24 +176,8 @@ internal fun OpenHikesShellStage(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-        StageCapsuleDialogs(capsuleDialogs, activityCapsuleDialogCallbacks, navHostState, chromeUiState)
+        ShellActivityCapsuleDialogs(capsuleDialogs, capsuleCallbacks, navHostState.isRecordingOnTop, chromeUiState)
     }
-}
-
-/** The capsule's dialogs, with what they need to know of the rest of the stage. */
-@Composable
-private fun StageCapsuleDialogs(
-    dialogs: ShellActivityCapsuleDialogsState,
-    callbacks: ShellActivityCapsuleDialogCallbacks,
-    navHostState: ShellNavigationHostState,
-    map: ShellMapState
-) {
-    ShellActivityCapsuleDialogs(
-        state = dialogs,
-        callbacks = callbacks,
-        isRecordingOnTop = navHostState.isRecordingOnTop,
-        distanceUnit = { map.controls.distanceUnit }
-    )
 }
 
 /**

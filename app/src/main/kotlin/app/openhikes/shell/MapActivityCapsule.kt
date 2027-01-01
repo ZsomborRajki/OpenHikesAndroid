@@ -604,14 +604,14 @@ private fun recordingPhaseTitle(phase: RecordingPhase, isAutoPaused: Boolean): S
 
 /**
  * Renders the Stop, Discard, End, Refusal, and Permission dialogs initiated from the floating Map
- * Activity Capsule on top of the shell stage. [distanceUnit] is read by the End question alone.
+ * Activity Capsule on top of the shell stage. [map] is read for the End question's unit alone.
  */
 @Composable
 internal fun ShellActivityCapsuleDialogs(
     state: ShellActivityCapsuleDialogsState,
     callbacks: ShellActivityCapsuleDialogCallbacks,
     isRecordingOnTop: Boolean,
-    distanceUnit: () -> DistanceUnit
+    map: ShellMapState
 ) {
     LostStartDialogHost(state.isStartLost, isRecordingOnTop, callbacks.onDismissLostStart)
     val prompt = state.recordingPrompt
@@ -640,7 +640,7 @@ internal fun ShellActivityCapsuleDialogs(
     }
     if (state.walkPrompt.isAskingEnd) {
         WalkEndConfirmationDialog(
-            distanceUnit = distanceUnit(),
+            distanceUnit = map.controls.distanceUnit,
             onConfirm = callbacks.onWalkEndConfirmed,
             onDismiss = callbacks.onDismissWalkEndAsk
         )

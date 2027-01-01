@@ -413,7 +413,7 @@ internal fun OpenHikesShellContent(
             cameraChrome = cameraChrome
         ),
         capsuleDialogs = activityCapsuleDialogs,
-        activityCapsuleDialogCallbacks = activityCapsuleDialogCallbacks,
+        capsuleCallbacks = activityCapsuleDialogCallbacks,
         cameraActions = cameraActions,
         attributionActions = attributionActions,
         topSearch = topSearch,
