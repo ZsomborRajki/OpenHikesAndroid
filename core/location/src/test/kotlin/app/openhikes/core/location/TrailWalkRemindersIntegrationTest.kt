@@ -288,6 +288,64 @@ class TrailWalkRemindersIntegrationTest {
         assertThat(reminderNotifier.postedKinds.count { it == HikeReminderKind.LEFT_THE_TRAIL }).isEqualTo(2)
     }
 
+    @Test
+    fun aRestIsNotTimeOffTheTrail() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
+        clock.advanceBy(Duration.ofSeconds(30))
+        assertThat(walk.pause()).isTrue()
+        clock.advanceBy(Duration.ofHours(1))
+        assertThat(walk.resume()).isTrue()
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 5_000L)
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion).isNull()
+        assertThat(reminderNotifier.postedKinds).doesNotContain(HikeReminderKind.LEFT_THE_TRAIL)
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion).isNotNull()
+        assertThat(reminderNotifier.postedKinds).contains(HikeReminderKind.LEFT_THE_TRAIL)
+    }
+
+    @Test
+    fun timeWithRemindersOffIsNotTimeOffTheTrail() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
+        settingsRepository.setHikeRemindersEnabled(false)
+        clock.advanceBy(Duration.ofMinutes(10))
+        settingsRepository.setHikeRemindersEnabled(true)
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 5_000L)
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion).isNull()
+        assertThat(reminderNotifier.postedKinds).doesNotContain(HikeReminderKind.LEFT_THE_TRAIL)
+    }
+
+    @Test
+    fun aWarningAndroidRefusedIsGivenAfterTheRestThatFollowed() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        reminderNotifier.isAuthorized = false
+        leaveTheTrail()
+        reminders.settle()
+        assertThat(reminderNotifier.postedKinds).isEmpty()
+        assertThat(walk.pause()).isTrue()
+        settingsRepository.setHikeRemindersEnabled(false)
+        settingsRepository.setHikeRemindersEnabled(true)
+        reminderNotifier.isAuthorized = true
+        assertThat(walk.resume()).isTrue()
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 5_000L)
+        reminders.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.LEFT_THE_TRAIL)
+    }
+
     private suspend fun leaveTheTrail() {
         emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
         emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)

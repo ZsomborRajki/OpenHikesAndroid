@@ -7,7 +7,12 @@ import kotlin.math.max
  * reports once per committed departure (> 150 m off route for >= 2 minutes), and re-arms only
  * after returning within the follow threshold (<= 75 m). Unmatched (`null`) observations are ignored.
  */
-data class OffTrailWatch(private val departedAtEpochMillis: Long? = null, private val hasReported: Boolean = false) {
+data class OffTrailWatch(
+    private val departedAtEpochMillis: Long? = null,
+    private val hasReported: Boolean = false,
+    /** The departure has lasted its two minutes, whether or not its report got out. */
+    private val hasEarnedReport: Boolean = hasReported
+) {
     val isOffTrail: Boolean
         get() = departedAtEpochMillis != null
 
@@ -18,7 +23,7 @@ data class OffTrailWatch(private val departedAtEpochMillis: Long? = null, privat
         departedAtEpochMillis == null -> copy(departedAtEpochMillis = atEpochMillis) to false
         hasReported -> this to false
         (atEpochMillis - departedAtEpochMillis) < HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS -> this to false
-        else -> copy(hasReported = true) to true
+        else -> copy(hasReported = true, hasEarnedReport = true) to true
     }
 
     /**
@@ -26,6 +31,12 @@ data class OffTrailWatch(private val departedAtEpochMillis: Long? = null, privat
      * so the next eligible fix or foreground check can report it again.
      */
     fun retractReport(): OffTrailWatch = copy(hasReported = false)
+
+    /**
+     * The walk stops being watched for a while: only time spent walking it counts, so a departure
+     * that has not earned its report starts its dwell afresh at the next observation off the trail.
+     */
+    fun restartDwell(): OffTrailWatch = if (hasEarnedReport) this else OffTrailWatch()
 
     fun reset(): OffTrailWatch = OffTrailWatch()
 }
