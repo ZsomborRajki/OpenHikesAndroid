@@ -928,9 +928,6 @@ class TrailMakerViewModel @Inject constructor(
                     isTemporaryStorage = false
                     restoreFailure = null
                     engine.replace(result.draft)
-                    if (engine.chosenLegs.isNotEmpty()) {
-                        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
-                    }
                     finishRestore(persistPendingDestination = true)
                 }
                 TrailDraftLoadResult.TemporaryStorage -> {
