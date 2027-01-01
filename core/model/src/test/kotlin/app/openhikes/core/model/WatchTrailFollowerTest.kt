@@ -321,6 +321,27 @@ class WatchTrailFollowerTest {
         }
     }
 
+    /** Its two ends meet at the trailhead, where a walk the other way round is first read at the wrong one. */
+    @Test
+    fun aShortLoopReachesItsEndEitherWayRound() {
+        for (side in listOf(250.0, 500.0)) {
+            for (noise in listOf(0.0, 4.0)) {
+                val corners = listOf(Spot(0.0), Spot(side), Spot(side, side), Spot(0.0, side), Spot(0.0))
+                for (walked in listOf(corners, corners.reversed())) {
+                    val follower = WatchTrailFollower(
+                        outAndBack(corners).copy(lengthMeters = 4 * side),
+                        startedAtEpochMillis = 0L
+                    )
+
+                    followed(follower, walked, noiseMeters = noise)
+
+                    val loop = "sides of $side m, $noise m noise, covered ${follower.reading.coveredFraction}"
+                    assertWithMessage(loop).that(follower.reading.hasReachedEnd).isTrue()
+                }
+            }
+        }
+    }
+
     /** Down switchbacks stored the way up, 26 degrees apart: the course moves no junction warning. */
     @Test
     fun switchbacksWalkedTheOtherWayWarnOfTheSameJunctionsWithACourse() {

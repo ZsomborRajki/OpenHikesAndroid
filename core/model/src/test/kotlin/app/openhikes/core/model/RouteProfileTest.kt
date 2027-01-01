@@ -88,7 +88,7 @@ class RouteProfileTest {
             anchor = step.anchor
             val along = checkNotNull(step.match).distanceAlongRouteMeters
             walk = walk.copy(
-                coverage = walk.coverage.withFollowed(along, step.leftLegAtMeters, fix.horizontalAccuracyMeters)
+                coverage = walk.coverage.withFollowed(step, fix.horizontalAccuracyMeters)
             )
             if (walk.reachesEnd(along)) reachedEndAt += along
         }

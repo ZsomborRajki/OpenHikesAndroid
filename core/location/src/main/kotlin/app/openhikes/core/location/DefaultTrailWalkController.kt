@@ -1229,7 +1229,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val completed = runtime.recordMatchedActiveFix(
                 current = current,
                 distanceAlongRoute = projection.distanceAlongRouteMeters,
-                leftLegAtMeters = follow.leftLegAtMeters,
+                follow = follow,
                 accuracyMeters = fix.horizontalAccuracyMeters,
                 matchedAt = matchedAt,
                 nowEpochMillis = now
@@ -1267,7 +1267,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             profile = profile,
             distanceMeters = projection.distanceAlongRouteMeters,
             accuracyMeters = fix.horizontalAccuracyMeters,
-            matchedAt = matchedAt
+            matchedAt = matchedAt,
+            passedEnds = follow.passedEnds
         )
         val ready = confirmed != null && restoreOnceLocked() && runtime.canAutoStart(hike)
         if (ready && runtime.location.verifyFinePermission()) {
@@ -1308,7 +1309,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             atEpochMillis = matchedAt,
             takenAtElapsedMillis = fix.elapsedRealtimeMillis ?: clock.elapsedRealtimeAt(fix.timestampEpochMillis),
             nowElapsedMillis = clock.monotonicMillis(),
-            offRouteMeters = offRoute
+            offRouteMeters = offRoute,
+            passedEnds = follow.passedEnds
         )
         when (step) {
             is ArrivalConfirmation.Step.Waiting -> runtime.arrivalConfirmation = step.confirmation

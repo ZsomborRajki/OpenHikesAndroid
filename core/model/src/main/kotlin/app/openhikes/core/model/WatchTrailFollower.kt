@@ -149,7 +149,7 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         val cue = junctionCue(along, projection.offRouteMeters, onTrail, junctionWarningsEnabled)
         record = if (onTrail) {
             record.copy(
-                coverage = record.coverage.withFollowed(along, step.leftLegAtMeters, fix.horizontalAccuracyMeters),
+                coverage = record.coverage.withFollowed(step, fix.horizontalAccuracyMeters),
                 lastMatchedAtEpochMillis = maxOf(fix.timestampEpochMillis, record.lastActivityAtEpochMillis),
                 lastFollowedDistanceMeters = along
             )

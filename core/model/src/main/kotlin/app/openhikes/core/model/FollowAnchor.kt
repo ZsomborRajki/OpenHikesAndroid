@@ -9,8 +9,18 @@ import kotlin.math.abs
  *   [match] is the first on another leg; `null` otherwise. The way along the route between the two
  *   is not ground the hiker walked: [TrailWalkCoverage.withFollowed] decides what of it
  *   counts, and a walk waiting to start begins waiting afresh.
+ * @property passedEnds set instead when the hiker walked to the new leg past the trailhead, where
+ *   the trail's two ends meet. The ground from there is walked, and a start goes on waiting.
  */
-data class FollowStep(val anchor: FollowAnchor?, val match: RouteProjection?, val leftLegAtMeters: Double? = null)
+data class FollowStep(
+    val anchor: FollowAnchor?,
+    val match: RouteProjection?,
+    val leftLegAtMeters: Double? = null,
+    val passedEnds: PassedEnds? = null
+)
+
+/** The end of the trail a hiker went out by, and the other end, beside it, where they came in again. */
+data class PassedEnds(val leftAtMeters: Double, val enteredAtMeters: Double)
 
 /**
  * What a follow carries from one fix to the next to tell apart legs on the same ground: where the
@@ -69,10 +79,31 @@ data class FollowAnchor(
      * Whether continuity itself read [match] on another leg: beside a trail that returns 5 m away the
      * way back can be in reach when the way out no longer is. A lost signal gives the hiker the time.
      */
-    private fun isTooFarToWalk(match: RouteProjection, fix: LocationFix): Boolean {
-        val seconds = (fix.takenAtMillis - (lastFixTakenAtMillis ?: return false)) / MILLIS_PER_SECOND
-        return abs(match.distanceAlongRouteMeters - distanceMeters) >
-            TrailWalkPolicy.UNSEEN_TURN_METERS + seconds * MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS
+    private fun isTooFarToWalk(match: RouteProjection, fix: LocationFix): Boolean =
+        abs(match.distanceAlongRouteMeters - distanceMeters) > (walkableMeters(fix) ?: return false)
+
+    /** How far along the trail the hiker can have come since the last match; `null` when that has no time. */
+    private fun walkableMeters(fix: LocationFix): Double? = lastFixTakenAtMillis?.let { last ->
+        TrailWalkPolicy.UNSEEN_TURN_METERS +
+            (fix.takenAtMillis - last) / MILLIS_PER_SECOND * MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS
+    }
+
+    /**
+     * The ends the hiker passed to get to [match], too far along the trail, when the way there round the
+     * trailhead is short enough. A loop walked against the way it is stored begins like this: matches
+     * stay at the start until the hiker is out of its reach, and then find them on the last stretch.
+     */
+    private fun endsPassedTo(match: RouteProjection, profile: RouteProfile, fix: LocationFix): PassedEnds? {
+        val total = profile.totalDistanceMeters
+        val ends = if (match.distanceAlongRouteMeters > distanceMeters) {
+            PassedEnds(leftAtMeters = 0.0, enteredAtMeters = total)
+        } else {
+            PassedEnds(leftAtMeters = total, enteredAtMeters = 0.0)
+        }
+        val wayRound = abs(distanceMeters - ends.leftAtMeters) +
+            PendingWalkStart.endsApartMeters(profile) +
+            abs(ends.enteredAtMeters - match.distanceAlongRouteMeters)
+        return ends.takeIf { wayRound <= (walkableMeters(fix) ?: return null) }
     }
 
     companion object {
@@ -115,6 +146,7 @@ data class FollowAnchor(
                     previous = anchor ?: FollowAnchor(steady.distanceAlongRouteMeters),
                     steady = steady,
                     contrary = if (anchor == null) null else contraryMatch(anchor, steady, profile, fix),
+                    profile = profile,
                     fix = fix
                 )
             }
@@ -125,11 +157,14 @@ data class FollowAnchor(
             previous: FollowAnchor,
             steady: RouteProjection,
             contrary: RouteProjection?,
+            profile: RouteProfile,
             fix: LocationFix
         ): FollowStep {
             val run = if (contrary != null) previous.contraryFixes + 1 else 0
             val leg = contrary?.takeIf { run >= FIXES_TO_DECIDE }
             val match = leg ?: steady
+            val jumps = leg == null && previous.isTooFarToWalk(steady, fix)
+            val passedEnds = if (jumps) previous.endsPassedTo(steady, profile, fix) else null
             return FollowStep(
                 anchor = FollowAnchor(
                     distanceMeters = match.distanceAlongRouteMeters,
@@ -147,9 +182,10 @@ data class FollowAnchor(
                 match = match,
                 leftLegAtMeters = when {
                     leg != null -> steady.distanceAlongRouteMeters
-                    previous.isTooFarToWalk(steady, fix) -> previous.distanceMeters
+                    jumps && passedEnds == null -> previous.distanceMeters
                     else -> null
-                }
+                },
+                passedEnds = passedEnds
             )
         }
 

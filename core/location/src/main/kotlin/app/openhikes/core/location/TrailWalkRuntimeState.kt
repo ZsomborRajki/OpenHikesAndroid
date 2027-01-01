@@ -8,6 +8,7 @@ import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FollowAnchor
+import app.openhikes.core.model.FollowStep
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderPolicy
@@ -18,6 +19,7 @@ import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.PassedEnds
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteProfile
@@ -636,7 +638,7 @@ internal class TrailWalkRuntimeState(
     suspend fun recordMatchedActiveFix(
         current: TrailWalkRecord,
         distanceAlongRoute: Double,
-        leftLegAtMeters: Double?,
+        follow: FollowStep,
         accuracyMeters: Double,
         matchedAt: Long,
         nowEpochMillis: Long
@@ -652,7 +654,7 @@ internal class TrailWalkRuntimeState(
             persistIfDue(updated, nowEpochMillis)
             false
         } else {
-            val nextCoverage = current.coverage.withFollowed(distanceAlongRoute, leftLegAtMeters, accuracyMeters)
+            val nextCoverage = current.coverage.withFollowed(follow, accuracyMeters)
             val updated = current.copy(
                 coverage = nextCoverage,
                 lastMatchedAtEpochMillis = matchedAt,
@@ -701,7 +703,8 @@ internal class TrailWalkRuntimeState(
         profile: RouteProfile,
         distanceMeters: Double,
         accuracyMeters: Double,
-        matchedAt: Long
+        matchedAt: Long,
+        passedEnds: PassedEnds?
     ): TrailWalkRecord? {
         if (!canAutoStart(hike) || profile.totalDistanceMeters <= 0.0) {
             if (pendingStart?.hikeId == hike.id.value) pendingStart = null
@@ -714,7 +717,7 @@ internal class TrailWalkRuntimeState(
             existing.hikeId == hike.id.value &&
             existing.record.routeRevision == revision
         val updated = if (canExtend) {
-            existing.withRecordedMatch(distanceMeters, matchedAt)
+            existing.withRecordedMatch(distanceMeters, matchedAt, passedEnds)
         } else {
             PendingWalkStart.start(
                 hikeId = hike.id.value,

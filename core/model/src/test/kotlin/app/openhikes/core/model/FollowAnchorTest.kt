@@ -26,11 +26,7 @@ class FollowAnchorTest {
             val match = checkNotNull(step.match)
             anchor = step.anchor
             coverage = if (match.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS) {
-                coverage.withFollowed(
-                    match.distanceAlongRouteMeters,
-                    step.leftLegAtMeters,
-                    fix.horizontalAccuracyMeters
-                )
+                coverage.withFollowed(step, fix.horizontalAccuracyMeters)
             } else {
                 coverage.withBrokenContinuity()
             }
