@@ -173,7 +173,7 @@ class SharedHikeViewModelTest {
     }
 
     @Test
-    fun aLinkFullOfPlacesListsThemAllAndPinsAsManyAsTheMapMovesWith() = runTest {
+    fun aLinkFullOfPlacesListsAndPinsThemAll() = runTest {
         val many = List(SharedHikeDocument.MAXIMUM_PLACES) { index ->
             SharedHikePlace(GeoCoordinate(47.0 + index * 0.001, 12.8), "Place $index", "water", note = null)
         }
@@ -185,10 +185,8 @@ class SharedHikeViewModelTest {
             assertThat(checkNotNull(expectMostRecentItem().summary).places).hasSize(many.size)
             cancelAndIgnoreRemainingEvents()
         }
-        assertThat(pins()).hasSize(100)
-        assertThat(pins().map { it.id }.toSet()).hasSize(100)
-        assertThat(pins().first().name).isEqualTo("Place 0")
-        assertThat(pins().last().name).isEqualTo("Place 495")
+        assertThat(pins().map { it.name }).containsExactlyElementsIn(many.map { it.name }).inOrder()
+        assertThat(pins().map { it.id }.toSet()).hasSize(many.size)
     }
 
     @Test

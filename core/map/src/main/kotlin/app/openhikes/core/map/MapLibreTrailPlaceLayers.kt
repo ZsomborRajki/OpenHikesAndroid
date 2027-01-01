@@ -220,7 +220,14 @@ internal fun PlacePinTarget(
                 usablePadding = usablePadding,
                 label = pin.symbol.displayName(pin.name, LocalContext.current)
             )
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    // One stop for TalkBack, as the button is: the disc inside has a node of its own.
+                    Modifier.semantics(mergeDescendants = true) {}
+                }
+            )
     ) {
         Surface(
             color = pin.symbol.tintColor().copy(alpha = alpha),

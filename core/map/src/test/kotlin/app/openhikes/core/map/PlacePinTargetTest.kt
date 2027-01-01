@@ -171,6 +171,9 @@ class PlacePinTargetTest {
         savedNode().assertContentDescriptionEquals("Boathouse")
         savedNode().assertHasNoClickAction()
         savedNode().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Role))
+        savedNode().assert(
+            SemanticsMatcher("is one stop for TalkBack") { it.config.isMergingSemanticsOfDescendants }
+        )
     }
 
     private fun setMapContent(

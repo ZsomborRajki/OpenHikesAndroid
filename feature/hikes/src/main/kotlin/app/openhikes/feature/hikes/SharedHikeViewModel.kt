@@ -357,20 +357,15 @@ class SharedHikeViewModel @AssistedInject constructor(
         )
     )
 
-    /** At most [MAXIMUM_PINS], spread along the trail; a place past the map's edge has no pin. */
-    private fun pinsOf(places: List<TrailPlaceRow>): List<MapPlacePin> {
-        val onMap = places.map { it.place }.filter {
-            Mercator.isRepresentable(it.coordinate.latitude, it.coordinate.longitude)
-        }
-        val drawn = if (onMap.size <= MAXIMUM_PINS) {
-            onMap
-        } else {
-            List(MAXIMUM_PINS) { index -> onMap[index * onMap.size / MAXIMUM_PINS] }
-        }
-        return drawn.map { place ->
+    /**
+     * A pin for every place but one past the map's edge, as the saved copy has: a map that left some
+     * out without saying so could hide the one spring on the trail. The reader bounds how many there are.
+     */
+    private fun pinsOf(places: List<TrailPlaceRow>): List<MapPlacePin> = places.map { it.place }
+        .filter { Mercator.isRepresentable(it.coordinate.latitude, it.coordinate.longitude) }
+        .map { place ->
             MapPlacePin(id = place.id, coordinate = place.coordinate, symbol = place.symbolKind, name = place.name)
         }
-    }
 
     override fun onCleared() {
         loadJob?.cancel()
@@ -388,12 +383,6 @@ class SharedHikeViewModel @AssistedInject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val INITIAL_CLAIM_DEPTH = 2
-
-        /**
-         * Every pin is placed again in each frame the map moves, and how many there are is up to
-         * whoever made the link. The page lists all the places, and the saved copy draws them all.
-         */
-        const val MAXIMUM_PINS = 100
 
         /** The map line's own id, which no hike in the library can have. */
         const val PREVIEW_ID_PREFIX = "shared-link:"
