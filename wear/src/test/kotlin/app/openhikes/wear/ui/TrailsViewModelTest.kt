@@ -196,6 +196,7 @@ class TrailsViewModelTest {
             val told = interrupted.shown.size
             interrupted.isAllowed = false
             journal.begin(WatchJournalEntry.Began("walk-1", WatchRecordingFixtures.START_MILLIS, null))
+            journal.append(WatchRecordingFixtures.walk().points.map { WatchJournalEntry.Point(it) })
             val viewModel = process()
             assertThat(interrupted.shown).hasSize(told)
 

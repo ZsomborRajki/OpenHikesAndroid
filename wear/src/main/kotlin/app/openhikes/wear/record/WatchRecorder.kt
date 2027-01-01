@@ -72,7 +72,9 @@ interface RecordingServiceStarter {
  * walk on screen is never ahead of the one on disk, and a process that dies loses at most the
  * entry being written. A journal found at the next start is a walk interrupted: the hiker carries it
  * on (the gap is a pause, so it is never distance), saves it as it stood, or discards it, and Start
- * waits until they choose. A journal that cannot be read is not taken for none.
+ * waits until they choose. One that Stop would have refused as too short goes without a word, unless
+ * its journal lost records, for then the walk may have been longer. A journal that cannot be read is
+ * not taken for none.
  *
  * A pause alone does not wait for the disk, whoever asks for it (the hiker, a lost service, a
  * location feed that ended, or the walk itself): the clock stops at the tap, even while a fix is
@@ -515,9 +517,11 @@ class WatchRecorder @Inject constructor(
     }
 
     /**
-     * Whether the journal's walk, [recovered], is already kept: then the process died between Stop
-     * keeping it and its journal going, and the journal goes now. [lostRecords] when the journal
-     * read back without some of its records, whose replay can only miss fixes the kept walk has.
+     * What becomes of the journal's walk, [recovered]. When it is already kept, the process died
+     * between Stop keeping it and its journal going, and the journal goes now; so does that of a walk
+     * too short to keep. Any other waits for the hiker. [lostRecords] when the journal read back
+     * without some of its records: the replay can only miss fixes the kept walk has, and a short walk
+     * may have been longer.
      */
     private suspend fun resolveRecovered(recovered: WatchRecordingSession, lostRecords: Boolean): WatchRecordingState {
         val journalWalk = recovered.finish(recovered.lastRecordedAtEpochMillis)
@@ -532,6 +536,8 @@ class WatchRecorder @Inject constructor(
             // Stopped and kept, then the process died before the journal went: it is done. Until it
             // goes, its walk and every version derived from it wait ([WatchQueueHold.Walk]).
             removeKeptJournal(recovered.walkId)
+            WatchRecordingState.Idle()
+        } else if (!lostRecords && !journalWalk.isWorthKeeping && dropJournal()) {
             WatchRecordingState.Idle()
         } else {
             interrupted = recovered
@@ -563,11 +569,14 @@ class WatchRecorder @Inject constructor(
         }
     }
 
+    /** Deletes the journal, or empties one that will not go, which is idle at launch; `false` when neither stuck. */
+    private suspend fun dropJournal(): Boolean = write { journal.remove() } || write { journal.clear() }
+
     /** Writes a stopped walk to the outbox, then lets its journal go. */
     private suspend fun keep(walk: WatchWalk, distance: Double) {
         if (!walk.isWorthKeeping) {
-            // An empty journal is idle at launch. Never say Stop finished if neither change stuck.
-            if (!write { journal.remove() } && !write { journal.clear() }) {
+            // Never say Stop finished if the journal would read as an interrupted walk.
+            if (!dropJournal()) {
                 unsaved = walk to distance
                 mutableState.value = WatchRecordingState.Unsaved(distance)
                 return
