@@ -31,6 +31,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MotionSensorsDisclosure
@@ -52,6 +53,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +112,9 @@ class RecordingViewModel @Inject constructor(
 
     /** The session whose save the hiker's Save in the name question began, until it asks once. */
     private var namedSaveSessionId: String? = null
+
+    /** The failed Stop being done again. A second one beside it would fail, and give up on the first one's save. */
+    private var stoppingAgain: Job? = null
 
     /** The start, or the resume of one recording, that waits for Android's answer about location. */
     internal val locationRequests = PreciseLocationRequests(savedState) {
@@ -603,17 +608,20 @@ class RecordingViewModel @Inject constructor(
         dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
         namedSaveSessionId = expectedSessionId
-        stopAndSave(expectedSessionId, customName = stopName.value, offeredTitle = current.offeredTitle)
+        val name = stopName.value
+        save(expectedSessionId) {
+            recordingController.stop(
+                customName = name,
+                offeredTitle = current.offeredTitle,
+                expectedSessionId = expectedSessionId
+            )
+        }
     }
 
-    private fun stopAndSave(expectedSessionId: String, customName: String?, offeredTitle: String?) {
+    private fun save(expectedSessionId: String, stop: suspend () -> Result<Hike>): Job {
         pendingSaveSessionId = expectedSessionId
-        viewModelScope.launch {
-            recordingController.stop(
-                customName = customName,
-                offeredTitle = offeredTitle,
-                expectedSessionId = expectedSessionId
-            ).onSuccess {
+        return viewModelScope.launch {
+            stop().onSuccess {
                 askForRatingIfNamed(expectedSessionId)
             }.onFailure {
                 if (namedSaveSessionId == expectedSessionId) namedSaveSessionId = null
@@ -654,11 +662,10 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    /** Does again what failed. A second tap finds no failure left, and must not resume what the first one stops. */
+    /** Does again what failed, once for two quick taps: the second must not resume what the first one stops. */
     private fun tryAgain() {
         val current = recordingController.state.value
         val failure = current.failure ?: return
-        val failedStop = (failure as? RecordingFailure.Storage)?.failedStop
         val sessionId = current.sessionId
         when {
             sessionId == null -> {
@@ -667,11 +674,11 @@ class RecordingViewModel @Inject constructor(
             }
             // The hiker already confirmed this discard; finish it rather than resume the recording.
             failure is RecordingFailure.Discard -> discardSession(sessionId)
-            // Theirs or the tile's or the watch's: the hike was over, so finish that, under the same name.
-            failedStop != null -> {
-                recordingController.dismissFailure()
-                stopAndSave(sessionId, failedStop.customName, failedStop.offeredTitle)
-            }
+            // Theirs or the tile's or the watch's: the hike was over, so finish that.
+            (failure as? RecordingFailure.Storage)?.failedStop != null ->
+                if (stoppingAgain?.isActive != true) {
+                    stoppingAgain = save(sessionId) { recordingController.stopAgain(sessionId) }
+                }
             else -> {
                 recordingController.dismissFailure()
                 dispatchResume(sessionId)

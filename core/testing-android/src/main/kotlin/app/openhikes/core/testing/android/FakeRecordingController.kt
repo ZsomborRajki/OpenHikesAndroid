@@ -318,6 +318,17 @@ class FakeRecordingController(
         }
     }
 
+    override suspend fun stopAgain(expectedSessionId: String): Result<Hike> {
+        val current = stateFlow.value
+        val failedStop = (current.failure as? RecordingFailure.Storage)?.failedStop
+        return if (failedStop == null || current.sessionId != expectedSessionId) {
+            Result.failure(IllegalStateException("No failed stop to do again."))
+        } else {
+            stateFlow.value = current.copy(phase = RecordingPhase.PAUSED, failure = null)
+            stop(failedStop.customName, failedStop.offeredTitle, expectedSessionId)
+        }
+    }
+
     private suspend fun executeStop(
         customName: String?,
         offeredTitle: String?,
@@ -346,7 +357,7 @@ class FakeRecordingController(
         return when {
             failsNextStopWrite -> {
                 failsNextStopWrite = false
-                val failedStop = FailedRecordingStop(customName, offeredTitle)
+                val failedStop = FailedRecordingStop(customName, offeredTitle, defaultStartEpochMillis)
                 fail(RecordingFailure.Storage("Stop failed", failedStop = failedStop))
                 Result.failure(IllegalStateException("Stop failed"))
             }

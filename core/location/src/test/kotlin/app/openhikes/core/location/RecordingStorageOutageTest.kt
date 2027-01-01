@@ -371,12 +371,40 @@ class RecordingStorageOutageTest {
 
         assertThat(launch.controller.stop(customName = "Ridge Loop", offeredTitle = "Morning Hike").isFailure).isTrue()
         val failure = launch.controller.state.value.failure as RecordingFailure.Storage
-        assertThat(failure.failedStop).isEqualTo(FailedRecordingStop("Ridge Loop", "Morning Hike"))
+        assertThat(failure.failedStop)
+            .isEqualTo(FailedRecordingStop("Ridge Loop", "Morning Hike", clock.now().toEpochMilli()))
 
         handles.failAllSynchronizes = false
         launch.controller.dismissFailure()
         val saved = launch.controller.stop(customName = null, offeredTitle = null).getOrThrow()
         assertThat(saved.route).hasSize(3)
+    }
+
+    @Test
+    fun aFailedStopDoneAgainEndsTheHikeWhenItWasStoppedHoweverOftenItFailed() = runRecording { launch ->
+        walkTo(launch, 47.71842, afterSeconds = 6)
+        walkTo(launch, 47.71855, afterSeconds = 6)
+        handles.failAllSynchronizes = true
+        walkTo(launch, 47.71860, afterSeconds = 2)
+        val sessionId = checkNotNull(launch.controller.state.value.sessionId)
+        val stoppedAt = clock.now().toEpochMilli()
+        assertThat(launch.controller.stop(customName = "Ridge Loop", offeredTitle = "Morning Hike").isFailure).isTrue()
+        val failure = launch.controller.state.value.failure
+
+        pass(seconds = 600)
+        assertThat(launch.controller.stopAgain(sessionId).isFailure).isTrue()
+        assertThat(launch.controller.state.value.failure).isEqualTo(failure)
+        assertThat(launch.serviceBridge.isRunning).isFalse()
+
+        handles.failAllSynchronizes = false
+        pass(seconds = 600)
+        assertThat(launch.controller.stopAgain("another").isFailure).isTrue()
+        val saved = launch.controller.stopAgain(sessionId).getOrThrow()
+
+        assertThat(saved.route).hasSize(3)
+        assertThat(saved.customName).isEqualTo("Ridge Loop")
+        assertThat(launch.hikeRepository.lastFinalizedEndedAtEpochMillis).isEqualTo(stoppedAt)
+        assertThat(launch.controller.stopAgain(sessionId).isFailure).isTrue()
     }
 
     @Test

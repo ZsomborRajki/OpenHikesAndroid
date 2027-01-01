@@ -184,8 +184,11 @@ sealed interface RecordingFailure {
     data class Discard(val detail: String) : RecordingFailure
 }
 
-/** The name a Stop that could not be written was given, as the Stop took it: both `null` when it showed none. */
-data class FailedRecordingStop(val customName: String?, val offeredTitle: String?)
+/**
+ * A Stop that could not be written: the name it was given, as it took it (both `null` when it showed
+ * none), and when on the hike clock it was asked for, which is when the hike ended.
+ */
+data class FailedRecordingStop(val customName: String?, val offeredTitle: String?, val endedAtEpochMillis: Long)
 
 /**
  * Closed or currently open pause interval persisted inside [TrackJournalMetadata]. [isByHiker] when the
