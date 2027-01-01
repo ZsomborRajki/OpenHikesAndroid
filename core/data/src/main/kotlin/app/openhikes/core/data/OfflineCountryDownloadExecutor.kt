@@ -193,6 +193,12 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         }
     }
 
+    /** Pauses a download that has no run of its own where its next one would not be let on the network. */
+    suspend fun pauseWithoutRun(countryId: String, callbacks: Callbacks) {
+        val idle = callbacks.currentDownload(countryId)?.takeIf { it.phase == OfflineDownloadPhase.DOWNLOADING }
+        if (idle != null) checkSpeculativePolicy(countryId, idle.attemptId, callbacks)
+    }
+
     private suspend fun resumeDownload(
         countryId: String,
         download: OfflineCountryDownload,

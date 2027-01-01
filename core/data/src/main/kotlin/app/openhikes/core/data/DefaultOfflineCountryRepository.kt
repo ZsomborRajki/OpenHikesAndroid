@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -94,6 +95,11 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         finishAttempt = ::finishAttempt,
         bringGainedFiles = ::bringGainedFiles
     )
+    private val idleDownloads = OfflineCountryIdleDownloads(stateFlow, tileNetworkPolicy)
+
+    init {
+        applicationScope.launch { idleDownloads.watch { executor.pauseWithoutRun(it, executorCallbacks) } }
+    }
 
     private fun updateDownloadForAttempt(
         countryId: String,
@@ -461,7 +467,9 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         return if (countryId in stateFlow.value.recovering) {
             finishRecovered(countryId)
         } else {
-            executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
+            idleDownloads.whileRunning(countryId) {
+                executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
+            }
         }
     }
 
