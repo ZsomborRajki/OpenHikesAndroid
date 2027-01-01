@@ -65,7 +65,7 @@ class DefaultWeatherRepositoryWarningEscalationTest {
     }
 
     private fun repository(scope: CoroutineScope) = DefaultWeatherRepository(
-        readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
+        readingSource = AlertingWeatherReadingSource(forecast, warnings, clock),
         placeNameSource = FakeWeatherPlaceNameSource(),
         readingStore = store,
         alertNotifier = notifier,

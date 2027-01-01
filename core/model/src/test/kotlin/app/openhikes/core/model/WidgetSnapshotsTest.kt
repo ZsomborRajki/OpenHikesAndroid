@@ -131,6 +131,25 @@ class WidgetSnapshotsTest {
     }
 
     @Test
+    fun aWidgetMeasuresTheAgeOfAForecastFromItsArrivalOnThisPhone() {
+        val arrivedAt = 1_750_003_600_000L
+        val snapshot = WeatherSnapshot(
+            icon = null,
+            temperatureCelsius = 12.0,
+            conditionCode = null,
+            isDaylight = null,
+            capturedAtEpochMillis = arrivedAt - SharedWeatherReading.MAXIMUM_AGE_MILLIS,
+            conditions = WeatherConditions(),
+            receivedAtEpochMillis = arrivedAt
+        )
+        val subject = WeatherSubject.Me(GeoCoordinate(47.63, 12.86))
+
+        val shared = WeatherBadgeState.Reading(snapshot, subject).toSharedWeatherReading()
+
+        assertThat(shared?.isExpired(arrivedAt)).isFalse()
+    }
+
+    @Test
     fun hasSameTrailContentIgnoresTimestampsAndLiveWalkStateWhileDetectingAllTrailChanges() {
         val base = trailSnapshot(total = 10_000.0)
         val walk = SharedTrailSnapshot.Walk(

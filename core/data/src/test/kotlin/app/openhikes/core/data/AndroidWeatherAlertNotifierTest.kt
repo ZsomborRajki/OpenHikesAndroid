@@ -138,7 +138,7 @@ class AndroidWeatherAlertNotifierTest {
             WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), alerts = WeatherAlerts.Unavailable)
         }
         return DefaultWeatherRepository(
-            readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
+            readingSource = AlertingWeatherReadingSource(forecast, warnings, clock),
             placeNameSource = FakeWeatherPlaceNameSource(),
             readingStore = InMemoryReadingStore(),
             alertNotifier = alertNotifier,

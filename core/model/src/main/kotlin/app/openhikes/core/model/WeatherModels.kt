@@ -287,22 +287,22 @@ sealed interface WeatherAlerts {
         }
 
     /**
-     * The alerts still standing at [asOfEpochMillis], for a reading captured at
-     * [capturedAtEpochMillis]. A cached reading keeps the warnings it was fetched with, so ones the
-     * authority said have ended since are dropped.
+     * The alerts still standing at [asOfEpochMillis], for a check whose answer arrived at
+     * [checkedAtEpochMillis], both by this device's clock. A cached reading keeps the warnings it was
+     * fetched with, so ones the authority said have ended since are dropped.
      *
-     * A warning whose end had already passed by this device's clock when the reading was captured
-     * was still listed as standing by the authority then, so the clock is wrong rather than the
-     * warning over: it is kept until the next check replaces it.
+     * A warning whose end had already passed by this device's clock when it was checked was still
+     * listed as standing by the authority then, so the clock is wrong rather than the warning over:
+     * it is kept until the next check replaces it.
      *
      * When every warning has ended since, nobody has checked for new ones, so the answer is `null`
      * ("not checked") rather than [Clear].
      */
-    fun standingAt(asOfEpochMillis: Long, capturedAtEpochMillis: Long): WeatherAlerts? = when (this) {
+    fun standingAt(asOfEpochMillis: Long, checkedAtEpochMillis: Long): WeatherAlerts? = when (this) {
         Clear, Unavailable -> this
         is Active -> {
             val standing = alerts.filterNot { alert ->
-                alert.hasEndedAt(asOfEpochMillis) && !alert.hasEndedAt(capturedAtEpochMillis)
+                alert.hasEndedAt(asOfEpochMillis) && !alert.hasEndedAt(checkedAtEpochMillis)
             }
             when {
                 standing.size == alerts.size -> this
@@ -317,9 +317,19 @@ sealed interface WeatherAlerts {
  * Where and when a [WeatherSnapshot]'s [WeatherSnapshot.alerts] were checked, so warnings carried
  * across a failed check stay tied to the original check instead of inheriting a newer forecast's
  * location or freshness.
+ *
+ * [checkedAtEpochMillis] is this device's wall clock as the answer arrived, never the provider's
+ * time: a check's age, and which warnings have ended since, compare that clock with itself. It is
+ * kept across a restart, so it cannot be the monotonic clock.
  */
 @Serializable
 data class WeatherAlertOrigin(val coordinate: GeoCoordinate, val checkedAtEpochMillis: Long) {
+    /**
+     * Orders checks by when they were made, greatest last. One that lies ahead of [asOfEpochMillis]
+     * was made before the device's clock was set back, so it is older than any that does not.
+     */
+    fun recencyAt(asOfEpochMillis: Long): Long = recency(checkedAtEpochMillis, asOfEpochMillis)
+
     /**
      * Whether a warning check at [coordinate] still covers [target]. A materially different point
      * (at or beyond [WeatherFocus.MOVEMENT_THRESHOLD_METERS]) is not covered even when both share
@@ -327,10 +337,20 @@ data class WeatherAlertOrigin(val coordinate: GeoCoordinate, val checkedAtEpochM
      */
     fun covers(target: GeoCoordinate): Boolean =
         RouteGeometry.distanceMeters(coordinate, target) < WeatherFocus.MOVEMENT_THRESHOLD_METERS
+
+    companion object {
+        /** See [recencyAt]. */
+        fun recency(checkedAtEpochMillis: Long, asOfEpochMillis: Long): Long =
+            if (checkedAtEpochMillis > asOfEpochMillis) Long.MIN_VALUE + checkedAtEpochMillis else checkedAtEpochMillis
+    }
 }
 
 /**
  * Complete provider-agnostic weather reading driving both the map badge and the forecast sheet.
+ *
+ * [capturedAtEpochMillis] is the provider's own time for the conditions, which the sheet shows.
+ * [receivedAtEpochMillis] is this device's wall clock as the reading arrived: its age is measured
+ * from there, so a phone whose clock is wrong does not take a new forecast for an old one.
  */
 data class WeatherSnapshot(
     val icon: WeatherIcon?,
@@ -344,23 +364,28 @@ data class WeatherSnapshot(
     val daylight: WeatherDaylight? = null,
     val alerts: WeatherAlerts? = null,
     val forecastTimeZoneId: String? = null,
-    val alertOrigin: WeatherAlertOrigin? = null
+    val alertOrigin: WeatherAlertOrigin? = null,
+    val receivedAtEpochMillis: Long? = null
 ) {
-    fun ageSeconds(asOfEpochMillis: Long): Long = max(0L, asOfEpochMillis - capturedAtEpochMillis) / MILLIS_PER_SECOND
+    /** Where this reading's age starts; the provider's time for one kept without its arrival. */
+    val agedFromEpochMillis: Long
+        get() = receivedAtEpochMillis ?: capturedAtEpochMillis
+
+    fun ageSeconds(asOfEpochMillis: Long): Long = max(0L, asOfEpochMillis - agedFromEpochMillis) / MILLIS_PER_SECOND
 
     fun stalenessEpochMillis(policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long =
-        capturedAtEpochMillis + policy.stalenessMillis
+        agedFromEpochMillis + policy.stalenessMillis
 
     fun isStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Boolean =
-        max(0L, asOfEpochMillis - capturedAtEpochMillis) >= policy.stalenessMillis
+        max(0L, asOfEpochMillis - agedFromEpochMillis) >= policy.stalenessMillis
 
     /**
      * When [alerts] were checked, or `null` when this reading has no warning check result.
      * Readings that do not carry an explicit [alertOrigin] (freshly fetched without carrying over,
-     * or loaded from an older persisted payload) use [capturedAtEpochMillis].
+     * or loaded from an older persisted payload) use [agedFromEpochMillis].
      */
     val alertsCheckedAtEpochMillis: Long?
-        get() = if (alerts == null) null else alertOrigin?.checkedAtEpochMillis ?: capturedAtEpochMillis
+        get() = if (alerts == null) null else alertOrigin?.checkedAtEpochMillis ?: agedFromEpochMillis
 
     /**
      * Whether the warning check behind [alerts] is stale (or absent) at [asOfEpochMillis].
@@ -378,7 +403,7 @@ data class WeatherSnapshot(
      */
     fun standingAlertsAt(asOfEpochMillis: Long): WeatherAlerts? {
         val checkedAt = alertsCheckedAtEpochMillis ?: return null
-        return alerts?.standingAt(asOfEpochMillis = asOfEpochMillis, capturedAtEpochMillis = checkedAt)
+        return alerts?.standingAt(asOfEpochMillis = asOfEpochMillis, checkedAtEpochMillis = checkedAt)
     }
 
     /**
@@ -409,7 +434,7 @@ data class WeatherSnapshot(
     fun withCheckedAlerts(
         alerts: WeatherAlerts,
         coordinate: GeoCoordinate,
-        checkedAtEpochMillis: Long = capturedAtEpochMillis
+        checkedAtEpochMillis: Long = agedFromEpochMillis
     ): WeatherSnapshot = copy(
         alerts = alerts,
         alertOrigin = WeatherAlertOrigin(
@@ -437,7 +462,7 @@ data class WeatherSnapshot(
             alerts != null -> copy(
                 alertOrigin = WeatherAlertOrigin(
                     coordinate = coordinate,
-                    checkedAtEpochMillis = capturedAtEpochMillis
+                    checkedAtEpochMillis = agedFromEpochMillis
                 )
             )
             origin != null && known != null -> copy(alerts = known, alertOrigin = origin)

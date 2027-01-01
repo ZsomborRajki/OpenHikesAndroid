@@ -59,6 +59,7 @@ private fun StoredWeatherReading.toPayload(): StoredReadingPayload {
         conditionKey = snapshot.conditionCode?.storageKey,
         isDaylight = snapshot.isDaylight,
         capturedAtEpochMillis = snapshot.capturedAtEpochMillis,
+        receivedAtEpochMillis = snapshot.receivedAtEpochMillis,
         latitude = subject.coordinate.latitude,
         longitude = subject.coordinate.longitude,
         placeName = subject.placeName,
@@ -186,7 +187,8 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
                 },
                 alerts = decodedAlerts.value,
                 forecastTimeZoneId = payload.forecastTimeZoneId,
-                alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null }
+                alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null },
+                receivedAtEpochMillis = payload.receivedAtEpochMillis?.takeIf { it > 0L }
             ),
             subject = decodedSubject
         )
@@ -326,6 +328,7 @@ private data class StoredReadingPayload(
     val conditionKey: String? = null,
     val isDaylight: Boolean? = null,
     val capturedAtEpochMillis: Long,
+    val receivedAtEpochMillis: Long? = null,
     val latitude: Double,
     val longitude: Double,
     val placeName: String? = null,

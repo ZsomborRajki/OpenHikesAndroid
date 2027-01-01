@@ -1,6 +1,8 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSource
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherReadingSource
@@ -21,10 +23,14 @@ import kotlinx.coroutines.coroutineScope
  * The forecast never waits for the warnings: when they are still out once it lands, it is handed on
  * at once with [WeatherSnapshot.alerts] `null` (not checked yet), and the whole reading follows when
  * the warning service answers or gives up.
+ *
+ * Both are stamped with [clock]'s wall time as they arrive, which their age is measured by: the
+ * forecast's own time is the provider's, rounded down to the quarter hour.
  */
 internal class AlertingWeatherReadingSource(
     private val forecastSource: WeatherReadingSource,
-    private val alertSource: WeatherAlertSource
+    private val alertSource: WeatherAlertSource,
+    private val clock: OpenHikesClock
 ) : WeatherReadingSource {
     override suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot = fetchReading(coordinate) {}
 
@@ -34,18 +40,20 @@ internal class AlertingWeatherReadingSource(
     ): WeatherSnapshot = coroutineScope {
         val alerts = async { checkAlerts(coordinate) }
         // A forecast failure leaves this scope and cancels the warning request with it.
-        val forecast = forecastSource.fetchReading(coordinate)
+        val forecast = forecastSource.fetchReading(coordinate).copy(receivedAtEpochMillis = clock.nowEpochMillis())
         if (!alerts.isCompleted) onForecast(forecast.withoutAlerts())
         val resolved = alerts.await()
         if (resolved == null) {
             forecast.withoutAlerts()
         } else {
-            forecast.withCheckedAlerts(alerts = resolved, coordinate = coordinate)
+            forecast.copy(alerts = resolved.alerts, alertOrigin = resolved.origin)
         }
     }
 
-    private suspend fun checkAlerts(coordinate: GeoCoordinate): WeatherAlerts? = try {
-        alertSource.fetchAlerts(coordinate)
+    private class CheckedAlerts(val alerts: WeatherAlerts, val origin: WeatherAlertOrigin)
+
+    private suspend fun checkAlerts(coordinate: GeoCoordinate): CheckedAlerts? = try {
+        CheckedAlerts(alertSource.fetchAlerts(coordinate), WeatherAlertOrigin(coordinate, clock.nowEpochMillis()))
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {

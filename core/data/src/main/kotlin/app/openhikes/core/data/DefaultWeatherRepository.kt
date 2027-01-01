@@ -492,11 +492,13 @@ class DefaultWeatherRepository internal constructor(
         val alerts = reading.alerts ?: return
         val key = subject.key
         val cached = cache[key]?.takeIf {
-            it.subject == subject && it.snapshot.capturedAtEpochMillis == reading.capturedAtEpochMillis
+            it.subject == subject &&
+                it.snapshot.capturedAtEpochMillis == reading.capturedAtEpochMillis &&
+                it.snapshot.receivedAtEpochMillis == reading.receivedAtEpochMillis
         } ?: return
         val origin = reading.alertOrigin ?: WeatherAlertOrigin(
             coordinate = subject.coordinate,
-            checkedAtEpochMillis = reading.capturedAtEpochMillis
+            checkedAtEpochMillis = reading.agedFromEpochMillis
         )
         val snapshot = cached.snapshot.copy(alerts = alerts, alertOrigin = origin)
         val inFront = focusState.subject

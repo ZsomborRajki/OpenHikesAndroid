@@ -42,7 +42,8 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
 ) : WeatherReadingSource {
     private val productionSource = AlertingWeatherReadingSource(
         forecastSource = httpSource,
-        alertSource = alertSource
+        alertSource = alertSource,
+        clock = clock
     )
 
     override suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot = fetchReading(coordinate) {}

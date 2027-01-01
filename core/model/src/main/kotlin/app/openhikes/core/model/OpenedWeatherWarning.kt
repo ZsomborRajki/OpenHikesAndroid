@@ -46,7 +46,7 @@ data class OpenedWeatherWarning(
     fun isListedBy(reading: StoredWeatherReading, asOfEpochMillis: Long): Boolean? {
         val check = reading.effectiveAlertOrigin
         val hasSay = check != null &&
-            check.checkedAtEpochMillis >= origin.checkedAtEpochMillis &&
+            check.recencyAt(asOfEpochMillis) >= origin.recencyAt(asOfEpochMillis) &&
             check.covers(origin.coordinate) &&
             reading.snapshot.alerts != WeatherAlerts.Unavailable
         return if (hasSay) reading.snapshot.holdsWarning(this, asOfEpochMillis) else null
@@ -58,7 +58,7 @@ data class OpenedWeatherWarning(
      */
     fun standsAt(asOfEpochMillis: Long, readings: Collection<StoredWeatherReading> = emptyList()): Boolean = readings
         .filter { isListedBy(it, asOfEpochMillis) != null }
-        .maxByOrNull { it.effectiveAlertOrigin?.checkedAtEpochMillis ?: Long.MIN_VALUE }
+        .maxByOrNull { it.effectiveAlertOrigin?.recencyAt(asOfEpochMillis) ?: Long.MIN_VALUE }
         ?.let { isListedBy(it, asOfEpochMillis) }
         ?: (asOfEpochMillis < endEpochMillis)
 
@@ -133,10 +133,10 @@ data class PostedWeatherWarning(
     }
 
     /** A later check of the opened issue overrides the original end, even after its forecast is gone. */
-    fun hasSuperseded(tap: OpenedWeatherWarning): Boolean = isRead &&
+    fun hasSuperseded(tap: OpenedWeatherWarning, now: Long): Boolean = isRead &&
         history.firstOrNull()?.id == tap.id &&
         warning.origin.covers(tap.origin.coordinate) &&
-        warning.origin.checkedAtEpochMillis > tap.origin.checkedAtEpochMillis
+        warning.origin.recencyAt(now) > tap.origin.recencyAt(now)
 
     fun matchesTap(tap: OpenedWeatherWarning): Boolean = forTap(tap) != null
 

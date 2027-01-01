@@ -307,7 +307,8 @@ val WeatherBadgeState.publishesToWidget: Boolean
 fun WeatherBadgeState.toSharedWeatherReading(): SharedWeatherReading? = when (this) {
     is WeatherBadgeState.Reading -> SharedWeatherReading.create(
         temperatureCelsius = snapshot.temperatureCelsius,
-        capturedAtEpochMillis = snapshot.capturedAtEpochMillis,
+        // A widget hides an old reading, and tells its age by the same clock as the app.
+        capturedAtEpochMillis = snapshot.agedFromEpochMillis,
         subject = subject.toSharedWidgetSubject()
     )
     WeatherBadgeState.Idle,

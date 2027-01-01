@@ -150,7 +150,7 @@ data class PlaceForecastState(
 data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: WeatherSubject) {
     /**
      * Where and when [snapshot]'s warnings were checked, falling back to [subject]'s coordinate
-     * and [snapshot]'s capture time when [WeatherSnapshot.alertOrigin] was not set explicitly.
+     * and the start of [snapshot]'s age when [WeatherSnapshot.alertOrigin] was not set explicitly.
      */
     val effectiveAlertOrigin: WeatherAlertOrigin?
         get() = if (snapshot.alerts == null) {
@@ -158,7 +158,7 @@ data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: Weat
         } else {
             snapshot.alertOrigin ?: WeatherAlertOrigin(
                 coordinate = subject.coordinate,
-                checkedAtEpochMillis = snapshot.capturedAtEpochMillis
+                checkedAtEpochMillis = snapshot.agedFromEpochMillis
             )
         }
 

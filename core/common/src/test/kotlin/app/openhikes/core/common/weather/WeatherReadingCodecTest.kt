@@ -75,7 +75,8 @@ class WeatherReadingCodecTest {
                 )
             )
         ),
-        forecastTimeZoneId = "Europe/Berlin"
+        forecastTimeZoneId = "Europe/Berlin",
+        receivedAtEpochMillis = 1_750_000_840_000L
     )
 
     /** Warnings are always stored with where and when they were checked. */
