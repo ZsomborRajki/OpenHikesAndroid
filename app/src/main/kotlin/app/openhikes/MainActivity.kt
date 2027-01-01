@@ -40,7 +40,6 @@ import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LiveUpdateActionTarget
-import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.network.VectorTileArchivesManager
@@ -305,7 +304,8 @@ class MainActivity : ComponentActivity() {
     private fun handleTrustedQuickSettingsCommand(pending: PendingQuickSettingsCommand) {
         if (!pending.command.needsMatchingRecording) mapFocusGate.noteChoice()
         when (pending.command) {
-            QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
+            QuickSettingsCommand.START_RECORDING ->
+                shellViewModel.handOffStart(recordingCommandCoordinator, startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT,
             QuickSettingsCommand.OPEN_SAVE_RETRY -> {
                 val target = pending.target as? LiveUpdateActionTarget.Recording ?: return
@@ -382,32 +382,11 @@ class MainActivity : ComponentActivity() {
         when (destination) {
             is TrailWidgetDeepLink.Destination.Hike -> hikeRequests.request(destination.hikeId)
             TrailWidgetDeepLink.Destination.Recording -> openRecordingRequest = OpenRecordingRequest()
-            TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
+            TrailWidgetDeepLink.Destination.AskToStartRecording ->
+                shellViewModel.handOffStart(recordingCommandCoordinator, startsRecording = false)
             TrailWidgetDeepLink.Destination.AskToStopRecording -> {
                 recordingEntryCoordinator.requestStopQuestion()
                 openRecordingRequest = OpenRecordingRequest()
-            }
-        }
-    }
-
-    /**
-     * Lands a Start asked for outside the recording screen where the single-authority coordinator
-     * says it belongs. Only a trusted command ([startsRecording]) starts, and then in the foreground,
-     * where the recording screen asks for location access; an exported link opens the screen whose
-     * Start button the hiker taps.
-     */
-    private fun handOffStart(startsRecording: Boolean) {
-        lifecycleScope.launch {
-            when (recordingCommandCoordinator.foregroundStartHandoff()) {
-                RecordingStartHandoff.START -> {
-                    if (startsRecording) {
-                        shellViewModel.startFromTrustedHandoff()
-                    } else {
-                        openRecordingRequest = OpenRecordingRequest()
-                    }
-                }
-                RecordingStartHandoff.SHOW_RECORDING -> openRecordingRequest = OpenRecordingRequest()
-                RecordingStartHandoff.CONFIRM_WALK_END -> openWalkConflictRequestCount += 1
             }
         }
     }

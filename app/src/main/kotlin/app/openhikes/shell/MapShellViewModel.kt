@@ -28,6 +28,7 @@ import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.OffTrailQuestion
+import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingSessionState
@@ -100,6 +101,7 @@ import app.openhikes.core.model.MapBasemapNotice
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -1477,8 +1479,25 @@ class MapShellViewModel internal constructor(
         walkSwitchCoordinator.onRecordInsteadFromOffTrail(expectedWalk)
     }
 
-    /** Only after the tile or shortcut has passed foregroundStartHandoff in MainActivity. */
-    internal fun startFromTrustedHandoff() = recordingStart.startAndShow(carrying = null)
+    /**
+     * Lands a Start asked for outside the recording screen where the single-authority coordinator
+     * says it belongs. Only a trusted command ([startsRecording]) starts, and then the recording screen
+     * asks for location access if it has to; an exported link opens the screen whose Start button the
+     * hiker taps.
+     *
+     * The wait for that answer is the map's, as a tap on Record waits for the launch to look: a turned
+     * phone keeps it, and a map closed for good ends it, so nothing starts once OpenHikes is gone.
+     */
+    internal fun handOffStart(coordinator: QuickSettingsRecordingCoordinator, startsRecording: Boolean) {
+        viewModelScope.launch {
+            when (coordinator.foregroundStartHandoff()) {
+                RecordingStartHandoff.START ->
+                    if (startsRecording) recordingStart.startAndShow(carrying = null) else recordingStart.show()
+                RecordingStartHandoff.SHOW_RECORDING -> recordingStart.show()
+                RecordingStartHandoff.CONFIRM_WALK_END -> onRequestEndWalkForRecording()
+            }
+        }
+    }
 
     fun onConsumeProceedToRecordingRequest(token: Long) {
         recordingStart.consumeScreenRequest(token)

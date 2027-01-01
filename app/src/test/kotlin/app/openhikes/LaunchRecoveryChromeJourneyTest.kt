@@ -29,8 +29,11 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.QuickSettingsCommand
+import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -59,7 +62,8 @@ import org.robolectric.annotation.Config
  * being restored, and on a short phone My Location does not take Record's place for a moment.
  *
  * Record tapped meanwhile shows that it works, and comes to what a tap after the look does: the
- * question about the walk the last launch left open, or else one recording.
+ * question about the walk the last launch left open, or else one recording. So does a Start from the
+ * Quick Settings tile or the launcher shortcut, also when the phone is turned while it waits.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -85,6 +89,9 @@ class LaunchRecoveryChromeJourneyTest {
     @Inject
     lateinit var clock: TestClock
 
+    @Inject
+    lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
+
     @Before
     fun setUp() {
         lookStarted = CompletableDeferred()
@@ -95,6 +102,7 @@ class LaunchRecoveryChromeJourneyTest {
     @After
     fun tearDown() = runBlocking {
         lookMayEnd.complete(Unit)
+        quickSettingsCommandRelay.clear()
         trailWalkController.endWalk()
         recordingController.discard()
     }
@@ -135,6 +143,86 @@ class LaunchRecoveryChromeJourneyTest {
     }
 
     @Test
+    fun aStartFromTheTileDuringTheLookRecordsOnceNothingIsFound() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use {
+            waitForTheLook()
+            startFromTheTile()
+
+            lookMayEnd.complete(Unit)
+
+            assertOneRecordingOnItsScreen()
+        }
+    }
+
+    @Test
+    fun aStartFromTheTileDuringTheLookSurvivesATurnedPhone() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForTheLook()
+            startFromTheTile()
+            scenario.recreate()
+            composeRule.waitForIdle()
+            assertThat(recordingController.state.value.sessionId).isNull()
+
+            lookMayEnd.complete(Unit)
+
+            assertOneRecordingOnItsScreen()
+        }
+    }
+
+    @Test
+    fun aSecondStartFromTheTileDuringTheLookIsTheSameRecording() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForTheLook()
+            startFromTheTile()
+            scenario.recreate()
+            startFromTheTile()
+
+            lookMayEnd.complete(Unit)
+
+            assertOneRecordingOnItsScreen()
+        }
+    }
+
+    @Test
+    fun aStartFromTheTileDuringTheLookAsksAboutTheOpenWalkAfterATurnedPhone() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForTheLook()
+            leaveAWalkOpen()
+            startFromTheTile()
+            scenario.recreate()
+
+            lookMayEnd.complete(Unit)
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_RECORDING_CONFIRM_DIALOG),
+                JOURNEY_WAIT_MILLIS
+            )
+            assertThat(trailWalkController.sessionState.value.isWalkActive).isTrue()
+            assertThat(recordingController.state.value.sessionId).isNull()
+        }
+    }
+
+    /** As for the map's Record: the start neither runs on without the app nor waits for the next launch. */
+    @Test
+    fun aStartFromTheTileDuringTheLookEndsWithAnAppLeftByBack() {
+        ActivityScenario.launch<MainActivity>(launchIntent()).use { scenario ->
+            waitForTheLook()
+            startFromTheTile()
+            leaveWithBack(scenario)
+        }
+        lookMayEnd.complete(Unit)
+
+        ActivityScenario.launch<MainActivity>(launchIntent()).use {
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.recoverySettled }
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), JOURNEY_WAIT_MILLIS)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_SCREEN).assertDoesNotExist()
+            assertThat(recordingController.isStartPending).isFalse()
+            assertThat(recordingController.state.value.sessionId).isNull()
+        }
+    }
+
+    @Test
     fun recordStaysWhileALaunchLooksForAnUnfinishedRecording() {
         assertSameWhileLookingAndAfter {
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).assertIsDisplayed()
@@ -150,6 +238,34 @@ class LaunchRecoveryChromeJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).assertIsNotDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).assertIsDisplayed()
         }
+    }
+
+    private fun startFromTheTile() {
+        quickSettingsCommandRelay.post(QuickSettingsCommand.START_RECORDING)
+        composeRule.waitUntilMainLooperShows { quickSettingsCommandRelay.pendingCommand.value == null }
+    }
+
+    /** Back lowers the raised sheet before it leaves, and each step has to be drawn before the next one. */
+    private fun leaveWithBack(scenario: ActivityScenario<MainActivity>) {
+        var hasLeft = false
+        repeat(MOST_BACKS_TO_LEAVE) {
+            if (hasLeft) return
+            scenario.onActivity { activity ->
+                activity.onBackPressedDispatcher.onBackPressed()
+                hasLeft = activity.isFinishing
+            }
+            composeRule.waitForIdle()
+        }
+        assertWithMessage("Back left OpenHikes within $MOST_BACKS_TO_LEAVE presses").that(hasLeft).isTrue()
+    }
+
+    private fun assertOneRecordingOnItsScreen() {
+        composeRule.waitUntilMainLooperShows { recordingController.state.value.isCapturingFixes }
+        val sessionId = recordingController.state.value.sessionId
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
+        composeRule.waitForIdle()
+        assertThat(recordingController.isStartPending).isFalse()
+        assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
     }
 
     private fun assertSameWhileLookingAndAfter(assertHomeMap: () -> Unit) {
@@ -230,6 +346,8 @@ class LaunchRecoveryChromeJourneyTest {
     }
 
     private companion object {
+        const val MOST_BACKS_TO_LEAVE = 5
+
         /** Done once the recorder has read its journal and waits to go on. */
         var lookStarted = CompletableDeferred<Unit>()
 
