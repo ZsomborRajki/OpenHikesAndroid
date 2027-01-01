@@ -46,6 +46,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -136,6 +138,9 @@ class CommunitySessionStore @Inject constructor(
     @Volatile
     private var lastAttemptedArea: CommunitySearchArea? = null
 
+    // These jobs are started and cancelled under publicationLock, because the opening search starts
+    // off the main thread.
+    private var openingSearchJob: Job? = null
     private var searchJob: Job? = null
     private var areaPhotosJob: Job? = null
     private var areaNameJob: Job? = null
@@ -255,7 +260,7 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
-    fun startBrowsing() {
+    fun startBrowsing() = synchronized(publicationLock) {
         val region = mapCameraTracker.currentCommunityRegion()
         val current = snapshotFlow.value
         val tooWide = CommunityQueryPolicy.searchArea(region) == null
@@ -275,8 +280,46 @@ class CommunitySessionStore @Inject constructor(
             CommunityQueryAction.ZoomIn -> {
                 snapshotFlow.update { it.copy(isZoomTooWide = true) }
                 publishOverlay()
+                oweOpeningSearch()
             }
             CommunityQueryAction.Stay -> Unit
+        }
+    }
+
+    /**
+     * Opening the list asked for one search, which the map was zoomed out too far to run: runs it
+     * once the map is narrow enough. Any search uses it up, however it ends, and closing the list
+     * withdraws it, so a camera that moves on never starts another.
+     *
+     * The camera reports every frame of a pinch, and the first narrow enough one shows an area the
+     * hiker is still zooming past, so the zoom has to rest first. The zoom alone: a map that follows
+     * the hiker may never rest.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun oweOpeningSearch() {
+        val owedSince = searchGeneration.get()
+        openingSearchJob?.cancel()
+        openingSearchJob = applicationScope.launch {
+            val area = combine(
+                mapCameraTracker.cameraState.map { it.zoom },
+                mapCameraTracker.canSearchCommunityArea,
+                ::Pair
+            )
+                .distinctUntilChanged()
+                .mapLatest { (_, canSearch) ->
+                    if (canSearch) {
+                        delay(ZOOM_REST_MILLIS)
+                        CommunityQueryPolicy.searchArea(mapCameraTracker.currentCommunityRegion())
+                    } else {
+                        null
+                    }
+                }
+                .filterNotNull()
+                .first()
+            synchronized(publicationLock) {
+                // A search or a stop since then has used it up or withdrawn it.
+                if (searchGeneration.get() == owedSince) fetchArea(area)
+            }
         }
     }
 
@@ -290,6 +333,7 @@ class CommunitySessionStore @Inject constructor(
         synchronized(publicationLock) {
             if (snapshotFlow.value.phase != CommunityBrowsePhase.LOADED) {
                 searchGeneration.incrementAndGet()
+                openingSearchJob?.cancel()
                 searchJob?.cancel()
                 areaPhotosJob?.cancel()
                 areaNameJob?.cancel()
@@ -310,10 +354,15 @@ class CommunitySessionStore @Inject constructor(
         communityOverlayState.clear()
     }
 
-    fun updateZoomEligibility(region: CommunityMapRegion = mapCameraTracker.currentCommunityRegion()) {
+    fun updateZoomEligibility(region: CommunityMapRegion = mapCameraTracker.currentCommunityRegion()) =
+        synchronized(publicationLock) { applyZoomEligibility(region) }
+
+    private fun applyZoomEligibility(region: CommunityMapRegion) {
         val current = snapshotFlow.value
         if (!current.isBrowsing) return
         val tooWide = CommunityQueryPolicy.searchArea(region) == null
+        // Until the opening search starts, "no hikes here" would be about an area nobody asked about.
+        if (!tooWide && openingSearchJob?.isActive == true) return
         if (current.isZoomTooWide != tooWide) {
             snapshotFlow.update { it.copy(isZoomTooWide = tooWide) }
             publishOverlay()
@@ -489,9 +538,10 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
-    private fun fetchArea(area: CommunitySearchArea) {
-        val generation = synchronized(publicationLock) { searchGeneration.incrementAndGet() }
+    private fun fetchArea(area: CommunitySearchArea) = synchronized(publicationLock) {
+        val generation = searchGeneration.incrementAndGet()
         lastAttemptedArea = area
+        openingSearchJob?.cancel()
         searchJob?.cancel()
         areaPhotosJob?.cancel()
         areaNameJob?.cancel()
@@ -724,6 +774,9 @@ class CommunitySessionStore @Inject constructor(
 
     companion object {
         const val AREA_OWNER_KEY = "area"
+
+        /** How long the zoom rests before the opening search runs. */
+        internal const val ZOOM_REST_MILLIS = 500L
         private const val ROW_LINES_STOP_TIMEOUT_MILLIS = 5_000L
 
         /**
