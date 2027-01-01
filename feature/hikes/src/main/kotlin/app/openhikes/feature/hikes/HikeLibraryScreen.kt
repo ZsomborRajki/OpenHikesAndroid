@@ -79,9 +79,6 @@ private val BannerCornerRadius = 16.dp
 private val BannerPadding = 12.dp
 private val ListBottomPadding = 20.dp
 
-/** What a row's moves do while the list is not being reordered, when the row offers none. */
-private val NoMove: () -> Unit = {}
-
 /**
  * Stateful hike library route inside the adaptive bottom sheet or side panel.
  */
@@ -181,7 +178,7 @@ fun HikeLibraryScreen(
     onSelectSort: (HikeListSort) -> Unit = {},
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
-    onMoveHike: (Int, Int) -> Unit = { _, _ -> },
+    onMoveHike: (HikeId, Int) -> Unit = { _, _ -> },
     history: LibraryHistoryUiState = LibraryHistoryUiState(),
     onToggleHistory: () -> Unit = {},
     onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
@@ -344,7 +341,7 @@ private fun HikeLibraryBody(
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
-    onMoveHike: (Int, Int) -> Unit,
+    onMoveHike: (HikeId, Int) -> Unit,
     lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
@@ -378,7 +375,7 @@ private fun HikeLibraryRowsList(
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
-    onMoveHike: (Int, Int) -> Unit,
+    onMoveHike: (HikeId, Int) -> Unit,
     lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
@@ -418,10 +415,10 @@ private fun HikeLibraryRowsList(
                 canMoveDown = uiState.isReordering && !isPinned && index < hikes.lastIndex,
                 onClick = { onOpenHike(hike.id) },
                 onDeleteClick = { onRequestDelete(hike) },
-                // Only while reordering: they hold the row's index, and would run every row a landing
-                // hike or a new sort shifts, though the row shows the same.
-                onMoveUp = if (uiState.isReordering) ({ onMoveHike(index, index - 1) }) else NoMove,
-                onMoveDown = if (uiState.isReordering) ({ onMoveHike(index, index + 1) }) else NoMove,
+                // By id, never by the row's index, which would run every row a landing hike or a new sort
+                // shifts, and means another hike once the list has changed.
+                onMoveUp = { onMoveHike(hike.id, -1) },
+                onMoveDown = { onMoveHike(hike.id, 1) },
                 onRequestReorder = rowReorderTrigger,
                 lines = lines
             )

@@ -430,7 +430,7 @@ class HikeLibraryScreenTest {
             )
         )
         var selectedSort: HikeListSort? = null
-        val moves = mutableListOf<Pair<Int, Int>>()
+        val moves = mutableListOf<Pair<HikeId, Int>>()
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -443,7 +443,7 @@ class HikeLibraryScreenTest {
                     onSelectSort = { selectedSort = it },
                     onEnterReorderMode = { uiState = uiState.copy(isReordering = true) },
                     onExitReorderMode = { uiState = uiState.copy(isReordering = false) },
-                    onMoveHike = { from, to -> moves.add(from to to) }
+                    onMoveHike = { id, offset -> moves.add(id to offset) }
                 )
             }
         }
@@ -464,7 +464,7 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(first.id.value)).assertIsEnabled().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveUp(second.id.value)).assertIsEnabled().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(second.id.value)).assertIsNotEnabled()
-        assertThat(moves).containsExactly(1 to 2, 2 to 1).inOrder()
+        assertThat(moves).containsExactly(first.id to 1, second.id to -1).inOrder()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()

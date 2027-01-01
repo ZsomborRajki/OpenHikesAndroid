@@ -146,6 +146,15 @@ object HikeListOrder {
     }
 
     /**
+     * [displayed] as it will stand once [order], a result of [move], is its stored order. A hike
+     * [order] does not know is a new one, on top as [arrange] puts it.
+     */
+    fun placed(displayed: List<HikeSummary>, order: List<HikeId>, activeHikeId: HikeId?): List<HikeSummary> {
+        val positions = order.withIndex().associate { (index, id) -> id to index }
+        return arrange(displayed.map { it.copy(listOrder = positions[it.id]) }, activeHikeId)
+    }
+
+    /**
      * Moves the row at [fromIndex] in [displayed] to [toIndex] and returns the complete dense
      * `0..n-1` position assignment for all displayed hikes, or `null` if the move is invalid
      * (such as attempting to move the pinned [activeHikeId]).
