@@ -48,8 +48,13 @@ import kotlinx.coroutines.withContext
  * Every run asks whether the rest still fits before it transfers anything, so that a download does not
  * take the last of a phone that has filled up since it started, which a recording may need. Where the
  * phone fills up during a run, the write that finds no room says so ([isOutOfStorage]).
+ *
+ * WorkManager can stop a run at any moment, often before this class has seen the lost Wi-Fi behind it.
+ * The download then waits for the next run, and says so. Once every file is down it needs no network
+ * and no worker: the check and the install go on without the run ([Callbacks.finishStaged]).
  */
 @Singleton
+@Suppress("TooManyFunctions") // One per step of a run, and one per way it can end.
 internal class OfflineCountryDownloadExecutor @Inject constructor(
     private val store: OfflineCountryStore,
     private val server: OfflineCountryServer,
@@ -99,6 +104,12 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             connectionRetry: OfflineConnectionRetry? = null
         ): PendingTransitionResult
 
+        /**
+         * Has [verifyAndInstall] carried out for [download], whose files are all staged, whatever becomes
+         * of the caller: one that is canceled only stops waiting.
+         */
+        suspend fun finishStaged(countryId: String, download: OfflineCountryDownload): OfflineDownloadExecutionResult
+
         suspend fun failVerification(
             countryId: String,
             download: OfflineCountryDownload,
@@ -135,7 +146,12 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 targetPhase = OfflineDownloadPhase.RETRYING
             ).asResult(committed = OfflineDownloadExecutionResult.RETRY_CONNECTION)
 
-            else -> resumeDownload(countryId, download, callbacks)
+            else -> try {
+                resumeDownload(countryId, download, callbacks)
+            } catch (stop: CancellationException) {
+                recordStop(countryId, download.attemptId, callbacks)
+                throw stop
+            }
         }
         val retry = callbacks.currentDownload(countryId)
             ?.takeIf { result == OfflineDownloadExecutionResult.RETRY_CONNECTION && it.attemptId == download.attemptId }
@@ -146,6 +162,41 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             delayMillis = retry?.remainingMillis(clock.nowEpochMillis()) ?: 0L,
             tryAtEpochMillis = retry?.tryAtEpochMillis
         )
+    }
+
+    /**
+     * Leaves [attemptId] as it stands once its run was stopped. A pause the run recorded itself stays,
+     * and so does a check, which goes on without it.
+     */
+    private suspend fun recordStop(countryId: String, attemptId: Long, callbacks: Callbacks) {
+        val stopped = callbacks.currentDownload(countryId)
+            ?.takeIf { it.attemptId == attemptId && it.phase == OfflineDownloadPhase.DOWNLOADING }
+            ?: return
+        val onDisk = initializeTransferProgress(attemptId, stopped.files)
+        if (onDisk.stagedRoles.size == stopped.files.size) {
+            callbacks.finishStaged(countryId, stopped)
+            return
+        }
+        withContext(NonCancellable) {
+            val writtenBytes = onDisk.bytesByRole.values.sum()
+            val stagedRoles = onDisk.stagedRoles.toSet()
+            // The network the run was stopped for can still look fine here, so no denial is no reason
+            // to go on saying that it downloads.
+            checkSpeculativePolicy(countryId, attemptId, callbacks, writtenBytes, stagedRoles)
+                ?: callbacks.commitPendingPhase(
+                    countryId = countryId,
+                    attemptId = attemptId,
+                    targetPhase = OfflineDownloadPhase.WAITING_FOR_WIFI,
+                    writtenBytes = writtenBytes,
+                    stagedRoles = stagedRoles
+                )
+        }
+    }
+
+    /** Pauses a download that has no run of its own where its next one would not be let on the network. */
+    suspend fun pauseWithoutRun(countryId: String, callbacks: Callbacks) {
+        val idle = callbacks.currentDownload(countryId)?.takeIf { it.phase == OfflineDownloadPhase.DOWNLOADING }
+        if (idle != null) checkSpeculativePolicy(countryId, idle.attemptId, callbacks)
     }
 
     private suspend fun resumeDownload(
@@ -189,7 +240,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         if (transferResult != null) return transferResult
         val latest = callbacks.currentDownload(countryId)
         return if (latest != null && latest.attemptId == download.attemptId) {
-            verifyAndInstall(countryId, latest, callbacks)
+            callbacks.finishStaged(countryId, latest)
         } else {
             OfflineDownloadExecutionResult.CANCELLED
         }
