@@ -545,6 +545,11 @@ class MapShellViewModel internal constructor(
     /** Confirmed recording and walk changes for the shell to play as haptics; see [activityHaptics]. */
     val confirmedActivityHaptics: Flow<ActivityHaptic> =
         activityHaptics(recordingController.state, trailWalkController.sessionState)
+    internal val keepsScreenOn: Flow<Boolean> = screenOnWhileUnderWay(
+        settings = userSettingsRepository.userSettings,
+        recording = recordingController.state,
+        walk = trailWalkController.sessionState
+    )
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
         walkSwitchCoordinator.endWalkForRecordingPrompt
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion

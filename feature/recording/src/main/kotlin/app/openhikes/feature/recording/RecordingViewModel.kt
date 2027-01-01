@@ -189,7 +189,6 @@ class RecordingViewModel @Inject constructor(
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
-            keepScreenAwake = settings.keepScreenAwake,
             isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
             stopDialogStep = dialog.stopDialogStep.takeIf { askedHere && session.isStoppable },
             offeredTitle = dialog.offeredTitle,
