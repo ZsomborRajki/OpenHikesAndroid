@@ -333,6 +333,18 @@ class SharedHikeLinkJourneyTest {
     }
 
     @Test
+    fun reopeningTheAppFromRecentsAsksTheSiteNothingAgain() {
+        val reopened = linkIntent("https://openhikes.app/${id.value}")
+            .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        ActivityScenario.launch<MainActivity>(reopened).use {
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(site.requests).isEmpty()
+            assertThat(composeRule.onAllNodesWithTagCount(OpenHikesTestTags.SHARED_HIKE_TITLE)).isEqualTo(0)
+        }
+    }
+
+    @Test
     fun theAppAsksTheSiteNothingUntilALinkIsOpened() {
         ActivityScenario.launch<MainActivity>(homeIntent()).use {
             composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_MILLIS)

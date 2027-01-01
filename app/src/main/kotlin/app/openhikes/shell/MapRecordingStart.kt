@@ -83,6 +83,11 @@ internal class MapRecordingStart(
                 startLeftToScreen = entryCoordinator.requestAutoStart(carrying)
             }
         }
+        show()
+    }
+
+    /** Opens the recording screen and starts nothing. */
+    fun show() {
         screenRequestState.value = ProceedToRecordingRequest(nextToken++)
     }
 
