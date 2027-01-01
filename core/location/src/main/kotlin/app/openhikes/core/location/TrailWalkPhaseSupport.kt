@@ -96,6 +96,8 @@ internal class TrailWalkPhaseSupport(
         if (following != null && unseenSince != null) {
             runtime.activeRecord = following.pausedAt(unseenSince)
                 .resumedAt(maxOf(unseenSince, fix.timestampEpochMillis))
+            // Nor is it time off the trail: a phone that slept through the outage never waited for it.
+            runtime.location.dropWalkWarnings()
         }
         runtime.pendingStart = null
         runtime.arrivalConfirmation = runtime.arrivalConfirmation?.copy(pending = null)
