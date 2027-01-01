@@ -263,10 +263,10 @@ object TrailPlaceHolding {
      * enough.
      */
     fun holds(place: TrailPoint, held: Collection<TrailPoint>): Boolean = held.any { existing ->
-        isSameElement(place, listOf(existing)) || (
-            (place.osm == null || existing.osm == null || isNamedAlike(place, existing)) &&
-                RouteGeometry.distanceMeters(existing.coordinate, place.coordinate) <= ALREADY_MARKED_METERS
-            )
+        val isToldByDistance = place.osm == null || existing.osm == null || isNamedAlike(place, existing)
+        isSameElement(place, listOf(existing)) ||
+            isToldByDistance &&
+            RouteGeometry.distanceMeters(existing.coordinate, place.coordinate) <= ALREADY_MARKED_METERS
     }
 
     /** Two without a name are not alike: nothing says that two springs side by side are one. */

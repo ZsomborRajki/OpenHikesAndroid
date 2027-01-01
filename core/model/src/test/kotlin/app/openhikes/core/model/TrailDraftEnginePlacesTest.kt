@@ -81,7 +81,7 @@ class TrailDraftEnginePlacesTest {
     @Test
     fun aSecondPlaceOnTheSameSpotIsKeptOnlyWithoutTheFirst() {
         val engine = triangle()
-        val hutAgain = place("hut-shelter", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.SHELTER, name = hut.name)
+        val hutAgain = place("hut-building", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.SHELTER, hut.name)
         engine.addPlaces(listOf(hut, hutAgain))
 
         assertThat(engine.placesOnTheLine()).containsExactly(hut)

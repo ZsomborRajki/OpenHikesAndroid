@@ -653,8 +653,9 @@ object NearbyPlaceSuggestions {
 
     /**
      * Of [found], one of each element within reach of [around], nearest first, marked as added where
-     * [held] has it from OpenStreetMap; the hiker's own places mark none. Left out instead, a spot whose only place is on the hike would read as
-     * having none. Only what can still be added counts toward [MAXIMUM_SUGGESTIONS].
+     * [held] has it from OpenStreetMap; the hiker's own places mark none. Left out instead, a spot
+     * whose only place is on the hike would read as having none. Only what can still be added counts
+     * toward [MAXIMUM_SUGGESTIONS].
      */
     fun suggestions(
         found: List<TrailPoint>,

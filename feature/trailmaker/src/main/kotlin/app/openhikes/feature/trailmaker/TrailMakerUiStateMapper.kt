@@ -267,8 +267,9 @@ internal object TrailMakerUiStateMapper {
                     preferredLegEnds = spot.legEnds
                 )
             }
-            is TrailDraftSelection.Place -> engine.foundPlaceShown(selection.placeId, input.drawnPlaceSymbols)?.let { place ->
-                foundPlaceCard(place, promise, placeCardAddress)
+            is TrailDraftSelection.Place -> {
+                val place = engine.foundPlaceShown(selection.placeId, input.drawnPlaceSymbols)
+                place?.let { foundPlaceCard(it, promise, placeCardAddress) }
             }
             is TrailDraftSelection.Photo -> photoCard?.let { photoCard(it, promise, placeCardAddress) }
             is TrailDraftSelection.Stop -> {
