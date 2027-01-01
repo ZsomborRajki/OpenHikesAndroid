@@ -69,30 +69,34 @@ enum class WeatherRequestReason {
 /**
  * Per-subject freshness, backoff, owed-movement, and bounded LRU memory governing when weather
  * requests may be issued.
+ *
+ * It lives as long as the process, so every time here is the clock's monotonic one, never the wall
+ * clock: one set back would hold the next request off until it had caught up. The age of a reading,
+ * which is kept across a restart, is [WeatherSnapshot]'s to tell.
  */
 class WeatherRequestState {
     private data class Entry(
-        var lastSuccessEpochMillis: Long? = null,
+        var lastSuccessMillis: Long? = null,
         var failureCount: Int = 0,
-        var nextAttemptEpochMillis: Long? = null,
+        var nextAttemptMillis: Long? = null,
         var owesMovement: Boolean = false
     )
 
     private val entries = LinkedHashMap<String, Entry>()
 
     /**
-     * Returns whether a request for [key] should go out at [nowEpochMillis], recording an owed
+     * Returns whether a request for [key] should go out at [nowMillis], recording an owed
      * movement when a [WeatherRequestReason.MOVEMENT] request is deferred by the floor or an
      * in-flight request.
      */
     fun shouldRequest(
         key: String,
         reason: WeatherRequestReason,
-        nowEpochMillis: Long,
+        nowMillis: Long,
         policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard,
         isAsking: Boolean = false
     ): Boolean {
-        val willRequest = isDue(entries[key], reason, nowEpochMillis, policy) && !isAsking
+        val willRequest = isDue(entries[key], reason, nowMillis, policy) && !isAsking
         update(key) { entry ->
             if (willRequest) {
                 entry.owesMovement = false
@@ -103,24 +107,24 @@ class WeatherRequestState {
         return willRequest
     }
 
-    fun recordSuccess(key: String, nowEpochMillis: Long, keepingInFront: String? = null) {
+    fun recordSuccess(key: String, nowMillis: Long, keepingInFront: String? = null) {
         update(key, keepingInFront = keepingInFront) { entry ->
-            entry.lastSuccessEpochMillis = nowEpochMillis
+            entry.lastSuccessMillis = nowMillis
             entry.failureCount = 0
-            entry.nextAttemptEpochMillis = null
+            entry.nextAttemptMillis = null
         }
     }
 
     fun recordFailure(
         key: String,
-        nowEpochMillis: Long,
+        nowMillis: Long,
         policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard,
         keepingInFront: String? = null
     ) {
         update(key, keepingInFront = keepingInFront) { entry ->
-            entry.lastSuccessEpochMillis = null
+            entry.lastSuccessMillis = null
             entry.failureCount += 1
-            entry.nextAttemptEpochMillis = nowEpochMillis + policy.retryDelayMillis(entry.failureCount)
+            entry.nextAttemptMillis = nowMillis + policy.retryDelayMillis(entry.failureCount)
         }
     }
 
@@ -130,7 +134,7 @@ class WeatherRequestState {
     fun clearBackoff(key: String) {
         val entry = entries[key] ?: return
         entry.failureCount = 0
-        entry.nextAttemptEpochMillis = null
+        entry.nextAttemptMillis = null
     }
 
     /**
@@ -142,13 +146,13 @@ class WeatherRequestState {
     /**
      * Non-mutating query for when [key] next becomes eligible for refresh without touching LRU order.
      */
-    fun nextEligibleEpochMillis(key: String, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long? {
+    fun nextEligibleMillis(key: String, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long? {
         val entry = entries[key]
-        val lastSuccess = entry?.lastSuccessEpochMillis
+        val lastSuccess = entry?.lastSuccessMillis
         val interval = if (entry?.owesMovement == true) policy.minimumRequestMillis else policy.freshnessMillis
         return when {
             entry == null -> null
-            entry.nextAttemptEpochMillis != null -> entry.nextAttemptEpochMillis
+            entry.nextAttemptMillis != null -> entry.nextAttemptMillis
             lastSuccess != null -> lastSuccess + interval
             else -> null
         }
@@ -157,16 +161,16 @@ class WeatherRequestState {
     private fun isDue(
         entry: Entry?,
         reason: WeatherRequestReason,
-        nowEpochMillis: Long,
+        nowMillis: Long,
         policy: WeatherPollingPolicy
     ): Boolean {
-        val nextAttempt = entry?.nextAttemptEpochMillis
-        val lastSuccess = entry?.lastSuccessEpochMillis
+        val nextAttempt = entry?.nextAttemptMillis
+        val lastSuccess = entry?.lastSuccessMillis
         return when {
             entry == null -> true
-            nextAttempt != null -> nowEpochMillis >= nextAttempt
+            nextAttempt != null -> nowMillis >= nextAttempt
             lastSuccess == null -> true
-            else -> nowEpochMillis - lastSuccess >= minimumIntervalMillis(reason, entry, policy)
+            else -> nowMillis - lastSuccess >= minimumIntervalMillis(reason, entry, policy)
         }
     }
 

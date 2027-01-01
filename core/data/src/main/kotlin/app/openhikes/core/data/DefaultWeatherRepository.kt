@@ -383,7 +383,7 @@ class DefaultWeatherRepository internal constructor(
         return requestState.shouldRequest(
             key = subject.key,
             reason = reason.effectiveFor(subject, anchor = inFlight ?: cache[subject.key]?.subject),
-            nowEpochMillis = clock.nowEpochMillis(),
+            nowMillis = clock.monotonicMillis(),
             policy = policy,
             // One held back stays owed, and goes out with [resumeRequests] or the next change.
             isAsking = inFlight != null || !mayAsk()
@@ -453,7 +453,7 @@ class DefaultWeatherRepository internal constructor(
                 asOfEpochMillis = now
             )
             val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
-            requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
+            requestState.recordSuccess(key = key, nowMillis = clock.monotonicMillis(), keepingInFront = inFront?.key)
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
                 publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
@@ -462,7 +462,12 @@ class DefaultWeatherRepository internal constructor(
                 }
             }
         }.onFailure {
-            requestState.recordFailure(key = key, nowEpochMillis = now, policy = policy, keepingInFront = inFront?.key)
+            requestState.recordFailure(
+                key = key,
+                nowMillis = clock.monotonicMillis(),
+                policy = policy,
+                keepingInFront = inFront?.key
+            )
             if (inFront?.key == key) {
                 val cached = cache[key]
                 if (cached != null) {
@@ -658,9 +663,9 @@ class DefaultWeatherRepository internal constructor(
         if (!mayAsk()) return
         val dueAt = listOfNotNull(focusState.subject, besideSubject())
             .filter { it.key !in inFlightSubjects }
-            .mapNotNull { requestState.nextEligibleEpochMillis(it.key, policy) }
+            .mapNotNull { requestState.nextEligibleMillis(it.key, policy) }
             .minOrNull() ?: return
-        val delayMillis = (dueAt - clock.nowEpochMillis()).coerceAtLeast(0L)
+        val delayMillis = (dueAt - clock.monotonicMillis()).coerceAtLeast(0L)
         dueJob = loopScope.launch {
             delay(delayMillis)
             commands.trySend(WeatherCommand.ExpiryDue)
