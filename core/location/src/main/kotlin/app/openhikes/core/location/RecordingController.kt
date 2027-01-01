@@ -271,6 +271,14 @@ interface RecordingController {
         expectedSessionId: String? = null
     ): Result<Hike>
 
+    /**
+     * Does the Stop of [expectedSessionId] that could not be written ([RecordingFailure.Storage.failedStop])
+     * again: under the name it was given, and with the hike ending when that Stop was asked for, however
+     * long ago. Fails without changing anything when no such Stop waits any longer.
+     */
+    suspend fun stopAgain(expectedSessionId: String): Result<Hike> =
+        Result.failure(IllegalStateException("No failed stop to do again."))
+
     suspend fun retrySave(): Result<Hike>
 
     suspend fun discard()

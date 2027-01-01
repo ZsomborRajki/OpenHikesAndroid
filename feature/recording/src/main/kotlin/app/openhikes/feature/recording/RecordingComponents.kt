@@ -317,6 +317,8 @@ internal fun RecordingConditionsNotice(session: RecordingSessionState) {
     }
     val message = when {
         session.isAutoPaused -> stringResource(R.string.recording_notice_auto_paused)
+        // The rest say how fixes are taken, and a pause by hand keeps the last setting while taking none.
+        !session.isCapturingFixes -> null
         session.energyProfile.reason == RecordingEnergyReason.LOW_POWER_AND_HOT ->
             stringResource(R.string.recording_notice_low_power_and_hot)
         session.energyProfile.reason == RecordingEnergyReason.LOW_POWER ->

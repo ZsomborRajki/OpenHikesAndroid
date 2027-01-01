@@ -23,6 +23,7 @@
     <string name="recording_action_retry_save">Retry save</string>
     <string name="recording_action_try_again">Try again</string>
     <string name="recording_action_dismiss">Dismiss</string>
+    <string name="recording_action_open_settings">Open Settings</string>
 
     <string name="recording_waiting_hint">Acquiring an accurate GPS fix before logging your trail…</string>
     <string name="recording_stat_distance">Distance</string>

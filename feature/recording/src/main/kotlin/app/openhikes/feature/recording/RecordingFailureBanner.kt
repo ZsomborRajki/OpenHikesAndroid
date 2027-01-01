@@ -2,6 +2,7 @@ package app.openhikes.feature.recording
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -30,6 +32,7 @@ import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.NeutralButton
+import app.openhikes.core.ui.openAppSettings
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -68,6 +71,9 @@ internal fun RecordingFailureBanner(
                 canRetrySave = session.canRetrySave,
                 // A confirmed discard that failed is finished by Try Again, never set aside.
                 canDismiss = failure !is RecordingFailure.Discard,
+                // Android may no longer show its question, and then only its settings can allow location.
+                needsSettings = failure == RecordingFailure.LocationDenied ||
+                    failure == RecordingFailure.PreciseLocationRequired,
                 onAction = onAction
             )
         }
@@ -75,8 +81,15 @@ internal fun RecordingFailureBanner(
 }
 
 @Composable
-private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, onAction: (RecordingAction) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun RecordingFailureActions(
+    canRetrySave: Boolean,
+    canDismiss: Boolean,
+    needsSettings: Boolean,
+    onAction: (RecordingAction) -> Unit
+) {
+    val context = LocalContext.current
+    // A button that does not fit beside the one before it goes below, rather than being squeezed.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canRetrySave) {
             Button(
                 onClick = { onAction(RecordingAction.RetrySave) },
@@ -97,6 +110,15 @@ private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, 
                 modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON)
             ) {
                 Text(stringResource(R.string.recording_action_try_again))
+            }
+            if (needsSettings) {
+                NeutralButton(
+                    onClick = { context.openAppSettings() },
+                    ground = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_OPEN_SETTINGS_BUTTON)
+                ) {
+                    Text(stringResource(R.string.recording_action_open_settings))
+                }
             }
             if (canDismiss) {
                 TextButton(

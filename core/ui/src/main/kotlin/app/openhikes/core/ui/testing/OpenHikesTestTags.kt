@@ -219,6 +219,7 @@ object OpenHikesTestTags {
     const val RECORDING_DISCARD_BUTTON = "recording-discard-button"
     const val RECORDING_RETRY_SAVE = "recording-retry-save"
     const val RECORDING_TRY_AGAIN_BUTTON = "recording-try-again-button"
+    const val RECORDING_OPEN_SETTINGS_BUTTON = "recording-open-settings-button"
     const val RECORDING_RECOVERY_NOTICE = "recording-recovery-notice"
     const val RECORDING_RECOVERY_DISMISS = "recording-recovery-dismiss"
     const val RECORDING_CONDITIONS_NOTICE = "recording-conditions-notice"

@@ -21,6 +21,7 @@
     <string name="recording_action_retry_save">Mentés újrapróbálása</string>
     <string name="recording_action_try_again">Újrapróbálkozás</string>
     <string name="recording_action_dismiss">Bezárás</string>
+    <string name="recording_action_open_settings">Beállítások megnyitása</string>
     <string name="recording_waiting_hint">Pontos GPS-pozíció meghatározása az útvonal rögzítése előtt…</string>
     <string name="recording_stat_distance">Távolság</string>
     <string name="recording_stat_duration">Időtartam</string>
