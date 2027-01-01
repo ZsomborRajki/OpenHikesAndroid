@@ -568,7 +568,7 @@ class RecordingViewModel @Inject constructor(
      * of the moments the store's rating prompt follows, whatever put the question up: the screen's
      * own Stop, the tile's prompt, or an exported link's ask-stop. It is the hiker's Save here that
      * asks, never the request that raised the question. A failed save never asks, and nor does its
-     * *Retry Save* ([retrySave]).
+     * *Retry Save* ([retrySave]) or *Try again* ([tryAgain]).
      *
      * The ask goes out when the controller publishes the completed save, before this screen hands
      * over to the saved hike's: that hand-over clears this ViewModel, and with it a `stop` still
@@ -580,13 +580,16 @@ class RecordingViewModel @Inject constructor(
         val expectedSessionId = current.askedStopSessionId
         dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
-        pendingSaveSessionId = expectedSessionId
         namedSaveSessionId = expectedSessionId
-        val name = stopName.value
+        stopAndSave(expectedSessionId, customName = stopName.value, offeredTitle = current.offeredTitle)
+    }
+
+    private fun stopAndSave(expectedSessionId: String, customName: String?, offeredTitle: String?) {
+        pendingSaveSessionId = expectedSessionId
         viewModelScope.launch {
             recordingController.stop(
-                customName = name,
-                offeredTitle = current.offeredTitle,
+                customName = customName,
+                offeredTitle = offeredTitle,
                 expectedSessionId = expectedSessionId
             ).onSuccess {
                 askForRatingIfNamed(expectedSessionId)
@@ -629,8 +632,11 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    /** Does again what failed. A second tap finds no failure left, and must not resume what the first one stops. */
     private fun tryAgain() {
         val current = recordingController.state.value
+        val failure = current.failure ?: return
+        val failedStop = (failure as? RecordingFailure.Storage)?.failedStop
         val sessionId = current.sessionId
         when {
             sessionId == null -> {
@@ -638,7 +644,12 @@ class RecordingViewModel @Inject constructor(
                 dispatchStart(recordingController.unclaimedSeed)
             }
             // The hiker already confirmed this discard; finish it rather than resume the recording.
-            current.failure is RecordingFailure.Discard -> discardSession(sessionId)
+            failure is RecordingFailure.Discard -> discardSession(sessionId)
+            // Theirs or the tile's or the watch's: the hike was over, so finish that, under the same name.
+            failedStop != null -> {
+                recordingController.dismissFailure()
+                stopAndSave(sessionId, failedStop.customName, failedStop.offeredTitle)
+            }
             else -> {
                 recordingController.dismissFailure()
                 viewModelScope.launch { recordingController.resume() }

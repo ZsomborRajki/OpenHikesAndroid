@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.model.FailedRecordingStop
 import app.openhikes.core.model.RecordingDistanceAccumulator
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
@@ -83,7 +84,8 @@ class RecordingStorageOutageTest {
         pass(seconds = 1)
 
         assertThat(launch.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
-        assertThat(launch.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
+        val failure = launch.controller.state.value.failure as RecordingFailure.Storage
+        assertThat(failure.failedStop).isNull()
         assertThat(launch.serviceBridge.isRunning).isFalse()
         assertThat(readJournal().points).hasSize(1)
 
@@ -367,8 +369,9 @@ class RecordingStorageOutageTest {
         walkTo(launch, 47.71855, afterSeconds = 6)
         walkTo(launch, 47.71860, afterSeconds = 2)
 
-        assertThat(launch.controller.stop(customName = null, offeredTitle = null).isFailure).isTrue()
-        assertThat(launch.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
+        assertThat(launch.controller.stop(customName = "Ridge Loop", offeredTitle = "Morning Hike").isFailure).isTrue()
+        val failure = launch.controller.state.value.failure as RecordingFailure.Storage
+        assertThat(failure.failedStop).isEqualTo(FailedRecordingStop("Ridge Loop", "Morning Hike"))
 
         handles.failAllSynchronizes = false
         launch.controller.dismissFailure()

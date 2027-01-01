@@ -164,8 +164,16 @@ sealed interface RecordingFailure {
 
     data object TooShort : RecordingFailure
 
-    /** The recording could not be written; [isPhoneFull] when that is because no storage is left. */
-    data class Storage(val detail: String, val isPhoneFull: Boolean = false) : RecordingFailure
+    /**
+     * The recording could not be written; [isPhoneFull] when that is because no storage is left.
+     * [failedStop] tells a Stop that could not be written, which trying again repeats, from a
+     * recording that broke off (`null`), which trying again resumes.
+     */
+    data class Storage(
+        val detail: String,
+        val isPhoneFull: Boolean = false,
+        val failedStop: FailedRecordingStop? = null
+    ) : RecordingFailure
 
     data class Save(val detail: String) : RecordingFailure
 
@@ -175,6 +183,9 @@ sealed interface RecordingFailure {
      */
     data class Discard(val detail: String) : RecordingFailure
 }
+
+/** The name a Stop that could not be written was given, as the Stop took it: both `null` when it showed none. */
+data class FailedRecordingStop(val customName: String?, val offeredTitle: String?)
 
 /**
  * Closed or currently open pause interval persisted inside [TrackJournalMetadata]. [isByHiker] when the

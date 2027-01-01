@@ -9,6 +9,7 @@ import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.FailedRecordingStop
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
@@ -416,7 +417,10 @@ internal class RecordingLifecycleSupport(
                 customName = resolvedCustomName
             )
         } catch (error: TrackJournalException) {
-            runtime.fail(error.toStorageFailure("Stop failed"), endLocationUpdates = false)
+            runtime.fail(
+                error.toStorageFailure("Stop failed").copy(failedStop = FailedRecordingStop(customName, offeredTitle)),
+                endLocationUpdates = false
+            )
             Result.failure(error)
         }
     }

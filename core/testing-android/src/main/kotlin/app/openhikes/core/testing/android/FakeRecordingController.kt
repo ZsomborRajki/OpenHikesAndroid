@@ -11,6 +11,7 @@ import app.openhikes.core.location.RecordingKeptException
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.ExportedGpx
+import app.openhikes.core.model.FailedRecordingStop
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -87,6 +88,9 @@ class FakeRecordingController(
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
     var nextDiscardFailure: Throwable? = null
+
+    /** The next [stop] cannot be written, once: the recording stays, with the Stop still to be done. */
+    var failsNextStopWrite: Boolean = false
 
     /** The next [resume] is refused, once, and the recording stays paused. */
     var refusesNextResume: Boolean = false
@@ -340,6 +344,12 @@ class FakeRecordingController(
         )
         stopGate?.await()
         return when {
+            failsNextStopWrite -> {
+                failsNextStopWrite = false
+                val failedStop = FailedRecordingStop(customName, offeredTitle)
+                fail(RecordingFailure.Storage("Stop failed", failedStop = failedStop))
+                Result.failure(IllegalStateException("Stop failed"))
+            }
             // The recording stays, for the hiker to go on with or discard.
             !RecordingPreparation.hasDrawableRouteLeg(traceFlow.value.points) -> {
                 fail(RecordingFailure.TooShort)
