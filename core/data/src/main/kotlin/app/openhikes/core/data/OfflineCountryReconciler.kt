@@ -202,6 +202,7 @@ internal class OfflineCountryReconciler @Inject constructor(
         ) {
             return RecoverySnapshot(holdings = OfflineHoldingsState.UNREADABLE)
         }
+        store.restoreReplaced(records)
         val unopenable = reopenArchives(records)
         val pending = rawPending.filterNot { isAlreadyInstalled(it, installedById, unopenable) }
         if (pending.size != rawPending.size) {
