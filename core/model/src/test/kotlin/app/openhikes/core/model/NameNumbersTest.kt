@@ -85,48 +85,31 @@ class NameNumbersTest {
     }
 
     /**
-     * Holds My Hikes' A–Z to an order worked out the slow way, from each name's letters and
-     * [BigInteger]s, and to the contract the sort checks: `TimSort` throws on an order that breaks it.
+     * Holds the keys to an order worked out the slow way, from each name's letters and [BigInteger]s.
      */
     @Test
-    fun generatedNamesSortInATotalOrderThatMatchesTheirValues() {
+    fun generatedNamesSortByTheirValues() {
         val random = Random(SEED)
-        val hikes = List(GENERATED_NAMES) { index ->
-            HikeSummary(
-                id = HikeId("hike-$index"),
-                title = "x" + List(random.nextInt(MAXIMUM_PIECES)) { PIECES.random(random) }.joinToString(""),
-                distanceMeters = 1_000.0,
-                dateEpochMillis = random.nextLong(3)
-            )
+        val names = List(GENERATED_NAMES) {
+            "x" + List(random.nextInt(MAXIMUM_PIECES)) { PIECES.random(random) }.joinToString("")
         }
-        val keys = hikes.associateWith { HikeListSort.ALPHABETICAL.key(it, Locale.ROOT) }
-        val tokens = hikes.associateWith { tokens(it.displayTitle) }
-        val byValue = Comparator<HikeSummary> { a, b -> compareTokens(tokens.getValue(a), tokens.getValue(b)) }
-            .thenByDescending { it.dateEpochMillis }
-            .thenBy { it.id.value }
-        fun order(a: HikeSummary, b: HikeSummary) =
-            Integer.signum(HikeListSort.ALPHABETICAL.compareKeys(keys.getValue(a), keys.getValue(b)))
+        val keyed = names.map { Triple(it, foldedKey(it), tokens(it)) }
 
-        for (a in hikes) {
-            for (b in hikes) {
-                assertWithMessage("“${a.title}” against “${b.title}”")
-                    .that(order(a, b)).isEqualTo(Integer.signum(byValue.compare(a, b)))
-                assertThat(order(b, a)).isEqualTo(-order(a, b))
+        for ((first, firstKey, firstTokens) in keyed) {
+            for ((second, secondKey, secondTokens) in keyed) {
+                assertWithMessage("“$first” against “$second”")
+                    .that(Integer.signum(firstKey.compareTo(secondKey)))
+                    .isEqualTo(Integer.signum(compareTokens(firstTokens, secondTokens)))
             }
-        }
-        // Every pair of the sorted list in order, not only neighbors, is what transitive means.
-        val sorted = HikeListOrder.arrange(hikes, null, HikeListSort.ALPHABETICAL, Locale.ROOT)
-        sorted.forEachIndexed { index, first ->
-            for (second in sorted.drop(index + 1)) assertThat(order(first, second)).isEqualTo(-1)
         }
     }
 
-    private fun foldedKey(name: String): String = NameNumbers.key(name) { HikeListSort.foldTitle(it, Locale.ROOT) }
+    private fun foldedKey(name: String): String = NameNumbers.key(name) { NameOrder.fold(it, Locale.ROOT) }
 
     /** A name's numbers ([BigInteger]) and folded chars, with each of [SIGNS] read on its own. */
     private fun tokens(name: String): List<Any> = name
         .split(Regex("(?=[$SIGNS])|(?<=[$SIGNS])"))
-        .flatMap { foldedTokens(HikeListSort.foldTitle(it, Locale.ROOT)) }
+        .flatMap { foldedTokens(NameOrder.fold(it, Locale.ROOT)) }
 
     private fun foldedTokens(folded: String): List<Any> = buildList {
         var index = 0

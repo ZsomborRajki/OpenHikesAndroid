@@ -150,27 +150,43 @@ class HikeLibraryViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<HikeLibraryUiState> = combine(
+    /**
+     * The hikes in their order, with what they were arranged from, so the order and the sort named
+     * above it always reach the screen together. Sorting a long library stays off the main thread,
+     * and apart from the rest of the state, which a tap changes at once.
+     */
+    private val arrangedLibrary = combine(
         hikeRepository.hikes,
         settingsFlow,
-        activityState,
+        activityState
+    ) { rawHikes, settings, activity ->
+        ArrangedLibrary(
+            hikes = HikeListOrder.arrange(
+                hikes = rawHikes,
+                activeHikeId = activity.activeHikeId,
+                sort = settings.hikeListSort
+            ),
+            isCustomOrder = HikeListOrder.isCustom(rawHikes),
+            settings = settings,
+            activity = activity
+        )
+    }.flowOn(defaultDispatcher)
+
+    val uiState: StateFlow<HikeLibraryUiState> = combine(
+        arrangedLibrary,
         dialogAndModeState,
         libraryStorage.unavailability()
-    ) { rawHikes, settings, activity, transient, isLibraryUnavailable ->
-        val activeHikeId = activity.recordingHikeId ?: activity.walkedHikeId
-        val isCustomOrder = HikeListOrder.isCustom(rawHikes)
-        val arranged = HikeListOrder.arrange(
-            hikes = rawHikes,
-            activeHikeId = activeHikeId,
-            sort = settings.hikeListSort
-        )
-        val effectiveReordering = transient.isReordering && movableHikeCount(arranged, activeHikeId) > 1
+    ) { arranged, transient, isLibraryUnavailable ->
+        val settings = arranged.settings
+        val activity = arranged.activity
+        val activeHikeId = activity.activeHikeId
+        val effectiveReordering = transient.isReordering && movableHikeCount(arranged.hikes, activeHikeId) > 1
         HikeLibraryUiState(
-            hikes = arranged,
+            hikes = arranged.hikes,
             distanceUnit = settings.distanceUnit,
             driveSyncEnabled = settings.driveSyncEnabled,
             sort = settings.hikeListSort,
-            isCustomOrder = isCustomOrder,
+            isCustomOrder = arranged.isCustomOrder,
             isReordering = effectiveReordering,
             activeHikeId = activeHikeId,
             recordingHikeId = activity.recordingHikeId,
@@ -452,12 +468,21 @@ class HikeLibraryViewModel @Inject constructor(
         var hasFailed = false
     }
 
+    private class ArrangedLibrary(
+        val hikes: List<HikeSummary>,
+        val isCustomOrder: Boolean,
+        val settings: UserSettings,
+        val activity: ActivityProjection
+    )
+
     private data class ActivityProjection(
         val recordingHikeId: HikeId?,
         val walkedHikeId: HikeId?,
         val walkedPhase: TrailWalkPhase?,
         val selectedHikeId: HikeId?
-    )
+    ) {
+        val activeHikeId: HikeId? get() = recordingHikeId ?: walkedHikeId
+    }
 
     private data class ImportStatus(
         val isImporting: Boolean = false,

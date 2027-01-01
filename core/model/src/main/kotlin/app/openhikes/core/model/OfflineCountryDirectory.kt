@@ -1,6 +1,5 @@
 package app.openhikes.core.model
 
-import java.text.Collator
 import java.util.Locale
 
 /**
@@ -76,7 +75,7 @@ object OfflineCountryDirectoryBuilder {
         val listed = state.listedCountries
         if (listed.isEmpty()) return OfflineCountryDirectory()
 
-        val collator = NameCollator(locale)
+        val names = NameOrder(locale)
         val entries = listed.map { country ->
             OfflineCountryEntry(
                 country = country,
@@ -87,7 +86,7 @@ object OfflineCountryDirectoryBuilder {
             )
         }
 
-        val comparator = entryComparator(sort, collator)
+        val comparator = entryComparator(sort, names)
         val unfinishedIds = state.downloads.keys.filter { it !in state.installed }.toSet()
         val installedIds = state.installed.keys
 
@@ -96,7 +95,7 @@ object OfflineCountryDirectoryBuilder {
         val promotedIds = unfinishedIds + installedIds
 
         val sections = when (sort) {
-            OfflineCountrySort.NAME -> buildAlphabeticalSections(entries, promotedIds, locale, collator)
+            OfflineCountrySort.NAME -> buildAlphabeticalSections(entries, promotedIds, locale, names)
             OfflineCountrySort.NEAREST -> buildNearestSections(entries, promotedIds, comparator)
             OfflineCountrySort.LARGEST -> buildLargestSections(entries, promotedIds, comparator)
         }
@@ -105,7 +104,7 @@ object OfflineCountryDirectoryBuilder {
 
     /**
      * Diacritic- and case-folded search against `fullName`, ranking prefix matches strictly ahead
-     * of substring containment, then alphabetical by folded name.
+     * of substring containment, then by [NameOrder].
      */
     fun search(
         state: OfflineCountriesState,
@@ -114,7 +113,7 @@ object OfflineCountryDirectoryBuilder {
     ): List<OfflineCountryEntry> {
         val foldedQuery = HikeNameMatch.key(query.trim(), locale)
         if (foldedQuery.isEmpty()) return emptyList()
-        val collator = NameCollator(locale) { HikeNameMatch.key(it, locale) }
+        val names = NameOrder(locale)
 
         val ranked = state.listedCountries.mapNotNull { country ->
             val fullName = country.fullName(locale)
@@ -131,7 +130,7 @@ object OfflineCountryDirectoryBuilder {
         return ranked
             .sortedWith(
                 compareBy<RankedMatch> { it.rank }
-                    .thenComparator { a, b -> collator.compare(a.entry.fullName, b.entry.fullName) }
+                    .thenComparator { a, b -> names.compare(a.entry.fullName, b.entry.fullName) }
             )
             .map { it.entry }
     }
@@ -140,7 +139,7 @@ object OfflineCountryDirectoryBuilder {
         entries: List<OfflineCountryEntry>,
         promotedIds: Set<String>,
         locale: Locale,
-        collator: NameCollator
+        names: NameOrder
     ): List<OfflineDirectorySection> {
         val items = ArrayList<Pair<String, OfflineDirectoryItem>>()
         val groupedByParent = LinkedHashMap<String, MutableList<OfflineCountryEntry>>()
@@ -156,7 +155,7 @@ object OfflineCountryDirectoryBuilder {
 
         for ((groupId, regions) in groupedByParent) {
             val groupName = regions.first().country.groupLocalizedName(locale) ?: groupId
-            val sortedRegions = regions.sortedWith { a, b -> collator.compare(a.displayName, b.displayName) }
+            val sortedRegions = regions.sortedWith { a, b -> names.compare(a.displayName, b.displayName) }
             items.add(
                 groupName to OfflineDirectoryItem.GroupItem(
                     groupId = groupId,
@@ -166,7 +165,7 @@ object OfflineCountryDirectoryBuilder {
             )
         }
 
-        val sortedItems = items.sortedWith { a, b -> collator.compare(a.first, b.first) }
+        val sortedItems = items.sortedWith { a, b -> names.compare(a.first, b.first) }
         val byLetter = LinkedHashMap<String, MutableList<OfflineDirectoryItem>>()
         for ((sortLabel, item) in sortedItems) {
             val letter = sectionLetter(sortLabel, locale)
@@ -232,35 +231,22 @@ object OfflineCountryDirectoryBuilder {
         )
     }
 
-    private fun entryComparator(sort: OfflineCountrySort, collator: NameCollator): Comparator<OfflineCountryEntry> =
+    private fun entryComparator(sort: OfflineCountrySort, names: NameOrder): Comparator<OfflineCountryEntry> =
         when (sort) {
-            OfflineCountrySort.NAME -> Comparator { a, b -> collator.compare(a.fullName, b.fullName) }
+            OfflineCountrySort.NAME -> Comparator { a, b -> names.compare(a.fullName, b.fullName) }
             OfflineCountrySort.NEAREST -> compareBy<OfflineCountryEntry> {
                 it.distanceKm ?: Double.POSITIVE_INFINITY
-            }.thenComparator { a, b -> collator.compare(a.fullName, b.fullName) }
+            }.thenComparator { a, b -> names.compare(a.fullName, b.fullName) }
 
             OfflineCountrySort.LARGEST -> compareByDescending<OfflineCountryEntry> {
                 it.byteCount
-            }.thenComparator { a, b -> collator.compare(a.fullName, b.fullName) }
+            }.thenComparator { a, b -> names.compare(a.fullName, b.fullName) }
         }
 
     private fun sectionLetter(label: String, locale: Locale): String {
         val folded = HikeNameMatch.key(label.trim(), locale)
         val first = folded.firstOrNull() ?: return "#"
         return if (first.isLetter()) first.uppercaseChar().toString() else "#"
-    }
-
-    /**
-     * A–Z as the locale files letters, with numbers by value, of names folded by [fold]. Keeps each
-     * name's [NameNumbers] key, so a sort makes it once rather than at every comparison.
-     */
-    private class NameCollator(locale: Locale, private val fold: (String) -> String = { it }) {
-        private val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
-        private val keys = HashMap<String, String>()
-
-        fun compare(first: String, second: String): Int = collator.compare(keyOf(first), keyOf(second))
-
-        private fun keyOf(name: String): String = keys.getOrPut(name) { NameNumbers.key(name, fold) }
     }
 
     private data class RankedMatch(val rank: Int, val entry: OfflineCountryEntry)

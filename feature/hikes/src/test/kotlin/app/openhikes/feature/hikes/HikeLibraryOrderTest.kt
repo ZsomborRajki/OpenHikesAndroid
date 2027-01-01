@@ -1,11 +1,13 @@
 package app.openhikes.feature.hikes
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeLinkRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -14,7 +16,9 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -23,11 +27,36 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-/** The order My Hikes shows: how it is what moves made by hand build on. */
+/** The order My Hikes shows: how it is sorted, and what moves made by hand build on. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HikeLibraryOrderTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun theListIsSortedOffTheMainThreadAndFirstShownInItsOrder() = runTest {
+        val settings = FakeUserSettingsRepository().apply { setHikeListSort(HikeListSort.ALPHABETICAL) }
+        val held = ArrayDeque<Runnable>()
+        val defaultDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                held += block
+            }
+        }
+        val viewModel = createViewModel(FakeHikeRepository(fourHikes().reversed()), settings, defaultDispatcher)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            // Nothing is sorted until the default dispatcher runs, and nothing unsorted stands in.
+            assertThat(expectMostRecentItem().isLoaded).isFalse()
+
+            while (held.isNotEmpty()) {
+                held.removeFirst().run()
+                advanceUntilIdle()
+            }
+            assertThat(awaitItem().hikes.map { it.id.value }).containsExactly("d", "c", "b", "a").inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun aMoveMadeWhileAnotherIsBeingSavedKeepsBoth() = runTest {
@@ -79,9 +108,13 @@ class HikeLibraryOrderTest {
         assertThat(viewModel.shownIds()).containsExactly("a", "b", "d", "c").inOrder()
     }
 
-    private fun createViewModel(repo: FakeHikeRepository): HikeLibraryViewModel = HikeLibraryViewModel(
+    private fun createViewModel(
+        repo: FakeHikeRepository,
+        settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        defaultDispatcher: CoroutineDispatcher = mainDispatcherRule.testDispatcher
+    ): HikeLibraryViewModel = HikeLibraryViewModel(
         hikeRepository = repo,
-        userSettingsRepository = FakeUserSettingsRepository(),
+        userSettingsRepository = settings,
         recordingController = FakeRecordingController(),
         trailWalkController = FakeTrailWalkController(),
         mapClaimCoordinator = MapClaimCoordinator(),
@@ -89,13 +122,13 @@ class HikeLibraryOrderTest {
         mapFocusGate = MapFocusGate(),
         hikeLinks = FakeHikeLinkRepository(),
         importLandings = GpxImportLandings(),
-        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        defaultDispatcher = defaultDispatcher,
         savedState = SavedStateHandle()
     )
 
     private fun HikeLibraryViewModel.shownIds(): List<String> = uiState.value.hikes.map { it.id.value }
 
-    /** Newest first: a, b, c, d. */
+    /** Newest first: a, b, c, d, which are the other way around by name. */
     private fun fourHikes(): List<Hike> =
         listOf("Zugspitze", "Watzmann", "Hochkalter", "Alpspitze").mapIndexed { index, title ->
             Hike(

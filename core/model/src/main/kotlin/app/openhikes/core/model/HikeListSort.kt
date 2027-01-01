@@ -1,5 +1,6 @@
 package app.openhikes.core.model
 
+import java.text.CollationKey
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -25,50 +26,54 @@ enum class HikeListSort(val rawValue: String) {
         get() = this == HILLIEST
 
     /**
-     * Precomputed sort key read once per hike before sorting. [foldedName] is a [NameNumbers] key,
-     * so comparing it as text compares the numbers in it by value.
+     * Precomputed sort key read once per hike before sorting. Only [ALPHABETICAL] has a [name].
      */
-    data class Key(val figure: Double?, val foldedName: String, val dateEpochMillis: Long, val idValue: String)
+    internal data class Key(
+        val figure: Double?,
+        val name: CollationKey?,
+        val dateEpochMillis: Long,
+        val idValue: String
+    )
 
-    fun key(hike: HikeSummary, locale: Locale = Locale.getDefault()): Key = when (this) {
+    internal fun key(hike: HikeSummary, names: NameOrder): Key = when (this) {
         NEWEST -> Key(
             figure = null,
-            foldedName = "",
+            name = null,
             dateEpochMillis = hike.dateEpochMillis,
             idValue = hike.id.value
         )
 
         ALPHABETICAL -> Key(
             figure = null,
-            foldedName = NameNumbers.key(hike.displayTitle) { foldTitle(it, locale) },
+            name = names.key(hike.displayTitle),
             dateEpochMillis = hike.dateEpochMillis,
             idValue = hike.id.value
         )
 
         LONGEST -> Key(
             figure = hike.distanceMeters,
-            foldedName = "",
+            name = null,
             dateEpochMillis = hike.dateEpochMillis,
             idValue = hike.id.value
         )
 
         MOST_WALKED -> Key(
             figure = hike.walkCount.toDouble(),
-            foldedName = "",
+            name = null,
             dateEpochMillis = hike.dateEpochMillis,
             idValue = hike.id.value
         )
 
         HILLIEST -> Key(
             figure = hike.verticalMeters,
-            foldedName = "",
+            name = null,
             dateEpochMillis = hike.dateEpochMillis,
             idValue = hike.id.value
         )
     }
 
-    fun compareKeys(first: Key, second: Key): Int = if (this == ALPHABETICAL) {
-        val nameOrder = first.foldedName.compareTo(second.foldedName)
+    internal fun compareKeys(first: Key, second: Key): Int = if (this == ALPHABETICAL) {
+        val nameOrder = compareValues(first.name, second.name)
         if (nameOrder != 0) nameOrder else compareByDateDescThenId(first, second)
     } else {
         compareFigureDesc(first, second)
@@ -94,8 +99,6 @@ enum class HikeListSort(val rawValue: String) {
     }
 
     companion object {
-        private val COMBINING_MARKS_REGEX = Regex("\\p{M}+")
-
         val Default: HikeListSort = NEWEST
 
         val menuOrder: List<HikeListSort> = listOf(
@@ -107,8 +110,6 @@ enum class HikeListSort(val rawValue: String) {
         )
 
         fun fromStoredId(rawValue: String?): HikeListSort = entries.firstOrNull { it.rawValue == rawValue } ?: Default
-
-        internal fun foldTitle(title: String, locale: Locale): String = foldName(title, locale, COMBINING_MARKS_REGEX)
     }
 }
 
@@ -138,7 +139,8 @@ object HikeListOrder {
                     .thenBy { it.id.value }
             )
         } else {
-            val keyed = unpinned.map { hike -> sort.key(hike, locale) to hike }
+            val names = NameOrder(locale)
+            val keyed = unpinned.map { hike -> sort.key(hike, names) to hike }
             keyed.sortedWith { left, right -> sort.compareKeys(left.first, right.first) }
                 .map { it.second }
         }
