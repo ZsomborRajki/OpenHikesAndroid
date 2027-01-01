@@ -6,6 +6,8 @@ import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.elevation.GeoidModel
+import app.openhikes.core.common.elevation.SeaLevelHeights
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.motion.SignificantMotionSensor
 import app.openhikes.core.common.motion.StepCountSensor
@@ -15,6 +17,7 @@ import app.openhikes.core.location.AndroidAutoPauseReminderAlarm
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidEndedProcesses
+import app.openhikes.core.location.AndroidGeoidModel
 import app.openhikes.core.location.AndroidHikeReminderNotifier
 import app.openhikes.core.location.AndroidHikerPositionFeed
 import app.openhikes.core.location.AndroidInterruptedHikeNotifier
@@ -108,6 +111,10 @@ abstract class LocationBindingsModule {
     @Singleton
     internal abstract fun bindDistanceEvidence(impl: StepCounterDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
+    /** Data that Android ships with itself, the same in every run, so test graphs keep it. */
+    @Binds
+    internal abstract fun bindGeoidModel(impl: AndroidGeoidModel): GeoidModel
+
     companion object {
         @Provides
         fun provideRecordingDraftPlacesJournal(journal: TrackJournal): RecordingDraftPlacesJournal = journal
@@ -121,13 +128,15 @@ abstract class LocationBindingsModule {
         fun provideTrackJournal(
             @RecordingJournalDir journalDir: File,
             clock: HikeClock,
+            heights: SeaLevelHeights,
             @IoDispatcher ioDispatcher: CoroutineDispatcher,
             @ApplicationScope applicationScope: CoroutineScope
         ): TrackJournal = TrackJournal(
             directory = journalDir,
             clock = clock,
             ioDispatcher = ioDispatcher,
-            flushScope = applicationScope
+            flushScope = applicationScope,
+            heightOfEarlierVersion = heights::ofEarlierVersion
         )
     }
 }

@@ -11,6 +11,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.SystemOpenHikesClock
+import app.openhikes.core.common.elevation.GeoidModel
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.common.watch.WatchWalkRetryScheduler
@@ -20,6 +21,7 @@ import app.openhikes.wear.complication.AlarmElapsedTimer
 import app.openhikes.wear.complication.ComplicationRefresher
 import app.openhikes.wear.complication.ElapsedTimer
 import app.openhikes.wear.complication.SystemComplicationRefresher
+import app.openhikes.wear.follow.AndroidGeoidModel
 import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.PhoneJunctionWarningsSwitch
 import app.openhikes.wear.follow.PlatformWatchLocationSource
@@ -186,6 +188,9 @@ interface WatchFollowModule {
 
     @Binds
     fun bindCompass(impl: SensorWatchCompass): WatchCompass
+
+    @Binds
+    fun bindGeoidModel(impl: AndroidGeoidModel): GeoidModel
 
     @Binds
     fun bindLocationSource(impl: PlatformWatchLocationSource): WatchLocationSource

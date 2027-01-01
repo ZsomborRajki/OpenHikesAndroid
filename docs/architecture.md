@@ -796,6 +796,12 @@ decision diverges them:
     that waited for Location keeps its six-hour abandonment cutoff at launch in
     case the first attempt to store its ending failed. Pausing by hand during
     that wait gives it the usual full day.
+- **Heights above sea level (`SeaLevelHeights`, `:core:common`):** A fix on the
+  phone or the watch carries its height above sea level, or none. Android's own
+  `Location` altitude is above the WGS84 ellipsoid and is converted with the map
+  of sea level Android keeps on the device (`AltitudeConverter`, behind
+  `GeoidModel`, one in each app). A hike never holds both kinds: a journal left by
+  a version that recorded ellipsoid heights is converted as it is read.
 - **The hike clock (`HikeClock`, `:core:common`):** Every time a hike is made of
   (its fixes, pauses, Auto-Pause's wait, step counts, a followed walk's active
   time) is on one clock, on the phone and on the watch. A location fix is
