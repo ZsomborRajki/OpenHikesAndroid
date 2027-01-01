@@ -545,7 +545,9 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 reconciler.findGainedMandatoryDownloads(stateFlow.value)
                     .firstOrNull { (listed, _) -> listed.id == candidate.id }
                     ?.takeUnless { taps.isStoppedAfter(list.askedAt, candidate.id) }
-                    ?.let { (listed, gained) -> startDownloadLocked(taps.next(), listed, gained.map { it.role }) }
+                    ?.let { (listed, gained) ->
+                        startDownloadLocked(taps.next(), listed, gained.map { it.role }, isAsked = false)
+                    }
             }
         }
     }
@@ -638,21 +640,25 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         return started
     }
 
-    /** Starts a download that carries the number of the tap that asked for it, [attemptId]. */
+    /**
+     * Starts a download that carries the number of the tap that asked for it, [attemptId]. A refusal is
+     * shown as its failure, except where the hiker did not ask for it ([isAsked]): the area still works,
+     * so its row goes on saying that it is down, and the next read of the list tries again.
+     */
     private suspend fun startDownloadLocked(
         attemptId: Long,
         country: OfflineCountry,
         roles: List<OfflineFileRole>,
         existingStaged: Set<OfflineFileRole> = emptySet(),
-        existingWrittenBytes: Long = 0L
+        existingWrittenBytes: Long = 0L,
+        isAsked: Boolean = true
     ): OfflineCountryDownload? {
         val baseDownload = stateFlow.value.newDownload(country, roles, attemptId, existingStaged, existingWrittenBytes)
         val wasPersisted = country.id in stateFlow.value.downloads && country.id !in unpersistedDownloadIds
         val decision = tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE)
         val preflightFailure = checkPreflightFailure(country.id, baseDownload, decision)
         if (preflightFailure != null) {
-            if (!wasPersisted) unpersistedDownloadIds.add(country.id)
-            stateFlow.recordFailure(country.id, baseDownload, preflightFailure)
+            if (isAsked) showRefusalLocked(baseDownload, preflightFailure, wasPersisted)
             return null
         }
         val initialPhase = if (decision is TileNetworkDecision.Allowed) {
@@ -667,10 +673,18 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
             }
             nextDownload
         } else {
-            if (!wasPersisted) unpersistedDownloadIds.add(country.id)
-            stateFlow.recordFailure(country.id, baseDownload, OfflineDownloadFailure.SPACE)
+            if (isAsked) showRefusalLocked(baseDownload, OfflineDownloadFailure.SPACE, wasPersisted)
             null
         }
+    }
+
+    private fun showRefusalLocked(
+        refused: OfflineCountryDownload,
+        failure: OfflineDownloadFailure,
+        wasPersisted: Boolean
+    ) {
+        if (!wasPersisted) unpersistedDownloadIds.add(refused.country.id)
+        stateFlow.recordFailure(refused.country.id, refused, failure)
     }
 
     private suspend fun startAndEnqueue(start: suspend () -> OfflineCountryDownload?) = taps.carryOut {
