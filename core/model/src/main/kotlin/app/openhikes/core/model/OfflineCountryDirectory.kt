@@ -168,7 +168,7 @@ object OfflineCountryDirectoryBuilder {
         val sortedItems = items.sortedWith { a, b -> names.compare(a.first, b.first) }
         val byLetter = LinkedHashMap<String, MutableList<OfflineDirectoryItem>>()
         for ((sortLabel, item) in sortedItems) {
-            val letter = sectionLetter(sortLabel, locale)
+            val letter = sectionLetter(sortLabel, names, locale)
             byLetter.getOrPut(letter) { ArrayList() }.add(item)
         }
 
@@ -243,10 +243,21 @@ object OfflineCountryDirectoryBuilder {
             }.thenComparator { a, b -> names.compare(a.fullName, b.fullName) }
         }
 
-    private fun sectionLetter(label: String, locale: Locale): String {
+    /**
+     * The letter [names] files [label] at: without its accent, as Ö in German, unless the accent
+     * makes a letter of its own there, as Ö in Swedish. Czech and Slovak file Ch after H.
+     */
+    private fun sectionLetter(label: String, names: NameOrder, locale: Locale): String {
         val folded = HikeNameMatch.key(label.trim(), locale)
-        val first = folded.firstOrNull() ?: return "#"
-        return if (first.isLetter()) first.uppercaseChar().toString() else "#"
+        val plain = folded.take(1)
+        val accented = lowercaseName(label.trim(), locale).take(1)
+        return when {
+            plain.isEmpty() || !plain.first().isLetter() -> "#"
+            folded.startsWith("ch") && names.compare("ch", "h") > 0 -> "Ch"
+            HikeNameMatch.key(accented, locale) == plain && names.compare(accented, plain) != 0 ->
+                accented.uppercase(locale)
+            else -> plain.uppercase(locale)
+        }
     }
 
     private data class RankedMatch(val rank: Int, val entry: OfflineCountryEntry)
