@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">O rascunho atual do traçado será removido permanentemente deste dispositivo.</string>
     <string name="activity_stop_discard_confirm_action">Descartar Gravação</string>
     <string name="activity_walk_end_dialog_title">Encerrar esta trilha?</string>
-    <string name="activity_walk_end_dialog_body">Os trechos percorridos e o tempo ativo serão salvos no Histórico. Trilhas com menos de 100 m não são salvas.</string>
+    <string name="activity_walk_end_dialog_body">Os trechos percorridos e o tempo ativo serão salvos no Histórico. Trilhas com menos de %1$s não são salvas.</string>
     <string name="activity_walk_end_dialog_confirm">Encerrar e Salvar Trilha</string>
     <string name="activity_walk_end_dialog_cancel">Cancelar</string>
     <string name="activity_walk_end_refused_title">Não foi possível salvar a trilha</string>

@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Dadurch wird der aktuelle Track-Entwurf endgültig von diesem Gerät entfernt.</string>
     <string name="activity_stop_discard_confirm_action">Aufzeichnung verwerfen</string>
     <string name="activity_walk_end_dialog_title">Diese Wanderung beenden?</string>
-    <string name="activity_walk_end_dialog_body">Deine zurückgelegten Teilstücke und die aktive Zeit werden im Verlauf gespeichert. Wanderungen unter 100 m werden nicht gespeichert.</string>
+    <string name="activity_walk_end_dialog_body">Deine zurückgelegten Teilstücke und die aktive Zeit werden im Verlauf gespeichert. Wanderungen unter %1$s werden nicht gespeichert.</string>
     <string name="activity_walk_end_dialog_confirm">Wanderung beenden und speichern</string>
     <string name="activity_walk_end_dialog_cancel">Abbrechen</string>
     <string name="activity_walk_end_refused_title">Wanderung konnte nicht gespeichert werden</string>

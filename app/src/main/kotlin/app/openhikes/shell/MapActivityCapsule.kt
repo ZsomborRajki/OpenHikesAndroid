@@ -129,14 +129,16 @@ data class MapActivityChromeState(
 /**
  * Dialog state owned by the shell for Stop/End confirmations raised from the Map Activity Capsule.
  * The dialog reads [recordingPrompt] itself, so a keystroke cannot invalidate the underlying map.
- * [isStartLost]: a recording never began, so there is no capsule to say so.
+ * [isStartLost]: a recording never began, so there is no capsule to say so. [distanceUnit] is read by
+ * the End question alone.
  */
 @Immutable
 internal data class ShellActivityCapsuleDialogsState(
     val recordingPrompt: () -> RecordingStopPromptState = { RecordingStopPromptState() },
     val walkPrompt: WalkEndPromptState = WalkEndPromptState(),
     val walkPermissionIssue: TrailWalkPermissionIssue? = null,
-    val isStartLost: Boolean = false
+    val isStartLost: Boolean = false,
+    val distanceUnit: () -> DistanceUnit = { DistanceUnit.METRIC }
 )
 
 /**
@@ -639,6 +641,7 @@ internal fun ShellActivityCapsuleDialogs(
     }
     if (state.walkPrompt.isAskingEnd) {
         WalkEndConfirmationDialog(
+            distanceUnit = state.distanceUnit(),
             onConfirm = callbacks.onWalkEndConfirmed,
             onDismiss = callbacks.onDismissWalkEndAsk
         )

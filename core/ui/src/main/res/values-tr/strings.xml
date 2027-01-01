@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Bu işlem, mevcut iz taslağını bu aygıttan kalıcı olarak kaldırır.</string>
     <string name="activity_stop_discard_confirm_action">Kaydı Sil</string>
     <string name="activity_walk_end_dialog_title">Bu yürüyüş bitirilsin mi?</string>
-    <string name="activity_walk_end_dialog_body">Kat ettiğiniz kesimler ve etkin süre Geçmiş’e kaydedilir. 100 m’den kısa yürüyüşler kaydedilmez.</string>
+    <string name="activity_walk_end_dialog_body">Kat ettiğiniz kesimler ve etkin süre Geçmiş’e kaydedilir. %1$s altındaki yürüyüşler kaydedilmez.</string>
     <string name="activity_walk_end_dialog_confirm">Yürüyüşü Bitir ve Kaydet</string>
     <string name="activity_walk_end_dialog_cancel">Vazgeç</string>
     <string name="activity_walk_end_refused_title">Yürüyüş kaydedilemedi</string>

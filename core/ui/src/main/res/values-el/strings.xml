@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Το τρέχον προσχέδιο ίχνους θα αφαιρεθεί οριστικά από αυτήν τη συσκευή.</string>
     <string name="activity_stop_discard_confirm_action">Απόρριψη εγγραφής</string>
     <string name="activity_walk_end_dialog_title">Τερματισμός αυτής της πεζοπορίας;</string>
-    <string name="activity_walk_end_dialog_body">Τα τμήματα που διανύσατε και ο ενεργός χρόνος θα αποθηκευτούν στο Ιστορικό. Πεζοπορίες κάτω από 100 m δεν αποθηκεύονται.</string>
+    <string name="activity_walk_end_dialog_body">Τα τμήματα που διανύσατε και ο ενεργός χρόνος θα αποθηκευτούν στο Ιστορικό. Πεζοπορίες κάτω από %1$s δεν αποθηκεύονται.</string>
     <string name="activity_walk_end_dialog_confirm">Τερματισμός και αποθήκευση πεζοπορίας</string>
     <string name="activity_walk_end_dialog_cancel">Ακύρωση</string>
     <string name="activity_walk_end_refused_title">Αδυναμία αποθήκευσης πεζοπορίας</string>
