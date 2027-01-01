@@ -906,7 +906,8 @@ decision diverges them:
   verified once the site serves a matching `assetlinks.json`).
   `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
-  `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
+  `previewRoute` and its places through a `TrailPlacesOverlayState` claim, and saves
+  nothing until the hiker taps *Add to My Hikes*.
 - **Sharing a hike by link:** `HikeLinkDocument` (`:core:common`) writes the
   "openhikes.share" document whose specification OpenHikesWeb owns
   (`src/lib/hikes/share-document.ts` there), held to its golden documents.

@@ -345,6 +345,7 @@
     <string name="shared_hike_shared_by">Geteilt von %1$s</string>
     <string name="shared_hike_not_saved">Auf diesem Telefon wird nichts gespeichert, bis du sie hinzufügst.</string>
     <string name="shared_hike_already_saved">Du hast diese Wanderung schon hinzugefügt.</string>
+    <string name="shared_hike_stat_estimated_time">Geschätzte Zeit</string>
     <string name="shared_hike_notes_heading">Notizen</string>
     <string name="shared_hike_adding">Wird zu meinen Wanderungen hinzugefügt…</string>
     <string name="hike_detail_offline_tiles">Offlinekacheln</string>

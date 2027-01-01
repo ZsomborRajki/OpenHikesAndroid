@@ -4,19 +4,21 @@ import android.text.BidiFormatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,9 +47,11 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.TrailPlaceRowContent
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.LocalDate
@@ -59,6 +63,8 @@ private val ScreenHorizontalPadding = 16.dp
 private val SectionSpacing = 16.dp
 private val CardCorner = 24.dp
 private val ButtonProgressSize = 20.dp
+private val PlaceRowMinHeight = 52.dp
+private val PlaceRowPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
 /**
  * Stateful Navigation 3 entry composable for a hike opened from an `openhikes.app` link.
@@ -92,8 +98,8 @@ fun SharedHikeRoute(
 }
 
 /**
- * Stateless shared hike sheet: the hike's title, day and figures with *Add to My Hikes*, or what
- * kept it from showing. Every text that came with the link is shown as plain text.
+ * Stateless shared hike sheet: the hike's title, day and figures with *Add to My Hikes*, its notes
+ * and its places, or what kept it from showing. Every text that came with the link is shown as plain text.
  */
 @Composable
 fun SharedHikeScreen(
@@ -112,33 +118,45 @@ fun SharedHikeScreen(
             navigationTestTag = OpenHikesTestTags.SHARED_HIKE_CLOSE,
             titleTestTag = OpenHikesTestTags.SHARED_HIKE_TITLE
         )
-        Column(
-            verticalArrangement = Arrangement.spacedBy(SectionSpacing),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ScreenHorizontalPadding, vertical = 8.dp)
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = ScreenHorizontalPadding,
+                top = 8.dp,
+                end = ScreenHorizontalPadding,
+                bottom = 40.dp
+            ),
+            modifier = Modifier.fillMaxSize()
         ) {
-            when (val phase = uiState.phase) {
-                SharedHikePhase.Loading -> SharedHikeLoadingCard()
-                is SharedHikePhase.Failed -> SharedHikeProblemCard(
-                    problem = phase.problem,
-                    onTryAgain = onTryAgain
-                )
-                is SharedHikePhase.Loaded -> SharedHikeDetails(
-                    summary = phase.summary,
-                    distanceUnit = uiState.distanceUnit
-                )
+            item(key = "hike") {
+                when (val phase = uiState.phase) {
+                    SharedHikePhase.Loading -> SharedHikeLoadingCard()
+                    is SharedHikePhase.Failed -> SharedHikeProblemCard(
+                        problem = phase.problem,
+                        onTryAgain = onTryAgain
+                    )
+                    is SharedHikePhase.Loaded -> SharedHikeDetails(
+                        summary = phase.summary,
+                        distanceUnit = uiState.distanceUnit
+                    )
+                }
             }
-            SharedHikeAddSection(uiState = uiState, onAddOrOpen = onAddOrOpen)
-            summary?.notes?.let { notes -> SharedHikeNotesCard(notes = notes) }
-            Spacer(modifier = Modifier.height(16.dp))
+            item(key = "add") { SharedHikeAddSection(uiState = uiState, onAddOrOpen = onAddOrOpen) }
+            summary?.notes?.let { notes -> item(key = "notes") { SharedHikeNotesCard(notes = notes) } }
+            sharedHikePlaces(places = summary?.places.orEmpty(), distanceUnit = uiState.distanceUnit)
         }
     }
 }
 
 @Composable
 private fun SharedHikeDetails(summary: SharedHikeSummary, distanceUnit: DistanceUnit) {
+    Column(verticalArrangement = Arrangement.spacedBy(SectionSpacing)) {
+        SharedHikeByline(summary)
+        HeadlineStatsStrip(sharedHikeStats(summary, distanceUnit))
+    }
+}
+
+@Composable
+private fun SharedHikeByline(summary: SharedHikeSummary) {
     val locale = LocalConfiguration.current.locales[0]
     val dateText = remember(summary.day, locale) { formatSharedDay(summary.day, locale) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -159,25 +177,44 @@ private fun SharedHikeDetails(summary: SharedHikeSummary, distanceUnit: Distance
             )
         }
     }
-    val stats = buildList {
+}
+
+@Composable
+private fun sharedHikeStats(summary: SharedHikeSummary, distanceUnit: DistanceUnit): List<HeadlineStat> = buildList {
+    add(
+        HeadlineStat(
+            label = stringResource(R.string.hike_detail_stat_distance),
+            value = HikeMetricsFormatter.formatDistance(summary.distanceMeters, distanceUnit),
+            testTag = OpenHikesTestTags.SHARED_HIKE_DISTANCE
+        )
+    )
+    summary.ascentMeters?.let { ascent ->
         add(
             HeadlineStat(
-                label = stringResource(R.string.hike_detail_stat_distance),
-                value = HikeMetricsFormatter.formatDistance(summary.distanceMeters, distanceUnit),
-                testTag = OpenHikesTestTags.SHARED_HIKE_DISTANCE
+                label = stringResource(R.string.hike_detail_stat_gain),
+                value = HikeMetricsFormatter.formatElevation(ascent, distanceUnit),
+                testTag = OpenHikesTestTags.SHARED_HIKE_CLIMB
             )
         )
-        summary.ascentMeters?.let { ascent ->
-            add(
-                HeadlineStat(
-                    label = stringResource(R.string.hike_detail_stat_gain),
-                    value = HikeMetricsFormatter.formatElevation(ascent, distanceUnit),
-                    testTag = OpenHikesTestTags.SHARED_HIKE_CLIMB
-                )
-            )
-        }
     }
-    HeadlineStatsStrip(stats)
+    summary.durationSeconds?.let { seconds ->
+        add(
+            HeadlineStat(
+                label = stringResource(R.string.hike_detail_stat_duration),
+                value = HikeMetricsFormatter.formatDuration(seconds),
+                testTag = OpenHikesTestTags.SHARED_HIKE_DURATION
+            )
+        )
+    }
+    summary.estimatedSeconds?.let { seconds ->
+        add(
+            HeadlineStat(
+                label = stringResource(R.string.shared_hike_stat_estimated_time),
+                value = HikeMetricsFormatter.formatDuration(seconds),
+                testTag = OpenHikesTestTags.SHARED_HIKE_ESTIMATED_TIME
+            )
+        )
+    }
 }
 
 /** The day as the sender's document gives it: a calendar day with no time and no zone. */
@@ -192,7 +229,10 @@ private fun SharedHikeAddSection(uiState: SharedHikeUiState, onAddOrOpen: () -> 
     // Until the library was tried, nothing here is known: neither what to offer nor what to say of it.
     if (!isSaved && (uiState.summary == null || uiState.library == null)) return
     val isLibraryUnavailable = uiState.library == LibraryStorageState.TEMPORARY
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = SectionSpacing)
+    ) {
         if (isSaved) {
             FilledTonalButton(
                 onClick = onAddOrOpen,
@@ -378,15 +418,13 @@ private fun SharedHikeProblem.words(): ProblemWords = when (this) {
 
 @Composable
 private fun SharedHikeNotesCard(notes: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.shared_hike_notes_heading),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .semantics { heading() }
-        )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = SectionSpacing)
+    ) {
+        SharedHikeSectionHeading(stringResource(R.string.shared_hike_notes_heading))
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(CardCorner),
@@ -402,4 +440,71 @@ private fun SharedHikeNotesCard(notes: String) {
             )
         }
     }
+}
+
+/** Each place is an item of its own, as a link can hold 500; side by side they read as one card. */
+private fun LazyListScope.sharedHikePlaces(places: List<TrailPlaceRow>, distanceUnit: DistanceUnit) {
+    if (places.isEmpty()) return
+    item(key = "places") {
+        SharedHikeSectionHeading(
+            text = stringResource(R.string.hike_detail_section_places),
+            modifier = Modifier.padding(top = SectionSpacing, bottom = 8.dp)
+        )
+    }
+    itemsIndexed(
+        items = places,
+        key = { _, row -> "place-${row.id}" },
+        contentType = { _, _ -> "place" }
+    ) { index, row ->
+        SharedHikePlaceRow(
+            row = row,
+            distanceUnit = distanceUnit,
+            isFirst = index == 0,
+            isLast = index == places.lastIndex
+        )
+    }
+}
+
+/** The sender's note shows whole: until the hike is added there is no other page to read it on. */
+@Composable
+private fun SharedHikePlaceRow(row: TrailPlaceRow, distanceUnit: DistanceUnit, isFirst: Boolean, isLast: Boolean) {
+    val top = if (isFirst) CardCorner else 0.dp
+    val bottom = if (isLast) CardCorner else 0.dp
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            if (!isFirst) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+            TrailPlaceRowContent(
+                row = row,
+                distanceUnit = distanceUnit,
+                noteMaxLines = Int.MAX_VALUE,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = PlaceRowMinHeight)
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(OpenHikesTestTags.SHARED_HIKE_PLACE)
+                    .padding(PlaceRowPadding)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SharedHikeSectionHeading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+            .padding(horizontal = 4.dp)
+            .semantics { heading() }
+    )
 }

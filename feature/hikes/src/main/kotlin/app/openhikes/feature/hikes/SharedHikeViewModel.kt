@@ -11,20 +11,29 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapRouteOverlay
+import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.TrailPlacesClaim
+import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.toMapRouteOverlay
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeMapRoute
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.SharedHikeAddOutcome
+import app.openhikes.core.model.SharedHikeKind
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.SharedHikeLoad
+import app.openhikes.core.model.SharedHikePlace
+import app.openhikes.core.model.TrailPlaceRow
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.navigation.SharedHikeRoute
 import dagger.assisted.Assisted
@@ -78,7 +87,9 @@ enum class SharedHikeProblem(val canTryAgain: Boolean) {
  * What the screen shows of a shared hike: the sender's own figures where the document has them,
  * and only texts the reader already bounded, made safe to draw by [SharedHikeText]. [title] is
  * empty when nothing visible is left of it. [distanceMeters] falls back to the line's own length,
- * which never bridges a pause.
+ * which never bridges a pause. A walk has a [durationSeconds], a trail an [estimatedSeconds].
+ * [places] are in the sender's order, which is the order along the trail: measuring where up to 500
+ * of them stand along a line of up to 150,000 points is too much work for a page only looked at.
  */
 data class SharedHikeSummary(
     val title: String,
@@ -86,7 +97,10 @@ data class SharedHikeSummary(
     val distanceMeters: Double,
     val ascentMeters: Double?,
     val sharedBy: String?,
-    val notes: String?
+    val notes: String?,
+    val durationSeconds: Double? = null,
+    val estimatedSeconds: Double? = null,
+    val places: List<TrailPlaceRow> = emptyList()
 )
 
 /** Where opening a shared hike's link is. */
@@ -120,7 +134,11 @@ data class SharedHikeUiState(
         get() = (phase as? SharedHikePhase.Loaded)?.summary
 }
 
-private data class SharedHikeContent(val phase: SharedHikePhase = SharedHikePhase.Loading, val hike: SharedHike? = null)
+private data class SharedHikeContent(
+    val phase: SharedHikePhase = SharedHikePhase.Loading,
+    val hike: SharedHike? = null,
+    val pins: List<MapPlacePin> = emptyList()
+)
 
 private data class SharedHikeAddState(
     val isAdding: Boolean = false,
@@ -130,12 +148,13 @@ private data class SharedHikeAddState(
 
 /**
  * Scoped ViewModel for [SharedHikeRoute]: asks once for the hike behind the link, draws its line
- * on the map while the screen owns it, and adds it to My Hikes only on the hiker's tap.
+ * and places on the map while the screen owns it, and adds it to My Hikes only on the hiker's tap.
  *
  * Opening the screen is the only thing that sends a request, and nothing is written by it: the
- * line is drawn through the screen's map claim, which leaves with the screen, so a recording or a
- * walk under way keeps its own line and takes the map back when the hiker goes back to it. A link
- * id that does not parse (a key restored from a changed format) never reaches the network.
+ * line and the pins are drawn through the screen's claims, which leave with the screen, so a
+ * recording or a walk under way keeps its own line and takes the map back when the hiker goes back
+ * to it. The pins keep to the hiker's *Pins* switch, as a saved hike's do. A link id that does not
+ * parse (a key restored from a changed format) never reaches the network.
  */
 @HiltViewModel(assistedFactory = SharedHikeViewModel.Factory::class)
 class SharedHikeViewModel @AssistedInject constructor(
@@ -143,6 +162,7 @@ class SharedHikeViewModel @AssistedInject constructor(
     private val sharedHikeRepository: SharedHikeRepository,
     userSettingsRepository: UserSettingsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
+    private val trailPlacesOverlayState: TrailPlacesOverlayState,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : ViewModel() {
@@ -164,8 +184,10 @@ class SharedHikeViewModel @AssistedInject constructor(
         ?.onStart { emit(null) }
         ?: emptyFlow<HikeId?>().onStart { emit(null) }
 
-    private val distanceUnitFlow = userSettingsRepository.userSettings
+    private val settingsFlow = userSettingsRepository.userSettings
         .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception }
+
+    private val distanceUnitFlow = settingsFlow
         .map { it.distanceUnit }
         .onStart { emit(DistanceUnit.METRIC) }
         .distinctUntilChanged()
@@ -198,6 +220,19 @@ class SharedHikeViewModel @AssistedInject constructor(
 
     init {
         mapClaimCoordinator.registerClaim(MapClaim(routeKey = routeKey, depth = INITIAL_CLAIM_DEPTH))
+        viewModelScope.launch {
+            combine(
+                contentState.map { it.pins }.distinctUntilChanged(),
+                settingsFlow.map { it.showsPlacePins }.distinctUntilChanged()
+            ) { pins, showsPins -> if (showsPins) pins else emptyList() }.collect { pins ->
+                trailPlacesOverlayState.setClaim(
+                    TrailPlacesClaim(
+                        routeKey = routeKey,
+                        overlay = MapTrailPlacesOverlay(pins = pins, pinsAreButtons = false)
+                    )
+                )
+            }
+        }
         load()
     }
 
@@ -267,6 +302,7 @@ class SharedHikeViewModel @AssistedInject constructor(
 
     private suspend fun show(hike: SharedHike) {
         val prepared = withContext(defaultDispatcher) {
+            val places = hike.places.mapIndexed { index, place -> row(index, place) }
             PreparedSharedHike(
                 summary = SharedHikeSummary(
                     title = SharedHikeText.line(hike.title).orEmpty(),
@@ -274,7 +310,10 @@ class SharedHikeViewModel @AssistedInject constructor(
                     distanceMeters = hike.figures.distanceMeters ?: RouteGeometry.routeLengthMeters(hike.route),
                     ascentMeters = hike.figures.ascentMeters,
                     sharedBy = SharedHikeText.line(hike.sharedBy),
-                    notes = SharedHikeText.paragraphs(hike.notes)
+                    notes = SharedHikeText.paragraphs(hike.notes),
+                    durationSeconds = hike.figures.durationSeconds.takeIf { hike.kind == SharedHikeKind.WALK },
+                    estimatedSeconds = hike.figures.estimatedSeconds.takeIf { hike.kind == SharedHikeKind.TRAIL },
+                    places = places
                 ),
                 overlay = HikeMapRoute(
                     hikeId = previewHikeId,
@@ -284,10 +323,15 @@ class SharedHikeViewModel @AssistedInject constructor(
                     routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
                     linePattern = RouteLinePattern.Default
                 ).toMapRouteOverlay(isSelected = true),
-                bounds = GeoBoundingBox.from(hike.route.map { it.coordinate })
+                bounds = GeoBoundingBox.from(hike.route.map { it.coordinate }),
+                pins = pinsOf(places)
             )
         }
-        contentState.value = SharedHikeContent(phase = SharedHikePhase.Loaded(prepared.summary), hike = hike)
+        contentState.value = SharedHikeContent(
+            phase = SharedHikePhase.Loaded(prepared.summary),
+            hike = hike,
+            pins = prepared.pins
+        )
         mapClaimCoordinator.registerClaim(
             MapClaim(routeKey = routeKey, depth = INITIAL_CLAIM_DEPTH, previewRoute = prepared.overlay)
         )
@@ -301,20 +345,55 @@ class SharedHikeViewModel @AssistedInject constructor(
         }
     }
 
+    /** A note is kept to one paragraph, so that its line breaks cannot stretch its row. */
+    private fun row(index: Int, place: SharedHikePlace) = TrailPlaceRow(
+        place = TrailPoint(
+            id = "$index",
+            hikeId = previewHikeId,
+            coordinate = place.coordinate,
+            name = SharedHikeText.line(place.name).orEmpty(),
+            symbol = place.symbol?.rawValue,
+            note = SharedHikeText.line(place.note).orEmpty()
+        )
+    )
+
+    /** At most [MAXIMUM_PINS], spread along the trail; a place past the map's edge has no pin. */
+    private fun pinsOf(places: List<TrailPlaceRow>): List<MapPlacePin> {
+        val onMap = places.map { it.place }.filter {
+            Mercator.isRepresentable(it.coordinate.latitude, it.coordinate.longitude)
+        }
+        val drawn = if (onMap.size <= MAXIMUM_PINS) {
+            onMap
+        } else {
+            List(MAXIMUM_PINS) { index -> onMap[index * onMap.size / MAXIMUM_PINS] }
+        }
+        return drawn.map { place ->
+            MapPlacePin(id = place.id, coordinate = place.coordinate, symbol = place.symbolKind, name = place.name)
+        }
+    }
+
     override fun onCleared() {
         loadJob?.cancel()
+        trailPlacesOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
 
     private class PreparedSharedHike(
         val summary: SharedHikeSummary,
         val overlay: MapRouteOverlay,
-        val bounds: GeoBoundingBox?
+        val bounds: GeoBoundingBox?,
+        val pins: List<MapPlacePin>
     )
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val INITIAL_CLAIM_DEPTH = 2
+
+        /**
+         * Every pin is placed again in each frame the map moves, and how many there are is up to
+         * whoever made the link. The page lists all the places, and the saved copy draws them all.
+         */
+        const val MAXIMUM_PINS = 100
 
         /** The map line's own id, which no hike in the library can have. */
         const val PREVIEW_ID_PREFIX = "shared-link:"

@@ -246,6 +246,28 @@ class SharedHikeLinkJourneyTest {
     }
 
     @Test
+    fun thePlacesArePinnedOnlyWhileTheirPageIsOpen() {
+        val other = checkNotNull(SharedHikeLinkId.parse("OtherTestId00000000000"))
+        site.answer(id, SharedHikeLoad.Loaded(walk))
+        site.answer(other, SharedHikeLoad.Loaded(trail))
+
+        ActivityScenario.launch<MainActivity>(linkIntent("https://openhikes.app/${id.value}")).use { scenario ->
+            composeRule.waitUntilMainLooperShows { pinnedNames() == listOf("Bench", "Parking by the Lake") }
+
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasText("Thumsee Loop"), WAIT_MILLIS)
+            composeRule.waitUntilMainLooperShows { pinnedNames() == listOf("Bench", "Parking by the Lake") }
+
+            scenario.deliverNewIntentKeepingLaunchIntent(linkIntent("https://openhikes.app/${other.value}"))
+            composeRule.waitUntilMainLooperShows { pinnedNames() == listOf("Kühroint") }
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHARED_HIKE_CLOSE).performClick()
+            composeRule.waitUntilMainLooperShows { pinnedNames().isEmpty() }
+            assertThat(runBlocking { hikeRepository.hikes.first() }).isEmpty()
+        }
+    }
+
+    @Test
     fun noSignalSaysSoAndTryAgainOpensTheHike() {
         site.answer(id, SharedHikeLoad.Offline)
 
@@ -367,6 +389,8 @@ class SharedHikeLinkJourneyTest {
         putExtra(LaunchConfigReader.EXTRA_ENABLE_LOCATION, "true")
         putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
     }
+
+    private fun pinnedNames(): List<String> = renderer.lastTrailPlacesOverlay.value?.pins.orEmpty().map { it.name }
 
     private fun sheetTop(): Float = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET, useUnmergedTree = true)
         .getUnclippedBoundsInRoot().top.value

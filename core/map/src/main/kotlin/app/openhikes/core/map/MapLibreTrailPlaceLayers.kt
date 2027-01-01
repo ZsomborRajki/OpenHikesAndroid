@@ -109,6 +109,10 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
     }
 
     current.pins.forEachIndexed { index, pin ->
+        val onTap: () -> Unit = {
+            tapOrder.onMarkerTapped()
+            currentHandlerProvider()?.onTapPlacePin(pin.id)
+        }
         MapPlacePinMarker(
             pin = pin,
             alpha = 1f,
@@ -116,10 +120,7 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
             targets = pinTargets,
             stackIndex = current.candidates.size + index,
             usablePadding = usablePadding,
-            onClick = {
-                tapOrder.onMarkerTapped()
-                currentHandlerProvider()?.onTapPlacePin(pin.id)
-            }
+            onClick = onTap.takeIf { current.pinsAreButtons }
         )
     }
 
@@ -174,7 +175,7 @@ private fun MapOverlayScope.MapPlacePinMarker(
     targets: MapMarkerTargets,
     stackIndex: Int,
     usablePadding: PaddingValues,
-    onClick: () -> Unit
+    onClick: (() -> Unit)?
 ) {
     PlacePinTarget(
         pin = pin,
@@ -194,7 +195,8 @@ private fun MapOverlayScope.MapPlacePinMarker(
 /**
  * A place pin's 48 dp target. It is a button only while all of it shows in the usable map, the map
  * less [usablePadding], and no pin with a higher [stackIndex] drawn over it overlaps it; otherwise
- * the place list on the sheet is the way to it. See [MapMarkerTargets].
+ * the place list on the sheet is the way to it. See [MapMarkerTargets]. Without [onClick] it is read
+ * out by the same rule, but is no button.
  */
 @Composable
 internal fun PlacePinTarget(
@@ -204,7 +206,7 @@ internal fun PlacePinTarget(
     targets: MapMarkerTargets,
     stackIndex: Int,
     usablePadding: PaddingValues,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -218,7 +220,7 @@ internal fun PlacePinTarget(
                 usablePadding = usablePadding,
                 label = pin.symbol.displayName(pin.name, LocalContext.current)
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
     ) {
         Surface(
             color = pin.symbol.tintColor().copy(alpha = alpha),
