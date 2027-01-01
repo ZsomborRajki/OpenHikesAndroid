@@ -10,17 +10,9 @@ import app.openhikes.core.model.SharedHikeLinkId
  * named outright. Only an [Intent.ACTION_VIEW] of exactly `https://openhikes.app/<id>` gives an id
  * ([SharedHikeLinkId.fromLink] refuses another host, a port, user info, an encoded slash, a deeper
  * path or a very long address), so nothing else ever reaches the network. The link only opens the
- * screen that shows the hike: nothing is saved, started or stopped by it. An intent re-delivered
- * because the hiker reopened OpenHikes from Recents is ignored, so it never asks the site again
- * by itself.
+ * screen that shows the hike: nothing is saved, started or stopped by it.
  */
 internal object IncomingSharedHikeLink {
-    fun linkId(intent: Intent): SharedHikeLinkId? {
-        val reopenedFromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        return if (intent.action == Intent.ACTION_VIEW && !reopenedFromRecents) {
-            SharedHikeLinkId.fromLink(intent.dataString)
-        } else {
-            null
-        }
-    }
+    fun linkId(intent: Intent): SharedHikeLinkId? =
+        if (intent.action == Intent.ACTION_VIEW) SharedHikeLinkId.fromLink(intent.dataString) else null
 }

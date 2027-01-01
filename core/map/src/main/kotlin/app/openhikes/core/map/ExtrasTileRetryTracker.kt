@@ -99,4 +99,7 @@ internal fun TileCoordinate.extrasTile(extrasMaxZoom: Int): TileCoordinate = if 
 
 internal fun TileCoordinate.toTileAddress(): TileAddress = TileAddress(z = zoomLevel, x = x.toInt(), y = y.toInt())
 
+internal fun TileAddress.toTileCoordinate(): TileCoordinate =
+    TileCoordinate(zoomLevel = z, x = x.toLong(), y = y.toLong())
+
 private const val MAX_PARENT_SHIFT = 22

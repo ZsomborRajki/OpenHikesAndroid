@@ -48,8 +48,7 @@ internal fun readTrackHeader(journalFile: File): ByteArray = FileInputStream(jou
     stream.readNBytes(TrackJournalCodec.HEADER_BYTE_COUNT)
 }
 
-internal fun decodeValidatedPoints(journalFile: File, loadedMeta: TrackJournalMetadata): List<RecordingPoint> {
-    val journalBytes = journalFile.readBytes()
+internal fun decodeValidatedPoints(journalBytes: ByteArray, loadedMeta: TrackJournalMetadata): List<RecordingPoint> {
     val header = TrackJournalCodec.decodeHeader(journalBytes)
     if (!TrackJournalCodec.headerMatchesMetadata(
             header,

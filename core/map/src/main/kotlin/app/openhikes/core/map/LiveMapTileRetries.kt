@@ -124,7 +124,7 @@ internal class TileBackoff {
     }
 
     companion object {
-        private const val PAUSE_MARGIN_MS = 1_000L
+        const val PAUSE_MARGIN_MS = 1_000L
         const val FIRST_DELAY_MS = VectorTileNetworkClient.DEFAULT_FAILURE_PAUSE_MILLIS + PAUSE_MARGIN_MS
         const val LONGEST_DELAY_MS = 300_000L
         private const val MOST_DOUBLINGS = 3

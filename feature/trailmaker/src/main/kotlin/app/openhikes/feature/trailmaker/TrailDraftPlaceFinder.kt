@@ -67,9 +67,9 @@ enum class TrailPlaceSearchNotice {
  * *Search This Area* in Trail Maker: one tap, one request, never a pan.
  *
  * Nothing is asked until the hiker taps, and a second tap while one is out is refused rather than
- * queued, as on iOS: Overpass allows a handful of requests per address, and the maker already
- * spends one per leg. The area is read from the camera when the tap lands, so a pan while the
- * answer is out neither cancels it nor asks again; the answer is for the area that was asked about.
+ * queued, as on iOS: Overpass allows a handful of requests per address. The area is read from the
+ * camera when the tap lands, so a pan while the answer is out neither cancels it nor asks again;
+ * the answer is for the area that was asked about.
  *
  * A refused search (offline, Data Saver, a busy server) still offers what this device already holds
  * of the area, as *Places Around Trail* does, and says it was refused. At most

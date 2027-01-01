@@ -398,10 +398,6 @@ class TrailLegMemo {
         evictOldest()
     }
 
-    fun rememberAll(legs: List<TrailLeg>) {
-        for (leg in legs) remember(leg)
-    }
-
     fun leg(ends: TrailLegEnds, arrivingAtId: String): TrailLeg? =
         shapes[TrailLegVisit(ends, arrivingAtId)] ?: shapes[TrailLegVisit(ends, null)]?.copy(id = arrivingAtId)
 

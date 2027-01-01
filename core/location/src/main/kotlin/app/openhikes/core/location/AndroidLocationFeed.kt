@@ -10,6 +10,8 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import androidx.core.content.ContextCompat
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.elevation.GpsHeight
+import app.openhikes.core.common.elevation.SeaLevelHeights
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
@@ -96,14 +98,21 @@ internal class AndroidLocationFeed internal constructor(
     private val context: Context,
     private val clock: HikeClock,
     private val keptOnPhone: LocationsKeptOnPhone,
+    private val heights: SeaLevelHeights,
     private val registrar: LocationUpdateRegistrar,
     private val permissionReader: () -> LocationPermissionStatus
 ) : LocationFeed {
     @Inject
-    constructor(@ApplicationContext context: Context, clock: HikeClock, keptOnPhone: LocationsKeptOnPhone) : this(
+    constructor(
+        @ApplicationContext context: Context,
+        clock: HikeClock,
+        keptOnPhone: LocationsKeptOnPhone,
+        heights: SeaLevelHeights
+    ) : this(
         context = context,
         clock = clock,
         keptOnPhone = keptOnPhone,
+        heights = heights,
         registrar = PlatformLocationUpdateRegistrar(
             locationManager = context.getSystemService(LocationManager::class.java),
             executor = context.mainExecutor
@@ -134,7 +143,7 @@ internal class AndroidLocationFeed internal constructor(
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (location.toValidCoordinate() != null) latestFix = location
-            val fix = synchronized(this@AndroidLocationFeed) { switch.marked(location.toLocationFix(clock)) }
+            val fix = synchronized(this@AndroidLocationFeed) { switch.marked(location.toLocationFix(clock, heights)) }
             fixesFlow.tryEmit(fix)
         }
 
@@ -346,17 +355,30 @@ internal fun LocationRegistrationResult.toRecordingFailure(): RecordingFailure? 
  * It is stamped on the hike [clock] by its elapsed realtime, never by [Location.getTime]: that is
  * the satellites' time, which the phone's own clock may be seconds or hours away from.
  */
-internal fun Location.toLocationFix(clock: HikeClock): LocationFix = LocationFix(
+internal fun Location.toLocationFix(clock: HikeClock, heights: SeaLevelHeights): LocationFix {
+    val height = heights.of(gpsHeight())
+    return LocationFix(
+        latitude = latitude,
+        longitude = longitude,
+        timestampEpochMillis = clock.epochMillisAt(elapsedRealtimeMillis),
+        horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.NaN,
+        elevationMeters = height?.meters,
+        verticalAccuracyMeters = height?.accuracyMeters,
+        courseDegrees = if (hasBearing()) bearing.toDouble() else null,
+        courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
+        speedMps = if (hasSpeed()) speed.toDouble() else null,
+        elapsedRealtimeMillis = elapsedRealtimeMillis
+    )
+}
+
+/** What the location says of its height; [SeaLevelHeights] makes of it the height of a fix. */
+private fun Location.gpsHeight() = GpsHeight(
     latitude = latitude,
     longitude = longitude,
-    timestampEpochMillis = clock.epochMillisAt(elapsedRealtimeMillis),
-    horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.NaN,
-    elevationMeters = if (hasAltitude()) altitude else null,
-    verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
-    courseDegrees = if (hasBearing()) bearing.toDouble() else null,
-    courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
-    speedMps = if (hasSpeed()) speed.toDouble() else null,
-    elapsedRealtimeMillis = elapsedRealtimeMillis
+    ellipsoidMeters = if (hasAltitude()) altitude else null,
+    ellipsoidAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
+    seaLevelMeters = if (hasMslAltitude()) mslAltitudeMeters else null,
+    seaLevelAccuracyMeters = if (hasMslAltitudeAccuracy()) mslAltitudeAccuracyMeters.toDouble() else null
 )
 
 private fun lastKnownProvidersFor(status: LocationPermissionStatus): List<String> = when (status) {

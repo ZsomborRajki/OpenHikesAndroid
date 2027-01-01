@@ -12,6 +12,8 @@ import android.location.LocationManager
 import android.location.LocationRequest
 import androidx.core.content.ContextCompat
 import app.openhikes.core.common.HikeClock
+import app.openhikes.core.common.elevation.GpsHeight
+import app.openhikes.core.common.elevation.SeaLevelHeights
 import app.openhikes.core.model.LocationFix
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.Executors
@@ -78,7 +80,8 @@ interface WatchLocationSource {
 @Singleton
 class PlatformWatchLocationSource @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val clock: HikeClock
+    private val clock: HikeClock,
+    private val heights: SeaLevelHeights
 ) : WatchLocationSource {
     private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
@@ -116,7 +119,7 @@ class PlatformWatchLocationSource @Inject constructor(
         val executor = Executors.newSingleThreadExecutor()
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                trySend(location.toFix(clock))
+                trySend(location.toFix(clock, heights))
             }
 
             // Called at once when the provider went off just before it was asked.
@@ -158,15 +161,28 @@ class PlatformWatchLocationSource @Inject constructor(
  * Stamped on the hike [clock] by its elapsed realtime, as on the phone, never by [Location.getTime]:
  * that is the satellites' time, which the watch's own clock may be seconds or hours away from.
  */
-internal fun Location.toFix(clock: HikeClock): LocationFix = LocationFix(
+internal fun Location.toFix(clock: HikeClock, heights: SeaLevelHeights): LocationFix {
+    val height = heights.of(gpsHeight())
+    return LocationFix(
+        latitude = latitude,
+        longitude = longitude,
+        timestampEpochMillis = clock.epochMillisAt(elapsedRealtimeMillis),
+        horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.MAX_VALUE,
+        elevationMeters = height?.meters,
+        verticalAccuracyMeters = height?.accuracyMeters,
+        courseDegrees = if (hasBearing()) bearing.toDouble() else null,
+        courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
+        speedMps = if (hasSpeed()) speed.toDouble() else null,
+        elapsedRealtimeMillis = elapsedRealtimeMillis
+    )
+}
+
+/** What the location says of its height; [SeaLevelHeights] makes of it the height of a fix. */
+private fun Location.gpsHeight() = GpsHeight(
     latitude = latitude,
     longitude = longitude,
-    timestampEpochMillis = clock.epochMillisAt(elapsedRealtimeMillis),
-    horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.MAX_VALUE,
-    elevationMeters = if (hasAltitude()) altitude else null,
-    verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
-    courseDegrees = if (hasBearing()) bearing.toDouble() else null,
-    courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
-    speedMps = if (hasSpeed()) speed.toDouble() else null,
-    elapsedRealtimeMillis = elapsedRealtimeMillis
+    ellipsoidMeters = if (hasAltitude()) altitude else null,
+    ellipsoidAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
+    seaLevelMeters = if (hasMslAltitude()) mslAltitudeMeters else null,
+    seaLevelAccuracyMeters = if (hasMslAltitudeAccuracy()) mslAltitudeAccuracyMeters.toDouble() else null
 )

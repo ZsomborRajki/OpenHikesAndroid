@@ -125,6 +125,26 @@ class GpxOpenIntentJourneyTest {
     }
 
     @Test
+    fun reopeningTheAppFromRecentsDoesNotImportItsFileAgain() {
+        var reads = 0
+        val fileUri = serveDocument(FILES_DOCUMENT_URI) {
+            reads += 1
+            TIMED_WALK_GPX.encodeToByteArray()
+        }
+        val reopened = activityReadyLaunchIntent()
+            .setAction(Intent.ACTION_VIEW)
+            .setDataAndType(fileUri, "application/gpx+xml")
+            .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+
+        ActivityScenario.launch<MainActivity>(reopened).use {
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(reads).isEqualTo(0)
+            assertThat(libraryTitles()).isEmpty()
+        }
+    }
+
+    @Test
     fun coldLaunchForACrowdedFileKeepsItsHikeAndSaysWhatItLeftOutOnceAcrossRotation() {
         val fileUri = registerFile(
             CROWDED_DOCUMENT_URI,

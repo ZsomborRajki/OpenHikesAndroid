@@ -10,19 +10,9 @@ import app.openhikes.core.network.HikingRouteSquaresAnswer
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -56,7 +46,7 @@ internal class HikingRoutesTileProvider @Inject constructor(
     private val tileNetworkPolicy: TileNetworkPolicy,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : GeometryTileProvider {
-    private val retries = HikingRoutesTileRetries()
+    private val retries = MissingSquareTileRetries<RouteSquare>()
     private val turns = Semaphore(TILES_DRAWN_AT_ONCE)
 
     /** Measures a sign as [HikingRouteSignRenderer] draws it, which is the same at every density. */
@@ -127,90 +117,5 @@ internal class HikingRoutesTileProvider @Inject constructor(
 
     private companion object {
         const val TILES_DRAWN_AT_ONCE = 2
-    }
-}
-
-/**
- * The tiles a [HikingRoutesTileProvider] drew empty for want of a square, and when to ask for each
- * again. Invalidation waits until the map is visible. It includes tiles that have scrolled away:
- * only then does MapLibre forget an empty answer and ask again once the tile is shown.
- */
-internal class HikingRoutesTileRetries(private val retryAfter: Duration = RETRY_AFTER_MILLIS.milliseconds) {
-    private class Pending(val squares: Set<RouteSquare>) {
-        var squareArrived = false
-        var networkDue = false
-    }
-
-    private val lock = Any()
-    private val pending = object : LinkedHashMap<TileAddress, Pending>(
-        MAX_TRACKED_TILES + 1,
-        LOAD_FACTOR,
-        true
-    ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileAddress, Pending>?): Boolean =
-            size > MAX_TRACKED_TILES
-    }
-    private val marked = Channel<Unit>(Channel.CONFLATED)
-
-    fun markIncomplete(tile: TileAddress, squares: Set<RouteSquare>) {
-        synchronized(lock) { pending[tile] = Pending(squares) }
-        marked.trySend(Unit)
-    }
-
-    fun markComplete(tile: TileAddress) {
-        synchronized(lock) { pending.remove(tile) }
-    }
-
-    suspend fun collect(
-        liveMap: LiveMapTileRetries,
-        arrivals: Flow<Set<RouteSquare>>,
-        networkAllowed: StateFlow<Boolean>,
-        onInvalidate: (TileAddress) -> Unit
-    ) = coroutineScope {
-        // Arrivals are not replayed and the timer can expire under a covering screen. Keep
-        // their decisions with the bounded pending entries until the map can use them.
-        val changed = Channel<Unit>(Channel.CONFLATED)
-        fun note(update: (Pending) -> Unit) {
-            synchronized(lock) { pending.values.forEach(update) }
-            changed.trySend(Unit)
-        }
-        launch {
-            arrivals.collect { arrived ->
-                note { if (it.squares.any(arrived::contains)) it.squareArrived = true }
-            }
-        }
-        launch {
-            networkAllowed.drop(1).filter { it }.collect { note { entry -> entry.networkDue = true } }
-        }
-        launch {
-            while (true) {
-                marked.receive()
-                // Waits out the minute, however many tiles are marked meanwhile; one marked after the
-                // wait starts is drawn again with the rest, a little early, and marks itself again
-                // when its square has not come. Offline, they wait for the network instead.
-                delay(retryAfter)
-                if (networkAllowed.value) note { it.networkDue = true }
-            }
-        }
-        while (true) {
-            // Check visibility after each wakeup, before removing anything. A queued wakeup can
-            // run after the last map leaves but before a visibility collector hears about it.
-            liveMap.awaitInSight()
-            takeWhere { it.squareArrived || (it.networkDue && networkAllowed.value) }.forEach(onInvalidate)
-            changed.receive()
-        }
-    }
-
-    private fun takeWhere(predicate: (Pending) -> Boolean): List<TileAddress> = synchronized(lock) {
-        val taken = pending.filterValues(predicate).keys.toList()
-        taken.forEach(pending::remove)
-        taken
-    }
-
-    companion object {
-        /** A square that failed is left this long by its source, so the tile asks again just after. */
-        const val RETRY_AFTER_MILLIS = 61_000L
-        private const val MAX_TRACKED_TILES = 64
-        private const val LOAD_FACTOR = 0.75f
     }
 }

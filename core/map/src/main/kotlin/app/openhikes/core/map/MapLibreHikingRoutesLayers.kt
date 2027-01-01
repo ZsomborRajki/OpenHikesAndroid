@@ -28,7 +28,6 @@ import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.sources.CustomGeometrySource
 import org.maplibre.compose.sources.CustomGeometrySourceOptions
-import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.compose.sources.rememberCustomGeometrySource
 import org.maplibre.compose.util.DpPadding
 import org.maplibre.compose.util.MaplibreComposable
@@ -159,7 +158,7 @@ private fun HikingRoutesInvalidationEffect(
     LaunchedEffect(mapState, source, provider, retries) {
         val activeMap = mapState ?: return@LaunchedEffect
         provider.collectInvalidations(retries) { tile ->
-            activeMap.style.sources[source]?.invalidateTile(TileCoordinate(tile.z, tile.x.toLong(), tile.y.toLong()))
+            activeMap.style.sources[source]?.invalidateTile(tile.toTileCoordinate())
         }
     }
 }

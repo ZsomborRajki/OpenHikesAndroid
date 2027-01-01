@@ -118,14 +118,14 @@ class RouteStepsTest {
     fun closeLoopConnectsEndBackToStart() {
         val open = openLine()
         val via = GeoCoordinate(47.720, 12.828)
-        val closed = RouteSteps.applying(
-            listOf(RouteStep.CloseLoop(RoutePath.fromCoordinates(listOf(via)))),
-            open
-        )
+        val wayBack = RoutePath.fromCoordinates(listOf(open.last().coordinate, via, open.first().coordinate))
+        val closed = RouteSteps.applying(listOf(RouteStep.CloseLoop(wayBack)), open)
 
         assertThat(closed.lastStepChangedLine).isTrue()
         assertThat(closed.route.last().coordinate).isEqualTo(open.first().coordinate)
         assertThat(closed.route.last().isInferred).isTrue()
+        assertThat(closed.route).hasSize(open.size + 2)
+        assertThat(closed.route.none { it.isPauseBoundary }).isTrue()
         assertThat(RouteSteps.endsMeet(closed.route)).isTrue()
     }
 

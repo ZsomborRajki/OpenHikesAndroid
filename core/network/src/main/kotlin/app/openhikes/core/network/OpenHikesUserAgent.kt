@@ -4,8 +4,9 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.LegalLinks
 
 /**
- * Formats the standard OpenHikes HTTP `User-Agent` header sent on tile, manifest, and offline
- * country archive requests.
+ * Formats the `User-Agent` header every request of the app carries: map data, forecasts and weather
+ * warnings, Overpass, Wikimedia, and shared hike links. Some of these services ask an app to name
+ * itself.
  */
 object OpenHikesUserAgent {
     const val HEADER_NAME = "User-Agent"

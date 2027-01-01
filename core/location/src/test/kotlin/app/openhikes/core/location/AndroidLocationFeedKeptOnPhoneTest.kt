@@ -13,6 +13,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.seaLevelHeights
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
@@ -243,7 +244,7 @@ class AndroidLocationFeedKeptOnPhoneTest {
         }
         keptOnPhone = LocationsKeptOnPhone(settings, clock, backgroundScope)
         runCurrent()
-        return AndroidLocationFeed(app, HikeClock(clock), keptOnPhone)
+        return AndroidLocationFeed(app, HikeClock(clock), keptOnPhone, seaLevelHeights())
     }
 
     private fun locationAt(coordinate: GeoCoordinate): Location = Location(LocationManager.FUSED_PROVIDER).apply {

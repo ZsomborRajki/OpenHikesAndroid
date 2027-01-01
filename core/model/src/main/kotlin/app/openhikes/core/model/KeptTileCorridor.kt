@@ -18,7 +18,8 @@ import kotlin.math.sqrt
  * walked stretch. A stretch of one point keeps the circle around it.
  *
  * Distances are measured on a plane laid flat at each tile's latitude, close enough at a buffer of
- * a kilometer or two. Routes crossing the antimeridian are not split; no trail does.
+ * a kilometer or two. A line across the 180° meridian runs on past ±180, and a tile is compared
+ * with it from every whole turn.
  */
 class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val bufferMeters: Double) {
     val isEmpty: Boolean
@@ -28,7 +29,8 @@ class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val 
     fun contains(z: Int, x: Int, y: Int): Boolean {
         if (chunks.isEmpty() || z < 0) return false
         val tile = TileBounds.of(z, x, y)
-        return chunks.any { chunk -> chunk.bounds.overlaps(tile) && chunk.reaches(tile, bufferMeters) }
+        val turned = listOf(tile, tile.movedEast(-DEGREES_FULL_TURN), tile.movedEast(DEGREES_FULL_TURN))
+        return chunks.any { chunk -> turned.any { chunk.bounds.overlaps(it) && chunk.reaches(it, bufferMeters) } }
     }
 
     fun contains(key: KeptTileKey): Boolean = contains(key.z, key.x, key.y)
@@ -98,6 +100,8 @@ class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val 
         val centerLatitude: Double
             get() = (south + north) / 2.0
 
+        fun movedEast(degrees: Double) = TileBounds(south, west + degrees, north, east + degrees)
+
         companion object {
             fun of(z: Int, x: Int, y: Int): TileBounds {
                 val n = (1 shl z).toDouble()
@@ -144,6 +148,9 @@ class KeptTileCorridor private constructor(private val chunks: List<Chunk>, val 
             val count = end - start + 1
             val latitudes = DoubleArray(count) { route[start + it].latitude }
             val longitudes = DoubleArray(count) { route[start + it].longitude }
+            for (index in 1 until count) {
+                longitudes[index] = RouteGeometry.longitudeNear(longitudes[index], longitudes[index - 1])
+            }
             val south = latitudes.min()
             val north = latitudes.max()
             val latitudePad = bufferMeters / MAP_METERS_PER_DEGREE

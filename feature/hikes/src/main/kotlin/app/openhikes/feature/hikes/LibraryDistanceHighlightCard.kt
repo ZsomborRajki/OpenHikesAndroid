@@ -63,9 +63,11 @@ internal fun LibraryDistanceHighlightCard(
     // Between 1 and 2 km or mi, more than 5 % apart can still round to one figure: "1.1 km"
     // over "1.1 km" is never called farther or not as far.
     val standing = if (thisYearFigure == lastYearFigure) Standing.LEVEL else highlight.standing
-    // The written figures, as the month chart's readout speaks them: the spoken formatter's unit
-    // words are English, and the sentence around them is in the hiker's language.
-    val spoken = stringResource(standing.spokenSentence(), thisYearFigure, lastYearFigure)
+    val spoken = stringResource(
+        standing.spokenSentence(),
+        HikeMetricsFormatter.formatSpokenDistance(thisYear.meters, distanceUnit),
+        HikeMetricsFormatter.formatSpokenDistance(lastYear.meters, distanceUnit)
+    )
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(HighlightCardCornerRadius),

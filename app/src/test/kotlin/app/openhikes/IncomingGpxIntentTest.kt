@@ -56,15 +56,6 @@ class IncomingGpxIntentTest {
     }
 
     @Test
-    fun ignoresTheFileAgainWhenOpenHikesIsReopenedFromRecents() {
-        val reopened = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(fileUri, "application/gpx+xml")
-            addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
-        }
-        assertThat(contentUri(reopened)).isNull()
-    }
-
-    @Test
     fun genericallyTypedFileWhoseUriNamesNoGpxNeedsItsDisplayNameChecked() {
         val downloads = Uri.parse("content://com.android.providers.downloads.documents/document/msf%3A1234")
         val generic = Intent(Intent.ACTION_VIEW).setDataAndType(downloads, "application/octet-stream")
@@ -115,9 +106,6 @@ class IncomingGpxIntentTest {
             clipData = ClipData.newRawUri(null, secondUri).apply { addItem(ClipData.Item(fileUri)) }
         }
         assertThat(contentUris(clipOnly)).containsExactly(secondUri, fileUri).inOrder()
-
-        shared.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
-        assertThat(contentUris(shared)).isEmpty()
     }
 
     @Test

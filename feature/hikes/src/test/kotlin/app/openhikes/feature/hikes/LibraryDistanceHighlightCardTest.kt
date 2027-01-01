@@ -43,14 +43,14 @@ class LibraryDistanceHighlightCardTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
-            "So far this year, you’ve hiked 1.1 km, about as far as by this day last year (1.1 km)."
+            "So far this year, you’ve hiked 1.1 kilometers, about as far as by this day last year (1.1 kilometers)."
         )
         composeRule.onNodeWithText("about as far as", substring = true, useUnmergedTree = true).assertExists()
 
         // In miles, 0.71 and 0.66 are both written "0.7 mi".
         unit = DistanceUnit.IMPERIAL
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
-            "So far this year, you’ve hiked 0.7 mi, about as far as by this day last year (0.7 mi)."
+            "So far this year, you’ve hiked 0.7 miles, about as far as by this day last year (0.7 miles)."
         )
     }
 
@@ -73,7 +73,7 @@ class LibraryDistanceHighlightCardTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
-            "So far this year, you’ve hiked 1.0 km, not as far as by this day last year (1.2 km)."
+            "So far this year, you’ve hiked 1.0 kilometers, not as far as by this day last year (1.2 kilometers)."
         )
     }
 }

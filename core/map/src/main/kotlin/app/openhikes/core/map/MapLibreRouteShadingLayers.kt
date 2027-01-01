@@ -25,7 +25,6 @@ import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.LineString
-import org.maplibre.spatialk.geojson.Position
 
 internal const val SHADE_COLOR_PROPERTY = "color"
 internal const val SHADE_STEP_PROPERTY = "shade"
@@ -143,7 +142,6 @@ private fun spansToFeatureCollection(spans: List<ShadedRouteSpan>): FeatureColle
         if (span.coordinates.size < MIN_POLYLINE_POINTS) {
             null
         } else {
-            val positions = span.coordinates.map { Position(longitude = it.longitude, latitude = it.latitude) }
             val stepValue = span.shade?.step?.toString() ?: BASE_SHADE_STEP
             val props = JsonObject(
                 mapOf(
@@ -151,7 +149,7 @@ private fun spansToFeatureCollection(spans: List<ShadedRouteSpan>): FeatureColle
                     SHADE_STEP_PROPERTY to JsonPrimitive(stepValue)
                 )
             )
-            Feature<LineString, JsonObject>(LineString(positions), props)
+            Feature<LineString, JsonObject>(LineString(toLinePositions(span.coordinates)), props)
         }
     }
     return FeatureCollection(features)
