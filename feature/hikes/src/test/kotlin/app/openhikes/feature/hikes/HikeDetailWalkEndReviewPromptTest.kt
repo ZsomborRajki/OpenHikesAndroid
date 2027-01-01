@@ -62,6 +62,7 @@ class HikeDetailWalkEndReviewPromptTest {
     )
     private val walkController = FakeTrailWalkController()
     private val reviewPrompt = FakeAppReviewPrompt()
+    private val hikes = FakeHikeRepository(listOf(hike))
 
     @Test
     fun endAndSaveHikeOnceTheWalkCoveredItsTrailAsksOnce() = runTest {
@@ -123,6 +124,30 @@ class HikeDetailWalkEndReviewPromptTest {
         }
     }
 
+    @Test
+    fun anEndConfirmedAfterTheWalkFinishedByItselfOpensItsSummaryAndAsksNothingMore() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.uiState.test {
+            awaitItem()
+            startWalking(viewModel)
+            val startedAt = checkNotNull(walkController.sessionState.value.activeWalkKey).startedAtEpochMillis
+            viewModel.onWalkAction(HikeWalkAction.RequestEndWalk) { _, _ -> }
+            val finished = walk(covering = 1_000.0, of = 1_000.0)
+                .copy(startedAtEpochMillis = startedAt, endReason = TrailWalkEndReason.REACHED_END)
+            hikes.seedWalkForTest(walk(covering = 500.0, of = 1_000.0))
+            hikes.seedWalkForTest(finished)
+
+            walkController.nextEndResult = TrailWalkEnd.Stale
+            viewModel.onWalkAction(HikeWalkAction.ConfirmEndWalk) { _, _ -> }
+            advanceUntilIdle()
+
+            assertThat(viewModel.savedWalks.take()).isEqualTo(finished.id)
+            assertThat(reviewPrompt.asked).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun TestScope.startWalking(viewModel: HikeDetailViewModel) {
         advanceUntilIdle()
         viewModel.onWalkAction(viewModel.uiState.value.walkToggle) { _, _ -> }
@@ -149,7 +174,7 @@ class HikeDetailWalkEndReviewPromptTest {
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = reviewPrompt,
         keptTileStore = FakeKeptTileStore(),
-        hikeRepository = FakeHikeRepository(listOf(hike)),
+        hikeRepository = hikes,
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),
         trailWalkController = walkController,

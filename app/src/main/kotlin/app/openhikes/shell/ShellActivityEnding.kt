@@ -1,5 +1,8 @@
 package app.openhikes.shell
 
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
+import androidx.core.view.isVisible
 import androidx.navigation3.runtime.NavKey
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.HikeId
@@ -22,6 +25,7 @@ internal fun handleActivityEnding(
     controllers: ShellNavControllers,
     ending: ActivityEnding,
     currentSearchQuery: () -> String,
+    isUnderDialog: () -> Boolean,
     onExitSearch: () -> Unit
 ) {
     when (ending) {
@@ -32,24 +36,41 @@ internal fun handleActivityEnding(
             controllers.navigator.removeRoutesMatching { it == RecordingRoute }
         }
         is ActivityEnding.WalkKept -> showWalkSummary(controllers, ending.hikeId, ending.walkId, onExitSearch)
-        is ActivityEnding.WalkEndedItself -> if (controllers.hasRoomForSummary(ending, currentSearchQuery)) {
+        is ActivityEnding.WalkEndedItself -> if (
+            controllers.hasRoomForSummary(ending, currentSearchQuery, isUnderDialog)
+        ) {
             showWalkSummary(controllers, ending.hikeId, ending.walkId, onExitSearch)
         }
     }
 }
 
-/** Over the trail's own screen and, for a finished trail, over My Hikes with no search under way. */
+/**
+ * Over the trail's own screen and, for a finished trail, over My Hikes with no search under way. A
+ * finished trail's stays away from under a dialog too: a question about to be answered would go with
+ * its screen, and one that deletes the trail would leave a summary of nothing.
+ */
 private fun ShellNavControllers.hasRoomForSummary(
     ending: ActivityEnding.WalkEndedItself,
-    currentSearchQuery: () -> String
+    currentSearchQuery: () -> String,
+    isUnderDialog: () -> Boolean
 ): Boolean = when (backStack.lastOrNull()) {
-    HikeDetailRoute(ending.hikeId) -> true
+    HikeDetailRoute(ending.hikeId) -> ending is ActivityEnding.TrailRedrawn || !isUnderDialog()
     MapHomeRoute ->
         ending is ActivityEnding.TrailFinished &&
             !isCommunitySelected &&
             !isSearchActive &&
-            currentSearchQuery().isBlank()
+            currentSearchQuery().isBlank() &&
+            !isUnderDialog()
     else -> false
+}
+
+/** Whether a question, menu, or sheet of the app's own, each a window that takes the touches, is open. */
+internal fun isDialogOpen(): Boolean = WindowInspector.getGlobalWindowViews().any { view ->
+    val window = view.layoutParams as? WindowManager.LayoutParams
+    window != null &&
+        view.isVisible &&
+        window.type != WindowManager.LayoutParams.TYPE_BASE_APPLICATION &&
+        window.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
 }
 
 private fun showWalkSummary(

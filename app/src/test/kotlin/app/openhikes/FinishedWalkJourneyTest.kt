@@ -6,8 +6,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -135,6 +137,29 @@ class FinishedWalkJourneyTest {
             composeRule.onNode(hasText(TRAIL_TITLE, substring = true)).performClick()
             waitForScreen(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN).assertDoesNotExist()
+        }
+    }
+
+    /** Confirming it deletes the trail, and its walks with it. */
+    @Test
+    fun aTrailFinishedUnderItsDeleteQuestionLeavesTheQuestionOpen() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            val route = startWalkAndCloseItsTrail()
+            val hikeId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id.value }
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hikeId)).performTouchInput { longClick() }
+            waitForScreen(OpenHikesTestTags.hikeRowDelete(hikeId))
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowDelete(hikeId)).performClick()
+            waitForScreen(OpenHikesTestTags.HIKE_DELETE_DIALOG)
+
+            walk(route)
+
+            composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.lastEndedWalk == null }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_DIALOG).assertExists()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_CANCEL_BUTTON).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_DELETE_DIALOG), JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).assertExists()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN).assertDoesNotExist()
         }
     }

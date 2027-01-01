@@ -222,6 +222,15 @@ class ShellActivityEndingTest {
     }
 
     @Test
+    fun aFinishedTrailLeavesAnOpenQuestionAndItsScreenAlone() {
+        for (screens in listOf(listOf(MapHomeRoute), listOf(MapHomeRoute, trail))) {
+            val controllers = shellControllersOn(*screens.toTypedArray())
+            controllers.end(finished, isUnderDialog = true)
+            controllers.assertScreens(*screens.toTypedArray())
+        }
+    }
+
+    @Test
     fun aWalkItsTrailWasRedrawnUnderShowsItsSummaryOnItsOwnScreenOnly() {
         val redrawn = ActivityEnding.TrailRedrawn(trailId, summary.walkId)
         val details = shellControllersOn(MapHomeRoute, trail)
@@ -235,8 +244,8 @@ class ShellActivityEndingTest {
 
     private fun walk(walkId: String = summary.walkId) = ActivityEnding.WalkKept(trailId, walkId)
 
-    private fun ShellNavControllers.end(ending: ActivityEnding, query: String = "") =
-        handleActivityEnding(this, ending, currentSearchQuery = { query }, onExitSearch = {})
+    private fun ShellNavControllers.end(ending: ActivityEnding, query: String = "", isUnderDialog: Boolean = false) =
+        handleActivityEnding(this, ending, { query }, { isUnderDialog }, onExitSearch = {})
 
     private fun ShellNavControllers.assertScreens(vararg routes: NavKey) =
         assertThat(backStack.toList()).containsExactlyElementsIn(routes).inOrder()

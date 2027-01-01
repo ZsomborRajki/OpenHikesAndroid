@@ -76,7 +76,7 @@ internal fun HandleExternalNavigationRequests(
             // The editor whose save ended the walk may still be closing.
             snapshotFlow { controllers.backStack.lastOrNull() }.first { it != RouteEditRoute(ending.hikeId) }
         }
-        handleActivityEnding(controllers, ending, currentSearchQuery, onExitSearch)
+        handleActivityEnding(controllers, ending, currentSearchQuery, ::isDialogOpen, onExitSearch)
         onConsumeActivityEndingEvent(event.token)
     }
 }

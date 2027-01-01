@@ -1347,8 +1347,12 @@ class HikeDetailViewModel @AssistedInject constructor(
                     // *End and Save Hike* once the walk covered its trail is a finish.
                     appReviewPrompt.walkWasEndedAndSaved(end.walk)
                 }
-                TrailWalkEnd.Discarded,
-                TrailWalkEnd.Stale -> Unit
+                // It finished its trail while the question was up, and the hiker asked for its end.
+                TrailWalkEnd.Stale ->
+                    hikeRepository.observeWalks(hikeId).first()
+                        .firstOrNull { it.startedAtEpochMillis == expectedWalk.startedAtEpochMillis }
+                        ?.let { savedWalks.publish(it.id) }
+                TrailWalkEnd.Discarded -> Unit
                 TrailWalkEnd.Refused -> showEndWalkRefusedDialogState.value = true
             }
         }
