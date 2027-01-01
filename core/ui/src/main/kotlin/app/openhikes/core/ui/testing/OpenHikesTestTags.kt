@@ -459,6 +459,7 @@ object OpenHikesTestTags {
     const val RECORDING_PLACE_ADD_OWN = "recording-place-add-own"
     const val RECORDING_PLACES_NEARBY = "recording-places-nearby"
     const val RECORDING_PLACE_SUGGESTION = "recording-place-suggestion"
+    const val RECORDING_PLACE_ADDED = "recording-place-added"
     const val MAP_CAMERA_BUTTON = "map-camera-button"
     const val MAP_PHOTO_LIBRARY_BUTTON = "map-photo-library-button"
     const val PHOTO_PIN = "photo-pin"

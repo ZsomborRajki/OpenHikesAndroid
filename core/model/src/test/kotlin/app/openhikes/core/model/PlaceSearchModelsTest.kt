@@ -102,13 +102,14 @@ class PlaceSearchModelsTest {
         val suggestions = NearbyPlaceSuggestions.suggestions(
             found = listOf(held, far) + closePlaces,
             around = here,
-            excluding = listOf(held)
+            held = listOf(held.copy(id = "h1:osm-node-10"))
         )
 
-        assertThat(suggestions).hasSize(NearbyPlaceSuggestions.MAXIMUM_SUGGESTIONS)
-        assertThat(suggestions.map { it.id }).doesNotContain("held-1")
+        // The one on the hike is listed with its mark, and takes no room from those to add.
+        assertThat(suggestions.filter { it.isAdded }.map { it.id }).containsExactly("held-1")
+        assertThat(suggestions.filterNot { it.isAdded }).hasSize(NearbyPlaceSuggestions.MAXIMUM_SUGGESTIONS)
         assertThat(suggestions.map { it.id }).doesNotContain("far-1")
-        assertThat(suggestions.first().id).isEqualTo("near-1")
+        assertThat(suggestions.first { !it.isAdded }.id).isEqualTo("near-1")
     }
 
     @Test

@@ -29,13 +29,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** A mapped place where the hiker stands. One already [isOnHike] is listed but not offered again. */
 @Immutable
-data class RecordingPlaceSuggestionItem(val place: TrailPoint, val distanceMeters: Double)
+data class RecordingPlaceSuggestionItem(
+    val place: TrailPoint,
+    val distanceMeters: Double,
+    val isOnHike: Boolean = false
+)
 
 @Immutable
 data class RecordingAddPlaceUiState(
@@ -49,7 +56,11 @@ data class RecordingAddPlaceUiState(
     val showSaveRefusal: Boolean = false,
     val openedPlaceId: String? = null,
     val showPlacesNearbyTip: Boolean = false
-)
+) {
+    /** Whether the list has a place to add, and not only ones the hike has. */
+    val offersPlace: Boolean
+        get() = suggestions.any { !it.isOnHike }
+}
 
 @HiltViewModel(assistedFactory = RecordingAddPlaceViewModel.Factory::class)
 class RecordingAddPlaceViewModel @AssistedInject constructor(
@@ -81,18 +92,24 @@ class RecordingAddPlaceViewModel @AssistedInject constructor(
         RecordingAddPlaceUiState(
             coordinate = coordinate,
             canFindNearby = trailPointSource.isAvailable,
-            canSearchMappedHere = trailPointSource.isAvailable && coordinate != null
+            canSearchMappedHere = trailPointSource.isAvailable && coordinate != null,
+            // From the first frame, or the screen would open saying that nothing is mapped here.
+            isSearching = trailPointSource.isAvailable && coordinate != null
         )
     )
+    private val found = MutableStateFlow<List<TrailPoint>>(emptyList())
 
     val uiState: StateFlow<RecordingAddPlaceUiState> = combine(
         localState,
+        found,
+        hikeRepository.observeHike(hikeId).map { it?.places.orEmpty() }.distinctUntilChanged(),
         userSettingsRepository.userSettings.catch { ex ->
             if (ex is IOException) emit(UserSettings()) else throw ex
         },
         firstRunTipsRepository.state
-    ) { state, settings, tipsState ->
+    ) { state, found, held, settings, tipsState ->
         state.copy(
+            suggestions = suggestionItems(found, held),
             distanceUnit = settings.distanceUnit,
             showPlacesNearbyTip = state.canFindNearby &&
                 tipsState.currentRecordingTip == FirstRunTip.PLACES_NEARBY
@@ -150,27 +167,31 @@ class RecordingAddPlaceViewModel @AssistedInject constructor(
         val here = coordinate ?: return
         if (!trailPointSource.isAvailable) return
         val area = NearbyPlaceSuggestions.area(here)
-        localState.update { it.copy(isSearching = true, outage = null) }
         viewModelScope.launch {
-            val held = hikeRepository.observeHike(hikeId).first()?.places.orEmpty()
             // Suggestions offer every kind, whatever the search screens' filters hide.
             val everyKind = TrailPlaceSymbol.entries.toSet()
-            val cached = trailPointSource.cachedPlaces(area, everyKind, TrailPointQuery.MAXIMUM_STORED_RESULTS)
-            val cachedSuggestions = NearbyPlaceSuggestions.suggestions(cached, here, held).map { place ->
-                RecordingPlaceSuggestionItem(place, RouteGeometry.distanceMeters(here, place.coordinate))
-            }
-            localState.update { it.copy(suggestions = cachedSuggestions) }
+            found.value = trailPointSource.cachedPlaces(area, everyKind, TrailPointQuery.MAXIMUM_STORED_RESULTS)
             when (val live = trailPointSource.places(area, everyKind)) {
                 is TrailPointSearchResult.Places -> {
-                    val liveSuggestions = NearbyPlaceSuggestions.suggestions(live.places, here, held).map { place ->
-                        RecordingPlaceSuggestionItem(place, RouteGeometry.distanceMeters(here, place.coordinate))
-                    }
-                    localState.update { it.copy(isSearching = false, suggestions = liveSuggestions, outage = null) }
+                    found.value = live.places
+                    localState.update { it.copy(isSearching = false) }
                 }
                 is TrailPointSearchResult.Failed -> {
                     localState.update { it.copy(isSearching = false, outage = live.outage) }
                 }
             }
+        }
+    }
+
+    private fun suggestionItems(found: List<TrailPoint>, held: List<TrailPoint>): List<RecordingPlaceSuggestionItem> {
+        val here = coordinate ?: return emptyList()
+        return NearbyPlaceSuggestions.suggestions(found, here, held).map { entry ->
+            val place = entry.row.place
+            RecordingPlaceSuggestionItem(
+                place = place,
+                distanceMeters = RouteGeometry.distanceMeters(here, place.coordinate),
+                isOnHike = entry.isAdded
+            )
         }
     }
 

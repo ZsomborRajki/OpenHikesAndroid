@@ -26,10 +26,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -191,52 +193,88 @@ private fun MappedHereCard(uiState: RecordingAddPlaceUiState, onPickSuggestion: 
                 if (index > 0) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = PlaceRowMinHeight)
-                        .clickable(role = Role.Button) { onPickSuggestion(item.place) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .semantics(mergeDescendants = true) {}
-                        .testTag(OpenHikesTestTags.RECORDING_PLACE_SUGGESTION)
-                ) {
-                    TrailPlaceRowContent(
-                        row = TrailPlaceRow(place = item.place),
-                        distanceUnit = uiState.distanceUnit,
-                        trailingDistanceMeters = item.distanceMeters,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-            if (uiState.isSearching && uiState.suggestions.isEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(
-                        text = stringResource(R.string.places_recording_looking),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else if (uiState.suggestions.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.places_recording_nothing_here),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
+                MappedPlaceRow(
+                    item = item,
+                    distanceUnit = uiState.distanceUnit,
+                    onPick = { onPickSuggestion(item.place) }
                 )
             }
+            if (!uiState.offersPlace) MappedHereStatus(uiState)
         }
-        uiState.outage?.let { outage ->
+        uiState.outage?.takeIf { uiState.offersPlace }?.let { outage ->
             Text(
                 text = outageMessage(outage),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+    }
+}
+
+/** How the search stands, while the list has nothing to add. */
+@Composable
+private fun MappedHereStatus(uiState: RecordingAddPlaceUiState) {
+    when {
+        uiState.isSearching -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(
+                text = stringResource(R.string.places_recording_looking),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        uiState.outage != null -> Text(
+            text = outageMessage(uiState.outage),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(16.dp)
+        )
+        uiState.suggestions.isEmpty() -> Text(
+            text = stringResource(R.string.places_recording_nothing_here),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp)
+        )
+    }
+}
+
+/** A mapped place to add, or one the hike has, which carries a mark and takes no tap. */
+@Composable
+private fun MappedPlaceRow(item: RecordingPlaceSuggestionItem, distanceUnit: DistanceUnit, onPick: () -> Unit) {
+    val onHike = stringResource(R.string.places_on_this_hike)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = PlaceRowMinHeight)
+            .then(if (item.isOnHike) Modifier else Modifier.clickable(role = Role.Button, onClick = onPick))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { if (item.isOnHike) stateDescription = onHike }
+            .testTag(
+                if (item.isOnHike) {
+                    OpenHikesTestTags.RECORDING_PLACE_ADDED
+                } else {
+                    OpenHikesTestTags.RECORDING_PLACE_SUGGESTION
+                }
+            )
+    ) {
+        TrailPlaceRowContent(
+            row = TrailPlaceRow(place = item.place),
+            distanceUnit = distanceUnit,
+            trailingDistanceMeters = item.distanceMeters,
+            modifier = Modifier.weight(1f)
+        )
+        if (item.isOnHike) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.CheckCircle),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
             )
         }
     }

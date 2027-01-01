@@ -68,6 +68,46 @@ class RecordingAddPlaceViewModelTest {
             assertThat(persisted.name).isEqualTo("Thumsee Car Park")
             assertThat(persisted.id).isNotEqualTo(picked.id)
             assertThat(afterPick.openedPlaceId).isEqualTo(persisted.id)
+            // Still listed, now as the hike's.
+            assertThat(afterPick.suggestions.filter { it.isOnHike }.map { it.place.name })
+                .containsExactly("Thumsee Car Park")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aMappedPlaceTheHikeHasIsListedAsItsOwnAndNotOfferedAgain() = runTest {
+        val hikeId = HikeId("rec-held")
+        val here = GeoCoordinate(47.724008, 12.829098)
+        val hut = FakeTrailPointSource.SEEDED_THUMSEE_PLACES.single { it.name == "Lakeshore Hut" }
+        val viewModel = RecordingAddPlaceViewModel(
+            rawHikeId = hikeId.value,
+            latitude = here.latitude,
+            longitude = here.longitude,
+            hikeRepository = FakeHikeRepository(
+                listOf(
+                    Hike(
+                        id = hikeId,
+                        title = "Recording",
+                        distanceMeters = 0.0,
+                        dateEpochMillis = 10_000L,
+                        places = listOf(hut.copy(id = "rec-held:osm-node-9100003", hikeId = hikeId))
+                    )
+                )
+            ),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailPointSource = FakeTrailPointSource(placesList = listOf(hut))
+        )
+        assertThat(viewModel.uiState.value.isSearching).isTrue()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val loaded = expectMostRecentItem()
+            assertThat(loaded.isSearching).isFalse()
+            assertThat(loaded.suggestions.single().place.name).isEqualTo("Lakeshore Hut")
+            assertThat(loaded.suggestions.single().isOnHike).isTrue()
+            assertThat(loaded.offersPlace).isFalse()
             cancelAndIgnoreRemainingEvents()
         }
     }
