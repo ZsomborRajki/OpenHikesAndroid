@@ -129,16 +129,14 @@ data class MapActivityChromeState(
 /**
  * Dialog state owned by the shell for Stop/End confirmations raised from the Map Activity Capsule.
  * The dialog reads [recordingPrompt] itself, so a keystroke cannot invalidate the underlying map.
- * [isStartLost]: a recording never began, so there is no capsule to say so. [distanceUnit] is read by
- * the End question alone.
+ * [isStartLost]: a recording never began, so there is no capsule to say so.
  */
 @Immutable
 internal data class ShellActivityCapsuleDialogsState(
     val recordingPrompt: () -> RecordingStopPromptState = { RecordingStopPromptState() },
     val walkPrompt: WalkEndPromptState = WalkEndPromptState(),
     val walkPermissionIssue: TrailWalkPermissionIssue? = null,
-    val isStartLost: Boolean = false,
-    val distanceUnit: () -> DistanceUnit = { DistanceUnit.METRIC }
+    val isStartLost: Boolean = false
 )
 
 /**
@@ -606,13 +604,14 @@ private fun recordingPhaseTitle(phase: RecordingPhase, isAutoPaused: Boolean): S
 
 /**
  * Renders the Stop, Discard, End, Refusal, and Permission dialogs initiated from the floating Map
- * Activity Capsule on top of the shell stage.
+ * Activity Capsule on top of the shell stage. [distanceUnit] is read by the End question alone.
  */
 @Composable
 internal fun ShellActivityCapsuleDialogs(
     state: ShellActivityCapsuleDialogsState,
     callbacks: ShellActivityCapsuleDialogCallbacks,
-    isRecordingOnTop: Boolean
+    isRecordingOnTop: Boolean,
+    distanceUnit: () -> DistanceUnit
 ) {
     LostStartDialogHost(state.isStartLost, isRecordingOnTop, callbacks.onDismissLostStart)
     val prompt = state.recordingPrompt
@@ -641,7 +640,7 @@ internal fun ShellActivityCapsuleDialogs(
     }
     if (state.walkPrompt.isAskingEnd) {
         WalkEndConfirmationDialog(
-            distanceUnit = state.distanceUnit(),
+            distanceUnit = distanceUnit(),
             onConfirm = callbacks.onWalkEndConfirmed,
             onDismiss = callbacks.onDismissWalkEndAsk
         )

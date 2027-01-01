@@ -304,33 +304,29 @@ private data class CollectedShellAppState(
 )
 
 @Composable
-private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedShellAppState {
-    val map = rememberShellMapState(shellViewModel.chromeUiState)
-    return CollectedShellAppState(
-        searchQueryState = shellViewModel.searchQuery.collectAsStateWithLifecycle(),
-        initialCameraState = shellViewModel.initialCameraState.collectAsStateWithLifecycle().value,
-        isRecordingActive = shellViewModel.isRecordingActive.collectAsStateWithLifecycle().value,
-        walkSession = shellViewModel.walkSession.collectAsStateWithLifecycle().value,
-        activeRecordingHikeId = shellViewModel.activeRecordingHikeId.collectAsStateWithLifecycle().value,
-        communityMapNavigationEvent = shellViewModel.communityMapNavigationEvent.collectAsStateWithLifecycle().value,
-        activityEndingEvent = shellViewModel.activityEndingEvent.collectAsStateWithLifecycle().value,
-        activityCapsuleDialogs = ShellActivityCapsuleDialogsState(
-            recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsCurrentValue(),
-            walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
-            walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
-            isStartLost = shellViewModel.isStartLost.collectAsStateWithLifecycle().value,
-            distanceUnit = remember(map) { { map.controls.distanceUnit } }
-        ),
-        endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
-        offTrailQuestion = shellViewModel.offTrailQuestion.collectAsStateWithLifecycle().value,
-        proceedToRecordingRequest = shellViewModel.proceedToRecordingRequest.collectAsStateWithLifecycle().value,
-        addPlaceRequest = shellViewModel.addPlaceRequest.collectAsStateWithLifecycle().value,
-        map = map,
-        photoCallbacks = remember(shellViewModel) { shellViewModel.createPhotoCaptureCallbacks() },
-        locationCallbacks = remember(shellViewModel) { shellViewModel.createMyLocationPermissionCallbacks() },
-        openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value
-    )
-}
+private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedShellAppState = CollectedShellAppState(
+    searchQueryState = shellViewModel.searchQuery.collectAsStateWithLifecycle(),
+    initialCameraState = shellViewModel.initialCameraState.collectAsStateWithLifecycle().value,
+    isRecordingActive = shellViewModel.isRecordingActive.collectAsStateWithLifecycle().value,
+    walkSession = shellViewModel.walkSession.collectAsStateWithLifecycle().value,
+    activeRecordingHikeId = shellViewModel.activeRecordingHikeId.collectAsStateWithLifecycle().value,
+    communityMapNavigationEvent = shellViewModel.communityMapNavigationEvent.collectAsStateWithLifecycle().value,
+    activityEndingEvent = shellViewModel.activityEndingEvent.collectAsStateWithLifecycle().value,
+    activityCapsuleDialogs = ShellActivityCapsuleDialogsState(
+        recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsCurrentValue(),
+        walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
+        walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value,
+        isStartLost = shellViewModel.isStartLost.collectAsStateWithLifecycle().value
+    ),
+    endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
+    offTrailQuestion = shellViewModel.offTrailQuestion.collectAsStateWithLifecycle().value,
+    proceedToRecordingRequest = shellViewModel.proceedToRecordingRequest.collectAsStateWithLifecycle().value,
+    addPlaceRequest = shellViewModel.addPlaceRequest.collectAsStateWithLifecycle().value,
+    map = rememberShellMapState(shellViewModel.chromeUiState),
+    photoCallbacks = remember(shellViewModel) { shellViewModel.createPhotoCaptureCallbacks() },
+    locationCallbacks = remember(shellViewModel) { shellViewModel.createMyLocationPermissionCallbacks() },
+    openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value
+)
 
 @Composable
 internal fun OpenHikesShellContent(

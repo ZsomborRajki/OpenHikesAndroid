@@ -176,7 +176,12 @@ internal fun OpenHikesShellStage(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-        ShellActivityCapsuleDialogs(capsuleDialogs, activityCapsuleDialogCallbacks, navHostState.isRecordingOnTop)
+        ShellActivityCapsuleDialogs(
+            state = capsuleDialogs,
+            callbacks = activityCapsuleDialogCallbacks,
+            isRecordingOnTop = navHostState.isRecordingOnTop,
+            distanceUnit = { chromeUiState.controls.distanceUnit }
+        )
     }
 }
 
