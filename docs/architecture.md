@@ -552,7 +552,8 @@ decision diverges them:
     and 11), each a tile at its own row and column, listed under `routes` in
     the tile server’s `manifest.json`. Never part of an offline country.
   - Standard GPX 1.1 import/export (one hike per track, places as waypoints,
-    `<trkseg>` preserved as `RouteBoundary`). GPX 1.0 files are imported too.
+    `<trkseg>` preserved as `RouteBoundary`). GPX 1.0 files are imported too,
+    and so is either in another encoding than UTF-8 (`GpxEncoding`).
   - Single-hike `<stem>.zip` archive shared with photos (iOS `HikeArchive`):
     `<stem>/<stem>.gpx`, `<stem>/Photos/photo-N.<ext>` originals linked from
     photo waypoints by relative `<link href>`, and `Credits.txt` for Commons
