@@ -40,7 +40,7 @@ data class WalkShareGuides(val vertical: Double? = null, val horizontal: Double?
 /**
  * Where a box is drawn ([center], in the card's dp), the lines it sits on, and what it would be
  * stored as if let go there: [stored] is [center] over the card's size, except 0 or 1 on an axis the
- * box is held against a margin on.
+ * box is held against a margin on, and what was stored before on one it has no room to move on.
  */
 data class WalkShareTarget(val center: WalkSharePoint, val guides: WalkShareGuides, val stored: WalkSharePoint)
 
@@ -152,7 +152,8 @@ fun WalkShareLayout.Companion.target(
 /**
  * The center to store for a box whose stored center is [stored] once it is drawn at [boxSize]: where
  * it is drawn now, so a box grown against a margin stays where it was pulled back to. An axis the box
- * is held against a margin on keeps that, which holds at any size.
+ * is held against a margin on keeps that, which holds at any size, and one it has no room to move on
+ * keeps what it had stored, as in a drag.
  */
 fun WalkShareLayout.Companion.settledCenter(
     stored: WalkSharePoint,
@@ -161,9 +162,12 @@ fun WalkShareLayout.Companion.settledCenter(
 ): WalkSharePoint {
     if (canvas.width <= 0.0 || canvas.height <= 0.0) return stored
     val drawn = drawnCenter(stored, boxSize, canvas)
+    val safe = safeFrame(canvas)
+    val movesAcross = stored.x > 0.0 && stored.x < 1.0 && hasRoom(boxSize.width, safe.width)
+    val movesDown = stored.y > 0.0 && stored.y < 1.0 && hasRoom(boxSize.height, safe.height)
     return WalkSharePoint(
-        x = if (stored.x <= 0.0 || stored.x >= 1.0) stored.x else drawn.x / canvas.width,
-        y = if (stored.y <= 0.0 || stored.y >= 1.0) stored.y else drawn.y / canvas.height
+        x = if (movesAcross) drawn.x / canvas.width else stored.x,
+        y = if (movesDown) drawn.y / canvas.height else stored.y
     )
 }
 

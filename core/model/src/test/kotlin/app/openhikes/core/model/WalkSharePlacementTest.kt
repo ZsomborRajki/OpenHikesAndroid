@@ -187,6 +187,31 @@ class WalkSharePlacementTest {
     }
 
     @Test
+    fun aBoxGrownAsWideAsTheCardKeepsWhereItStoodAcross() {
+        val stored = WalkSharePoint(0.3, 0.02)
+        val wide = WalkShareSize(canvas.width - margin * 2.0 - 0.5, 60.0)
+
+        val settled = WalkShareLayout.settledCenter(stored, wide, canvas)
+
+        assertThat(settled.x).isEqualTo(0.3)
+        assertThat(settled.y * canvas.height).isWithin(1e-9).of(margin + wide.height / 2.0)
+    }
+
+    @Test
+    fun steppingAcrossTheCardEndsHeldAgainstEachMarginAndStaysThere() {
+        val corner = WalkSharePoint(0.0, 1.0)
+        val toTheRight = (1..40).fold(corner) { at, _ ->
+            WalkShareLayout.stepped(at, WalkShareStep.RIGHT, box, canvas)
+        }
+        val back = (1..40).fold(toTheRight) { at, _ ->
+            WalkShareLayout.stepped(at, WalkShareStep.LEFT, box, canvas)
+        }
+
+        assertThat(toTheRight).isEqualTo(WalkSharePoint(1.0, 1.0))
+        assertThat(back).isEqualTo(corner)
+    }
+
+    @Test
     fun stepsMoveByStepFractionAndDoNotSnap() {
         val center = WalkSharePoint(0.5, 0.5)
         for (direction in WalkShareStep.entries) {
