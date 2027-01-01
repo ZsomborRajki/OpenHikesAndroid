@@ -1,8 +1,8 @@
 package app.openhikes.core.model
 
 /**
- * A hike the hiker took off the watch, remembered only by its id and the phone clock of the copy
- * removed, so a copy of it already on its way cannot bring it back. Holds nothing of the trail.
+ * A hike the hiker took off the watch, remembered only by its id and the stamp of the copy removed,
+ * so a copy of it already on its way cannot bring it back. Holds nothing of the trail.
  */
 data class RemovedWatchTrail(val hikeId: String, val sentAtEpochMillis: Long, val removedAtEpochMillis: Long)
 
@@ -27,11 +27,12 @@ enum class WatchTrailArrival {
 /**
  * The trails sent from the phone that the watch keeps, newest first, at most [CAPACITY].
  *
- * Messages can arrive twice, late, or out of order, so a trail is ordered by the phone clock it
- * was packed at ([WatchTrail.sentAtEpochMillis]): an older copy never replaces a newer one, and a
- * copy sent before the hiker removed the trail never brings it back ([RemovedWatchTrail], kept for
- * [REMOVAL_MEMORY_MILLIS] of the watch's clock and at most [CAPACITY] of them). Sending it again
- * from the phone is a newer copy and is kept.
+ * Messages can arrive twice, late, or out of order, so a trail is ordered by the stamp the phone
+ * packed it with ([WatchTrail.sentAtEpochMillis]), which only ever rises, even when the phone's
+ * clock is put back: an older copy never replaces a newer one, and a copy sent before the hiker
+ * removed the trail never brings it back ([RemovedWatchTrail], kept for [REMOVAL_MEMORY_MILLIS] of
+ * the watch's clock and at most [CAPACITY] of them). Sending it again from the phone is a newer copy
+ * and is kept.
  *
  * A refresh ([WatchTrailMessage.isRefresh]) only updates a trail still kept.
  *

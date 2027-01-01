@@ -1,7 +1,9 @@
 package app.openhikes.di
 
+import app.openhikes.core.common.watch.WatchTrailStampStore
 import app.openhikes.core.common.watch.WearableLinkReceiver
 import app.openhikes.core.data.WatchTrailSender
+import app.openhikes.core.datastore.ProtoWatchTrailStampStore
 import app.openhikes.watch.WatchTrailLink
 import app.openhikes.watch.WatchTrailMapQueue
 import app.openhikes.watch.WatchTrailMapReceiver
@@ -22,6 +24,9 @@ import dagger.multibindings.IntoSet
 interface WatchModule {
     @Binds
     fun bindWatchTrailSender(impl: WatchTrailLink): WatchTrailSender
+
+    @Binds
+    fun bindWatchTrailStampStore(impl: ProtoWatchTrailStampStore): WatchTrailStampStore
 
     @Binds
     @IntoSet
