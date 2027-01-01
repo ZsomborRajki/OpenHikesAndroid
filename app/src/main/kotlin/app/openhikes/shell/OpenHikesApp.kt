@@ -38,6 +38,7 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.EndWalkForRecordingPromptState
 import app.openhikes.core.model.FirstRunTip
@@ -48,8 +49,10 @@ import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.components.collectAsCurrentValue
+import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -199,7 +202,7 @@ internal fun OpenHikesApp(
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
 
-    ShellHapticsEffect(shellViewModel.confirmedActivityHaptics, shellViewModel.interactionHaptics)
+    with(shellViewModel) { ShellWindowEffects(keepsScreenOn, confirmedActivityHaptics, interactionHaptics) }
     PhotoCaptureRequests(shellViewModel.pendingPhotoRequest, shellViewModel.photoAlert, state.photoCallbacks)
     MyLocationRequests(
         shellViewModel.myLocationPermissionRequest,
@@ -254,6 +257,17 @@ internal fun OpenHikesApp(
         modifier = modifier,
         homeContent = homeContent ?: rememberDefaultHomeContent(tipChrome, checkNotNull(searchViewModel))
     )
+}
+
+/** What the phone does for the hike under way whatever screen is open. */
+@Composable
+private fun ShellWindowEffects(
+    keepsScreenOn: Flow<Boolean>,
+    activityHaptics: Flow<ActivityHaptic>,
+    interactionHaptics: Flow<InteractionHaptic>
+) {
+    KeepScreenOnEffect(keepsScreenOn)
+    ShellHapticsEffect(activityHaptics, interactionHaptics)
 }
 
 /** Only the map controls and the first-run tip need to see area searches begin and end. */

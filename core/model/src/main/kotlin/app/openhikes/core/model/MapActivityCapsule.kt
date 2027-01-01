@@ -244,7 +244,8 @@ data class WalkEndPromptState(
 }
 
 /**
- * Navigation outcome produced when a recording or walk finishes from the Map Activity Capsule.
+ * Navigation outcome of a recording or walk that ended from the Map Activity Capsule, or of a walk
+ * that ended by itself on any screen.
  */
 sealed interface ActivityEnding {
     /** A recording was saved into [hikeId] and should open its Hike Detail screen. */
@@ -261,6 +262,18 @@ sealed interface ActivityEnding {
 
     /** A trail walk covered enough distance to be saved and should open its Walk Summary screen. */
     data class WalkKept(val hikeId: HikeId, val walkId: String) : ActivityEnding
+
+    /** A walk that ended with no End tapped. Nobody asked for its summary, so it replaces no other screen. */
+    sealed interface WalkEndedItself : ActivityEnding {
+        val hikeId: HikeId
+        val walkId: String
+    }
+
+    /** The walk reached its trail's end: its summary opens over My Hikes or the trail's own screen. */
+    data class TrailFinished(override val hikeId: HikeId, override val walkId: String) : WalkEndedItself
+
+    /** The trail's line changed under the walk: its summary opens over the trail's own screen only. */
+    data class TrailRedrawn(override val hikeId: HikeId, override val walkId: String) : WalkEndedItself
 }
 
 /**

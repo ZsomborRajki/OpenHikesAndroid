@@ -20,7 +20,6 @@ import app.openhikes.core.ui.components.SheetContextActions
 data class RecordingUiState(
     val session: RecordingSessionState = RecordingSessionState(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
-    val keepScreenAwake: Boolean = false,
     val isSimulatedLocationEnabled: Boolean = false,
     val stopDialogStep: RecordingStopStep? = null,
     val offeredTitle: String = "",
