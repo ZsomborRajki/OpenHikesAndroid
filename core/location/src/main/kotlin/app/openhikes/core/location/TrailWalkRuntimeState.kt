@@ -70,6 +70,9 @@ internal class TrailWalkRuntimeState(
     var walkGeneration: Long? = null
     var activeRecord: TrailWalkRecord? = null
     var walkedHike: Hike? = null
+
+    /** What the walked trail is called now, which [walkedHike]'s own copy may not know. */
+    var walkedTitle: String = ""
     var walkedProfile: RouteProfile? = null
     var foregroundHike: Hike? = null
     var foregroundRevision: String? = null
@@ -193,7 +196,7 @@ internal class TrailWalkRuntimeState(
         val record = activeRecord
         return TrailWalkSessionState(
             walkedHikeId = record?.let { HikeId(it.hikeId) },
-            walkedHikeTitle = walkedHike?.displayTitle.orEmpty(),
+            walkedHikeTitle = walkedTitle,
             phase = record?.phase,
             walkStartedAtEpochMillis = record?.startedAtEpochMillis,
             walkId = record?.durableWalkId,
@@ -318,7 +321,7 @@ internal class TrailWalkRuntimeState(
         val payload = LiveUpdatePayload(
             kind = LiveUpdateKind.FOLLOWING,
             sessionId = record.durableWalkId,
-            title = walkedHike?.displayTitle.orEmpty(),
+            title = walkedTitle,
             runState = runState,
             distanceMeters = progress.metersLeft,
             timerStartEpochMillis = if (record.phase == TrailWalkPhase.FOLLOWING) {
@@ -347,6 +350,7 @@ internal class TrailWalkRuntimeState(
             record
         }
         walkedHike = hike
+        walkedTitle = hike.displayTitle
         walkedProfile = profile ?: RouteProfile.from(hike.route)
         // A walk that grew out of the matches so far goes on from them. One restored at launch has
         // only its last match, and one started by hand none.
@@ -365,12 +369,12 @@ internal class TrailWalkRuntimeState(
         callVoice { junctionVoice.stopSpeaking() }
     }
 
-    fun syncWalkPauseReminder(record: TrailWalkRecord, hike: Hike?) {
+    fun syncWalkPauseReminder(record: TrailWalkRecord) {
         if (record.phase == TrailWalkPhase.PAUSED) {
             offTrailQuestion = null
             hikeReminderController.walkDidPause(
                 hikeId = HikeId(record.hikeId),
-                trailTitle = hike?.displayTitle.orEmpty(),
+                trailTitle = walkedTitle,
                 anchorDistanceMeters = record.lastFollowedDistanceMeters ?: record.coverage.furthestDistanceMeters,
                 pausedAtEpochMillis = record.phaseChangedAtEpochMillis,
                 walk = LiveUpdateActionTarget.Walk(
@@ -511,6 +515,7 @@ internal class TrailWalkRuntimeState(
         isLocationConfirmed = false
         isLocationOff = false
         walkedHike = null
+        walkedTitle = ""
         walkedProfile = null
         followAnchor = null
         lastPersistedAtMillis = null
@@ -571,18 +576,14 @@ internal class TrailWalkRuntimeState(
             hikeReminderController.walkObservedOffTrail(
                 offRouteMeters = offRouteMeters,
                 hikeId = HikeId(record.hikeId),
-                trailTitle = walkedHike?.displayTitle.orEmpty(),
+                trailTitle = walkedTitle,
                 atEpochMillis = nowEpochMillis
             )
         } finally {
             suppressAsyncOffTrailCallback = false
         }
         when (questionUpdate) {
-            true -> offTrailQuestion = OffTrailQuestion(
-                hikeId = HikeId(record.hikeId),
-                trailTitle = walkedHike?.displayTitle.orEmpty(),
-                walkStartedAtEpochMillis = record.startedAtEpochMillis
-            )
+            true -> offTrailQuestion = record.offTrailQuestion(walkedTitle)
             false -> offTrailQuestion = null
             null -> Unit
         }
@@ -692,7 +693,7 @@ internal class TrailWalkRuntimeState(
             finishAtEpochMillis = finishAt,
             civilDuskEpochMillis = WalkDusk.epochMillis(coordinate, forecast?.daylight?.civilDuskEpochMillis, wallNow),
             hikeId = hikeId,
-            trailTitle = walkedHike?.displayTitle.orEmpty(),
+            trailTitle = walkedTitle,
             atEpochMillis = wallNow,
             timeZoneId = forecast?.timeZoneId
         )
@@ -786,3 +787,10 @@ private fun endHaptic(reason: TrailWalkEndReason, end: TrailWalkEnd): ActivityHa
     TrailWalkEndReason.REACHED_END -> if (end is TrailWalkEnd.Kept) ActivityHaptic.SAVED else null
     else -> null
 }
+
+/** The question whether the hiker left the trail [title] of this walk. */
+internal fun TrailWalkRecord.offTrailQuestion(title: String): OffTrailQuestion = OffTrailQuestion(
+    hikeId = HikeId(hikeId),
+    trailTitle = title,
+    walkStartedAtEpochMillis = startedAtEpochMillis
+)

@@ -119,6 +119,7 @@ internal class ForegroundGenerationTest : ForegroundHikeFixture() {
         runCurrent()
         for (index in 0..2) emitPoint(app, index)
         val renamed = hike.copy(customName = "New name")
+        library.replaceHikes(listOf(renamed))
         app.walk.attachForegroundHike(renamed, profile, generation)
         runCurrent()
         assertThat(library.hikeReads).isEqualTo(reads)

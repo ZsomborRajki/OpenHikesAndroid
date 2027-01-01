@@ -233,7 +233,9 @@ class HikerChoicesTest {
         assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
 
         // Renamed on its screen meanwhile: the new name is taken, Follow stays off.
-        controller.attachForegroundHike(hike.copy(customName = "Morning Loop"), profile)
+        val renamed = hike.copy(customName = "Morning Loop", autoFollowEnabled = false)
+        hikeRepository.replaceHikes(listOf(renamed))
+        controller.attachForegroundHike(renamed.copy(autoFollowEnabled = true), profile)
         assertThat(controller.startByHand(hike.id)).isTrue()
 
         assertThat(controller.sessionState.value.walkedHikeTitle).isEqualTo("Morning Loop")

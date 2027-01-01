@@ -41,6 +41,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -193,11 +198,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     mutex.withLock {
                         val record = runtime.activeRecord
                         runtime.offTrailQuestion = if (isAsked && record?.phase == TrailWalkPhase.FOLLOWING) {
-                            OffTrailQuestion(
-                                hikeId = HikeId(record.hikeId),
-                                trailTitle = runtime.walkedHike?.displayTitle.orEmpty(),
-                                walkStartedAtEpochMillis = record.startedAtEpochMillis
-                            )
+                            record.offTrailQuestion(runtime.walkedTitle)
                         } else {
                             null
                         }
@@ -278,6 +279,39 @@ internal class DefaultTrailWalkController @Inject constructor(
             }
         }
         junctionSupport.observeCoverage()
+        applicationScope.launch { followWalkedTitle() }
+    }
+
+    /**
+     * Keeps the walk saying its trail's name as the library has it, whoever renames it and with the
+     * hike's screen closed, such as a change that arrives through Google Drive. Only the name is
+     * read: the line the walk measures itself along is never replaced from here. A hike deleted
+     * meanwhile has no name to follow, and [onHikeDeleted] ends its walk.
+     */
+    private suspend fun followWalkedTitle() {
+        sessionStateFlow
+            .map { session -> session.walkedHikeId?.let { it to session.walkId } }
+            .distinctUntilChanged()
+            .collectLatest { walk ->
+                val (hikeId, walkId) = walk ?: return@collectLatest
+                hikeRepository.observeDisplayTitle(hikeId)
+                    // The library cannot be read: the walk goes on under the name it has.
+                    .catch { }
+                    .filterNotNull()
+                    .collect { title -> mutex.withLock { renameWalkLocked(walkId, title) } }
+            }
+    }
+
+    /** What is still to be said about the walk, and a question or notice that is up, says [title]. */
+    private fun renameWalkLocked(walkId: String?, title: String) {
+        if (runtime.activeRecord?.durableWalkId != walkId || runtime.walkedTitle == title) return
+        runtime.walkedTitle = title
+        runtime.startNotice = runtime.startNotice?.copy(title = title)
+        runtime.offTrailQuestion = runtime.offTrailQuestion?.copy(trailTitle = title)
+        hikeReminderController.walkWasRenamed(title)
+        val now = clock.now().toEpochMilli()
+        publishFlowsLocked(now)
+        runtime.publishLiveUpdate(now)
     }
 
     override fun activeSeconds(): Double = runtime.activeRecord?.activeSeconds(clock.now().toEpochMilli()) ?: 0.0
@@ -1378,7 +1412,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (!storeFirstCheckpointLocked(record, byHand, now, fromArrival, generation)) return WalkActivation.NOT_STARTED
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
-        runtime.syncWalkPauseReminder(record, hike)
+        runtime.syncWalkPauseReminder(record)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
         return if (runtime.activeRecord == null) {

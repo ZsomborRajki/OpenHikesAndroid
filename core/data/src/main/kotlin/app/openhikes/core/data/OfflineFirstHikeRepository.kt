@@ -327,6 +327,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeWithRoute?.hike?.toDomain(hikeWithRoute.routeChunks, trailPoints, photos)
     }.flowOn(defaultDispatcher)
 
+    override fun observeDisplayTitle(hikeId: HikeId): Flow<String?> =
+        hikeDao.observeDisplayTitle(hikeId.value).distinctUntilChanged()
+
     override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = hikeDao.observeMapRouteChunks(hikeId.value)
         .toMapRoute()
         .flowOn(defaultDispatcher)

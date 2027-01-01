@@ -96,6 +96,12 @@ interface HikeRepository {
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
 
+    /**
+     * The hike's [Hike.displayTitle] alone, again on each rename, or `null` while the library holds
+     * no such hike. Decodes no route, so a walk can follow its trail's name for hours.
+     */
+    fun observeDisplayTitle(hikeId: HikeId): Flow<String?>
+
     /** Positive evidence of the current line. False also when this process has observed no commit. */
     fun isCommittedRoute(hikeId: HikeId, revision: String): Boolean = false
 

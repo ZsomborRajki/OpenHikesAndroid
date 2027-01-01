@@ -30,6 +30,8 @@ class LiveUpdatePolicyTest {
             post(active.copy(timerStartEpochMillis = baseMillis))
             val ticking = active.copy(timerStartEpochMillis = baseMillis + 1L)
             assertThat(arbiter.submit(ticking, baseMillis)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            post(ticking.copy(title = "Renamed Trail"))
+            post(ticking)
             post(ticking.copy(isOnRoute = false))
             assertThat(arbiter.submit(ticking, baseMillis)).isEqualTo(LiveUpdateDecision.SUPPRESS)
             assertThat(arbiter.end(kind, baseMillis)).isNull()

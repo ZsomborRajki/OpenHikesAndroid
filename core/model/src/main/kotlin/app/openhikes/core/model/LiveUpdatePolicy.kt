@@ -98,7 +98,8 @@ enum class LiveUpdateDecision {
  * Pure precedence and rate-limit arbiter for Live Updates:
  * - Recording always outranks trail following.
  * - Routine updates wait at least 20 seconds between posts. They also require a change in progress,
- *   elevation gain or title, or at least 25 m of distance change.
+ *   elevation gain, or at least 25 m of distance change.
+ * - A new title does not wait either: a paused walk may have no later update to bring it.
  * - Run state, control targets and clock availability change immediately, even without another fix.
  *   Repeated on/off-route changes have a 10 s floor.
  * - So does the start of a stopwatch on show that moved by [MINIMUM_TIMER_SHIFT_MILLIS] or more. While an outing
@@ -175,6 +176,7 @@ class LiveUpdateArbiter {
         val routeFlipped = previous.isOnRoute != payload.isOnRoute
         val bypassesThrottle = previous.runState != payload.runState ||
             previous.actionTarget != payload.actionTarget ||
+            previous.title != payload.title ||
             timerChanged(previous, payload) ||
             canPostFlip(routeFlipped, lastRouteFlipAtMillis, nowElapsedMillis)
         val routineUpdateDue = isRoutineUpdateDue(previous, payload, nowElapsedMillis)
@@ -199,8 +201,7 @@ class LiveUpdateArbiter {
         val distanceDelta = abs(next.distanceMeters - previous.distanceMeters)
         val hasSignificantChange = distanceDelta >= MINIMUM_DISTANCE_DELTA_METERS ||
             next.progressPercent != previous.progressPercent ||
-            next.elevationGainMeters != previous.elevationGainMeters ||
-            next.title != previous.title
+            next.elevationGainMeters != previous.elevationGainMeters
         return elapsedReady && hasSignificantChange
     }
 
