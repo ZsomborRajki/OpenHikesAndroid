@@ -719,12 +719,18 @@ decision diverges them:
   failed is asked for again with no gesture (`LiveMapTileRetries`): its MapLibre
   request stays open, since MapLibre repeats none for a tile in view, and is
   answered once the tile can be read. A composed tile drawn without its extras
-  is invalidated by itself instead (`ExtrasTileRetryTracker`). Every source waits
+  is invalidated by itself instead (`ExtrasTileRetryTracker`). These sources wait
   the same way, 61 seconds and then twice as long each time up to five minutes, or
   until a server's `Retry-After` has passed, and nothing is asked for while the
   tile is out of view, the hiker can see no map (the app is in the background, or
   a full-window screen or the full-screen search covers it), or Data Saver says
-  no (`TileBackoff`). Ground with no tile at all shows
+  no (`TileBackoff`). The geometry sources, *Hiking Routes* and the contour
+  lines, answer a tile without what they could not read and invalidate it
+  (`MissingSquareTileRetries`): as soon as the square arrives, 61 seconds later
+  each time (the contours once after 2 seconds first), or when a pause the source
+  tells of is over, and only while the map is seen. A tile that has scrolled away
+  is invalidated too, or MapLibre would show its kept answer again. Ground with
+  no tile at all shows
   the palette's `empty` gray, never the water color; the sea is a water polygon
   at every zoom.
 - **Auto-Save Tiles:** `BrowsedTileKeeper` keeps the tiles that the map fetches

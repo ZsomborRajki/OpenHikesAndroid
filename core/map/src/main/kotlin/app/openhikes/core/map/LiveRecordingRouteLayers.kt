@@ -351,7 +351,7 @@ internal fun toPositionLines(segments: List<List<GeoCoordinate>>): List<List<Pos
         if (segment.size < 2) {
             null
         } else {
-            segment.map { Position(longitude = it.longitude, latitude = it.latitude) }
+            toLinePositions(segment)
         }
     }
 
