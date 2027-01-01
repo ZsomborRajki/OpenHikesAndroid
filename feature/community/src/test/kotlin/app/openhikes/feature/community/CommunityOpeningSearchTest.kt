@@ -130,6 +130,33 @@ class CommunityOpeningSearchTest {
         }
     }
 
+    /** A rotation, a resize or a return from another screen opens the list again. */
+    @Test
+    fun openingTheListAgainWhileTheSearchIsOwedStillSearchesOnce() {
+        openZoomedOut()
+        store.startBrowsing()
+        scope.runCurrent()
+        moveTo(zoom = 12.5)
+        scope.advanceTimeBy(CommunitySessionStore.ZOOM_REST_MILLIS / 2)
+        store.startBrowsing()
+        rest()
+
+        assertThat(trails.requestedAreas).hasSize(1)
+        assertThat(store.snapshot.value.phase).isEqualTo(CommunityBrowsePhase.LOADED)
+    }
+
+    @Test
+    fun closingAndOpeningAgainWhileTheZoomRestsSearchesOnce() {
+        openZoomedOut()
+        moveTo(zoom = 12.5)
+        scope.advanceTimeBy(CommunitySessionStore.ZOOM_REST_MILLIS / 2)
+        store.stopBrowsing()
+        store.startBrowsing()
+        rest()
+
+        assertThat(trails.requestedAreas).hasSize(1)
+    }
+
     @Test
     fun closingTheListWithdrawsTheSearchEvenWhileTheZoomRests() {
         openZoomedOut()
