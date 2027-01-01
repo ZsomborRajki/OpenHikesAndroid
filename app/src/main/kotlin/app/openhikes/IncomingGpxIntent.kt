@@ -15,21 +15,17 @@ import android.net.Uri
  * URIs served by another app are read, and every URI of a share is checked on its own: a `file:`
  * path, or a URI of one of OpenHikes's own providers, would be read with OpenHikes's own access to
  * its private files. A user-qualified authority (`10@provider`) is judged by the provider it names.
- * A URI a share names twice, in its stream extra and its clip data, is read once. An intent
- * re-delivered because the hiker reopened OpenHikes from Recents is ignored, so the same file is
- * never imported twice.
+ * A URI a share names twice, in its stream extra and its clip data, is read once.
  */
 internal object IncomingGpxIntent {
     /** Every file [intent] hands over that may be read, in its order, each once. */
     fun contentUris(intent: Intent, isOwnAuthority: (String) -> Boolean): List<Uri> {
-        val reopenedFromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        val candidates = when {
-            reopenedFromRecents -> emptyList()
-            intent.action == Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-            intent.action == Intent.ACTION_SEND -> listOfNotNull(
+        val candidates = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(
                 intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) ?: intent.clipUris().firstOrNull()
             )
-            intent.action == Intent.ACTION_SEND_MULTIPLE ->
+            Intent.ACTION_SEND_MULTIPLE ->
                 intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull() +
                     intent.clipUris()
             else -> emptyList()

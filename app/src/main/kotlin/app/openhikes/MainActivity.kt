@@ -328,8 +328,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Follows what [targetIntent] asks for, once. An app's card in Recents starts a screen that was
+     * closed for good with the intent that opened it first: its link, file or notification was answered
+     * then, and the hiker only wants OpenHikes back. Every later tap comes with an intent of its own.
+     */
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {
-        if (targetIntent == null) return
+        if (targetIntent == null || targetIntent.isReopenedFromRecents) return
         val opensRecording = targetIntent.getBooleanExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, false)
         val walkHikeId = targetIntent.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID)
             ?.takeIf { it.isNotBlank() }
@@ -404,6 +409,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private val Intent.isReopenedFromRecents: Boolean
+        get() = flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
