@@ -12,7 +12,13 @@ data class TrailPoint(
     val symbol: String? = null,
     val note: String = "",
     val osm: TrailPlaceOsm? = null,
-    val createdAtEpochMillis: Long = 0L
+    val createdAtEpochMillis: Long = 0L,
+    /**
+     * Every kind a place just read off OpenStreetMap's tags answers to, in the order a search prefers
+     * them: a peak can be a viewpoint too. In memory only, for the kind switches ([drawnAmong]). A
+     * place on a hike, or kept on the device from an earlier answer, has only its [symbol].
+     */
+    val kinds: List<TrailPlaceSymbol> = emptyList()
 ) {
     val symbolKind: TrailPlaceSymbol?
         get() = TrailPlaceSymbol.fromStoredId(symbol)

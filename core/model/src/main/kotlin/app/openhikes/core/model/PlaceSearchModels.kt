@@ -279,13 +279,11 @@ object TrailPointQuery {
         return "[out:json][timeout:$TIMEOUT_SECONDS];\n(\n$filters\n);\nout tags bb;"
     }
 
-    fun symbolFor(
-        tags: Map<String, String>,
-        among: Set<TrailPlaceSymbol> = TrailPlaceSymbol.entries.toSet(),
-        isArea: Boolean = false
-    ): TrailPlaceSymbol? = kinds.firstOrNull { kind ->
-        kind.symbol in among && (!isArea || kind.includesAreas) && tags[kind.key] == kind.value
-    }?.symbol
+    /** Every symbol [tags] can be drawn as, the preferred one first. */
+    fun symbolsFor(tags: Map<String, String>, isArea: Boolean = false): List<TrailPlaceSymbol> = kinds
+        .filter { kind -> (!isArea || kind.includesAreas) && tags[kind.key] == kind.value }
+        .map { it.symbol }
+        .distinct()
 
     private fun splitAntimeridian(south: Double, west: Double, north: Double, east: Double): List<PlaceSearchBox> {
         if (east - west >= FULL_TURN) {

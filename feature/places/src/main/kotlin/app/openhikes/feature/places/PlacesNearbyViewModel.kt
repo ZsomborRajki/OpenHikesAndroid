@@ -108,7 +108,8 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         routeKey = routeKey,
         depth = INITIAL_CLAIM_DEPTH,
         held = { latestHeldPlaces },
-        found = { searchState.value.found }
+        found = { searchState.value.found },
+        shownSymbols = { latestShownSymbols.orEmpty() }
     )
     internal val haptics = cards.haptics
 
@@ -154,15 +155,20 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val heldPlaces = hike?.places.orEmpty()
         latestHeldPlaces = heldPlaces
         val heldRows = heldPlaces.map { TrailPlaceRow(place = it) }
-        val filteredCandidates = search.found
-            .filter { row -> row.place.symbolKind?.let { it in settings.shownSearchPlaceSymbols } ?: true }
+        val filteredCandidates = search.found.mapNotNull { it.drawnAmong(settings.shownSearchPlaceSymbols) }
         val unheldIds = TrailPlaceHolding.unheld(
             filteredCandidates.map { it.place },
             hike?.places.orEmpty()
         ).map { it.id }.toSet()
         val candidates = filteredCandidates.filter { it.id in unheldIds }
         val entries = PlacesNearbyEntry.sorted(held = heldRows, candidates = candidates, origin = originCoordinate)
-        val selectedCard = cards.resolve(sel.card, heldRows, search.found, hike?.photos.orEmpty())
+        val selectedCard = cards.resolve(
+            state = sel.card,
+            heldRows = heldRows,
+            foundRows = search.found,
+            photos = hike?.photos.orEmpty(),
+            shownSymbols = settings.shownSearchPlaceSymbols
+        )
         publishMapClaim(
             heldRows = heldRows,
             candidates = candidates,

@@ -32,28 +32,25 @@ class PlaceSearchModelsTest {
     @Test
     fun symbolClassifierHonorsTagPriorityAndAreaDistinction() {
         // On nodes, water beats shelter (a spring beside a hut is the water source you look for).
-        val nodeWithWaterAndHut = TrailPointQuery.symbolFor(
+        val nodeWithWaterAndHut = TrailPointQuery.symbolsFor(
             tags = mapOf("tourism" to "alpine_hut", "amenity" to "drinking_water"),
-            among = TrailPlaceSymbol.entries.toSet(),
             isArea = false
         )
-        assertThat(nodeWithWaterAndHut).isEqualTo(TrailPlaceSymbol.WATER)
+        assertThat(nodeWithWaterAndHut).containsExactly(TrailPlaceSymbol.WATER, TrailPlaceSymbol.SHELTER).inOrder()
 
         // On areas (ways/relations), drinking_water is node-only so the alpine_hut building wins.
-        val areaWithWaterAndHut = TrailPointQuery.symbolFor(
+        val areaWithWaterAndHut = TrailPointQuery.symbolsFor(
             tags = mapOf("tourism" to "alpine_hut", "amenity" to "drinking_water"),
-            among = TrailPlaceSymbol.entries.toSet(),
             isArea = true
         )
-        assertThat(areaWithWaterAndHut).isEqualTo(TrailPlaceSymbol.SHELTER)
+        assertThat(areaWithWaterAndHut).containsExactly(TrailPlaceSymbol.SHELTER)
 
         // Summits beat viewpoints on peaks carrying both tags.
-        val peakViewpoint = TrailPointQuery.symbolFor(
+        val peakViewpoint = TrailPointQuery.symbolsFor(
             tags = mapOf("natural" to "peak", "tourism" to "viewpoint", "name" to "Thumsee Kopf"),
-            among = TrailPlaceSymbol.entries.toSet(),
             isArea = false
         )
-        assertThat(peakViewpoint).isEqualTo(TrailPlaceSymbol.SUMMIT)
+        assertThat(peakViewpoint).containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.VIEWPOINT).inOrder()
     }
 
     @Test

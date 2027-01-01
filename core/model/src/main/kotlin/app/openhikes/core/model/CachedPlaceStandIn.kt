@@ -9,6 +9,16 @@ import java.util.PriorityQueue
 fun TrailPoint.isShownAmong(symbols: Set<TrailPlaceSymbol>): Boolean = symbolKind?.let { it in symbols } ?: true
 
 /**
+ * This place as the first of its [TrailPoint.kinds] that is in [symbols], or `null` where none is. One
+ * whose tags were not read goes by the kind it has, as in [isShownAmong].
+ */
+fun TrailPoint.drawnAmong(symbols: Set<TrailPlaceSymbol>): TrailPoint? {
+    if (kinds.isEmpty()) return takeIf { isShownAmong(symbols) }
+    val kind = kinds.firstOrNull { it in symbols }
+    return if (kind == null || kind == symbolKind) takeIf { kind != null } else copy(symbol = kind.rawValue)
+}
+
+/**
  * What a refused place search draws instead: the places this device already holds, from a
  * downloaded area's or the kept place squares and from the Overpass disk cache, of the kinds
  * switched on, nearest the area's center.

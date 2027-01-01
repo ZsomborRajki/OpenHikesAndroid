@@ -20,6 +20,7 @@ import app.openhikes.core.model.WikidataPhoto
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.model.WikidataPlaceSource
 import app.openhikes.core.model.WikipediaArticle
+import app.openhikes.core.model.drawnAmong
 
 /**
  * Deterministic pure-JVM [TrailPointSource] matching iOS `SeededTrailPointSource`:
@@ -52,7 +53,7 @@ class FakeTrailPointSource(
             TrailPointSearchResult.Failed(outage)
         } else {
             val rows = if (useStoredSquares) cachedList else placesList
-            val filtered = rows.filter { place -> place.symbolKind?.let { it in symbols } ?: true }
+            val filtered = rows.mapNotNull { place -> place.drawnAmong(symbols) }
             val stored = if (useStoredSquares) filtered.mapTo(mutableSetOf()) { it.id } else emptySet()
             TrailPointSearchResult.Places(filtered, stored)
         }
