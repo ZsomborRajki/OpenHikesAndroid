@@ -856,10 +856,8 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             val base = ancestor
             val previous = attempted ?: original()?.let { version ->
-                when {
-                    version.fingerprint() == pending -> version
-                    base == null || attemptContent == null -> null
-                    else -> version.reconstruct(base, attemptContent)?.takeIf { it.fingerprint() == pending }
+                listOfNotNull(version, base?.let(version::withRaisedTrail)).firstNotNullOfOrNull {
+                    it.attempt(base, pending)
                 }
             } ?: throw DriveHikeBusy()
             // If two edits replaced the same note, retain both competing writes
@@ -869,6 +867,12 @@ internal class RoomDriveReconciler @Inject constructor(
             } else {
                 DriveHike.changed(candidate.id, candidate.hike, previous, fork())
             }
+        }
+
+        private fun DriveVersion.attempt(base: DriveVersion?, pending: String): DriveVersion? = when {
+            fingerprint() == pending -> this
+            base == null || attemptContent == null -> null
+            else -> reconstruct(base, attemptContent)?.takeIf { it.fingerprint() == pending }
         }
 
         // A deletion saw the attempted local write even if Drive never answered.
@@ -1004,6 +1008,14 @@ internal class RoomDriveReconciler @Inject constructor(
         const val MAX_RECEIPTS = 8
         const val MAX_PROPOSALS = 8
     }
+}
+
+// Older builds stamped derived heights and breakdowns like an edit of the line. An
+// upload they attempted can only be recognized and repeated with that same stamp.
+private fun DriveVersion.withRaisedTrail(base: DriveVersion): DriveVersion {
+    val trail = parts[HikePart.TRAIL]
+    if (trail == null || trail.digest == base.parts[HikePart.TRAIL]?.digest) return this
+    return copy(parts = parts + (HikePart.TRAIL to trail.copy(order = clock.values.sum())))
 }
 
 // A later edit may have changed another part since the interrupted send.

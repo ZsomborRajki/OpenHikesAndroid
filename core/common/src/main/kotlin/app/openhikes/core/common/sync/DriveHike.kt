@@ -45,7 +45,7 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             require(hike?.id == id || (hike == null && base != null))
             val known = base ?: DriveVersion(emptyMap(), emptyMap())
             val parts = hike?.fingerprints().orEmpty()
-            val next = known.changed(parts, replica, hike?.places.orEmpty())
+            val next = known.changed(parts, replica, hike)
             return DriveHike(FORMAT, id, next, hike)
         }
 
@@ -201,16 +201,23 @@ data class DriveVersion(
 
     internal fun succeeds(other: DriveVersion): Boolean = clock.succeeds(other.clock)
 
-    internal fun changed(digests: Map<HikePart, String>, replica: String, saved: List<ArchivedPlace>): DriveVersion {
+    internal fun changed(digests: Map<HikePart, String>, replica: String, saved: ArchivedHike?): DriveVersion {
         if (digests == parts.mapValues { it.value.digest }) return this
         val next = clock + (replica to ((clock[replica] ?: 0L) + 1L))
         val order = next.values.sum()
         return DriveVersion(
             next,
             digests.mapValues { (part, digest) ->
-                parts[part]?.takeIf { it.digest == digest } ?: PartVersion(order, digest)
+                val before = parts[part]
+                when {
+                    before?.digest == digest -> before
+                    // Keep the line's own order, so that any unseen edit of it outranks these values.
+                    part == HikePart.TRAIL && before != null && saved?.onlyDerivedFrom(before.digest) == true ->
+                        before.copy(digest = digest)
+                    else -> PartVersion(order, digest)
+                }
             },
-            saved.associate { place ->
+            saved?.places.orEmpty().associate { place ->
                 val digest = place.digest()
                 digest to (places[digest] ?: PlaceMark(replica, next.getValue(replica)))
             },
@@ -303,6 +310,8 @@ private val ArchivedWalk.isRecording: Boolean get() = endReason == TrailWalkEndR
  * A rename made offline and a style change on another phone can both land. A walk is never a
  * route edit. The logical order of a change is the number of changes it has seen, with the
  * digest breaking ties for simultaneous edits of the same field. No phone clock participates.
+ * Heights and breakdowns the app works out for a line are no edit: they take the order the line
+ * already had. They stay part of its digest, so a merge takes them only with that very line.
  */
 internal fun ArchivedHike.fingerprints(sharedLine: String? = null): Map<HikePart, String> {
     require(photos.isEmpty() && pendingCommunityPhotos.isEmpty() && !commonsPhotosAsked)
@@ -324,6 +333,27 @@ internal fun ArchivedHike.line() = copy(
     places = emptyList(),
     walks = walks.filter { it.isRecording }
 )
+
+/**
+ * Whether this is the line digested as [base], with nothing but values the app has worked out
+ * since. It fills heights only where a line had none at all and measures a line only while a
+ * breakdown is missing, so taking them off again gives back the exact line without having kept
+ * it. A value that replaced an earlier one cannot be told from an edit, and counts as one.
+ */
+private fun ArchivedHike.onlyDerivedFrom(base: String): Boolean {
+    var lines = listOf(line())
+    if (surfaceMetersByCategory.isNotEmpty()) {
+        lines = lines + lines.map { it.copy(surfaceMetersByCategory = emptyMap()) }
+    }
+    if (difficultyMetersByGrade.isNotEmpty()) {
+        lines = lines + lines.map { it.copy(difficultyMetersByGrade = emptyMap()) }
+    }
+    if (route.any { it.elevationMeters != null }) {
+        val flat = route.map { it.copy(elevationMeters = null) }
+        lines = lines + lines.map { it.copy(route = flat) }
+    }
+    return lines.drop(1).any { it.digest() == base }
+}
 
 /** Compare the synchronized content without considering writer IDs, edit order or SQLite tokens. */
 fun ArchivedHike.driveContentDigest(): String = contentDigest(fingerprints())
