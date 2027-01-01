@@ -412,7 +412,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
         viewModelScope.launch {
             mapClaimCoordinator.pendingMapTap.collect { event ->
                 val tap = event ?: return@collect
-                if (mapClaimCoordinator.activeClaim.value?.routeKey != routeKey) return@collect
+                if (tap.routeKey != routeKey) return@collect
                 mapClaimCoordinator.consumeMapTap(tap.id)
                 val match = offlineCountryRepository.state.value.listedCountries.firstOrNull { country ->
                     country.contains(longitude = tap.coordinate.longitude, latitude = tap.coordinate.latitude)
