@@ -255,23 +255,23 @@ object TrailPlaceHolding {
         return others.any { other -> other.osm?.let(osm::isSameElement) == true }
     }
 
-    fun holds(place: TrailPoint, held: Collection<TrailPoint>): Boolean = isSameElement(place, held) ||
-        held.any { existing ->
+    /**
+     * Whether [held] has [place] already. Two OpenStreetMap elements are two places however near they
+     * stand, as a hut and the spring beside it are. Only where one of the two has no element to
+     * compare, the hiker's own or a GPX file's, does standing within [ALREADY_MARKED_METERS] make
+     * them the same place.
+     */
+    fun holds(place: TrailPoint, held: Collection<TrailPoint>): Boolean = held.any { existing ->
+        val element = place.osm
+        val other = existing.osm
+        if (element != null && other != null) {
+            element.isSameElement(other)
+        } else {
             RouteGeometry.distanceMeters(existing.coordinate, place.coordinate) <= ALREADY_MARKED_METERS
         }
-
-    fun unheld(found: List<TrailPoint>, held: List<TrailPoint>): List<TrailPoint> {
-        if (held.isEmpty()) return found
-        val heldElements = held.mapNotNull { it.osm?.elementKey }.toSet()
-        return found.filter { candidate ->
-            val osmKey = candidate.osm?.elementKey
-            val sameOsm = osmKey != null && osmKey in heldElements
-            val nearby = held.any { existing ->
-                RouteGeometry.distanceMeters(existing.coordinate, candidate.coordinate) <= ALREADY_MARKED_METERS
-            }
-            !sameOsm && !nearby
-        }
     }
+
+    fun unheld(found: List<TrailPoint>, held: List<TrailPoint>): List<TrailPoint> = found.filterNot { holds(it, held) }
 }
 
 private const val TRAIL_PLACE_NEARBY_METERS = 500.0

@@ -159,6 +159,32 @@ class TrailPlaceModelsTest {
     }
 
     @Test
+    fun twoElementsAreTwoPlacesHoweverNearButAPlaceWithoutOneGuardsTheSpotAroundIt() {
+        val hut = TrailPoint(
+            id = "h1:osm-node-1",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7200, 12.8300),
+            name = "Hut",
+            osm = TrailPlaceOsm("node", 1L)
+        )
+        // 11 m north of the hut.
+        val spring = TrailPoint(
+            id = "osm-node-2",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7201, 12.8300),
+            name = "Spring",
+            osm = TrailPlaceOsm("node", 2L)
+        )
+        val ownPin = hut.copy(id = "own", osm = null)
+
+        assertThat(TrailPlaceHolding.unheld(found = listOf(spring), held = listOf(hut))).containsExactly(spring)
+        assertThat(TrailPlaceHolding.holds(spring, listOf(hut))).isFalse()
+
+        assertThat(TrailPlaceHolding.unheld(found = listOf(spring), held = listOf(hut, ownPin))).isEmpty()
+        assertThat(TrailPlaceHolding.holds(spring, listOf(ownPin))).isTrue()
+    }
+
+    @Test
     fun aroundListingSeparatesOnTrailAndNearbyEntries() {
         val onTrailPlace = TrailPoint(
             id = "p-on",

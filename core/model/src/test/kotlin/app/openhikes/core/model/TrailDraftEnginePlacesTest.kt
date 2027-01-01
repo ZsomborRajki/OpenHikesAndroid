@@ -61,9 +61,28 @@ class TrailDraftEnginePlacesTest {
     }
 
     @Test
+    fun aSpringBesideAHutAlreadyFoundIsOfferedAndKeptByTheSave() {
+        val engine = triangle()
+        engine.addPlaces(listOf(hut))
+        val besideTheHut = place("trough", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.WATER, name = "")
+
+        val offered = TrailPointRanking.offered(
+            found = listOf(hut, besideTheHut),
+            route = engine.routeCoordinates,
+            area = null,
+            excluding = engine.places
+        )
+        assertThat(offered).containsExactly(besideTheHut)
+
+        engine.addPlaces(offered)
+        assertThat(engine.placesOnTheLine()).containsExactly(hut, besideTheHut).inOrder()
+    }
+
+    @Test
     fun aSecondPlaceOnTheSameSpotIsKeptOnlyWithoutTheFirst() {
         val engine = triangle()
         val hutAgain = place("hut-shelter", GeoCoordinate(47.71902, 12.83251), TrailPlaceSymbol.SHELTER, name = "")
+            .copy(osm = null)
         engine.addPlaces(listOf(hut, hutAgain))
 
         assertThat(engine.placesOnTheLine()).containsExactly(hut)

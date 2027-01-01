@@ -35,8 +35,8 @@ object TrailDraftFoundPlaces {
      * [TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS] of the line [anchors] were measured on
      * ([TrailPlaceOrder.anchors], too much work for the main thread along a long one), each once. A
      * leg still routing, or one that found no path, is measured as the straight line it is drawn and
-     * saved as, and the way back of a loop counts like any other leg. Two found places that mark the
-     * same spot (within [TrailPlaceHolding.ALREADY_MARKED_METERS]) are kept once, the first found.
+     * saved as, and the way back of a loop counts like any other leg. What counts as the same place is
+     * [TrailPlaceHolding.holds], the rule a search offers by, so nothing offered is dropped here.
      */
     fun onTheLine(places: List<TrailPoint>, anchors: Map<String, TrailPlaceAnchor>): List<TrailPoint> {
         val kept = ArrayList<TrailPoint>()

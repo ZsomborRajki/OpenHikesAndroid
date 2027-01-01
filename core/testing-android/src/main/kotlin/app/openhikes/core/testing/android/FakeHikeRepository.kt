@@ -1258,7 +1258,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     ): Hike {
         val id = HikeId(UUID.randomUUID().toString())
         val stats = HikeRouteStatistics.from(distanceMeters, route)
-        // Each place once, as the store keeps them: by element, or by standing where one kept stands.
+        // Each place once, as the store keeps them.
         val kept = buildList<TrailPoint> {
             for (place in places) {
                 if (!TrailPlaceHolding.holds(place, this)) add(place)
