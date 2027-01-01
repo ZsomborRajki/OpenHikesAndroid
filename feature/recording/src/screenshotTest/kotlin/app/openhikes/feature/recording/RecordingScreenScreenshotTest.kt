@@ -132,6 +132,30 @@ fun RecordingRetrySaveLightPreview() {
     )
 }
 
+/** A paused recording that has lost location: its three buttons do not fit in one row of a narrow phone. */
+@PreviewTest
+@Preview(name = "Recording Location Denied Light", showBackground = true, widthDp = 360, heightDp = 700)
+@Composable
+fun RecordingLocationDeniedLightPreview() {
+    RecordingPreviewHost(
+        darkTheme = false,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.PAUSED,
+                sessionId = "shot-location-denied",
+                failure = RecordingFailure.LocationDenied
+            )
+        ),
+        stats = RecordingStatsSnapshot(
+            distanceMeters = 1_950.0,
+            recordedDurationSeconds = 1_500.0,
+            movingSeconds = 1_320.0,
+            elevationGainMeters = 115.0,
+            pointCount = 56
+        )
+    )
+}
+
 @PreviewTest
 @Preview(name = "Recording Large Font 200", showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2.0f)
 @Composable
