@@ -9,6 +9,7 @@ import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.coveringWalkId
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingRecoveryPolicy
 import app.openhikes.core.model.WatchAutoPause
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -76,6 +77,12 @@ interface RecordingServiceStarter {
  * its journal lost records, for then the walk may have been longer. A journal that cannot be read is
  * not taken for none.
  *
+ * When Android ends the process under a walk, it starts the recording service again, and the walk
+ * goes on by itself by the phone's rule ([RecordingRecoveryPolicy]), or stays paused if the hiker had
+ * paused it ([carryOnAfterRestart]). Where it cannot, because Android refuses the service the
+ * foreground, location is not to be had, or the phone records by now, it waits as above, and the
+ * notification says so; then also one too short to keep, for the hiker thinks that it records.
+ *
  * A pause alone does not wait for the disk, whoever asks for it (the hiker, a lost service, a
  * location feed that ended, or the walk itself): the clock stops at the tap, even while a fix is
  * still being written ([stopShownClock]), and no later fix counts ([pauseNow]). One the full
@@ -97,9 +104,9 @@ interface RecordingServiceStarter {
  * ## Never recording without its service
  *
  * Fixes keep coming with the screen off only inside the `location` foreground service, and Android
- * starts one only while the app is in front. So Start and Continue start it on the tap, before
- * they wait to hear whether the phone records (it stops itself again if the phone is), and Resume
- * starts it again. A start Android refuses ends the tap with nothing begun
+ * starts one only while the app is in front, but for the one it starts again itself. So Start and
+ * Continue start it on the tap, before they wait to hear whether the phone records (it stops itself
+ * again if the phone is), and Resume starts it again. A start Android refuses ends the tap with nothing begun
  * ([WatchStartRefusal.SERVICE]); a service lost under a walk that is recording pauses the walk and
  * says why ([WatchRecordingState.Active.serviceRefused]), so no surface ever shows a walk recording
  * that gets no fixes. Resume, from the app on screen, tries again.
@@ -130,7 +137,8 @@ interface RecordingServiceStarter {
  *
  * What the walk does by itself taps the same as a button: with the wrist down, nothing else says that
  * it stopped counting, or goes on. Finding an interrupted walk at the app's start changes nothing and
- * taps nothing; its Continue is a start and its Save an end.
+ * taps nothing; its Continue is a start and its Save an end. Nor does one that goes on by itself after
+ * Android ended the process: the wrist was never told that it had stopped.
  *
  * ## Location
  *
@@ -152,7 +160,7 @@ interface RecordingServiceStarter {
  * on by a later process carries it on too.
  */
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions") // Each seam a test replaces; one call per action.
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass") // Each seam a test replaces; one call per action.
 class WatchRecorder @Inject constructor(
     private val journal: WatchJournalStore,
     private val outbox: WatchWalkOutbox,
@@ -175,6 +183,13 @@ class WatchRecorder @Inject constructor(
 
     /** A walk read back from its journal, waiting for the hiker's choice; under [mutex]. */
     private var interrupted: WatchRecordingSession? = null
+
+    /**
+     * A walk read back that is too short to offer, but was cut off so recently that the service may
+     * still be on its way to carry it on, so its journal is left; under [mutex]. The next Start takes
+     * the journal's place, and a later launch removes it.
+     */
+    private var tooShortToOffer: WatchRecordingSession? = null
 
     /** The stopped walk that could not be written, and its distance; under [mutex]. */
     private var unsaved: Pair<WatchWalk, Double>? = null
@@ -256,6 +271,7 @@ class WatchRecorder @Inject constructor(
         }
         // The new journal took the place of any that would not go.
         lingeringJournal = null
+        tooShortToOffer = null
         val walk = WatchRecordingSession.begin(began)
         session = walk
         resumeAttempt = 0L
@@ -363,6 +379,41 @@ class WatchRecorder @Inject constructor(
             mutableState.value = current.copy(refusal = refusal)
             return@act
         }
+        if (!takeUp(walk, RecordingTap.STARTED)) {
+            mutableState.value = current.copy(refusal = WatchStartRefusal.STORAGE)
+        }
+    }
+
+    /**
+     * Android ended the process under a walk and started the recording service again: the walk goes on
+     * without the hiker, or stays paused, when it can (`carriesOnByItself`). [enterForeground] puts
+     * the service in the foreground, and answers `false` when Android refuses that; it is asked only
+     * for a walk that is to go on. A walk that the hiker carried on, saved or discarded first is left
+     * alone, and one that cannot go on waits for them.
+     */
+    fun carryOnAfterRestart(enterForeground: suspend () -> Boolean): Job = act {
+        if (mutableState.value == WatchRecordingState.Loading) readJournal()
+        val walk = interrupted ?: tooShortToOffer ?: return@act
+        val found = mutableState.value as? WatchRecordingState.Interrupted
+        val isBack = walk.carriesOnByItself(clock) &&
+            run {
+                mutableState.value = found?.copy(isStarting = true) ?: WatchRecordingState.Idle(isStarting = true)
+                canRecordAgain(enterForeground) && takeUp(walk, tap = null)
+            }
+        if (!isBack) mutableState.value = found?.copy(mayCarryOnByItself = false) ?: offer(walk)
+    }
+
+    private suspend fun canRecordAgain(enterForeground: suspend () -> Boolean): Boolean {
+        if (locationRefusal() != null || !enterForeground()) return false
+        serviceAnswer = ServiceAnswer.RUNNING
+        return phoneRefusal() == null && locationRefusal() == null
+    }
+
+    /**
+     * Takes up [walk], read back from its journal, where it can record again; `false`, with nothing
+     * changed, when the journal cannot be written.
+     */
+    private suspend fun takeUp(walk: WatchRecordingSession, tap: RecordingTap?): Boolean {
         clock.hold(
             HikeClockUse.RECORDING,
             from = walk.clockMark,
@@ -370,18 +421,17 @@ class WatchRecorder @Inject constructor(
         )
         val mark = clock.mark()
         val entries = walk.continueEntries(mark.epochMillis, mark)
-        if (!write { journal.append(entries) }) {
-            mutableState.value = current.copy(refusal = WatchStartRefusal.STORAGE)
-            return@act
-        }
+        if (!write { journal.append(entries) }) return false
         entries.forEach(walk::apply)
         interrupted = null
+        tooShortToOffer = null
         session = walk
         resumeAttempt = 0L
         pausedForService = false
         pausedForLocation = false
         unwritten.clear()
-        carryOn(walk, RecordingTap.STARTED)
+        carryOn(walk, tap)
+        return true
     }
 
     /** Saves an interrupted walk as it stood when it was last recording. */
@@ -519,9 +569,9 @@ class WatchRecorder @Inject constructor(
     /**
      * What becomes of the journal's walk, [recovered]. When it is already kept, the process died
      * between Stop keeping it and its journal going, and the journal goes now; so does that of a walk
-     * too short to keep. Any other waits for the hiker. [lostRecords] when the journal read back
-     * without some of its records: the replay can only miss fixes the kept walk has, and a short walk
-     * may have been longer.
+     * too short to keep ([passOver]). Any other waits for the hiker. [lostRecords] when the journal
+     * read back without some of its records: the replay can only miss fixes the kept walk has, and a
+     * short walk may have been longer.
      */
     private suspend fun resolveRecovered(recovered: WatchRecordingSession, lostRecords: Boolean): WatchRecordingState {
         val journalWalk = recovered.finish(recovered.lastRecordedAtEpochMillis)
@@ -537,15 +587,30 @@ class WatchRecorder @Inject constructor(
             // goes, its walk and every version derived from it wait ([WatchQueueHold.Walk]).
             removeKeptJournal(recovered.walkId)
             WatchRecordingState.Idle()
-        } else if (!lostRecords && !journalWalk.isWorthKeeping && dropJournal()) {
+        } else if (!lostRecords && !journalWalk.isWorthKeeping && passOver(recovered)) {
             WatchRecordingState.Idle()
         } else {
-            interrupted = recovered
-            WatchRecordingState.Interrupted(
-                distanceMeters = recovered.distanceMeters,
-                stoppedAtEpochMillis = recovered.lastRecordedAtEpochMillis
-            )
+            offer(recovered, mayCarryOnByItself = recovered.carriesOnByItself(clock))
         }
+    }
+
+    /** Whether [walk], too short to keep, needs no answer from the hiker. */
+    private suspend fun passOver(walk: WatchRecordingSession): Boolean = if (walk.wasCutOffRecently(clock)) {
+        tooShortToOffer = walk
+        true
+    } else {
+        dropJournal()
+    }
+
+    /** Leaves [walk] to the hiker. */
+    private fun offer(walk: WatchRecordingSession, mayCarryOnByItself: Boolean = false): WatchRecordingState {
+        interrupted = walk
+        tooShortToOffer = null
+        return WatchRecordingState.Interrupted(
+            distanceMeters = walk.distanceMeters,
+            stoppedAtEpochMillis = walk.lastRecordedAtEpochMillis,
+            mayCarryOnByItself = mayCarryOnByItself
+        )
     }
 
     /** Retry on the sender's schedule. A later Start owns a new journal and ends this retry. */
@@ -608,14 +673,15 @@ class WatchRecorder @Inject constructor(
      * Shows [walk] as its journal now has it, and while it records asks for its fixes and gives [tap],
      * at once or as soon as its service runs. When its service was refused while the disk was writing,
      * it is paused again where it began or resumed, without being shown recording, and without a tap.
+     * [tap] is `null` for a walk that the wrist already takes for recording.
      */
-    private suspend fun carryOn(walk: WatchRecordingSession, tap: RecordingTap) {
+    private suspend fun carryOn(walk: WatchRecordingSession, tap: RecordingTap?) {
         if (serviceAnswer == ServiceAnswer.REFUSED) {
             pauseNow(walk, walk.lastRecordedAtEpochMillis, forService = true, isFelt = false)
         } else {
             publish()
             if (!walk.isPaused) {
-                if (serviceAnswer == ServiceAnswer.RUNNING) tapper.tap(tap) else tapDue = tap
+                if (serviceAnswer == ServiceAnswer.RUNNING) tap?.let(tapper::tap) else tapDue = tap
                 startFixes()
             }
         }
@@ -899,3 +965,16 @@ class WatchRecorder @Inject constructor(
         const val PAUSE_RETRY_MILLIS = 15_000L
     }
 }
+
+/**
+ * Whether a walk whose process ended comes back without the hiker: one they paused stays so, however
+ * long ago; any other goes on only when it was recording until recently.
+ */
+private fun WatchRecordingSession.carriesOnByItself(clock: HikeClock): Boolean = (isPaused && !isAutoPaused) ||
+    RecordingRecoveryPolicy.goesOnByItself(isPaused, lastRecordedAtEpochMillis, clock.nowFor(this))
+
+private fun WatchRecordingSession.wasCutOffRecently(clock: HikeClock): Boolean =
+    RecordingRecoveryPolicy.isRecent(lastRecordedAtEpochMillis, clock.nowFor(this))
+
+/** What the clock [walk] was on reads now, whatever became of the watch's own. */
+private fun HikeClock.nowFor(walk: WatchRecordingSession): Long = epochMillisCarriedOnFrom(walk.clockMark)

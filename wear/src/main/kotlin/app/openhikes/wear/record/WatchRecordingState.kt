@@ -114,15 +114,17 @@ sealed interface WatchRecordingState {
 
     /**
      * A walk whose process died while it recorded, read back from its journal: carry it on, save
-     * it as it stood at [stoppedAtEpochMillis], or discard it. [isStarting] while a Continue waits
-     * to hear whether the phone records.
+     * it as it stood at [stoppedAtEpochMillis], or discard it. [isStarting] while it waits to hear
+     * whether the phone records, to go on. [mayCarryOnByItself] while the recording service may still
+     * carry it on without the hiker ([WatchRecorder.carryOnAfterRestart]).
      */
     data class Interrupted(
         val distanceMeters: Double,
         val stoppedAtEpochMillis: Long,
         val refusal: WatchStartRefusal? = null,
         val discardFailed: Boolean = false,
-        val isStarting: Boolean = false
+        val isStarting: Boolean = false,
+        val mayCarryOnByItself: Boolean = false
     ) : WatchRecordingState
 
     /**
@@ -146,7 +148,7 @@ sealed interface WatchRecordingState {
 
 /**
  * Whether the recording service must stay in the foreground: a walk recording or paused, or a
- * Start or Continue that started it and still waits to hear from the phone.
+ * Start, Continue, or restart that still waits to hear from the phone.
  */
 val WatchRecordingState.needsService: Boolean
     get() = this is WatchRecordingState.Active ||

@@ -202,6 +202,7 @@ class TrailsViewModelTest {
 
             interrupted.isAllowed = true
             comeBack(viewModel)
+            advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS)
             runCurrent()
 
             assertThat(interrupted.shown).hasSize(told + 1)

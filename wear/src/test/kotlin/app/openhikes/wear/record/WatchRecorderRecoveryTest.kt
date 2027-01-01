@@ -620,6 +620,7 @@ class WatchRecorderRecoveryTest {
 
         outbox.failListing = false
         recorder.retryRead()
+        advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS)
         runCurrent()
         assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
     }
@@ -695,6 +696,8 @@ class WatchRecorderRecoveryTest {
             backgroundScope
         ).start()
         recorder.load()
+        // No service asks for the walk.
+        advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS)
         runCurrent()
         return recorder
     }
