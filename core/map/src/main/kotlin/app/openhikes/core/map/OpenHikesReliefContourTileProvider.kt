@@ -64,7 +64,7 @@ internal class OpenHikesReliefContourTileProvider(
     private val unit: ReliefContours.Unit,
     private val defaultDispatcher: CoroutineDispatcher
 ) : GeometryTileProvider {
-    private val retries = MissingSquareTileRetries<ElevationSquare>()
+    private val retries = MissingSquareTileRetries<ElevationSquare>(firstRetryMillis = FIRST_RETRY_MILLIS)
 
     override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<LineString, JsonObject> {
         val address = tile.toTileAddress()
@@ -135,6 +135,9 @@ internal class OpenHikesReliefContourTileProvider(
         const val CONTOUR_KIND_PROPERTY = "contour_kind"
         const val KIND_PLAIN = "plain"
         const val KIND_INDEX = "index"
+
+        /** A height square whose connection dropped may be asked for again at once, unlike a route square. */
+        const val FIRST_RETRY_MILLIS = 2_000L
 
         private val EMPTY_CONTOURS = FeatureCollection<LineString, JsonObject>(emptyList())
         private val PLAIN_PROPS = buildJsonObject { put(CONTOUR_KIND_PROPERTY, JsonPrimitive(KIND_PLAIN)) }

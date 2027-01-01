@@ -58,19 +58,24 @@ class OpenHikesReliefContourTileProviderTest {
     }
 
     @Test
-    fun aTileWithoutItsHeightsIsAskedForAgainAMinuteLaterUntilTheyAreRead() = runTest {
+    fun aTileWithoutItsHeightsIsAskedForAgainSecondsLaterAndThenEveryMinuteUntilTheyAreRead() = runTest {
         var attempts = 0
         val provider = createProvider(
             FakeReliefSquaresSource {
                 attempts += 1
-                if (attempts <= 2) UNREADABLE else ReliefHeightsAnswer.Heights(syntheticHeights(tileAddress))
+                if (attempts <= 3) UNREADABLE else ReliefHeightsAnswer.Heights(syntheticHeights(tileAddress))
             }
         )
         val invalidations = collect(provider)
 
-        repeat(2) { failures ->
+        val waits = listOf(
+            OpenHikesReliefContourTileProvider.FIRST_RETRY_MILLIS,
+            MissingSquareTileRetries.RETRY_AFTER_MILLIS,
+            MissingSquareTileRetries.RETRY_AFTER_MILLIS
+        )
+        waits.forEachIndexed { failures, wait ->
             assertThat(provider.loadTile(tileCoordinate).features).isEmpty()
-            advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS - 1)
+            advanceTimeBy(wait - 1)
             assertThat(invalidations).hasSize(failures)
             advanceTimeBy(2)
             assertThat(invalidations).hasSize(failures + 1)
@@ -78,7 +83,7 @@ class OpenHikesReliefContourTileProviderTest {
         assertThat(provider.loadTile(tileCoordinate).features).isNotEmpty()
         advanceTimeBy(2 * MissingSquareTileRetries.RETRY_AFTER_MILLIS)
 
-        assertThat(invalidations).containsExactly(tileAddress, tileAddress)
+        assertThat(invalidations).hasSize(3)
     }
 
     @Test
@@ -87,7 +92,7 @@ class OpenHikesReliefContourTileProviderTest {
         val invalidations = collect(provider)
 
         repeat(3) { offset -> provider.loadTile(TileCoordinate(zoomLevel = 14, x = 8780L + offset, y = 5714L)) }
-        advanceTimeBy(MissingSquareTileRetries.RETRY_AFTER_MILLIS + 1)
+        advanceTimeBy(OpenHikesReliefContourTileProvider.FIRST_RETRY_MILLIS + 1)
 
         assertThat(invalidations).containsExactlyElementsIn(List(3) { tileAddress.copy(x = tileAddress.x + it) })
     }

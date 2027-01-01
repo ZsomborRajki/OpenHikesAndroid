@@ -17,39 +17,45 @@ import kotlinx.coroutines.launch
  * after it was answered, or once the pause its server asked for is over. Shared by the Hiking Routes
  * and the contour lines.
  *
+ * A tile is asked for again the first time after [firstRetryMillis], which is shorter where the source
+ * may ask for a square that failed at once: one dropped connection then costs seconds, and a server in
+ * trouble one more request before the minutes begin.
+ *
  * Invalidation waits until the map is visible. It includes tiles that have scrolled away: only then
  * does MapLibre forget what it was answered and ask again once the tile is shown. An invalidated tile
  * out of view asks for nothing until then.
  */
-internal class MissingSquareTileRetries<Square> {
+internal class MissingSquareTileRetries<Square>(private val firstRetryMillis: Long = RETRY_AFTER_MILLIS) {
     private class Pending<Square>(val squares: Set<Square>, val retryAfterMillis: Long) {
         var squareArrived = false
         var networkDue = false
     }
 
     private val lock = Any()
-    private val pending = object : LinkedHashMap<TileAddress, Pending<Square>>(
-        MAX_TRACKED_TILES + 1,
-        LOAD_FACTOR,
-        true
-    ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileAddress, Pending<Square>>?): Boolean =
-            size > MAX_TRACKED_TILES
-    }
+    private val pending = newestTiles<Pending<Square>>()
+
+    /** The tiles asked for again and not read since. */
+    private val askedAgain = newestTiles<Unit>()
     private val marked = Channel<Pending<Square>>(MAX_TRACKED_TILES, BufferOverflow.DROP_OLDEST)
 
     /** [pausedForMillis] is how long the server is still to be left alone, when that is why squares are missing. */
     fun markIncomplete(tile: TileAddress, squares: Set<Square>, pausedForMillis: Long? = null) {
-        val entry = Pending(
-            squares = squares,
-            retryAfterMillis = pausedForMillis?.plus(TileBackoff.PAUSE_MARGIN_MS) ?: RETRY_AFTER_MILLIS
-        )
-        synchronized(lock) { pending[tile] = entry }
+        val entry = synchronized(lock) {
+            val retryAfterMillis = when {
+                pausedForMillis != null -> pausedForMillis + TileBackoff.PAUSE_MARGIN_MS
+                tile in askedAgain -> RETRY_AFTER_MILLIS
+                else -> firstRetryMillis
+            }
+            Pending(squares, retryAfterMillis).also { pending[tile] = it }
+        }
         marked.trySend(entry)
     }
 
     fun markComplete(tile: TileAddress) {
-        synchronized(lock) { pending.remove(tile) }
+        synchronized(lock) {
+            pending.remove(tile)
+            askedAgain.remove(tile)
+        }
     }
 
     suspend fun collect(
@@ -92,8 +98,20 @@ internal class MissingSquareTileRetries<Square> {
 
     private fun takeWhere(predicate: (Pending<Square>) -> Boolean): List<TileAddress> = synchronized(lock) {
         val taken = pending.filterValues(predicate).keys.toList()
-        taken.forEach(pending::remove)
+        for (tile in taken) {
+            pending.remove(tile)
+            askedAgain[tile] = Unit
+        }
         taken
+    }
+
+    private fun <Value> newestTiles() = object : LinkedHashMap<TileAddress, Value>(
+        MAX_TRACKED_TILES + 1,
+        LOAD_FACTOR,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileAddress, Value>?): Boolean =
+            size > MAX_TRACKED_TILES
     }
 
     companion object {
