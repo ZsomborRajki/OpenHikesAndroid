@@ -55,17 +55,61 @@ class GpxWaypointClassificationTest {
     }
 
     @Test
-    fun thePhotoSymbolStaysAPhotoWhateverTheNameAndNeedsItsTime() {
+    fun thePhotoSymbolBesideATimeIsAPhotoWhateverTheName() {
         val track = parse(
             waypoints(
                 wpt(47.7186, """$TIMED<name>Summit cross</name><sym>photo</sym>"""),
                 wpt(47.7187, """$TIMED<sym> PHOTO </sym>"""),
-                wpt(47.7188, """<name>Photo</name><sym>Photo</sym>""")
+                wpt(47.7188, """<time>1970-01-01T00:00:00Z</time><name>Hut</name><sym>Photo</sym>""")
             )
         )
 
-        assertThat(track.photos).hasSize(2)
+        assertThat(track.photos).hasSize(3)
         assertThat(track.places).isEmpty()
+    }
+
+    @Test
+    fun thePhotoSymbolWithoutATimeIsAPlaceThatDropsTheSymbol() {
+        val track = parse(
+            waypoints(
+                wpt(47.7186, """<name>Eagle Rock</name><desc>Best at dusk</desc><sym>Photo</sym>"""),
+                wpt(47.7187, """<time></time><name>Photo</name><sym> PHOTO </sym>""")
+            )
+        )
+
+        assertThat(track.places.map { Triple(it.name, it.symbol, it.note) })
+            .containsExactly(Triple("Eagle Rock", null, "Best at dusk"), Triple("Photo", null, "")).inOrder()
+        assertThat(track.photos).isEmpty()
+    }
+
+    @Test
+    fun anUntimedPhotoSymbolOnNoTrackIsCountedAmongTheWaypointsLeftOut() {
+        fun line(latitude: Double) = "<trk><trkseg><trkpt lat=\"$latitude\" lon=\"12.8320\"/>" +
+            "<trkpt lat=\"${latitude + 0.01}\" lon=\"12.8320\"/></trkseg></trk>"
+        val file = "<gpx version=\"1.1\" xmlns=\"http://www.topografix.com/GPX/1/1\">" +
+            wpt(47.605, "<name>On the first</name><sym>Photo</sym>") +
+            wpt(46.0, "<name>On neither</name><sym>Photo</sym>") +
+            line(47.60) + line(47.80) + "</gpx>"
+
+        val contents = (GpxParser.parseContents(file.encodeToByteArray()) as GpxParseResult.Success).value
+
+        assertThat(contents.tracks.map { fileTrack -> fileTrack.track.places.map { it.name } })
+            .containsExactly(listOf("On the first"), emptyList<String>()).inOrder()
+        assertThat(contents.waypointsOffTrack).isEqualTo(1)
+    }
+
+    @Test
+    fun aPlacesCommentIsItsNoteOnlyWithoutADescription() {
+        val track = parse(
+            waypoints(
+                wpt(47.7186, """<name>Spring</name><cmt>Dry in August</cmt>"""),
+                wpt(47.7187, """<name>Hut</name><cmt>Dry in August</cmt><desc> </desc>"""),
+                wpt(47.7188, """<name>Ford</name><cmt>WPT 3</cmt><desc>Knee deep</desc>""")
+            )
+        )
+
+        assertThat(track.places.map { it.note })
+            .containsExactly("Dry in August", "Dry in August", "Knee deep").inOrder()
     }
 
     @Test

@@ -26,7 +26,9 @@ class GpxParserTest {
                 <keywords>lake,alpine</keywords>
               </metadata>
               <wpt lat="47.7185" lon="12.8318"><ele>535</ele><name>Trailhead</name></wpt>
-              <wpt lat="47.7186" lon="12.8319"><name>Camera</name><sym>Photo</sym></wpt>
+              <wpt lat="47.7186" lon="12.8319">
+                <time>2026-01-01T08:01:00Z</time><name>Camera</name><sym>Photo</sym>
+              </wpt>
               <trk>
                 <name>Lake Circuit</name>
                 <trkseg>

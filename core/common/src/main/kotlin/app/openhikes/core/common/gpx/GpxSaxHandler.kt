@@ -71,6 +71,7 @@ private data class PendingPoint(
     var name: String? = null,
     var symbol: String? = null,
     var note: String? = null,
+    var comment: String? = null,
     var linkHref: String? = null,
     var firstHttpsLinkHref: String? = null,
     var firstRelativeLinkHref: String? = null
@@ -231,6 +232,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
             ELEM_NAME -> if (point.kind == PointKind.WAYPOINT) point.name = value
             ELEM_SYMBOL -> if (point.kind == PointKind.WAYPOINT) point.symbol = value
             ELEM_DESCRIPTION -> if (point.kind == PointKind.WAYPOINT) point.note = value
+            ELEM_COMMENT -> if (point.kind == PointKind.WAYPOINT) point.comment = value
         }
     }
 
@@ -291,6 +293,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
             name = point.name,
             symbol = point.symbol,
             note = point.note,
+            comment = point.comment,
             linkHref = point.linkHref,
             firstHttpsLinkHref = point.firstHttpsLinkHref,
             firstRelativeLinkHref = point.firstRelativeLinkHref
