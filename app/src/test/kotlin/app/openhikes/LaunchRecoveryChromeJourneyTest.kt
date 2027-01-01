@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -25,6 +26,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -198,6 +200,24 @@ class LaunchRecoveryChromeJourneyTest {
                 JOURNEY_WAIT_MILLIS
             )
             assertThat(trailWalkController.sessionState.value.isWalkActive).isTrue()
+            assertThat(recordingController.state.value.sessionId).isNull()
+        }
+    }
+
+    /** An exported link starts nothing itself: what waits is the screen with the Start button. */
+    @Test
+    fun theAssistantsStartLinkDuringTheLookOnlyOpensTheScreenAfterATurnedPhone() {
+        val link = launchIntent().setAction(Intent.ACTION_VIEW)
+            .setData(Uri.parse(TrailWidgetDeepLink.askToStartRecordingUri()))
+        ActivityScenario.launch<MainActivity>(link).use { scenario ->
+            waitForTheLook()
+            scenario.recreate()
+
+            lookMayEnd.complete(Unit)
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), JOURNEY_WAIT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(recordingController.isStartPending).isFalse()
             assertThat(recordingController.state.value.sessionId).isNull()
         }
     }
