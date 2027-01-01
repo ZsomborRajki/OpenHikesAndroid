@@ -363,7 +363,9 @@ class TrailDraftHeldLineEditTest {
         drawing.settle(found(end, corner, home))
 
         assertThat(engine.returnsToStart).isFalse()
-        assertLine(start, bend, end, corner, home)
+        assertLine(start, bend, end)
+        assertThat(drawing.next).isNull()
+        assertThat(engine.isRouting).isFalse()
     }
 
     @Test

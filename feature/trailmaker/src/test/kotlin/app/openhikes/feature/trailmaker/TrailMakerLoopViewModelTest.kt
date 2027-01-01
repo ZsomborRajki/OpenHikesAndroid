@@ -3,6 +3,7 @@ package app.openhikes.feature.trailmaker
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
@@ -11,6 +12,7 @@ import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -71,7 +73,8 @@ class TrailMakerLoopViewModelTest {
 
     private fun TestScope.openMaker(
         router: FakeTrailLegRouter = FakeTrailLegRouter(),
-        draft: FakeTrailDraftRepository = draftRepository
+        draft: FakeTrailDraftRepository = draftRepository,
+        graph: FakeTrailGraphProvider = FakeTrailGraphProvider(isAvailable = false)
     ): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = draft,
@@ -79,7 +82,7 @@ class TrailMakerLoopViewModelTest {
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = router,
-            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            trailGraphProvider = graph,
             trailGraphCoverage = FakeTrailGraphCoverage(),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(),
@@ -147,6 +150,36 @@ class TrailMakerLoopViewModelTest {
         assertThat(overlayState.overlay.value?.legs).hasSize(2)
         assertThat(viewModel.uiState.value.worstLegSnap).isNull()
         assertThat(draftRepository.currentStoredDraft.returnsToStart).isFalse()
+    }
+
+    @Test
+    fun aWayBackDrawnBeforeTheRouterGotToItIsNotAskedAbout() = runTest(testDispatcher) {
+        val paths = CompletableDeferred<Unit>()
+        val firstAnswer = CompletableDeferred<Unit>()
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                firstAnswer.await()
+                TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+            }
+        )
+        val reading = FakeTrailGraphProvider(assembledOverride = {
+            paths.await()
+            AssembledTrailGraph(graph = null)
+        })
+        val viewModel = openMaker(router, graph = reading)
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        val drawn = TrailStroke(listOf(north.coordinate, GeoCoordinate(47.7190, 12.8280), south.coordinate), 25.0)
+        viewModel.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(drawn)
+
+        firstAnswer.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(router.requestedLegs.map { it.first }).doesNotContain(wayBack)
+        assertThat(overlayState.overlay.value?.legs?.last()?.coordinates).isEqualTo(drawn.coordinates)
+        assertThat(draftRepository.currentStoredDraft.waypoints).hasSize(3)
+        assertThat(draftRepository.currentStoredDraft.returnsToStart).isTrue()
+        assertThat(draftRepository.currentStoredDraft.chosenLegs.last().coordinates).isEqualTo(drawn.coordinates)
     }
 
     @Test
