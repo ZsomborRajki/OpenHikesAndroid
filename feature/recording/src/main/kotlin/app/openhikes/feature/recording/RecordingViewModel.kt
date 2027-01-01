@@ -111,7 +111,7 @@ class RecordingViewModel @Inject constructor(
     /** The session whose save the hiker's Save in the name question began, until it asks once. */
     private var namedSaveSessionId: String? = null
 
-    /** The start that waits for Android's answer about location. */
+    /** The start, or the resume of one recording, that waits for Android's answer about location. */
     internal val locationRequests = PreciseLocationRequests(savedState) {
         mapFocusGate.claim(underWay = null).let { token -> { mapFocusGate.holds(token, underWay = null) } }
     }
@@ -325,10 +325,7 @@ class RecordingViewModel @Inject constructor(
                 val sessionId = recordingController.state.value.sessionId
                 viewModelScope.launch { recordingController.pause(sessionId) }
             }
-            RecordingAction.Resume -> {
-                val sessionId = recordingController.state.value.sessionId
-                viewModelScope.launch { recordingController.resume(sessionId) }
-            }
+            RecordingAction.Resume -> recordingController.state.value.sessionId?.let(::dispatchResume)
             RecordingAction.Stop -> handleStopRequested()
             is RecordingAction.StopNameChanged -> stopName.value = action.value
             RecordingAction.ConfirmStopSave -> confirmStopSave()
@@ -482,11 +479,36 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    /** As a start does, a resume asks for location where it is missing: Android may have taken it back meanwhile. */
+    private fun dispatchResume(sessionId: String) {
+        if (launchConfigHolder.current.value.enableSimulatedLocation) {
+            viewModelScope.launch { recordingController.resume(sessionId) }
+        } else {
+            locationRequests.ask(RESUME_ACTION_PREFIX + sessionId)
+        }
+    }
+
     private fun handlePermissionResult(grantedFine: Boolean) {
-        if (locationRequests.takeAnswered() == null) return
+        val answered = locationRequests.takeAnswered() ?: return
+        if (answered != START_ACTION) {
+            resumeAnswered(sessionId = answered.removePrefix(RESUME_ACTION_PREFIX))
+            return
+        }
         val carrying = pendingStartSeed
         pendingStartSeed = null
         viewModelScope.launch { recordingController.onPermissionResult(grantedFine, carrying) }
+    }
+
+    /**
+     * Goes on with the recording the question was asked for, and with no other. After a refusal too:
+     * the recorder looks at the access itself, leaves the recording paused and says what is missing.
+     * An answer that outlived the process can be here before the recording it is about.
+     */
+    private fun resumeAnswered(sessionId: String) {
+        viewModelScope.launch {
+            settleLaunchRecovery()
+            recordingController.resume(sessionId)
+        }
     }
 
     /**
@@ -652,7 +674,7 @@ class RecordingViewModel @Inject constructor(
             }
             else -> {
                 recordingController.dismissFailure()
-                viewModelScope.launch { recordingController.resume() }
+                dispatchResume(sessionId)
             }
         }
     }
@@ -723,5 +745,6 @@ class RecordingViewModel @Inject constructor(
         const val DEFAULT_CLAIM_DEPTH = 1
         const val FOLLOW_ZOOM = 15.5
         const val START_ACTION = "START"
+        const val RESUME_ACTION_PREFIX = "RESUME:"
     }
 }

@@ -269,10 +269,10 @@ class FakeRecordingController(
         } else {
             RecordingPhase.WAITING_FOR_FIX
         }
-        stateFlow.value = if (refusesNextResume) {
-            stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
-        } else {
-            stateFlow.value.copy(
+        stateFlow.value = when {
+            !grantedFinePermission -> stateFlow.value.copy(failure = RecordingFailure.LocationDenied)
+            refusesNextResume -> stateFlow.value.copy(failure = RecordingFailure.ResumeRefused)
+            else -> stateFlow.value.copy(
                 phase = resumedPhase,
                 isAutoPaused = false,
                 recoveryState = RecordingRecoveryState.Absent,

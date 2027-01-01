@@ -454,7 +454,8 @@ judgment 8 with the owner before filing.
    names each of these hosts and when it is asked, in the sections the table cites, and says
    nothing that contradicts this sorting.
 2. **Location is optional.** Location permission is asked for only when the hiker taps My Location,
-   starts recording or following on the phone or the watch, or turns on Background Trail Tracking.
+   starts or resumes recording or following on the phone or the watch, or turns on Background Trail
+   Tracking.
    Commons photos for hikes can be turned off in Settings. OpenHikes skips path-square requests
    when offline or when Data Saver restricts a metered connection. Path squares around a recording
    have no switch of their own. An installed offline download that covers the area can supply those

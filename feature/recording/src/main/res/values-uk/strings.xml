@@ -23,6 +23,7 @@
     <string name="recording_action_retry_save">Повторити збереження</string>
     <string name="recording_action_try_again">Ще раз</string>
     <string name="recording_action_dismiss">Закрити</string>
+    <string name="recording_action_open_settings">Відкрити налаштування</string>
     <string name="recording_waiting_hint">Визначається точна позиція GPS перед записом вашої стежки…</string>
     <string name="recording_stat_distance">Відстань</string>
     <string name="recording_stat_duration">Тривалість</string>
