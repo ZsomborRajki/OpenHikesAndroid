@@ -110,7 +110,7 @@ internal class TrailWalkRecoverySupport(
             !runtime.location.verifyFinePermission() -> pauseWalkWithoutServiceLocked(record, hike, profile, now)
             else -> {
                 runtime.adoptWalk(record, hike, profile)
-                runtime.syncWalkPauseReminder(record, hike)
+                runtime.syncWalkPauseReminder(record)
                 publishFlows(now)
                 if (runtime.activeRecord == null) return
                 runtime.publishLiveUpdate(now)
@@ -131,7 +131,7 @@ internal class TrailWalkRecoverySupport(
 
     private suspend fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         runtime.adoptWalk(record, hike, profile)
-        runtime.syncWalkPauseReminder(record, hike)
+        runtime.syncWalkPauseReminder(record)
         publishFlows(now)
         if (runtime.activeRecord == null) return
         runtime.publishLiveUpdate(now)
@@ -156,7 +156,7 @@ internal class TrailWalkRecoverySupport(
         val paused = record.pausedAt(now)
         runtime.adoptWalk(paused, hike, profile)
         runtime.persistMilestone(paused, now)
-        runtime.syncWalkPauseReminder(paused, hike)
+        runtime.syncWalkPauseReminder(paused)
         runtime.location.disarmPausedWalkWatch()
         publishFlows(now)
         runtime.publishLiveUpdate(now)

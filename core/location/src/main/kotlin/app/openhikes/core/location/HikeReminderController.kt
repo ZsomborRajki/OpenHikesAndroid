@@ -115,6 +115,9 @@ interface HikeReminderController {
         timeZoneId: String? = null
     )
 
+    /** The trail being walked is called [trailTitle] now: what is still to be said about the walk says so. */
+    fun walkWasRenamed(trailTitle: String)
+
     fun walkDidStopFollowing()
 
     fun onAppForegrounded()
@@ -468,6 +471,13 @@ internal class DefaultHikeReminderController @Inject constructor(
             }
         }
         if (shouldRemind) postWarning(HikeReminderKind.AFTER_DARK)
+    }
+
+    override fun walkWasRenamed(trailTitle: String) {
+        synchronized(stateLock) {
+            pausedWalk = pausedWalk?.copy(trailTitle = trailTitle)
+            warnings.renameTrail(trailTitle)
+        }
     }
 
     override fun walkDidStopFollowing() {

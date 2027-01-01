@@ -47,6 +47,63 @@ class HikeWarningStateTest {
     }
 
     @Test
+    fun aRestIsNotTimeOffTheTrail() {
+        val state = HikeWarningState(idGenerator = { "id" })
+        state.observeDeparture(200.0, t0)
+        state.observeOffTrail(200.0, hikeId, trailTitle, t0)
+        state.cancelWalkWarnings()
+
+        val afterRest = t0 + 3_600_000L
+        assertThat(state.observeDeparture(200.0, afterRest)).isFalse()
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, afterRest)).isFalse()
+
+        // The two minutes run from the first observation after it.
+        val dwelt = afterRest + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS
+        assertThat(state.observeDeparture(200.0, dwelt - 1L)).isFalse()
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, dwelt - 1L)).isFalse()
+        assertThat(state.observeDeparture(200.0, dwelt)).isTrue()
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, dwelt)).isTrue()
+    }
+
+    @Test
+    fun anEarnedWarningNotYetPostedIsSaidAfterTheRestHoweverOftenItIsCancelled() {
+        val state = HikeWarningState(idGenerator = { "id" })
+        val earnedAt = t0 + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS
+        state.observeOffTrail(200.0, hikeId, trailTitle, t0)
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, earnedAt)).isTrue()
+
+        state.cancelWalkWarnings()
+        state.cancelWalkWarnings()
+        assertThat(state.pendingId(HikeReminderKind.LEFT_THE_TRAIL)).isNull()
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, earnedAt + 60_000L)).isTrue()
+
+        // Refused while the walk rests: still owed after another rest.
+        assertThat(state.take(HikeReminderKind.LEFT_THE_TRAIL, "id", earnedAt + 60_000L)).isNotNull()
+        state.cancelWalkWarnings()
+        state.retract(HikeReminderKind.LEFT_THE_TRAIL, "id")
+        state.cancelWalkWarnings()
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, earnedAt + 120_000L)).isTrue()
+    }
+
+    @Test
+    fun aWarningAlreadyGivenIsNotGivenAgainAfterARest() {
+        val state = HikeWarningState(idGenerator = { "id" })
+        val earnedAt = t0 + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS
+        state.observeDeparture(200.0, t0)
+        state.observeOffTrail(200.0, hikeId, trailTitle, t0)
+        assertThat(state.observeDeparture(200.0, earnedAt)).isTrue()
+        assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, earnedAt)).isTrue()
+        assertThat(state.take(HikeReminderKind.LEFT_THE_TRAIL, "id", earnedAt)).isNotNull()
+        state.cancelWalkWarnings()
+
+        val afterRest = earnedAt + 3_600_000L
+        for (at in listOf(afterRest, afterRest + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS)) {
+            assertThat(state.observeDeparture(200.0, at)).isFalse()
+            assertThat(state.observeOffTrail(200.0, hikeId, trailTitle, at)).isFalse()
+        }
+    }
+
+    @Test
     fun afterDarkProposalExpiresAtDuskAndCancelsWhenEstimateImproves() {
         var nextId = 1
         val state = HikeWarningState(idGenerator = { "dusk-${nextId++}" })
