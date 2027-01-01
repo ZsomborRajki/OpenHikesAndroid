@@ -211,7 +211,8 @@ private fun rememberSyncedSheetState(
     }
     // Only a detent the sheet settled on after it was made goes back up: reporting the one it
     // started on would undo a detent asked for in the same first frame, as a link opened from a
-    // cold start does, before the sheet had anchors to move to it.
+    // cold start does, before the sheet had anchors to move to it. A sheet caught and dropped back
+    // where it last settled changes nothing here: [CaughtSheetFlingBehavior] reports that one.
     LaunchedEffect(draggableState) {
         snapshotFlow { draggableState.settledValue }.drop(1).collect { currentOnDetentChange(it) }
     }
@@ -239,11 +240,7 @@ private fun MapBottomSheetSurface(
     isHidden: Boolean,
     content: @Composable () -> Unit
 ) {
-    val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
-        state = draggableState,
-        positionalThreshold = { distance -> distance * DRAG_POSITIONAL_THRESHOLD },
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
-    )
+    val flingBehavior = rememberSheetFlingBehavior(detent, draggableState, onDetentChange)
     val nestedScrollConnection = rememberSheetNestedScrollConnection(draggableState, flingBehavior)
 
     Surface(
@@ -291,6 +288,49 @@ private fun MapBottomSheetSurface(
                 Box(modifier = Modifier.weight(1f)) { content() }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberSheetFlingBehavior(
+    detent: SheetDetent,
+    draggableState: AnchoredDraggableState<SheetDetent>,
+    onDetentChange: (SheetDetent) -> Unit
+): FlingBehavior {
+    val settling = AnchoredDraggableDefaults.flingBehavior(
+        state = draggableState,
+        positionalThreshold = { distance -> distance * DRAG_POSITIONAL_THRESHOLD },
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+    )
+    val currentDetent by rememberUpdatedState(detent)
+    val currentOnDetentChange by rememberUpdatedState(onDetentChange)
+    return remember(settling, draggableState) {
+        CaughtSheetFlingBehavior(
+            settling = settling,
+            state = draggableState,
+            askedDetent = { currentDetent },
+            onDetentChange = { currentOnDetentChange(it) }
+        )
+    }
+}
+
+/**
+ * Settles a sheet the hiker lets go of as [settling] does, and reports the detent it came back to when
+ * it was caught on its way to [askedDetent]. It last settled on that same one, so nothing about
+ * [AnchoredDraggableState.settledValue] changes, and its owner would go on believing it had risen.
+ */
+private class CaughtSheetFlingBehavior(
+    private val settling: FlingBehavior,
+    private val state: AnchoredDraggableState<SheetDetent>,
+    private val askedDetent: () -> SheetDetent,
+    private val onDetentChange: (SheetDetent) -> Unit
+) : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        val left = with(settling) { performFling(initialVelocity) }
+        val restsAt = state.anchors.closestAnchor(state.requireOffset())
+        if (restsAt == state.settledValue && restsAt != askedDetent()) onDetentChange(restsAt)
+        return left
     }
 }
 
