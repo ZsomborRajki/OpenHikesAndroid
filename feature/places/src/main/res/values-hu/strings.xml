@@ -70,6 +70,7 @@
     <string name="places_around_section_on_trail">Ezen az útvonalon</string>
     <string name="places_around_section_nearby">A közelben</string>
     <string name="places_around_searching">Keresés az útvonal körül…</string>
+    <string name="places_choose_kind">Válassza ki, milyen típusú helyet keres.</string>
     <string name="places_around_empty_title">Semmi sincs feltérképezve</string>
     <string name="places_around_empty_message">Az OpenStreetMapen nincs ilyen típusú elem ilyen közel az útvonalhoz.</string>
     <string name="places_around_footer">Helyek az OpenStreetMapből. A térkép nyomva tartásával bárhol hozzáadhat saját helyet, az útvonalon vagy azon kívül.</string>

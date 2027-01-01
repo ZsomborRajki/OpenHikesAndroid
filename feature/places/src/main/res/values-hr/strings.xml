@@ -71,6 +71,7 @@
     <string name="places_around_section_on_trail">Na ovoj stazi</string>
     <string name="places_around_section_nearby">U blizini</string>
     <string name="places_around_searching">Traženje oko staze…</string>
+    <string name="places_choose_kind">Odaberite vrstu mjesta koju želite tražiti.</string>
     <string name="places_around_empty_title">Ništa nije ucrtano</string>
     <string name="places_around_empty_message">OpenStreetMap nema ništa od ovih vrsta ovako blizu staze.</string>
     <string name="places_around_footer">Mjesta iz OpenStreetMapa. Dodirnite i držite kartu kako biste dodali vlastito mjesto bilo gdje, na stazi ili izvan nje.</string>

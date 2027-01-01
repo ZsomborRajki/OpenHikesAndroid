@@ -70,6 +70,7 @@
     <string name="places_around_section_on_trail">Auf diesem Weg</string>
     <string name="places_around_section_nearby">In der Nähe</string>
     <string name="places_around_searching">Rund um den Weg wird gesucht …</string>
+    <string name="places_choose_kind">Wähle aus, nach welcher Art von Ort gesucht werden soll.</string>
     <string name="places_around_empty_title">Nichts kartiert</string>
     <string name="places_around_empty_message">OpenStreetMap hat so nah am Weg nichts dieser Art.</string>
     <string name="places_around_footer">Orte aus OpenStreetMap. Halte die Karte gedrückt, um überall einen eigenen Ort hinzuzufügen, auf dem Weg oder abseits davon.</string>

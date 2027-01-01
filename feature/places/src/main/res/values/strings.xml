@@ -69,6 +69,7 @@
     <string name="places_around_section_on_trail">On This Trail</string>
     <string name="places_around_section_nearby">Nearby</string>
     <string name="places_around_searching">Looking around the trail…</string>
+    <string name="places_choose_kind">Choose a kind of place to look for.</string>
     <string name="places_around_empty_title">Nothing Mapped</string>
     <string name="places_around_empty_message">OpenStreetMap has nothing of these kinds this close to the trail.</string>
     <string name="places_around_footer">Places from OpenStreetMap. Press and hold the map to add a place of your own anywhere, on the trail or off it.</string>

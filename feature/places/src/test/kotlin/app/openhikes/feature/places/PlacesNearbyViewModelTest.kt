@@ -352,7 +352,9 @@ class PlacesNearbyViewModelTest {
             assertThat(openingCommand).isInstanceOf(MapCameraCommand.FitBounds::class.java)
             assertThat(pointSource.searchCount).isEqualTo(0)
             assertThat(pointSource.cachedReadCount).isEqualTo(0)
-            assertThat(expectMostRecentItem().entries).isEmpty()
+            val allOff = expectMostRecentItem()
+            assertThat(allOff.entries).isEmpty()
+            assertThat(allOff.needsKind).isTrue()
             assertThat(candidatePinIds(overlayState)).isEmpty()
 
             mapClaimCoordinator.consumeCameraCommand(checkNotNull(openingCommand).id)
@@ -360,6 +362,7 @@ class PlacesNearbyViewModelTest {
             advanceUntilIdle()
 
             val enabled = expectMostRecentItem()
+            assertThat(enabled.needsKind).isFalse()
             assertThat(mapClaimCoordinator.pendingCameraCommand.value).isNull()
             assertThat(pointSource.searchCount).isEqualTo(1)
             assertThat(pointSource.cachedReadCount).isEqualTo(1)
@@ -370,6 +373,37 @@ class PlacesNearbyViewModelTest {
             assertThat(enabled.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
             assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(enabled.entries.map { it.id })
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun switchingEveryKindOffAfterASearchNeedsAKindUntilOneIsBackOn() = runTest {
+        for (outage in listOf(null, PlaceSearchOutage.OFFLINE)) {
+            val settings = FakeUserSettingsRepository()
+            val viewModel = nearbyViewModel(
+                hikeId = HikeId("rec-switched-off"),
+                here = GeoCoordinate(47.7188, 12.8311),
+                settings = settings,
+                pointSource = FakeTrailPointSource(nextOutage = outage),
+                overlayState = TrailPlacesOverlayState()
+            )
+            viewModel.uiState.test {
+                advanceUntilIdle()
+                val searched = expectMostRecentItem()
+                assertThat(searched.outage).isEqualTo(outage)
+                assertThat(searched.needsKind).isFalse()
+
+                TrailPointQuery.searchableSymbols.forEach { settings.setPlaceSymbolVisible(it, visible = false) }
+                advanceUntilIdle()
+                val allOff = expectMostRecentItem()
+                assertThat(allOff.needsKind).isTrue()
+                assertThat(allOff.entries).isEmpty()
+
+                settings.setPlaceSymbolVisible(TrailPlaceSymbol.SUMMIT, visible = true)
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().needsKind).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     }
 

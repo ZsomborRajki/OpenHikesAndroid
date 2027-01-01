@@ -72,6 +72,7 @@
     <string name="places_around_section_on_trail">На цій стежці</string>
     <string name="places_around_section_nearby">Поруч</string>
     <string name="places_around_searching">Пошук навколо стежки…</string>
+    <string name="places_choose_kind">Виберіть тип місць для пошуку.</string>
     <string name="places_around_empty_title">На карті нічого немає</string>
     <string name="places_around_empty_message">В OpenStreetMap немає нічого з цих типів так близько до стежки.</string>
     <string name="places_around_footer">Місця з OpenStreetMap. Торкніть і втримуйте карту, щоб додати власне місце будь-де — на стежці чи поза нею.</string>

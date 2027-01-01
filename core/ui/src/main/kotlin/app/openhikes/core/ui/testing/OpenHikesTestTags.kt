@@ -445,6 +445,7 @@ object OpenHikesTestTags {
     const val PLACES_AROUND_CARD_ADD = "places-around-card-add"
     const val PLACES_AROUND_CARD_SHARE = "places-around-card-share"
     const val PLACES_AROUND_CARD_CLOSE = "places-around-card-close"
+    const val PLACES_CHOOSE_KIND = "places-choose-kind"
     const val PLACES_NEARBY_SCREEN = "places-nearby-screen"
     const val PLACES_NEARBY_BACK = "places-nearby-back"
     const val PLACES_NEARBY_LIST = "places-nearby-list"

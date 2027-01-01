@@ -198,10 +198,38 @@ class PlacesAroundViewModelTest {
             awaitItem()
             advanceUntilIdle()
             val settled = expectMostRecentItem()
+            assertThat(settled.needsKind).isTrue()
             assertThat(settled.phase).isEqualTo(PlacesAroundPhase.FOUND)
             assertThat(pointSource.searchCount).isEqualTo(0)
             assertThat(settled.listing.onTrail.map { it.row.place.name }).containsExactly("Boathouse")
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun switchingEveryKindOffAfterASearchNeedsAKindUntilOneIsBackOn() = runTest {
+        for (outage in listOf(null, PlaceSearchOutage.OFFLINE)) {
+            val settings = FakeUserSettingsRepository()
+            val source = FakeTrailPointSource(nextOutage = outage)
+            val viewModel = createViewModel(source, settingsRepository = settings)
+            viewModel.uiState.test {
+                advanceUntilIdle()
+                val searched = expectMostRecentItem()
+                assertThat(searched.phase)
+                    .isEqualTo(if (outage == null) PlacesAroundPhase.FOUND else PlacesAroundPhase.FAILED)
+                assertThat(searched.needsKind).isFalse()
+
+                TrailPointQuery.searchableSymbols.forEach { settings.setPlaceSymbolVisible(it, visible = false) }
+                advanceUntilIdle()
+                val allOff = expectMostRecentItem()
+                assertThat(allOff.needsKind).isTrue()
+                assertThat(allOff.listing.isEmpty).isTrue()
+
+                settings.setPlaceSymbolVisible(TrailPlaceSymbol.SUMMIT, visible = true)
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().needsKind).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     }
 

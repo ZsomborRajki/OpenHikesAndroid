@@ -54,6 +54,8 @@ import kotlinx.coroutines.launch
 data class PlacesNearbyUiState(
     val isSearching: Boolean = false,
     val outage: PlaceSearchOutage? = null,
+    /** Every kind is switched off, so nothing is asked and the list can only hold the hike's own places. */
+    val needsKind: Boolean = false,
     val hasAnsweredEmpty: Boolean = false,
     val isZoomedOutTooFar: Boolean = false,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
@@ -171,6 +173,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         PlacesNearbyUiState(
             isSearching = search.isSearching,
             outage = search.outage,
+            needsKind = settings.shownSearchPlaceSymbols.isEmpty(),
             hasAnsweredEmpty = search.hasAnswered && entries.isEmpty(),
             isZoomedOutTooFar = !canSearchArea && !search.isSearching,
             shownSymbols = filterSaves.resolveShownSymbols(

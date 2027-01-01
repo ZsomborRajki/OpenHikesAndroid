@@ -72,6 +72,7 @@
     <string name="places_around_section_on_trail">Na tym szlaku</string>
     <string name="places_around_section_nearby">W pobliżu</string>
     <string name="places_around_searching">Szukanie wokół szlaku…</string>
+    <string name="places_choose_kind">Wybierz rodzaj miejsc do wyszukania.</string>
     <string name="places_around_empty_title">Na mapie nic nie ma</string>
     <string name="places_around_empty_message">W OpenStreetMap nie ma żadnych miejsc tych rodzajów tak blisko szlaku.</string>
     <string name="places_around_footer">Miejsca z OpenStreetMap. Dotknij i przytrzymaj mapę, aby dodać własne miejsce w dowolnym punkcie, na szlaku lub poza nim.</string>

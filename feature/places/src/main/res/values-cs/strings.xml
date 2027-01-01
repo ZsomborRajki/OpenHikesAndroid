@@ -72,6 +72,7 @@
     <string name="places_around_section_on_trail">Na této trase</string>
     <string name="places_around_section_nearby">Poblíž</string>
     <string name="places_around_searching">Hledá se v okolí trasy…</string>
+    <string name="places_choose_kind">Vyberte druh místa, které chcete hledat.</string>
     <string name="places_around_empty_title">Nic nezmapováno</string>
     <string name="places_around_empty_message">OpenStreetMap nemá nic z těchto druhů tak blízko trasy.</string>
     <string name="places_around_footer">Místa z OpenStreetMap. Podržením prstu na mapě přidáte vlastní místo kdekoli, na trase i mimo ni.</string>

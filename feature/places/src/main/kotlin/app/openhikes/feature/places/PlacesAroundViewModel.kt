@@ -72,6 +72,8 @@ enum class PlacesAroundPhase {
 data class PlacesAroundUiState(
     val phase: PlacesAroundPhase = PlacesAroundPhase.SEARCHING,
     val outage: PlaceSearchOutage? = null,
+    /** Every kind is switched off, so nothing is asked and the list can only hold the hike's own places. */
+    val needsKind: Boolean = false,
     val reach: TrailPlaceReach = TrailPlaceReach.AROUND,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
     val failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet(),
@@ -200,6 +202,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
         PlacesAroundUiState(
             phase = search.phase,
             outage = search.outage,
+            needsKind = settings.shownSearchPlaceSymbols.isEmpty(),
             reach = search.reach,
             shownSymbols = filterSaves.resolveShownSymbols(
                 storedShown = settings.shownSearchPlaceSymbols,
