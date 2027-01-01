@@ -73,6 +73,8 @@
     <string name="follow_permission_needed">Разрешите точное местоположение, чтобы идти по маршруту с часами.</string>
     <string name="follow_permission_allow">Разрешить</string>
     <string name="follow_refusal_service">Часам не удалось начать следование этому маршруту. Повторите попытку.</string>
+    <string name="follow_stopped_title">Следование маршруту остановилось</string>
+    <string name="follow_stopped_body">Приложение OpenHikes было закрыто. Откройте его, чтобы снова идти по маршруту.</string>
     <string name="map_action">Карта</string>
     <string name="map_description">Карта: %1$s</string>
     <string name="map_follow_location">Следовать за геопозицией</string>

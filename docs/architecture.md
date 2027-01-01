@@ -979,12 +979,15 @@ is in the KDoc of the types named here.
 - **Following a trail:** `TrailFollowController` feeds the watch's own fixes to
   `WatchTrailFollower`, which goes by the phone's rules, while
   `TrailFollowService` keeps them coming. `TrailMapScreen` shows the hiker on
-  the trail's map.
+  the trail's map. Nothing of a follow is stored, so one whose process Android
+  ends is only told of.
 - **Recording on the watch:** `WatchRecorder` owns the walk from Start to Stop,
   with `WatchRecordingService` in the foreground. `WatchRecordingSession`
   applies the phone's recording rules and `WatchAutoPause` its auto-pause.
   `FileWatchJournalStore` is the crash-safe journal, and a stopped walk waits in
-  `FileWatchWalkOutbox`.
+  `FileWatchWalkOutbox`. After Android ends the process, the sticky service has
+  the walk go on by the phone's rule (`RecordingRecoveryPolicy`), or the hiker is
+  told (`WatchRecordingService`'s KDoc).
 - **Hand-over:** `WatchWalkSender` decides when the waiting walks go and sends
   them in chunks (`WatchWalkTransfer`); `WatchWalkReceiver` (`:app`) makes each
   one hike, however often it arrives. The phone writes a receipt in

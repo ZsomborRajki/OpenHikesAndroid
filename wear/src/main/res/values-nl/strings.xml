@@ -73,6 +73,8 @@
     <string name="follow_permission_needed">Sta precieze locatie toe om een route te volgen met je horloge.</string>
     <string name="follow_permission_allow">Sta toe</string>
     <string name="follow_refusal_service">Dit horloge kon het volgen van deze route niet starten. Probeer het opnieuw.</string>
+    <string name="follow_stopped_title">Route volgen gestopt</string>
+    <string name="follow_stopped_body">OpenHikes is gesloten. Open de app om de route weer te volgen.</string>
     <string name="map_action">Kaart</string>
     <string name="map_description">Kaart van %1$s</string>
     <string name="map_follow_location">Volg je locatie</string>

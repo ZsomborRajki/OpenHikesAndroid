@@ -296,6 +296,37 @@ class WatchSurfacesSyncTest {
     }
 
     @Test
+    fun aWalkTheServiceMayCarryOnIsToldOnlyOnceItDidNot() = runTest {
+        val cutOff = WatchRecordingState.Interrupted(1_000.0, 0L, mayCarryOnByItself = true)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
+        val interrupted = interruptedSurfaceKeptWith(watch)
+
+        // The service takes it up, and waits for the phone for longer than the moment it is given.
+        watch.value = cutOff
+        runCurrent()
+        watch.value = cutOff.copy(isStarting = true)
+        advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS * 2)
+        watch.value = WatchRecordingFixtures.active()
+        runCurrent()
+        assertThat(interrupted.shown).isEmpty()
+
+        // No service comes.
+        watch.value = cutOff
+        runCurrent()
+        assertThat(interrupted.shown).isEmpty()
+        advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS + 1)
+        assertThat(interrupted.current).isEqualTo(cutOff)
+
+        // The service could not.
+        watch.value = WatchRecordingState.Idle()
+        runCurrent()
+        val refused = cutOff.copy(mayCarryOnByItself = false)
+        watch.value = refused
+        runCurrent()
+        assertThat(interrupted.current).isEqualTo(refused)
+    }
+
+    @Test
     fun aChoiceThatDidNotGoThroughLeavesTheNotificationAsItIs() = runTest {
         val walk = WatchRecordingState.Interrupted(1_000.0, 0L)
         val watch = MutableStateFlow<WatchRecordingState>(walk)
