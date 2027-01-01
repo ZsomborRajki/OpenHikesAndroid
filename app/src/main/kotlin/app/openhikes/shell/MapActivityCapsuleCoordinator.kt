@@ -19,6 +19,7 @@ import app.openhikes.core.model.MapActivityCapsuleControls
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingStopStep
+import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.ui.navigation.HoldsBackRoute
@@ -26,13 +27,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
  * Coordinates Pause/Resume and Stop/End confirmation flows triggered from the floating Map Activity
  * Capsule, preserving stale-session and stale-walk guards and emitting consumed [ActivityEndingEvent]
- * navigation outcomes for the adaptive shell.
+ * navigation outcomes for the adaptive shell. A walk that ended by itself comes the same way,
+ * whatever screen is open ([followWalksThatEndThemselves]).
  *
  * A recording the hiker saves from the capsule's name question, and a walk its *End and Save Hike*
  * kept once it covered its trail, ask [appReviewPrompt] for the store's rating prompt. An open form
@@ -63,6 +67,25 @@ internal class MapActivityCapsuleCoordinator(
     /** The shell shows [screens] now, the open ones that are covered included. */
     fun onScreensShown(screens: List<Any>) {
         isFormOpen = screens.any { it is HoldsBackRoute }
+    }
+
+    /**
+     * Runs for as long as the shell does. An [ENDED][TrailWalkEndReason.ENDED] walk is left to
+     * whoever ended it. The engine keeps the walk until its [endingEvent] is consumed, so one that
+     * finished behind a closed shell is told by the next.
+     */
+    suspend fun followWalksThatEndThemselves() {
+        trailWalkController.sessionState.map { it.lastEndedWalk }.distinctUntilChanged().collect { walk ->
+            val ending = when (walk?.endReason) {
+                TrailWalkEndReason.REACHED_END -> ActivityEnding.TrailFinished(walk.hikeId, walk.id)
+                TrailWalkEndReason.ROUTE_CHANGED -> ActivityEnding.TrailRedrawn(walk.hikeId, walk.id)
+                else -> return@collect
+            }
+            // Its End question has nothing left to end.
+            val endedWalk = AskedWalkKey(walk.hikeId, walk.startedAtEpochMillis)
+            walkPromptState.update { if (it.isStillAskedFor(endedWalk)) it.dismissAskEnd() else it }
+            emitEnding(ending)
+        }
     }
 
     fun onStopRequested(controls: MapActivityCapsuleControls) {
@@ -167,9 +190,13 @@ internal class MapActivityCapsuleCoordinator(
     }
 
     fun consumeEnding(token: Long) {
-        if (endingEventState.value?.token == token) {
-            endingEventState.value = null
-        }
+        val event = endingEventState.value?.takeIf { it.token == token } ?: return
+        endingEventState.value = null
+        forgetEndedWalk(event.ending)
+    }
+
+    private fun forgetEndedWalk(ending: ActivityEnding?) {
+        if (ending is ActivityEnding.WalkEndedItself) trailWalkController.consumeLastEndedWalk(ending.walkId)
     }
 
     private fun requestRecordingStop(expectedSessionId: String?) {
@@ -250,6 +277,8 @@ internal class MapActivityCapsuleCoordinator(
     }
 
     private fun emitEnding(ending: ActivityEnding) {
+        // One still waiting gives way to the newer, and must not come back with the next shell.
+        forgetEndedWalk(endingEventState.value?.ending)
         val token = nextEndingToken++
         endingEventState.value = ActivityEndingEvent(token = token, ending = ending)
     }

@@ -249,7 +249,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   (`HoldsBackRoute`: it asks first, or a save under way would end with it) is
   handed Back instead, and the request waits for its answer. So does the saved
   hike or walk summary an activity ended from the map leads to; ending the
-  activity itself never waits. A shared hike’s `openhikes.app` link opens over
+  activity itself never waits. A walk that finished its trail by itself asks no
+  screen to close: its summary opens over My Hikes or the trail’s own screen,
+  and anywhere else the walk is only in *History*. A shared hike’s `openhikes.app` link opens over
   whatever is open instead.
 - **Window-size-driven chrome:** Choose bottom sheet vs. docked side panel from
   the **current app window’s `WindowSizeClass`** (including split-screen and

@@ -646,6 +646,7 @@ class MapShellViewModel internal constructor(
             }
         }
         launchCamera.rememberViewpoints(cameraStateFlow)
+        viewModelScope.launch { activityCapsuleCoordinator.followWalksThatEndThemselves() }
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
             // A temporary library is empty without failing, so a sweep would read every photo on
