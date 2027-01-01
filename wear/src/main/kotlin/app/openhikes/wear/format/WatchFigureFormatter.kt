@@ -293,6 +293,17 @@ object WatchFigureFormatter {
         return resources.getString(cueIn(maneuver), distance)
     }
 
+    /** [junctionCue] as TalkBack reads it: the same sentence and figure, `Turn left at the junction in 90 feet`. */
+    fun spokenJunctionCue(resources: Resources, cue: JunctionCue, unit: DistanceUnit): String {
+        val ahead = cue.roundedAheadValue(unit) ?: return resources.getString(cueAt(cue.maneuver))
+        val measure = when (unit) {
+            DistanceUnit.METRIC -> MeasureUnit.METER
+            DistanceUnit.IMPERIAL -> MeasureUnit.FOOT
+        }
+        val distance = measurement(resources, ahead, 0, measure, UnitWidth.FULL_NAME)
+        return resources.getString(cueIn(cue.maneuver), distance)
+    }
+
     /** The next turn ahead and how far, for the follow screen. */
     fun junctionAhead(
         resources: Resources,
@@ -300,6 +311,10 @@ object WatchFigureFormatter {
         unit: DistanceUnit,
         locale: Locale = resources.figureLocale
     ): String = resources.getString(cueIn(ahead.maneuver), distance(resources, ahead.metersAhead, unit, locale))
+
+    /** [junctionAhead] as TalkBack reads it. */
+    fun spokenJunctionAhead(resources: Resources, ahead: WatchJunctionAhead, unit: DistanceUnit): String =
+        resources.getString(cueIn(ahead.maneuver), spokenDistance(resources, ahead.metersAhead, unit))
 
     fun percent(fraction: Double, locale: Locale): String =
         NumberFormat.getPercentInstance(locale).format(fraction.coerceIn(0.0, 1.0))

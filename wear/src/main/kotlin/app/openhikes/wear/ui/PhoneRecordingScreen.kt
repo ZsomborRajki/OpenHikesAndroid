@@ -185,14 +185,11 @@ private fun ScalingLazyListScope.activeItems(
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis)
-            Text(
-                text = WatchFigureFormatter.distance(
-                    LocalResources.current,
-                    recording.distanceMeters,
-                    distanceUnit
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.testTag(WatchTestTags.DISTANCE)
+            DistanceText(
+                meters = recording.distanceMeters,
+                unit = distanceUnit,
+                modifier = Modifier.testTag(WatchTestTags.DISTANCE),
+                style = MaterialTheme.typography.titleMedium
             )
         }
     }
