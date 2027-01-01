@@ -1296,7 +1296,14 @@ class MapShellViewModel internal constructor(
         sweepAbandonedPlacePhotos(keysInOrder)
     }
 
-    override fun onCleared() = recordingStart.onShellGone()
+    /**
+     * The map is gone for good, not only turned. The next one opens on My Hikes, but a recording can
+     * keep this process and its community session, whose owed search would run as that map is zoomed.
+     */
+    override fun onCleared() {
+        recordingStart.onShellGone()
+        onStopCommunityBrowsing()
+    }
 
     /**
      * Deletes the photos an earlier process staged for a new place, once a launch, as soon as no *Add
