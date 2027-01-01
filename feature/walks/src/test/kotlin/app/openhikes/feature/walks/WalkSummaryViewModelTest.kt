@@ -78,7 +78,7 @@ class WalkSummaryViewModelTest {
             assertThat(loaded.trailAscentMeters).isWithin(1e-6).of(80.0)
             val graph = loaded.graph as WalkSummaryGraph.Profile
             assertThat(graph.coverage.ranges).isEqualTo(halfWalk.coverage.ranges)
-            assertThat(loaded.figures?.walkedMeters).isWithin(1e-6).of(distance / 2.0)
+            assertThat(loaded.figures?.coveredMeters).isWithin(1e-6).of(distance / 2.0)
             assertThat(loaded.figures?.completion).isWithin(1e-6).of(0.5)
             cancelAndIgnoreRemainingEvents()
         }
@@ -203,7 +203,7 @@ class WalkSummaryViewModelTest {
             assertThat(loaded.graph).isEqualTo(WalkSummaryGraph.Bar)
             assertThat(loaded.canShowOnMap).isFalse()
             assertThat(loaded.photos).isEmpty()
-            assertThat(loaded.figures?.walkedMeters).isWithin(1e-6).of(distance / 2.0)
+            assertThat(loaded.figures?.coveredMeters).isWithin(1e-6).of(distance / 2.0)
             cancelAndIgnoreRemainingEvents()
         }
         assertThat(overlayState.coverageOverlay.value).isNull()

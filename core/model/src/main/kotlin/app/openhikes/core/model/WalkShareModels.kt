@@ -193,13 +193,16 @@ enum class WalkShareStat(val rawValue: String) {
  * Walk-specific figures printed on a share card.
  *
  * Every value reflects the walk itself (covered distance, directed climb along covered stretches,
- * average speed over active clock) rather than the full trail. When [ascentMeters] / [descentMeters]
+ * average speed over active clock) rather than the full trail. [coveredMeters] is the ground
+ * covered, a stretch walked there and back counted once; [walkedMeters] is the length walked, both
+ * ways counted, and is what the speed divides. When [ascentMeters] / [descentMeters]
  * are `null` (route has no elevation or changed since the walk), those figures are omitted rather
  * than printed as dashes. [title] is the hike's own, blank for a hike that has none: the card then
  * names it in the reader's language.
  */
 data class WalkShareFigures(
     val title: String,
+    val coveredMeters: Double,
     val walkedMeters: Double,
     val activeSeconds: Double,
     val ascentMeters: Double?,
@@ -208,7 +211,7 @@ data class WalkShareFigures(
     val startedAtEpochMillis: Long
 ) {
     /**
-     * Covered distance divided by active walking duration, or `null` when either is non-positive.
+     * [walkedMeters] divided by active walking duration, or `null` when either is non-positive.
      */
     val averageMetersPerSecond: Double?
         get() = if (activeSeconds > 0.0 && walkedMeters > 0.0) walkedMeters / activeSeconds else null
@@ -223,7 +226,8 @@ data class WalkShareFigures(
             val climb = profile?.climb(coverage)
             return WalkShareFigures(
                 title = title,
-                walkedMeters = coverage.coveredMeters,
+                coveredMeters = coverage.coveredMeters,
+                walkedMeters = coverage.walkedMeters,
                 activeSeconds = walk.activeSeconds,
                 ascentMeters = climb?.gainMeters,
                 descentMeters = climb?.lossMeters,

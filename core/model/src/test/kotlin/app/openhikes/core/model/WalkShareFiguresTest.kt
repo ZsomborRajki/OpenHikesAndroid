@@ -15,9 +15,10 @@ class WalkShareFiguresTest {
     )
 
     @Test
-    fun averageSpeedIsCoveredDistanceOverActiveSeconds() {
+    fun averageSpeedIsWalkedDistanceOverActiveSeconds() {
         val figures = WalkShareFigures(
             title = "Ridge Loop",
+            coveredMeters = 2_500.0,
             walkedMeters = 5_000.0,
             activeSeconds = 3_600.0,
             ascentMeters = 420.0,
@@ -33,6 +34,7 @@ class WalkShareFiguresTest {
     fun speedIsNullWithoutDistanceOrActiveClock() {
         val zeroDistance = WalkShareFigures(
             title = "Ridge Loop",
+            coveredMeters = 0.0,
             walkedMeters = 0.0,
             activeSeconds = 3_600.0,
             ascentMeters = null,
@@ -93,7 +95,8 @@ class WalkShareFiguresTest {
         assertThat(outAndBack.ascentMeters).isWithin(0.001).of(50.0)
         assertThat(outAndBack.descentMeters).isWithin(0.001).of(50.0)
         assertThat(outAndBack.completion).isWithin(1e-9).of(0.5)
-        assertThat(outAndBack.walkedMeters).isWithin(1e-9).of(hillProfile.distances[25])
+        assertThat(outAndBack.coveredMeters).isWithin(1e-9).of(hillProfile.distances[25])
+        assertThat(outAndBack.averageMetersPerSecond).isWithin(1e-9).of(hillProfile.distances[25] * 2.0 / 1_800.0)
     }
 
     @Test

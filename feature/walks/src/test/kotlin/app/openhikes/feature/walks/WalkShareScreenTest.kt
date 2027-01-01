@@ -649,6 +649,7 @@ class WalkShareScreenTest {
         pictureSource = WalkSharePictureSource.Library,
         figures = WalkShareFigures(
             title = "Thumsee Loop",
+            coveredMeters = 2_710.0,
             walkedMeters = 2_710.0,
             activeSeconds = 2_700.0,
             ascentMeters = 142.0,
