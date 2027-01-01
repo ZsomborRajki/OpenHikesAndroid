@@ -424,6 +424,7 @@ private fun HikeDetailDialogs(
     }
     if (uiState.showEndWalkDialog) {
         EndWalkConfirmationDialog(
+            distanceUnit = uiState.distanceUnit,
             onConfirm = { onWalkAction(HikeWalkAction.ConfirmEndWalk) },
             onDismiss = { onWalkAction(HikeWalkAction.CancelEndWalk) }
         )

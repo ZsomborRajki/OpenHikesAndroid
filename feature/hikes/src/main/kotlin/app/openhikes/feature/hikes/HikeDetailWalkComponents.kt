@@ -535,8 +535,8 @@ internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit
 }
 
 @Composable
-internal fun EndWalkConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    WalkEndConfirmationDialog(onConfirm = onConfirm, onDismiss = onDismiss)
+internal fun EndWalkConfirmationDialog(distanceUnit: DistanceUnit, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    WalkEndConfirmationDialog(distanceUnit = distanceUnit, onConfirm = onConfirm, onDismiss = onDismiss)
 }
 
 @Composable

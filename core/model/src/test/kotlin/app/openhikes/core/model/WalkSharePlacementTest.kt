@@ -170,33 +170,95 @@ class WalkSharePlacementTest {
     }
 
     @Test
-    fun stepsMoveByStepFractionStopAtTheMarginsAndDoNotSnap() {
+    fun aBoxWithNoRoomOnAnAxisKeepsWhatItStoredThere() {
+        val room = canvas.width - margin * 2.0
+
+        for (width in listOf(500.0, room, room - 0.5)) {
+            val target = WalkShareLayout.target(
+                center = WalkSharePoint(0.0, 0.3),
+                translation = WalkShareSize(40.0, 100.0),
+                boxSize = WalkShareSize(width, 60.0),
+                canvas = canvas
+            )
+
+            assertThat(target.stored.x).isEqualTo(0.0)
+            assertThat(target.stored.y).isWithin(1e-9).of(340.0 / canvas.height)
+        }
+    }
+
+    @Test
+    fun aBoxGrownAsWideAsTheCardKeepsWhereItStoodAcross() {
+        val stored = WalkSharePoint(0.3, 0.02)
+        val wide = WalkShareSize(canvas.width - margin * 2.0 - 0.5, 60.0)
+
+        val settled = WalkShareLayout.settledCenter(stored, wide, canvas)
+
+        assertThat(settled.x).isEqualTo(0.3)
+        assertThat(settled.y * canvas.height).isWithin(1e-9).of(margin + wide.height / 2.0)
+    }
+
+    @Test
+    fun steppingAcrossTheCardEndsHeldAgainstEachMarginAndStaysThere() {
+        val corner = WalkSharePoint(0.0, 1.0)
+        val toTheRight = (1..40).fold(corner) { at, _ ->
+            WalkShareLayout.stepped(at, WalkShareStep.RIGHT, box, canvas)
+        }
+        val back = (1..40).fold(toTheRight) { at, _ ->
+            WalkShareLayout.stepped(at, WalkShareStep.LEFT, box, canvas)
+        }
+
+        assertThat(toTheRight).isEqualTo(WalkSharePoint(1.0, 1.0))
+        assertThat(back).isEqualTo(corner)
+    }
+
+    @Test
+    fun stepsMoveByStepFractionAndDoNotSnap() {
         val center = WalkSharePoint(0.5, 0.5)
         for (direction in WalkShareStep.entries) {
             val moved = WalkShareLayout.stepped(center, direction, box, canvas)
-            assertThat(moved.x).isWithin(1e-9).of(200.0 + direction.direction.dx * step)
-            assertThat(moved.y).isWithin(1e-9).of(400.0 + direction.direction.dy * step)
+            assertThat(moved.x * canvas.width).isWithin(1e-9).of(200.0 + direction.direction.dx * step)
+            assertThat(moved.y * canvas.height).isWithin(1e-9).of(400.0 + direction.direction.dy * step)
         }
 
-        val flushLeft = WalkSharePoint(0.0, 0.5)
-        assertThat(WalkShareLayout.stepped(flushLeft, WalkShareStep.LEFT, box, canvas))
-            .isEqualTo(WalkSharePoint(margin + 50.0, 400.0))
-        assertThat(WalkShareLayout.stepped(flushLeft, WalkShareStep.RIGHT, box, canvas).x)
-            .isWithin(1e-9).of(margin + 50.0 + step)
-
-        val flushWordmark = WalkSharePoint(0.5, 1.0)
-        val movedDown = WalkShareLayout.stepped(flushWordmark, WalkShareStep.DOWN, box, canvas)
-        assertThat(movedDown.y + box.height / 2.0).isWithin(1e-9).of(usableBottom)
-
         val nearMiddle = WalkSharePoint(195.0 / canvas.width, 0.5)
-        assertThat(WalkShareLayout.stepped(nearMiddle, WalkShareStep.RIGHT, box, canvas).x)
+        assertThat(WalkShareLayout.stepped(nearMiddle, WalkShareStep.RIGHT, box, canvas).x * canvas.width)
             .isWithin(1e-9).of(215.0)
     }
 
     @Test
-    fun centeredAndRegionGridCoverTheUsableNinths() {
-        val centered = WalkShareLayout.centered(WalkSharePoint(0.1, 0.3), box, canvas)
-        assertThat(centered).isEqualTo(WalkSharePoint(200.0, 240.0))
+    fun aStepKeepsTheMarginOnTheAxisItIsNotOn() {
+        val corner = WalkSharePoint(0.0, 1.0)
+
+        val raised = WalkShareLayout.stepped(corner, WalkShareStep.UP, box, canvas)
+        val moved = WalkShareLayout.stepped(corner, WalkShareStep.RIGHT, box, canvas)
+
+        assertThat(raised.x).isEqualTo(0.0)
+        assertThat(raised.y * canvas.height).isWithin(1e-9).of(usableBottom - box.height / 2.0 - step)
+        assertThat(moved.x * canvas.width).isWithin(1e-9).of(margin + box.width / 2.0 + step)
+        assertThat(moved.y).isEqualTo(1.0)
+    }
+
+    @Test
+    fun aStepThatComesToAMarginHoldsTheBoxAgainstIt() {
+        val corner = WalkSharePoint(0.0, 1.0)
+        val nearRight = WalkSharePoint((canvas.width - margin - box.width / 2.0 - step / 2.0) / canvas.width, 0.5)
+
+        val awayAndBack = WalkShareLayout.stepped(
+            WalkShareLayout.stepped(corner, WalkShareStep.RIGHT, box, canvas),
+            WalkShareStep.LEFT,
+            box,
+            canvas
+        )
+
+        assertThat(awayAndBack).isEqualTo(corner)
+        assertThat(WalkShareLayout.stepped(corner, WalkShareStep.DOWN, box, canvas)).isEqualTo(corner)
+        assertThat(WalkShareLayout.stepped(nearRight, WalkShareStep.RIGHT, box, canvas))
+            .isEqualTo(WalkSharePoint(1.0, 0.5))
+    }
+
+    @Test
+    fun centeredKeepsTheHeightAndRegionGridCoversTheUsableNinths() {
+        assertThat(WalkShareLayout.centered(WalkSharePoint(0.0, 1.0))).isEqualTo(WalkSharePoint(0.5, 1.0))
 
         assertThat(WalkShareLayout.region(WalkSharePoint(10.0, 10.0), canvas)).isEqualTo(WalkShareRegion.TOP_LEFT)
         assertThat(WalkShareLayout.region(WalkSharePoint(200.0, usableBottom / 2.0), canvas))

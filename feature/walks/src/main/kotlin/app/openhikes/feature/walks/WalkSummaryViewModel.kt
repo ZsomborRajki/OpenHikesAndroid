@@ -242,7 +242,7 @@ class WalkSummaryViewModel @AssistedInject constructor(
             figures = walk?.let {
                 WalkShareFigures.from(it, title = "", profile = trail?.profile?.takeIf { walked != null })
             },
-            trailAscentMeters = trail?.ascentMeters,
+            trailAscentMeters = trail?.ascentMeters?.takeIf { walked != null },
             distanceUnit = settings.distanceUnit,
             isRouteChanged = walk != null && trail != null && walked == null,
             canShowOnMap = walked != null && walked.coverage.ranges.isNotEmpty(),

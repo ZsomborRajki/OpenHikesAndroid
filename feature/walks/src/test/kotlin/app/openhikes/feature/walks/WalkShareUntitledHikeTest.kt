@@ -137,6 +137,7 @@ class WalkShareUntitledHikeTest {
         pictureSource = WalkSharePictureSource.Library,
         figures = WalkShareFigures(
             title = hikeTitle,
+            coveredMeters = 2_710.0,
             walkedMeters = 2_710.0,
             activeSeconds = 2_700.0,
             ascentMeters = null,
