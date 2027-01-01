@@ -94,24 +94,17 @@ class SeaLevelHeights @Inject constructor(
         return when {
             point.hasFlag(RecordingPointFlags.CARRIED) -> meters
             meters == null || meters == 0.0 -> null
-            else -> try {
-                meters - geoid.loadHeight(point.latitude, point.longitude).meters
-            } catch (_: IOException) {
-                null
-            }
+            // Whatever goes wrong with the map costs the height, never the recording that is read.
+            else -> runCatching { meters - geoid.loadHeight(point.latitude, point.longitude).meters }.getOrNull()
         }
     }
 
     private fun load(latitude: Double, longitude: Double) {
         if (!isLoading.compareAndSet(false, true)) return
         scope.launch(ioDispatcher) {
-            try {
-                geoid.loadHeight(latitude, longitude)
-            } catch (_: IOException) {
-                // The next fix asks again.
-            } finally {
-                isLoading.set(false)
-            }
+            // One that fails, however it does, is asked for again by the next fix.
+            runCatching { geoid.loadHeight(latitude, longitude) }
+            isLoading.set(false)
         }
     }
 }

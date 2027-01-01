@@ -6,6 +6,7 @@ import app.openhikes.core.testing.FakeGeoidModel
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.seaLevelHeights
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -22,7 +23,8 @@ class TrackJournalEarlierHeightsTest {
     val tempFolder = TemporaryFolder()
 
     private val clock = TestClock()
-    private val heights = seaLevelHeights(FakeGeoidModel(seaLevelMeters = 45.0))
+    private val geoid = FakeGeoidModel(seaLevelMeters = 45.0)
+    private val heights = seaLevelHeights(geoid)
 
     private fun TestScope.journal() = TrackJournal(
         directory = tempFolder.root,
@@ -77,6 +79,52 @@ class TrackJournalEarlierHeightsTest {
         journal.close()
 
         repeat(2) { assertThat(readHeights()).containsExactly(480.0, 500.0, null, 501.0).inOrder() }
+    }
+
+    /** One process died writing a point, and the next while it rewrote the file. */
+    @Test
+    fun itsTornLastPointIsLeftOutAndTheRestIsWhole() = runTest {
+        leaveEarlierSession()
+        val file = journal().journalFile
+        file.writeBytes(file.readBytes() + ByteArray(20) { 7 })
+        File(tempFolder.root, "${TrackJournal.JOURNAL_FILE_NAME}.tmp").writeBytes(file.readBytes().copyOf(100))
+
+        val journal = journal()
+        journal.reopenForAppending()
+        journal.append(point(3, 501.0))
+        journal.close()
+
+        val points = checkNotNull(journal().loadSession()).points
+        assertThat(points.map { it.elevationMeters }).containsExactly(480.0, 500.0, null, 501.0).inOrder()
+        assertThat(points.last().hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+    }
+
+    @Test
+    fun withNoRoomToRewriteItItStaysAsItWasUntilThereIs() = runTest {
+        leaveEarlierSession()
+        val onDisk = journal().journalFile.readBytes()
+        val inTheWay = File(tempFolder.root, "${TrackJournal.JOURNAL_FILE_NAME}.tmp").apply { check(mkdirs()) }
+
+        val refused = runCatching { journal().reopenForAppending() }.exceptionOrNull()
+
+        assertThat(refused).isInstanceOf(TrackJournalException.Io::class.java)
+        assertThat(journal().journalFile.readBytes()).isEqualTo(onDisk)
+        check(inTheWay.delete())
+        journal().reopenForAppending()
+        assertThat(readHeights()).containsExactly(480.0, 500.0, null).inOrder()
+    }
+
+    @Test
+    fun withoutAMapOfSeaLevelEveryPointIsKeptWithoutItsHeight() = runTest {
+        leaveEarlierSession()
+        geoid.fails = true
+
+        val journal = journal()
+        journal.reopenForAppending()
+        journal.append(point(3, 501.0))
+        journal.close()
+
+        assertThat(readHeights()).containsExactly(480.0, null, null, 501.0).inOrder()
     }
 
     private fun point(step: Int, elevation: Double?) = RecordingPoint(

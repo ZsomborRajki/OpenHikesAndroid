@@ -86,6 +86,29 @@ class SeaLevelHeightsTest {
         assertThat(heights().ofEarlierVersion(point)).isNull()
     }
 
+    /** Android's converter is not only refused by the disk. */
+    @Test
+    fun aMapThatFailsInAnyOtherWayCostsTheHeightAlone() = runTest {
+        val broken = object : GeoidModel {
+            var loadCount = 0
+
+            override fun loadedHeight(latitude: Double, longitude: Double): GeoidHeight? = null
+
+            override fun loadHeight(latitude: Double, longitude: Double): GeoidHeight {
+                loadCount += 1
+                error("No such map")
+            }
+        }
+        val heights = SeaLevelHeights(broken, this, StandardTestDispatcher(testScheduler))
+
+        repeat(2) {
+            assertThat(heights.of(gps())).isNull()
+            runCurrent()
+        }
+        assertThat(broken.loadCount).isEqualTo(2)
+        assertThat(heights.ofEarlierVersion(RecordingPoint(47.0, 19.0, 1_000L, 4.0, elevationMeters = 545.0))).isNull()
+    }
+
     private fun gps(ellipsoid: Double? = 545.0, seaLevel: Double? = null, seaLevelAccuracy: Double? = null) = GpsHeight(
         latitude = 47.0,
         longitude = 19.0,
