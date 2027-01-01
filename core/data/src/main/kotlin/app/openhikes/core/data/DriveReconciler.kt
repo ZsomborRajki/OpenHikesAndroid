@@ -856,9 +856,8 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             val base = ancestor
             val previous = attempted ?: original()?.let { version ->
-                listOfNotNull(version, base?.let(version::withRaisedTrail)).firstNotNullOfOrNull {
-                    it.attempt(base, pending)
-                }
+                version.takeIf { it.fingerprint() == pending }
+                    ?: base?.let { version.reconstruct(it, attemptContent, pending) }
             } ?: throw DriveHikeBusy()
             // If two edits replaced the same note, retain both competing writes
             // when the new fork carries none of the attempt's other changes.
@@ -867,12 +866,6 @@ internal class RoomDriveReconciler @Inject constructor(
             } else {
                 DriveHike.changed(candidate.id, candidate.hike, previous, fork())
             }
-        }
-
-        private fun DriveVersion.attempt(base: DriveVersion?, pending: String): DriveVersion? = when {
-            fingerprint() == pending -> this
-            base == null || attemptContent == null -> null
-            else -> reconstruct(base, attemptContent)?.takeIf { it.fingerprint() == pending }
         }
 
         // A deletion saw the attempted local write even if Drive never answered.
@@ -1010,25 +1003,26 @@ internal class RoomDriveReconciler @Inject constructor(
     }
 }
 
-// Older builds stamped derived heights and breakdowns like an edit of the line. An
-// upload they attempted can only be recognized and repeated with that same stamp.
-private fun DriveVersion.withRaisedTrail(base: DriveVersion): DriveVersion {
-    val trail = parts[HikePart.TRAIL]
-    if (trail == null || trail.digest == base.parts[HikePart.TRAIL]?.digest) return this
-    return copy(parts = parts + (HikePart.TRAIL to trail.copy(order = clock.values.sum())))
-}
-
 // A later edit may have changed another part since the interrupted send.
-// Try at most 64 combinations of the six precomputed digests. The caller
-// checks the complete fingerprint, including writer, counters and place marks.
-private fun DriveVersion.reconstruct(base: DriveVersion, content: String): DriveVersion? {
+// Try at most 64 combinations of the six precomputed digests per stamp, and accept only
+// the complete fingerprint, including writer, counters and place marks.
+private fun DriveVersion.reconstruct(base: DriveVersion, content: String?, pending: String): DriveVersion? {
     if (base.parts.isEmpty()) return null
-    val differing = parts.keys.filter { parts[it] != base.parts[it] }
-    val options = differing.fold(listOf(parts)) { choices, part ->
-        choices + choices.map { it + (part to base.parts.getValue(part)) }
-    }
-    return options.singleOrNull { copy(parts = it).contentDigest() == content }?.let { match ->
-        copy(parts = match, places = if (match[HikePart.PLACES] == parts[HikePart.PLACES]) places else base.places)
+    // Older builds stamped derived heights and breakdowns like an edit of the line. An
+    // upload they attempted can only be recognized and repeated with that same stamp.
+    val trail = parts[HikePart.TRAIL]?.takeIf { it.digest != base.parts[HikePart.TRAIL]?.digest }
+    val older = trail?.let { parts + (HikePart.TRAIL to it.copy(order = clock.values.sum())) }
+    return listOfNotNull(parts, older).firstNotNullOfOrNull { stamps ->
+        val differing = stamps.keys.filter { stamps[it] != base.parts[it] }
+        val options = differing.fold(listOf(stamps)) { choices, part ->
+            choices + choices.map { it + (part to base.parts.getValue(part)) }
+        }
+        // The first receipts of an attempt kept no content, only the version itself.
+        options.singleOrNull {
+            if (content == null) it == stamps else copy(parts = it).contentDigest() == content
+        }?.let {
+            copy(parts = it, places = if (it[HikePart.PLACES] == parts[HikePart.PLACES]) places else base.places)
+        }?.takeIf { it.fingerprint() == pending }
     }
 }
 

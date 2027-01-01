@@ -124,8 +124,7 @@ class DriveHikeDerivedTest {
 
     private fun DriveHike.order() = version.parts.getValue(HikePart.TRAIL).order
 
-    private fun edit(writer: String, hike: ArchivedHike) =
-        DriveHike.changed(trail.id, hike, initial.version, writer)
+    private fun edit(writer: String, hike: ArchivedHike) = DriveHike.changed(trail.id, hike, initial.version, writer)
 
     /** Every reader rebuilds a join from its branches, so encoding it checks what other phones accept. */
     private fun settled(first: DriveHike, second: DriveHike): DriveHike {
