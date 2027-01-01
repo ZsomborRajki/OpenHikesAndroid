@@ -591,29 +591,57 @@ class HikeLibraryScreenTest {
         assertThat(order().indexOf("h-11")).isEqualTo(9)
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeArrivingAfterAMoveThatFailedDoesNotScrollTheList() {
+        val saves = mutableListOf<() -> Unit>()
+        var library by mutableStateOf(longLibrary())
+        showLibraryBeingReordered({ library }, { library = it }, onSave = { saves += it })
+        // The first move is never saved; the same one asked for again is.
+        repeat(2) { moveUp("h-5") }
+        composeRule.runOnIdle(saves.last())
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToKey("h-20")
+        val top = rowTop("h-20")
+
+        library = listOf(longLibrary().first().copy(id = HikeId("h-synced"))) + library
+        composeRule.waitForIdle()
+
+        assertThat(rowTop("h-20")).isEqualTo(top)
+    }
+
     /** Applies each move as the view model does, once [onSave] runs it, and answers the order so far. */
     private fun showLongLibraryBeingReordered(onSave: (() -> Unit) -> Unit = { it() }): () -> List<String> {
-        var uiState by mutableStateOf(HikeLibraryUiState(hikes = longLibrary(), isReordering = true))
+        var library by mutableStateOf(longLibrary())
+        showLibraryBeingReordered({ library }, { library = it }, onSave)
+        return { library.map { it.id.value } }
+    }
+
+    private fun showLibraryBeingReordered(
+        library: () -> List<HikeSummary>,
+        onOrder: (List<HikeSummary>) -> Unit,
+        onSave: (() -> Unit) -> Unit
+    ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 HikeLibraryScreen(
-                    uiState = uiState,
+                    uiState = HikeLibraryUiState(hikes = library(), isReordering = true),
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
                     onCancelDelete = {},
                     onMoveHike = { id, offset ->
                         onSave {
-                            val from = uiState.hikes.indexOfFirst { it.id == id }
-                            val moved = uiState.hikes.toMutableList().apply { add(from + offset, removeAt(from)) }
-                            uiState = uiState.copy(hikes = moved)
+                            val from = library().indexOfFirst { it.id == id }
+                            onOrder(library().toMutableList().apply { add(from + offset, removeAt(from)) })
                         }
                     }
                 )
             }
         }
-        return { uiState.hikes.map { it.id.value } }
     }
+
+    private fun rowTop(hikeId: String): Float =
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hikeId)).fetchSemanticsNode().positionInRoot.y
 
     private fun moveUp(hikeId: String) {
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveUp(hikeId)).performClick()

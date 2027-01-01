@@ -7,38 +7,39 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 
 private const val MAX_REVEAL_STEPS = 3
 
 /**
- * The row the hiker last moved and the place it is on its way to, until the list shows it there. A
- * plain holder, not state: writing it at the tap must not recompose the list, which the move itself
- * is about to do.
+ * The row the hiker last moved, and whether the order shown now is the one that moved it. A plain
+ * holder, not state: writing it at the tap must not recompose the list, which the move itself is
+ * about to do.
  */
-private class MovedRow {
+private class MovedRow(private var shown: List<String>) {
     var rowId: String? = null
+
+    /** Where the order now shown has put the row, or null when that order is not what moved it. */
+    var newIndex: Int? = null
         private set
-    private var target = 0
 
-    fun move(rowIds: List<String>, rowId: String, offset: Int) {
-        val from = if (rowId == this.rowId) target else rowIds.indexOf(rowId)
-        val to = from + offset
-        if (from < 0 || to !in rowIds.indices) return
-        this.rowId = rowId
-        target = to
+    /**
+     * Only a move changes how many of the rows that stay stand above this one. A row added or taken
+     * away does not, so a move that never came (it could not be saved) is never taken for one.
+     */
+    fun show(rowIds: List<String>) {
+        val id = rowId
+        newIndex = if (id != null && shown.rowsAbove(id, rowIds) != rowIds.rowsAbove(id, shown)) {
+            rowIds.indexOf(id).takeIf { it >= 0 }
+        } else {
+            null
+        }
+        shown = rowIds
     }
 
-    /** Where the moved row is in [rowIds], or null when there is none, forgetting one that has arrived. */
-    fun locate(rowIds: List<String>): Int? {
-        val index = rowIds.indexOf(rowId ?: return null)
-        if (index < 0 || index == target) forget()
-        return index.takeIf { it >= 0 }
-    }
-
-    fun forget() {
-        rowId = null
+    private fun List<String>.rowsAbove(rowId: String, other: List<String>): Int {
+        val staying = other.toHashSet()
+        return asSequence().takeWhile { it != rowId }.count { it in staying }
     }
 }
 
@@ -70,22 +71,21 @@ fun rememberReorderListState(
     onMoveRow: (rowId: String, offset: Int) -> Unit,
     listState: LazyListState = rememberLazyListState()
 ): ReorderListState {
-    val movedRow = remember { MovedRow() }
-    val latestRowIds = rememberUpdatedState(rowIds)
-    // A move that never came (it could not be saved) must not scroll a later change.
+    val movedRow = remember { MovedRow(rowIds) }
     LaunchedEffect(isReordering) {
-        if (!isReordering) movedRow.forget()
+        if (!isReordering) movedRow.rowId = null
     }
     // Before the new order is laid out, which is when the list would follow its first visible item.
     DisposableEffect(rowIds) {
-        if (movedRow.rowId != null) {
+        movedRow.show(rowIds)
+        if (movedRow.newIndex != null) {
             listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }
         onDispose {}
     }
     LaunchedEffect(rowIds) {
         val rowId = movedRow.rowId ?: return@LaunchedEffect
-        val rowIndex = movedRow.locate(rowIds) ?: return@LaunchedEffect
+        val rowIndex = movedRow.newIndex ?: return@LaunchedEffect
         repeat(MAX_REVEAL_STEPS) {
             // Measured against the frame that lays the new order out, not the one before it.
             withFrameNanos {}
@@ -94,7 +94,7 @@ fun rememberReorderListState(
     }
     return remember(listState, movedRow, onMoveRow) {
         ReorderListState(listState) { rowId, offset ->
-            movedRow.move(latestRowIds.value, rowId, offset)
+            movedRow.rowId = rowId
             onMoveRow(rowId, offset)
         }
     }
