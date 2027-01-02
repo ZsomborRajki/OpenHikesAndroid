@@ -137,6 +137,41 @@ class VectorTileNetworkClientTest {
     }
 
     @Test
+    fun aTileTooLongIsRefusedWithoutAskingAgainAtOnceOrKeepingIt() = runTest {
+        val limit = VectorTileNetworkClient.MAX_TILE_BYTES
+        server.enqueue(paddedAnswer("ground", limit + 1).build())
+        server.enqueue(paddedAnswer("ground", limit).build())
+        val browsed = browsedTiles(TestClock())
+        val client = tileClient(StandardTestDispatcher(testScheduler), browsed = browsed)
+
+        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Refused)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(client.heldBasemapTile(GROUND)).isNull()
+        assertThat(browsed.hasEntries()).isFalse()
+
+        // Its archive is not paused for it, and a tile at the limit is drawn.
+        val atTheLimit = client.fetchBasemapTile(NEXT_TO_GROUND) as VectorTileFetchResult.Tile
+        assertThat(atTheLimit.bytes.size.toLong()).isEqualTo(limit)
+    }
+
+    @Test
+    fun aTileTooLongIsNotDownloadedAgainForHoursHoweverOftenTheMapAsks() = runTest {
+        val clock = TestClock()
+        server.enqueue(paddedAnswer("ground", VectorTileNetworkClient.MAX_TILE_BYTES + 1).build())
+        server.enqueue(MockResponse.Builder().body("ground").build())
+        val client = tileClient(StandardTestDispatcher(testScheduler), clock = clock)
+
+        repeat(3) {
+            assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Refused)
+            clock.advanceMonotonicBy(Duration.ofMinutes(5))
+        }
+        assertThat(server.requestCount).isEqualTo(1)
+
+        clock.advanceMonotonicBy(Duration.ofMillis(VectorTileNetworkClient.TOO_LONG_PAUSE_MILLIS))
+        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(tile("ground"))
+    }
+
+    @Test
     fun aTileLoadedOnlineIsAnsweredWithNoConnectionByThisLaunchAndTheNext() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val policy = TestTileNetworkPolicy()

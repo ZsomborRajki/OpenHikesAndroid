@@ -59,8 +59,6 @@ interface WidgetSnapshotStore {
      */
     suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit>
 
-    suspend fun removePinnedTrail(hikeId: HikeId)
-
     /**
      * Like [updateSelectedTrail] for [hikeId]'s pinned trail. [transform] is given `null` when that
      * hike has no pinned snapshot, and decides whether it gets one.
@@ -163,13 +161,6 @@ internal class FileWidgetSnapshotStore(
             val current = readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)?.takeIf { it.hikeId == hikeId }
             val next = transform(current)?.takeIf { it.hikeId == hikeId } ?: return@withLock false
             writeAtomic(file, WidgetSnapshotCodec.encodeTrail(next)).isSuccess
-        }
-    }
-
-    override suspend fun removePinnedTrail(hikeId: HikeId) = withContext(ioDispatcher) {
-        ioMutex.withLock {
-            pinnedFileFor(hikeId).delete()
-            bumpVersion()
         }
     }
 

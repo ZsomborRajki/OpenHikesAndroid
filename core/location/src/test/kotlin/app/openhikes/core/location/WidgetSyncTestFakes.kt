@@ -42,9 +42,6 @@ internal class SyncWidgetStore : WidgetSnapshotStore {
         pinned[snapshot.hikeId] = snapshot
         return Result.success(Unit)
     }
-    override suspend fun removePinnedTrail(hikeId: HikeId) {
-        pinned.remove(hikeId)
-    }
     override suspend fun listPinnedHikeIds(): Set<HikeId> = pinned.keys.toSet()
     override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) {
         pinned.keys.retainAll(validHikeIds)

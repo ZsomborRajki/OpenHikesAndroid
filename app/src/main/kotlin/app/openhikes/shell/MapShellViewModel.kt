@@ -661,6 +661,7 @@ class MapShellViewModel internal constructor(
         }
         launchCamera.rememberViewpoints(cameraStateFlow)
         viewModelScope.launch { activityCapsuleCoordinator.followWalksThatEndThemselves() }
+        viewModelScope.launch { activityCapsuleCoordinator.closeQuestionsAnsweredElsewhere() }
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
             // A temporary library is empty without failing, so a sweep would read every photo on
@@ -702,7 +703,7 @@ class MapShellViewModel internal constructor(
         }
     }
 
-    fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
+    private fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
 
     /**
      * The weather of what the hiker looks at. Where they are, and the hike they are on, reach it
@@ -1556,12 +1557,6 @@ class MapShellViewModel internal constructor(
     }
 
     internal fun createPhotoCaptureCallbacks(): PhotoCaptureHostCallbacks = photoCapture.hostCallbacks()
-
-    fun onAppBackgrounded() {
-        viewModelScope.launch {
-            recordingController.flushJournal()
-        }
-    }
 
     private fun RecordingTraceSnapshot.toLiveOverlayOrNull(): MapRouteOverlay? {
         if (hikeId == null || pointCount < MINIMUM_OVERLAY_POINTS) return null

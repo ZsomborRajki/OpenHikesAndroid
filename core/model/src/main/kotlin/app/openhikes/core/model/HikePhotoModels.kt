@@ -94,8 +94,6 @@ class OrderedHikePhotos private constructor(val photos: List<HikePhoto>) {
 
     fun photo(photoId: String): HikePhoto? = indicesById[photoId]?.let { photos[it] }
 
-    fun photosOfPlace(placeId: String): List<HikePhoto> = photos.filter { it.placeId == placeId }
-
     companion object {
         val Empty = OrderedHikePhotos(emptyList())
 

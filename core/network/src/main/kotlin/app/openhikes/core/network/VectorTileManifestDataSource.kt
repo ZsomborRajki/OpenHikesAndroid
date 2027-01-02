@@ -37,12 +37,16 @@ internal class HttpVectorTileManifestDataSource @Inject constructor(
             if (response.code != HttpURLConnection.HTTP_OK) {
                 throw IOException("Unexpected manifest status ${response.code} from $url")
             }
-            val body = response.body.string()
+            val body = okHttpClient.boundedBytes(response, MAX_MANIFEST_BYTES)?.decodeToString()
+                ?: throw IOException("Manifest too long from $url")
             json.decodeFromString(VectorTileArchiveManifest.serializer(), body)
         }
     }
 
-    private companion object {
-        const val MANIFEST_PATH = "manifest.json"
+    internal companion object {
+        private const val MANIFEST_PATH = "manifest.json"
+
+        /** The manifest names a few archives in under one KB. */
+        const val MAX_MANIFEST_BYTES = 1L * 1024 * 1024
     }
 }

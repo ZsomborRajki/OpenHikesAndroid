@@ -107,6 +107,25 @@ class HttpNwsWeatherAlertSourceTest {
     }
 
     @Test
+    fun anAnswerTooLongIsNeverAQuietSkyAndOneAtTheLimitIsRead() = runTest {
+        val limit = HttpNwsWeatherAlertSource.MAX_ANSWER_BYTES
+        val outOfBounds = """{"detail":"out of bounds"}"""
+        server.enqueue(paddedAnswer(NO_ALERTS, limit + 1).build())
+        server.enqueue(paddedAnswer(outOfBounds, limit + 1).code(400).build())
+        server.enqueue(paddedAnswer(NO_ALERTS, limit).build())
+        server.enqueue(paddedAnswer(outOfBounds, limit).code(400).build())
+
+        repeat(2) {
+            val tooLong = runCatching { source(online = true).fetchAlerts(denver) }
+            assertThat(tooLong.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        }
+        assertThat(server.requestCount).isEqualTo(2)
+
+        assertThat(source(online = true).fetchAlerts(denver)).isEqualTo(WeatherAlerts.Clear)
+        assertThat(source(online = true).fetchAlerts(denver)).isEqualTo(WeatherAlerts.Unavailable)
+    }
+
+    @Test
     fun cancellingAlertRequestBeforeHeadersAndMidBodyCancelsOkHttpCall() = runBlocking {
         StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
             for (stalled in listOf(
@@ -140,5 +159,9 @@ class HttpNwsWeatherAlertSourceTest {
         override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(online)
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, currentConditions, simulatesOffline = !online)
+    }
+
+    private companion object {
+        const val NO_ALERTS = """{"features":[]}"""
     }
 }

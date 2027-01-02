@@ -153,6 +153,25 @@ class HttpOpenMeteoWeatherDataSourceTest {
     }
 
     @Test
+    fun aForecastTooLongIsAFailureAndOneAtTheLimitIsRead() = runTest {
+        val limit = HttpOpenMeteoWeatherDataSource.MAX_ANSWER_BYTES
+        server.enqueue(paddedAnswer(sampleForecastBody(), limit + 1).build())
+        server.enqueue(paddedAnswer(sampleForecastBody(), limit).build())
+        val source = HttpOpenMeteoWeatherDataSource(
+            httpClient = OkHttpClient(),
+            tileNetworkPolicy = FakePolicy(online = true),
+            endpointUrl = server.url("/v1/forecast").toString(),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val tooLong = runCatching { source.fetchReading(GeoCoordinate(47.674, 13.019)) }
+        assertThat(tooLong.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+
+        assertThat(source.fetchReading(GeoCoordinate(47.674, 13.019)).temperatureCelsius).isWithin(1e-6).of(15.0)
+    }
+
+    @Test
     fun cancellingForecastRequestBeforeHeadersAndMidBodyCancelsOkHttpCall() = runBlocking {
         StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
             for (stalled in listOf(

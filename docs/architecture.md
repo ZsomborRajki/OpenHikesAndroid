@@ -731,8 +731,9 @@ decision diverges them:
   until a server's `Retry-After` has passed, and nothing is asked for while the
   tile is out of view, the hiker can see no map (the app is in the background, or
   a full-window screen or the full-screen search covers it), or Data Saver says
-  no (`TileBackoff`). The geometry sources, *Hiking Routes* and the contour
-  lines, answer a tile without what they could not read and invalidate it
+  no (`TileBackoff`). A tile whose answer was too long to read is not asked of
+  the server again for six hours, unless a newer archive has it. The geometry
+  sources, *Hiking Routes* and the contour lines, answer a tile without what they could not read and invalidate it
   (`MissingSquareTileRetries`): as soon as the square arrives, 61 seconds later
   each time (the contours once after 2 seconds first), or when a pause the source
   tells of is over, and only while the map is seen. A tile that has scrolled away

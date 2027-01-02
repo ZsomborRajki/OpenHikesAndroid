@@ -194,7 +194,6 @@ class RecordingViewModel @Inject constructor(
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
-            isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
             stopDialogStep = dialog.stopDialogStep.takeIf { askedHere && session.isStoppable },
             offeredTitle = dialog.offeredTitle,
             showDiscardDialog = askedHere && dialog.showDiscardDialog,
@@ -222,7 +221,6 @@ class RecordingViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = RecordingUiState(
             session = recordingController.state.value,
-            isSimulatedLocationEnabled = launchConfigHolder.current.value.enableSimulatedLocation,
             showAddPlaceTip = recordingController.state.value.offersAddPlace() &&
                 firstRunTipsRepository.state.value.currentRecordingTip == FirstRunTip.ADD_PLACE
         )
@@ -529,7 +527,7 @@ class RecordingViewModel @Inject constructor(
             when (decision.step) {
                 RecordingStopStep.END_EMPTY -> if (endsEmptyRecording) handleEmptyStopDecision(decision.sessionId)
                 RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(decision.sessionId)
-                RecordingStopStep.ASK_NAME -> showAskNameDialog(decision.sessionId)
+                RecordingStopStep.ASK_NAME -> showAskNameDialog(decision.sessionId, decision.typedName)
             }
         }
     }
@@ -566,10 +564,11 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    private suspend fun showAskNameDialog(sessionId: String) {
+    /** Holds [typedName], given at an earlier Stop that could not be written, rather than the offered one. */
+    private suspend fun showAskNameDialog(sessionId: String, typedName: String? = null) {
         val title = recordingController.suggestedTitleForSession(sessionId) ?: return
         if (recordingController.state.value.sessionId == sessionId) {
-            stopName.value = title
+            stopName.value = typedName ?: title
             dialogState.update {
                 it.copy(
                     showDiscardDialog = false,

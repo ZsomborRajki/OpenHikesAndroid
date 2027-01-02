@@ -93,10 +93,6 @@ object OpenHikesIcons {
 
     @DrawableRes val PoiParking: Int = R.drawable.ic_poi_parking_24
 
-    @DrawableRes val VolumeUp: Int = R.drawable.ic_volume_up_24
-
-    @DrawableRes val VolumeOff: Int = R.drawable.ic_volume_off_24
-
     @DrawableRes val Directions: Int = R.drawable.ic_directions_24
 
     @DrawableRes val Route: Int = R.drawable.ic_route_24
@@ -164,8 +160,6 @@ object OpenHikesIcons {
     @DrawableRes val RadioButtonUnchecked: Int = R.drawable.ic_radio_button_unchecked_24
 
     @DrawableRes val BarChart: Int = R.drawable.ic_bar_chart_24
-
-    @DrawableRes val DragHandle: Int = R.drawable.ic_drag_handle_24
 
     @DrawableRes val SwapVert: Int = R.drawable.ic_swap_vert_24
 
