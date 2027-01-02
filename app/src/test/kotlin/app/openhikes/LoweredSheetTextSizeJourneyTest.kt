@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.WeatherLaunchScenarios
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -94,9 +96,25 @@ class LoweredSheetTextSizeJourneyTest {
         assertThat(sheetHeight()).isGreaterThan(lowered + CLEAR_STEP)
     }
 
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp-port", fontScale = 2f)
+    fun aSavedHikesLineTooLongForItsRoomEndsInAnEllipsisUntilTheSheetIsRaised() = onLoweredSheet {
+        assertSavedHikesLineIsWhole()
+        val lowered = composeRule.onNodeWithText(savedHikes).textLayout()
+        assertThat(lowered.isLineEllipsized(0)).isTrue()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+        composeRule.waitForIdle()
+
+        val raised = composeRule.onNodeWithText(savedHikes).textLayout()
+        assertThat(raised.lineCount).isEqualTo(2)
+        assertThat(raised.isLineEllipsized(1)).isFalse()
+    }
+
     private fun onLoweredSheet(check: () -> Unit) {
         ActivityScenario.launch<MainActivity>(homeWithOneHike()).use {
             composeRule.waitUntilExactlyOneExists(hasText(savedHikes), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_CHIP), JOURNEY_WAIT_MILLIS)
             composeRule.waitForIdle()
             check()
         }
@@ -105,7 +123,8 @@ class LoweredSheetTextSizeJourneyTest {
     private fun assertSavedHikesLineIsWhole() {
         val line = composeRule.onNodeWithText(savedHikes)
         // A line that does not fit is cut to the room there is, so its bounds alone would look right.
-        assertThat(line.textLayout().didOverflowHeight).isFalse()
+        val layout = line.textLayout()
+        assertThat(layout.getLineBottom(layout.lineCount - 1)).isAtMost(layout.size.height + 1f)
         assertThat(line.getUnclippedBoundsInRoot().bottom).isAtMost(windowBottom())
     }
 
@@ -134,6 +153,7 @@ class LoweredSheetTextSizeJourneyTest {
         putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
         putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
         putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+        putExtra(LaunchConfigReader.EXTRA_WEATHER, WeatherLaunchScenarios.SEEDED)
         putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
     }
 
