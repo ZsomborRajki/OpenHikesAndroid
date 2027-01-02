@@ -10,6 +10,7 @@ import app.openhikes.core.model.HikePhoto
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
@@ -129,6 +130,16 @@ class PhotoBitmapDecoderTest {
         assertThat(decodeFile(tempFolder.newFile().path)).isNull()
         assertThat(decodeFile(damaged.path)).isNull()
         assertThat(decodeFile(asymmetricJpeg(ExifInterface.ORIENTATION_NORMAL).path, maxEdgePx = 0)).isNull()
+    }
+
+    @Test
+    fun aFileTooLargeForMemoryDecodesToNothing() = runTest {
+        // Over the largest array there is, so reading it is an OutOfMemoryError on any machine. Only
+        // its length is written, which takes no room on the disk.
+        val huge = tempFolder.newFile()
+        RandomAccessFile(huge, "rw").use { it.setLength(Int.MAX_VALUE + 1L) }
+
+        assertThat(decodeFile(huge.path)).isNull()
     }
 
     @Test
