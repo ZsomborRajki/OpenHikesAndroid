@@ -10,6 +10,7 @@ import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteLinePattern
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -71,17 +72,19 @@ class OpenHikesDatabaseTest {
         assertThat(updated.tintHex).isEqualTo("#D85A17")
         assertThat(updated.routeLinePatternId).isEqualTo(RouteLinePattern.DASHED.id)
 
-        hikeDao.observeAllMapRouteChunks().test {
-            val rows = awaitItem()
-            assertThat(rows).hasSize(1)
-            assertThat(RouteBlobCodec.decodeChunks(rows.map { it.chunkBlob })).isEqualTo(route)
+        val stored = hikeDao.getRouteChunksOf(listOf("h1", "missing"))
+        assertThat(RouteBlobCodec.decodeChunks(stored.map { it.chunkBlob })).isEqualTo(route)
+        hikeDao.observeMapRouteLooks().test {
+            val look = awaitItem().single()
+            assertThat(look.tintHex).isEqualTo("#D85A17")
+            assertThat(look.routeBytes).isEqualTo(stored.sumOf { it.chunkBlob.size })
             cancelAndIgnoreRemainingEvents()
         }
 
         hikeDao.deleteHikeById("h1")
         assertThat(hikeDao.getHikeById("h1")).isNull()
         assertThat(hikeDao.observeHikeWithRoute("h1").first()).isNull()
-        assertThat(hikeDao.observeAllMapRouteChunks().first()).isEmpty()
+        assertThat(hikeDao.observeMapRouteLooks().first()).isEmpty()
         assertThat(trailPointDao.getByHikeId("h1")).isEmpty()
     }
 
@@ -106,7 +109,9 @@ class OpenHikesDatabaseTest {
             routeChunks = chunks
         )
 
-        val mapChunkRows = hikeDao.observeAllMapRouteChunks().first()
+        assertThat(hikeDao.observeMapRouteLooks().first().single().routeBytes)
+            .isEqualTo(chunks.sumOf { it.chunkBlob.size })
+        val mapChunkRows = hikeDao.getRouteChunksOf(listOf("large"))
         assertThat(mapChunkRows).hasSize(chunks.size)
         assertThat(RouteBlobCodec.decodeChunks(mapChunkRows.map { it.chunkBlob })).hasSize(80_000)
 
@@ -117,6 +122,28 @@ class OpenHikesDatabaseTest {
             }.map { it.chunkBlob }
         )
         assertThat(decodedDetail).isEqualTo(route)
+    }
+
+    /** What SQLite groups, it first sorts whole: here that would be every stored route at once. */
+    @Test
+    fun theLengthsOfTheRoutesAreReadWithoutSortingTheRoutes() = runTest {
+        val asked = CopyOnWriteArrayList<String>()
+        val watched = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            OpenHikesDatabase::class.java
+        ).allowMainThreadQueries().setQueryCallback({ sql, _ -> asked += sql }, { it.run() }).build()
+        try {
+            watched.hikeDao().observeMapRouteLooks().first()
+            val looks = asked.single { "route_bytes" in it }
+            val plan = watched.openHelper.readableDatabase.query("EXPLAIN QUERY PLAN $looks").use { steps ->
+                val detail = steps.getColumnIndexOrThrow("detail")
+                buildList { while (steps.moveToNext()) add(steps.getString(detail)) }
+            }
+            assertThat(plan).isNotEmpty()
+            assertThat(plan).doesNotContain("USE TEMP B-TREE FOR GROUP BY")
+        } finally {
+            watched.close()
+        }
     }
 
     @Test

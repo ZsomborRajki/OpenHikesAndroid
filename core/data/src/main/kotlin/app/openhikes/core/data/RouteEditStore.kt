@@ -5,7 +5,6 @@ import androidx.room.withTransaction
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
-import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
@@ -37,7 +36,9 @@ import kotlinx.serialization.json.Json
 /**
  * Owns atomic route-edit persistence and revert against the portable hike database while
  * keeping original route geometry isolated in `hike_original_route_chunks` and invalidating
- * device-local cached climb/descent metrics.
+ * device-local cached climb/descent metrics. That cache is another database, written once the line
+ * is committed: always, so that no figure of the old line stays, and best effort, so that a cache
+ * which cannot be used never makes a saved line a refusal.
  */
 @Suppress("LongParameterList")
 internal class RouteEditStore(
@@ -45,7 +46,6 @@ internal class RouteEditStore(
     private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val hikeWalkDao: HikeWalkDao,
-    private val hikeLocalStateDao: HikeLocalStateDao,
     private val localStateRepairer: HikeLocalStateRepairer,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
@@ -93,11 +93,11 @@ internal class RouteEditStore(
                 commitRouteEditInTransaction(hikeId.value, expectedCurrentRoute, prepared)
             }
             if (outcome is RouteEditOutcome.Saved && savedStats != null) {
-                invalidateLocalElevationCache(
+                localStateRepairer.upsertElevationMetricsBestEffort(
                     hikeId = hikeId.value,
                     climbMeters = savedStats.elevationGainMeters,
                     descentMeters = savedStats.elevationLossMeters,
-                    elevationRevision = RouteElevationRevision.of(outcome.route)
+                    elevationRouteRevision = RouteElevationRevision.of(outcome.route)
                 )
             }
             outcome
@@ -207,11 +207,11 @@ internal class RouteEditStore(
                     commitRouteRevertInTransaction(hikeId.value, expectedCurrentRoute)
                 }
                 if (outcome is RouteEditOutcome.Saved && restoredStats != null) {
-                    invalidateLocalElevationCache(
+                    localStateRepairer.upsertElevationMetricsBestEffort(
                         hikeId = hikeId.value,
                         climbMeters = restoredStats.elevationGainMeters,
                         descentMeters = restoredStats.elevationLossMeters,
-                        elevationRevision = RouteElevationRevision.of(outcome.route)
+                        elevationRouteRevision = RouteElevationRevision.of(outcome.route)
                     )
                 }
                 outcome
@@ -317,24 +317,6 @@ internal class RouteEditStore(
                     }
                 }
             }
-        }
-    }
-
-    private suspend fun invalidateLocalElevationCache(
-        hikeId: String,
-        climbMeters: Double?,
-        descentMeters: Double?,
-        elevationRevision: String?
-    ) {
-        val existing = hikeLocalStateDao.getByHikeId(hikeId)
-        val shouldPersist = existing != null || climbMeters != null || descentMeters != null
-        if (shouldPersist) {
-            localStateRepairer.upsertElevationMetricsBestEffort(
-                hikeId = hikeId,
-                climbMeters = climbMeters,
-                descentMeters = descentMeters,
-                elevationRouteRevision = elevationRevision
-            )
         }
     }
 
