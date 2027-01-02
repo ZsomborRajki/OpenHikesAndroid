@@ -505,7 +505,10 @@ private fun LibraryActionsHeader(
                     totalCount?.let { pluralStringResource(R.plurals.hikes_library_count, it, it) }.orEmpty()
                 },
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Large text can wrap it beside the weather. The lowered sheet has room for one line, which
+                // then ends in an ellipsis instead of a second one cut through its letters.
+                overflow = TextOverflow.Ellipsis
             )
         }
         if (linkRemoval != HikeLibraryUiState.LinkRemoval.NONE) {
