@@ -39,9 +39,10 @@ import kotlinx.coroutines.launch
  * would turn it back.
  *
  * [onHikerAsked] hears where the hiker is once each time the map turns from free to following them,
- * with the position the dot is drawn at: turning heading-up on and off asks nothing again. With no
- * dot yet, it hears the first one, unless by then the hiker has moved the map or chosen something
- * else to look at ([onAnotherSubjectChosen]).
+ * with the position the dot is drawn at: turning heading-up on and off asks nothing again, unless the
+ * hiker has chosen something else to look at since ([onAnotherSubjectChosen]), which not every screen
+ * frames the map for. With no dot yet, it hears the first one, unless by then the hiker has moved the
+ * map or made such a choice.
  */
 internal class MyLocationCoordinator(
     hikerPositionFeed: HikerPositionFeed,
@@ -58,6 +59,9 @@ internal class MyLocationCoordinator(
 
     /** Following began before the map knew where the hiker is: [onHikerAsked] is owed the first position. */
     private var awaitsPosition = false
+
+    /** The tap has asked about the hiker, or [awaitsPosition], and nothing has replaced them since. */
+    private var hasAsked = false
 
     val hikerPosition: StateFlow<HikerPosition?> = hikerPositionFeed.position
         .onEach { position -> position?.let { onShown(it.coordinate) } }
@@ -128,11 +132,12 @@ internal class MyLocationCoordinator(
     }
 
     private fun track(mode: HikerTrackingMode) {
-        val wasFollowing = isFollowing
         requestedModeState.value = mode
         if (!isFollowing) {
             awaitsPosition = false
-        } else if (!wasFollowing) {
+            hasAsked = false
+        } else if (!hasAsked) {
+            hasAsked = true
             val shown = hikerPosition.value
             if (shown == null) awaitsPosition = true else onHikerAsked(shown.coordinate)
         }
@@ -145,9 +150,13 @@ internal class MyLocationCoordinator(
         onHikerAsked(coordinate)
     }
 
-    /** The hiker turned to a hike or a place: a position still awaited no longer answers what they look at. */
+    /**
+     * The hiker turned to a hike or a place: a position still awaited no longer answers what they look
+     * at, and the next tap asks about them again even if the map never stopped following.
+     */
     fun onAnotherSubjectChosen() {
         awaitsPosition = false
+        hasAsked = false
     }
 
     fun onPermissionPromptShown(token: Long) {

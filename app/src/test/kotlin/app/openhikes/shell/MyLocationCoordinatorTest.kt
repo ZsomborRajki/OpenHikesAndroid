@@ -238,6 +238,24 @@ class MyLocationCoordinatorTest {
     }
 
     @Test
+    fun aTapAfterAnotherSubjectAsksAgainThoughTheMapStillFollows() = runTest {
+        val coordinator = coordinator()
+        observe(coordinator)
+        positionFeed.emit(hiker(headingDegrees = 90.0))
+        runCurrent()
+        coordinator.onButtonTap()
+
+        coordinator.onAnotherSubjectChosen()
+        assertThat(asked).containsExactly(HERE)
+
+        repeat(2) {
+            coordinator.onButtonTap()
+            runCurrent()
+        }
+        assertThat(asked).containsExactly(HERE, HERE)
+    }
+
+    @Test
     fun aTapBeforeTheFirstPositionAsksOnceItComes() = runTest {
         val coordinator = coordinator()
         observe(coordinator)
