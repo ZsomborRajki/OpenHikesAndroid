@@ -273,11 +273,9 @@ in Settings → Backup.
     first writer’s suffix is a digest of the replica and random revision token,
     so the receipt needs no writer ID. A changed writer or changed content
     must wait for verification, as must a conflicting successor without the base.
-    A receipt records the last agreed revision token, an account
-    fingerprint scoped to that token, a deletion flag and separate digests of
-    the visible content and the canonical joined version. A live receipt also
-    keeps the version’s bounded counters, with each writer ID hashed against
-    that receipt’s account fingerprint. This lets a phone that lost its local
+    `StoredReceipt` owns the text of a receipt and describes every form of it, and
+    `ReceiptLine` the marks between receipts. A receipt names no account and no writer, only
+    hashes of them. The counters of a live one let a phone that lost its local
     database verify a strict successor after the original file was retired.
     Older receipts without counters need the matching file or a validated
     branch. Reconnecting the same account can replace its writer ID without
@@ -393,8 +391,8 @@ in Settings → Backup.
     exact deletion on Drive. The earlier live receipt cannot establish a base
     even when the imported content matches it.
     The hiker may also delete a hike and put it back with no sync in between. Nothing in
-    the hike has to change for that, so the import adds a line to the receipts, `back:`
-    and the revisions they knew until then. An account whose receipt still has one of those
+    the hike has to change for that, so the import adds a line to the receipts, with
+    the revisions they knew until then. An account whose receipt still has one of those
     revisions has not seen the restore. Its next sync publishes the hike with a new
     tick of this phone’s writer, and all values keep their stamps. So another phone’s deletion
     that never saw the restore loses, its edits still win, and a deletion made after

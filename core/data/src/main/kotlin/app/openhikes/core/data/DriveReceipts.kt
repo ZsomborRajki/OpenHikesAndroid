@@ -20,80 +20,55 @@ import app.openhikes.core.database.dao.HikeRevisionDao
 import app.openhikes.core.model.DriveConnection
 import java.security.MessageDigest
 
-private const val RECOVERED = "recovered:"
-private const val RESTORED = "restored:"
-private const val RESTORED_AFTER_RECOVERY = RECOVERED + RESTORED
-
-// Names the revisions that the receipts knew when the hiker put a deleted hike back. Older builds
-// skip a line like this, as it has too few fields for a receipt, and carry it along.
-private const val PUT_BACK = "back:"
-
-// Goes before the ID of each file an unconfirmed deletion was sent as.
-private const val SENT_AS = "^"
-private const val RECEIPT_FIELDS = 4
 private const val MAX_RECEIPTS = 8
-private const val MAX_PROPOSALS = 8
-private const val MAX_SENDS = 8
-
-private val retainedState = Regex(":retained-[a-f0-9]+:")
-
-// The revision of a receipt that says the hike was there, and that of its latest send.
-private val agreementOnHike = Regex("^([^:]+):[^:]+:(?:live|pending)[^&]*(?:&([^#%~]+))?")
 
 // Record the origin in the insert transaction. A later edit moves the revision but
 // keeps this marker. Never replace a surviving portable history when only local storage failed.
 internal suspend fun HikeRevisionDao.markArchiveImport(id: String, recovering: Boolean) {
     track(id)
     val row = checkNotNull(get(id))
-    val previous = row.appliedRevision?.lines().orEmpty()
+    val previous = ReceiptLine.read(row.appliedRevision)
     if (recovering) {
-        val receipts = previous.filterNot {
-            it.startsWith(RECOVERED) || it.startsWith(RESTORED) || it.startsWith(PUT_BACK)
-        }
-        rememberSync(id, (listOf(RECOVERED + row.revision) + receipts).joinToString("\n"))
+        val receipts = previous.filterNot { it.isRecovered || it.isRestored || it.isPutBack }
+        rememberSync(id, ReceiptLine.write(listOf(ReceiptLine.recovered(row.revision)) + receipts))
     } else if (previous.isEmpty()) {
-        rememberSync(id, RESTORED + row.revision)
+        rememberSync(id, ReceiptLine.restored(row.revision).text)
     } else {
         // The hiker deleted the recovered copy and chose Backup again, possibly before
         // the next sync. Keep any agreements made since recovery ahead of the marker.
-        val receipts = previous.filterNot { it.startsWith(PUT_BACK) }
-        val history = receipts.joinToString("\n", postfix = putBackLine(receipts)) {
+        val receipts = previous.filterNot { it.isPutBack }
+        val history = receipts.map {
             // The import replaces even a photo-protected row. Keep its exact deletion
             // witness, but the old content digest no longer identifies an unchanged row.
-            if (it.startsWith(RECOVERED)) {
-                RESTORED_AFTER_RECOVERY + row.revision
-            } else {
-                it.replace(retainedState, ":deleted:")
-            }
+            if (it.isRecovered) ReceiptLine.restoredAfterRecovery(row.revision) else it.withoutRetained()
         }
-        if (history != row.appliedRevision) rememberSync(id, history)
+        // Without the last line a hike put back just as it was could not be told from one that never
+        // went away. If an account last agreed on the hike itself, the hiker has deleted it here since:
+        // a deletion that came from Drive leaves a receipt saying so, and that is enough for a restore.
+        // The next agreement has a new revision, so the line no longer means that account, even if an
+        // older build kept it.
+        val marked = ReceiptLine.write(history + listOfNotNull(ReceiptLine.putBack(receipts)))
+        if (marked != row.appliedRevision) rememberSync(id, marked)
     }
 }
 
-// Without this line a hike put back just as it was could not be told from one that never went away.
-// If an account last agreed on the hike itself, the hiker has deleted it here since: a deletion that
-// came from Drive leaves a receipt saying so, and that is enough for a restore. The next agreement
-// has a new revision, so the line no longer means that account, even if an older build kept it.
-private fun putBackLine(receipts: List<String>): String {
-    val known = receipts.mapNotNull(agreementOnHike::find).flatMap { it.groupValues.drop(1) }
-    return if (known.isEmpty()) "" else "\n" + PUT_BACK + known.filter { it.isNotEmpty() }.distinct().joinToString(",")
-}
-
 /**
- * A switch to a different Drive must not destroy the last agreement with this one.
- * Each line contains only tokens, digests, state and the file IDs of an unconfirmed
- * deletion. A single receipt from an older build is already a one-line history. Keep
- * the latest first for [recoverPulls].
+ * What the history of a hike, see [ReceiptLine], says about one account. A switch to a
+ * different Drive must not destroy the last agreement with this one, so the lines of others stay.
  */
-internal class Receipts(value: String?, connection: DriveConnection, entry: Entry? = null, live: Boolean = false) {
-    private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
-    private val marker = entries.firstOrNull { it.value.startsWith(RECOVERED) }
-    private val restore = entries.firstOrNull { it.value.startsWith(PUT_BACK) }
-    private val beforeRestore = restore?.value?.removePrefix(PUT_BACK)?.split(',').orEmpty().toSet()
+internal class Receipts(history: String?, connection: DriveConnection, entry: Entry? = null, live: Boolean = false) {
+    private val lines = ReceiptLine.read(history)
+    private val marker = lines.firstOrNull { it.isRecovered }
+    private val restore = lines.firstOrNull { it.isPutBack }
+    private val beforeRestore = restore?.revisionsBefore.orEmpty()
+
+    // The lines of this account. Only the first one counts.
+    private val own = lines.filter { it.receipt?.run { owner == connection.fingerprint(token) } == true }
+    val accountReceipt = own.firstOrNull()?.receipt?.let(::Receipt)
 
     // A surviving receipt may describe the deletion of the very hike the archive
     // just inserted. Only receipts newer than the marker can establish a base.
-    private val previous = entries.takeWhile { it != marker }.firstOrNull { it.matches }
+    private val previous = accountReceipt.takeIf { lines.takeWhile { line -> line != marker }.any(own::contains) }
     private val checkpoint = entry?.saved
 
     // Sending a deletion keeps the earlier live receipt until Drive answers. A
@@ -101,24 +76,24 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     // unchanged or fork from it. Only a validated head can confirm the deletion.
     private val provisionalDeletion = when {
         !live -> null
-        previous?.proposedDeletions != null -> previous.proposedDeletions
+        previous?.stored?.proposedDeletions != null -> previous.stored.proposedDeletions
         // Older builds stored the proposal only in the local checkpoint.
-        previous?.deleted == false && checkpoint?.fileId == "" ->
+        previous?.stored?.deleted == false && checkpoint?.fileId == "" ->
             DriveVersion.decode(checkpoint.versionJson).takeIf { it.parts.isEmpty() }?.fingerprint()?.let(::setOf)
         else -> null
     }
     val agreed = previous.takeIf { provisionalDeletion == null }
     private val awaitingVerification = agreed == null && (marker != null || provisionalDeletion != null)
-    val possiblyEvicted = previous == null && entries.count { it != marker && it != restore } >= MAX_RECEIPTS
-
-    val accountReceipt = entries.firstOrNull { it.matches }
+    val possiblyEvicted = previous == null && lines.count { it != marker && it != restore } >= MAX_RECEIPTS
 
     // The hiker deleted this hike and put it back since the last agreement with this account.
     // No phone has seen either. A restore over a known deletion has a proof of its own.
-    private val restoredHere = live && agreed != null && !agreed.deleted && agreed.token in beforeRestore
+    private val restoredHere =
+        live && agreed != null && !agreed.stored.deleted && agreed.stored.token in beforeRestore
 
     // Whether no send has carried that restore yet, as far as the receipt knows.
-    private val restoreUnsent = restoredHere && agreed?.sentRevision.let { it == null || it in beforeRestore }
+    private val restoreUnsent =
+        restoredHere && agreed?.stored?.sentRevision.let { it == null || it in beforeRestore }
 
     /** Whether the next version over [base] has to say that the hike is back. */
     fun returnsOver(base: DriveVersion?): Boolean =
@@ -132,7 +107,10 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
      */
     fun restoreOverDeletion(local: LocalDriveHike, remote: Collection<DriveHike>, fork: () -> String): DriveHike? {
         val agreement = agreed?.takeIf {
-            restoredHere && it.live && !it.observed && (restoreUnsent || it.sentRevision == local.token)
+            restoredHere &&
+                it.stored.live &&
+                !it.observed &&
+                (restoreUnsent || it.stored.sentRevision == local.token)
         }
         if (agreement == null || remote.isEmpty() || !DriveHike.isDeletion(remote)) return null
         agreement.verifyLive(remote)
@@ -150,9 +128,9 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
         // a deletion from a replacement library containing an older copy.
         // An unconfirmed restore checkpoint only identifies our attempt. Recheck
         // the deletion or find the attempted version on Drive before continuing.
-        val restoring = agreed?.deleted == true && before.hike != null
+        val restoring = agreed?.stored?.deleted == true && before.hike != null
         val unverified = agreed == null && (!possiblyEvicted || entry.saved.revision.isEmpty())
-        val retry = agreed?.retryBase != null || restoring
+        val retry = agreed?.stored?.retryBase != null || restoring
         retry || awaitingVerification || unverified
     }
 
@@ -160,7 +138,7 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     // deletion this account already saw can stand in for its missing receipt.
     private fun legacyRestoreBase(entry: Entry): String? {
         val saved = entry.saved ?: return null
-        val imported = entries.any { it.value.startsWith(RESTORED) }
+        val imported = lines.any { it.isRestored }
         val deletion = if (imported && saved.revision.isEmpty()) {
             DriveVersion.decode(saved.versionJson).takeIf { it.parts.isEmpty() }
         } else {
@@ -177,12 +155,12 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     private val restoreBases = when {
         !live -> null
         provisionalDeletion != null -> provisionalDeletion
-        agreed != null -> (agreed.retryBase ?: agreed.deletionFingerprint)?.let(::setOf)
-        marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
-            accountReceipt?.proposedDeletions ?: accountReceipt?.deletionFingerprint?.let(::setOf)
+        agreed != null -> agreed.stored.run { retryBase ?: deletionFingerprint }?.let(::setOf)
+        marker?.isRestoredAfterRecovery == true ->
+            accountReceipt?.stored?.run { proposedDeletions ?: deletionFingerprint?.let(::setOf) }
         else -> entry?.let(::legacyRestoreBase)?.let(::setOf)
     }
-    private var restoreParent = agreed?.retryParent ?: restoreBases?.singleOrNull()
+    private var restoreParent = agreed?.stored?.parent ?: restoreBases?.singleOrNull()?.let { SentDeletion(it) }
 
     // Each file the deletion was sent as, once Drive answered that it has none of them.
     private var unsent: List<String>? = null
@@ -208,32 +186,32 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     private val replica = connection.replica
     private val hasFirstAttempt = when {
         !live -> false
-        accountReceipt != null && accountReceipt.firstAttempt == null -> false
+        accountReceipt != null && accountReceipt.stored.firstAttempt == null -> false
         checkpoint == null -> accountReceipt != null
         else -> checkpoint.fileId.isEmpty() && checkpoint.revision.isNotEmpty()
     }
 
     fun unchanged(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
         if (!hasFirstAttempt || remote.isEmpty()) {
-            return agreed != null && (remote.isNotEmpty() || agreed.deleted) && agreed.unchanged(local)
+            return agreed != null && (remote.isNotEmpty() || agreed.stored.deleted) && agreed.unchanged(local)
         }
         // A strict successor proves Drive accepted the exact tick even if a peer
         // removed its file. Never combine unrelated clocks to justify a pull.
         val clock = remote.first().version.clock
         val first = firstUpload(checkNotNull(local.hike), remote)
         // Older first-upload receipts carried only the version digest.
-        if (first != null && agreed != null && agreed.token != local.token) throw DriveHikeBusy()
+        if (first != null && agreed != null && agreed.stored.token != local.token) throw DriveHikeBusy()
         return first != null && clock.succeeds(first.version.clock) && remote.all { it.version.clock == clock }
     }
 
     private fun firstUpload(hike: ArchivedHike, remote: Collection<DriveHike>): DriveHike? {
         val saved = savedVersion(remote)
         if (checkpoint != null && saved == null) return null
-        val pending = accountReceipt?.firstAttempt
+        val pending = accountReceipt?.stored?.firstAttempt
         val writers = if (saved != null) {
             listOfNotNull(saved.clock.keys.singleOrNull())
         } else {
-            listOf(replica, firstWriter(replica, checkNotNull(accountReceipt).token))
+            listOf(replica, firstWriter(replica, checkNotNull(accountReceipt).stored.token))
         }
         return writers.asSequence().map { DriveHike.changed(hike.id, hike, null, it) }.firstOrNull {
             (saved == null || it.version == saved) && (pending == null || it.version.fingerprint() == pending)
@@ -244,10 +222,11 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     // covers the last known version before comparing content or minting a writer.
     private fun verifyWitness(remote: Collection<DriveHike>) {
         accountReceipt?.verifyLive(remote)
-        if (agreed != null && !agreed.deleted && agreed.retryBase == null) return
+        if (agreed != null && !agreed.stored.deleted && agreed.stored.retryBase == null) return
         val saved = savedVersion(remote)
-        val witness = accountReceipt?.proposedDeletions
-            ?: (accountReceipt?.retryBase ?: accountReceipt?.deletionFingerprint)?.let(::setOf)
+        val witness = accountReceipt?.stored?.run {
+            proposedDeletions ?: (retryBase ?: deletionFingerprint)?.let(::setOf)
+        }
         if (witness != null) {
             if (remote.none { it.version.coversDeletion(witness, saved) }) throw DriveHikeBusy()
         } else if (saved != null && remote.none { it.version.covers(saved) }) {
@@ -262,7 +241,7 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     // A retained row can be edited concurrently with a live writer. Fork only
     // from the deletion we actually saw, never from that writer or a later deletion.
     private fun retainedBase(remote: Collection<DriveHike>, live: DriveVersion): DriveVersion {
-        val witness = checkNotNull(agreed?.deletionFingerprint)
+        val witness = checkNotNull(agreed?.stored?.deletionFingerprint)
         val deletions = remote.filter { it.hike == null }
         val saved = savedVersion(remote)?.takeIf { it.parts.isEmpty() }
         val base = when {
@@ -276,8 +255,7 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     /** The deletion a restore undoes, and the version another phone published over it. */
     inner class Undeleted(val deletion: DriveVersion, val live: DriveHike) {
         fun restore(hike: ArchivedHike, fork: String): DriveHike {
-            val files = unsent.orEmpty().joinToString("") { SENT_AS + it }
-            restoreParent = deletion.fingerprint() + files
+            restoreParent = SentDeletion(deletion.fingerprint(), unsent.orEmpty())
             // The deletion saw all there is in Drive, so the restored copy replaces it.
             if (deletion.covers(live.version)) return DriveHike.changed(hike.id, hike, deletion, fork)
             return restoredBeside(hike, deletion, live, fork) ?: throw DriveHikeBusy()
@@ -291,9 +269,9 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
      */
     fun unconfirmedDeletion(remote: Collection<DriveHike>): List<String>? {
         val sent = when {
-            agreed != null -> agreed.unsentFiles
-            provisionalDeletion != null || marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
-                if (accountReceipt?.proposedDeletions == null) listOf("") else accountReceipt.sentFiles
+            agreed != null -> agreed.stored.parent?.files?.ifEmpty { null }
+            provisionalDeletion != null || marker?.isRestoredAfterRecovery == true ->
+                accountReceipt?.stored?.sentDeletions?.flatMap { it.sends } ?: listOf("")
             else -> null
         }
         return sent?.takeIf { undeleted(remote) == null && unsentDeletion(remote) != null }
@@ -309,7 +287,7 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     private fun unsentDeletion(remote: Collection<DriveHike>): Undeleted? {
         val live = remote.singleOrNull()?.takeIf { it.hike != null } ?: return null
         // A deletion joined with a live edit was sent as that join. Undo our part of it.
-        val witness = restoreBases.orEmpty() + accountReceipt?.replayDeletions.orEmpty()
+        val witness = restoreBases.orEmpty() + accountReceipt?.stored?.replayDeletions.orEmpty()
         val writers = listOf(replica) + live.version.clock.keys.filter { it.startsWith("$replica.") }
         val rebuilt = listOfNotNull(
             live.version,
@@ -335,9 +313,9 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
     // it, proves that deletion landed and was undone since. There is no newer one to wait for.
     private fun undeleted(remote: Collection<DriveHike>): Undeleted? {
         val live = remote.singleOrNull()?.takeIf { it.hike != null } ?: return null
-        val witness = restoreBases ?: setOfNotNull(agreed?.retryBase)
+        val witness = restoreBases ?: setOfNotNull(agreed?.stored?.retryBase)
         // A deletion joined with others before it was sent keeps its own ticks.
-        val joined = accountReceipt?.takeIf { it.joins.isEmpty() }?.replayDeletions.orEmpty()
+        val joined = accountReceipt?.stored?.takeIf { it.joins.isEmpty() }?.replayDeletions.orEmpty()
         val deletion = live.version.retiredVersion().takeIf { it.fingerprint() in witness }
             ?: savedVersion(remote)?.retiredVersion()
                 ?.takeIf { it.fingerprint() in witness + joined && live.version.covers(it) }
@@ -347,7 +325,7 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
 
     // The deletion met an edit it had not seen, so it was sent as a live join of the two.
     // A version that is that join, or has seen it, proves that it landed.
-    private fun joinedDeletion(live: DriveHike): DriveVersion? = accountReceipt?.joins.orEmpty()
+    private fun joinedDeletion(live: DriveHike): DriveVersion? = accountReceipt?.stored?.joins.orEmpty()
         .filter { it.confirmedBy(listOf(live)) }
         .firstNotNullOfOrNull { it.replay(listOf(live), replica, replica) }?.version
 
@@ -361,7 +339,7 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
         val hike = local.hike
         // Nobody has seen a deletion that never arrived, but a stale listing could still hide
         // a newer one. Publishing the restored copy over ours is safe either way.
-        if (hike == null || unsent != null || agreed?.retained == true) return false
+        if (hike == null || unsent != null || agreed?.stored?.retained == true) return false
         return agreed?.editedSinceRestore(hike) != true &&
             undeleted(remote)?.live?.hike?.holds(hike) == true &&
             !DriveHike.isDeletion(remote)
@@ -380,24 +358,24 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
         val restored = when {
             hasFirstAttempt && remote.isEmpty() -> firstUpload(checkNotNull(local.hike), remote)
                 ?: throw DriveHikeBusy()
-            agreed?.retryBase != null -> agreed.retryRestore(
+            agreed?.stored?.retryBase != null -> agreed.retryRestore(
                 local,
                 savedVersion(remote),
                 remote,
-                soleHead?.takeIf { it.isDeletionSeen(setOf(agreed.retryBase), remote) },
+                soleHead?.takeIf { it.isDeletionSeen(setOf(agreed.stored.retryBase), remote) },
                 undeleted(remote),
                 fork
             )
-            restoreBases == null || (unchanged && agreed?.retained == true) -> {
+            restoreBases == null || (unchanged && agreed?.stored?.retained == true) -> {
                 verifyWitness(remote)
                 null
             }
             soleHead?.isDeletionSeen(restoreBases, remote) == true -> {
                 // Bind the restore retry to this one verified parent alone.
-                restoreParent = soleHead.version.fingerprint()
+                restoreParent = SentDeletion(soleHead.version.fingerprint())
                 DriveHike.changed(local.id, local.hike, soleHead.version, fork())
             }
-            agreed?.retained == true && live != null -> {
+            agreed?.stored?.retained == true && live != null -> {
                 agreed.concurrentEdit(checkNotNull(local.hike), retainedBase(remote, live.version), live, fork())
             }
             else -> undeleted(remote)?.restore(checkNotNull(local.hike), fork()) ?: throw DriveHikeBusy()
@@ -419,29 +397,23 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
         version: DriveVersion,
         local: DriveVersion,
         fileId: String?
-    ): String? {
+    ): StoredReceipt? {
         val live = agreed?.confirmedPending()
         val restoring = restoreParent?.takeIf { local.parts.isNotEmpty() }
         return when {
             // A read proved the pending write landed. Keep its original token and
             // live content as the base even if the next edit never reaches Drive.
-            live != null -> Receipt(live, connection).withAttempt(version, local, token, fileId) ?: live
+            live != null -> live.withAttempt(version, local, token, fileId) ?: live
             // A failed tombstone upload must not displace the live write it retired.
-            agreed != null && (restoring == null || agreed.retained) ->
-                agreed.withAttempt(version, local, token, fileId)
+            agreed != null && (restoring == null || agreed.stored.retained) ->
+                agreed.stored.withAttempt(version, local, token, fileId)
             // A local checkpoint can outlive an evicted portable receipt.
-            local.parts.isEmpty() -> {
-                val owner = connection.fingerprint(token)
-                "$token:$owner:pending:~${LiveJoin.proposal(version, local, owner)}$SENT_AS${fileId.orEmpty()}"
-            }
-            else -> {
-                // The upload may land without a reply, or fail before sending
-                // and leave only the witnessed deletion. Retain both proofs.
-                val witness = restoring?.let { ".$it" }.orEmpty() + "!${version.contentDigest()}"
-                val origin = agreed?.restoreOrigin?.let { "#$it" }.orEmpty()
-                val owner = connection.fingerprint(token)
-                "$token:$owner:pending:${version.fingerprint()}$witness$origin%${version.encodedClock(owner)}"
-            }
+            local.parts.isEmpty() ->
+                StoredReceipt.sentDeletion(token, connection.fingerprint(token), version, local, fileId)
+            // The upload may land without a reply, or fail before sending
+            // and leave only the witnessed deletion. Retain both proofs.
+            else ->
+                StoredReceipt.sent(token, connection.fingerprint(token), version, restoring, agreed?.restoreOrigin)
         }
     }
 
@@ -457,142 +429,68 @@ internal class Receipts(value: String?, connection: DriveConnection, entry: Entr
         if (local == live) return
         // A missing value may be an offline deletion. Only a recovery marker matching
         // this revision proves the restored copy has not been edited since the import.
-        if (marker?.value != RECOVERED + token || live == null || !live.includes(local)) throw DriveHikeBusy()
+        if (marker?.isRecoveryOf(token) != true || live == null || !live.includes(local)) throw DriveHikeBusy()
     }
 
-    fun update(latest: String): String {
-        val others = entries.filterNot { it.matches || it == restore }.toMutableList()
+    fun update(latest: StoredReceipt): String {
+        val others = lines.filterNot { it in own || it == restore }.toMutableList()
         // The marker must outlive account switches, even after the oldest receipt expires.
         if (others.count { it != marker } >= MAX_RECEIPTS) {
             others.removeAt(others.indexOfLast { it != marker })
         }
-        val receipts = listOf(latest) + others.map { it.value }
-        val waiting = restore?.takeIf { receipts.any { line -> line.substringBefore(':') in beforeRestore } }
-        return (receipts + listOfNotNull(waiting?.value)).joinToString("\n")
+        val receipts = listOf(ReceiptLine(latest.text)) + others
+        val waiting = restore?.takeIf { receipts.any { line -> line.token in beforeRestore } }
+        return ReceiptLine.write(receipts + listOfNotNull(waiting))
     }
 
     fun pendingDeletion(remote: Collection<DriveHike>): Boolean {
-        if (agreed?.hasLiveAttempt == true) return true
-        return (agreed?.deleted == false || possiblyEvicted) && (remote.isEmpty() || remote.any { it.hike != null })
+        if (agreed?.stored?.hasLiveAttempt == true) return true
+        return (agreed?.stored?.deleted == false || possiblyEvicted) &&
+            (remote.isEmpty() || remote.any { it.hike != null })
     }
 
     fun ambiguous(remote: Collection<DriveHike>, local: ArchivedHike) = if (remote.isEmpty()) {
-        agreed?.legacyLive == true && !agreed.matchesContent(local)
+        agreed?.stored?.legacyLive == true && !agreed.matchesContent(local)
     } else {
         agreed != null || possiblyEvicted || remote.all { it.hike == null }
     }
 }
 
-internal class Receipt(val value: String, connection: DriveConnection) {
-    // Preserve the live agreement and any attempted edit while the hike is absent.
-    // On reimport the proposal can only identify a deletion to verify on Drive.
-    private val prior = value.substringBefore('~')
-    private val fields = prior.substringBefore('%').split(':')
-
-    // Only a published join can confirm a restore. Its local component can
-    // prove a replay even if later heads hide the original sibling deletions.
-    // Each ends with the ID of every file it was sent as. An older build kept none.
-    private val sends = value.substringAfter('~', "").ifEmpty { null }?.split(',')
-        ?.associateBy { it.substringBefore(SENT_AS).substringBefore('+') }
-    private val proposals = sends?.mapValues { it.value.substringBefore(SENT_AS) }
-
-    // An empty set still blocks reimport. A live join is no parent for a restore, and its
-    // unpublished local input is one only once the join has been seen on Drive.
-    val proposedDeletions = proposals?.filterValues { '@' !in it }?.keys
-    val joins = proposals.orEmpty().values.filter { '@' in it }.map { LiveJoin(fields[1], it) }
-    val sentFiles: List<String>? = sends?.values?.flatMap { it.sentFiles().ifEmpty { listOf("") } }
-    val replayDeletions = proposals.orEmpty().values.flatMap { it.substringBefore('@').split('+') }.toSet()
+/** A [stored] receipt, and what the files that this pass has read prove about it. */
+internal class Receipt(val stored: StoredReceipt) {
     var confirmedDeletion: DriveVersion? = null
         private set
     var retired = false
         private set
-    val hasDeletion get() = proposedDeletions != null || retired
-    private val sentClock = prior.substringAfter('%', "").ifEmpty { null }?.let { ReceiptClock(fields[1], it) }
-    val token = fields.first()
-    val matches = fields.size == RECEIPT_FIELDS && fields[1] == connection.fingerprint(token)
-    private val state = fields.getOrNull(2).orEmpty()
-    val legacyLive = state.startsWith("live-")
-    val live = state.startsWith("live")
-    val retained = state.startsWith("retained-")
-    val deleted = state == "deleted" || retained
-    private val expected = fields.last().substringBefore('!').substringBefore('.')
-    private val extra = fields.last().substringBefore('!').substringAfter('.', "").ifEmpty { null }
-    private val content = fields.last().substringAfter('!', "").substringBefore('#')
-    private val attemptContent = content.substringBefore('&').ifEmpty { null }
-    val sentRevision = content.substringAfter('&', "").ifEmpty { token.takeIf { state == "pending" } }
+    val hasDeletion get() = stored.proposedDeletions != null || retired
     var advancedContent: String? = null
         private set
-    private val proof = fields.last().substringAfter('#', "").ifEmpty { null }
-    private val attemptClock = proof.takeUnless { state == "pending" }
-    var restoreOrigin = proof.takeIf { state == "pending" }
+    var restoreOrigin = stored.restoreOrigin
         private set
-    val deletionFingerprint = expected.takeIf { deleted }
-    val retryParent = extra.takeIf { state == "pending" }
-    val retryBase = retryParent?.substringBefore(SENT_AS)
-    val unsentFiles = retryParent?.takeIf { SENT_AS in it }?.sentFiles()
-    val firstAttempt = expected.takeIf { state == "pending" && retryBase == null && proposedDeletions == null }
-    private val attempt = extra.takeUnless { state == "pending" }
-    val hasLiveAttempt = attempt != null || state == "pending"
-    val needsDeletionCheck = !deleted || attempt != null || proposedDeletions != null
     private var ancestor: DriveVersion? = null
     private var attempted: DriveVersion? = null
     private var attemptedPlaces = emptyMap<String, String>()
 
     // The last acknowledged clock suffices only when no later send is outstanding.
-    private val retirementClock = sentClock ?: state.substringAfter('|', "")
-        .takeIf { it.isNotEmpty() && !hasLiveAttempt }?.let { ReceiptClock(fields[1], it) }
+    private val retirementClock = stored.sentClock ?: stored.agreedClock.takeIf { !stored.hasLiveAttempt }
 
     val replayBase: DriveVersion?
         get() = when {
-            proposedDeletions == null -> null
-            attempt != null -> attempted
+            stored.proposedDeletions == null -> null
+            stored.attempt != null -> attempted
             else -> ancestor
         }
 
     /** Whether a listed file still holds the agreement or the attempt. */
     val observed get() = ancestor != null || attempted != null
 
-    fun isAttempt(version: DriveVersion): Boolean = version.fingerprint() == attempt
+    fun isAttempt(version: DriveVersion): Boolean = version.fingerprint() == stored.attempt
 
     fun editedSinceRestore(hike: ArchivedHike): Boolean =
-        retryBase != null && (ancestor != null || attemptContent != hike.driveContentDigest())
+        stored.retryBase != null && (ancestor != null || stored.sentContent != hike.driveContentDigest())
 
-    fun confirmedPending(): String? {
-        val base = ancestor
-        if (state != "pending" || base == null || base.parts.isEmpty()) return null
-        return "$token:${fields[1]}:${base.liveState(fields[1])}:$expected${value.removePrefix(prior)}"
-    }
-
-    fun withAttempt(version: DriveVersion, local: DriveVersion, revision: String, fileId: String?): String? {
-        val digest = version.fingerprint()
-        return when {
-            local.parts.isEmpty() -> {
-                // The next join may never reach Drive. Do not lose an earlier
-                // deletion a peer could already have restored.
-                val sent = sends.orEmpty().toMutableMap()
-                val earlier = sent[digest]?.let { if (SENT_AS in it) it else it + SENT_AS }
-                val proposal = earlier ?: LiveJoin.proposal(version, local, fields[1])
-                // After too many failed sends, give up telling whether any of them arrived.
-                sent[digest] = if (proposal.sentFiles().size < MAX_SENDS) {
-                    proposal + SENT_AS + fileId.orEmpty()
-                } else {
-                    proposal.substringBefore(SENT_AS) + SENT_AS
-                }
-                if (sent.size > MAX_PROPOSALS) throw DriveHikeBusy()
-                "$prior~${sent.values.joinToString(",")}"
-            }
-            digest == expected || digest == attempt -> null
-            else -> {
-                // A provisional first checkpoint can advance before the first
-                // reply arrives. Keep its identity and clock as the replay base,
-                // separately from the latest edit that a deletion must retire.
-                val base = if (state == "pending") "pending|${prior.substringAfter('%', "")}" else state
-                val clock = DriveVersion(version.clock, emptyMap()).fingerprint()
-                val counters = version.encodedClock(fields[1])
-                "$token:${fields[1]}:$base:$expected.$digest!${version.contentDigest()}&$revision#$clock%$counters"
-            }
-        }
-    }
+    fun confirmedPending(): StoredReceipt? =
+        ancestor?.takeIf { stored.pending && it.parts.isNotEmpty() }?.let(stored::confirmed)
 
     // A provisional checkpoint proves which stamps we wrote, not that Drive
     // accepted them. Require the exact parent or a successor that saw the attempt.
@@ -606,8 +504,8 @@ internal class Receipt(val value: String, connection: DriveConnection) {
         fork: () -> String
     ): DriveHike? {
         if (ancestor != null) return null
-        val proposal = if (local.revision?.deleted == true && proposedDeletions != null) {
-            saved?.takeIf { it.parts.isEmpty() && it.fingerprint() in proposedDeletions }
+        val proposal = if (local.revision?.deleted == true && stored.proposedDeletions != null) {
+            saved?.takeIf { it.parts.isEmpty() && it.fingerprint() in stored.proposedDeletions }
                 ?.takeIf { deletion -> parent != null || remote.any { it.version.covers(deletion) } }
                 ?.let { DriveHike(DriveHike.FORMAT, local.id, it, null) }
         } else {
@@ -624,7 +522,7 @@ internal class Receipt(val value: String, connection: DriveConnection) {
         undeleted: Receipts.Undeleted?,
         fork: () -> String
     ): DriveHike {
-        val checkpoint = saved?.takeIf { it.fingerprint() == expected }
+        val checkpoint = saved?.takeIf { it.fingerprint() == stored.version }
         return when {
             local.hike == null && local.revision?.deleted != true -> null
             checkpoint != null &&
@@ -633,15 +531,15 @@ internal class Receipt(val value: String, connection: DriveConnection) {
                 // Staging this edit replaces the provisional checkpoint. A peer can
                 // have seen the original restore even if this new upload never lands.
                 if (edit.version != checkpoint && restoreOrigin == null) {
-                    restoreOrigin = "$expected|${checkpoint.encodedClock(expected)}"
+                    restoreOrigin = checkpoint.restoreOrigin()
                 }
                 edit
             }
             parent != null && local.hike != null ->
                 DriveHike.changed(local.id, local.hike, parent.version, fork())
-                    .takeIf { it.version.fingerprint() == expected }
+                    .takeIf { it.version.fingerprint() == stored.version }
             undeleted != null && local.hike != null ->
-                undeleted.restore(local.hike, fork()).takeIf { it.version.fingerprint() == expected }
+                undeleted.restore(local.hike, fork()).takeIf { it.version.fingerprint() == stored.version }
             else -> null
         } ?: throw DriveHikeBusy()
     }
@@ -655,14 +553,14 @@ internal class Receipt(val value: String, connection: DriveConnection) {
     // A parent-only listing can hide an accepted write and a peer's subsequent
     // removal. Rebuild that exact attempt before stamping any further changes.
     fun replay(candidate: DriveHike?, fork: () -> String, original: () -> DriveVersion?): DriveHike? {
-        val pending = attempt
+        val pending = stored.attempt
         if (pending == null || candidate?.hike == null || candidate.version.fingerprint() == pending) {
             return candidate
         }
         val base = ancestor
         val previous = attempted ?: original()?.let { version ->
             version.takeIf { it.fingerprint() == pending }
-                ?: base?.let { version.reconstruct(it, attemptContent, pending) }
+                ?: base?.let { version.reconstruct(it, stored.sentContent, pending) }
         } ?: throw DriveHikeBusy()
         // If two edits replaced the same note, retain both competing writes
         // when the new fork carries none of the attempt's other changes.
@@ -681,25 +579,25 @@ internal class Receipt(val value: String, connection: DriveConnection) {
         remote: Collection<DriveHike>,
         next: (DriveVersion) -> DriveVersion?
     ): DriveVersion? = when {
-        deleted && local.hike != null -> null
-        attempt == null || local.revision?.deleted != true -> ancestor ?: attempted
+        stored.deleted && local.hike != null -> null
+        stored.attempt == null || local.revision?.deleted != true -> ancestor ?: attempted
         attempted != null -> attempted
-        remote.any { it.hike != null && it.version.fingerprint() != expected } -> throw DriveHikeBusy()
+        remote.any { it.hike != null && it.version.fingerprint() != stored.version } -> throw DriveHikeBusy()
         else -> ancestor?.let { base ->
             val proposal = next(base) ?: throw DriveHikeBusy()
             val sent = listOfNotNull(proposal, proposal.asOtherWriter(base))
-                .firstOrNull { it.fingerprint() == attemptClock } ?: throw DriveHikeBusy()
+                .firstOrNull { it.fingerprint() == stored.attemptClock } ?: throw DriveHikeBusy()
             base.copy(clock = sent.clock)
         }
     }
 
-    fun walksDiffer(base: DriveVersion, candidate: DriveHike?) = legacyLive &&
+    fun walksDiffer(base: DriveVersion, candidate: DriveHike?) = stored.legacyLive &&
         candidate?.hike != null &&
         base.parts.isNotEmpty() &&
         base.parts[HikePart.WALKS]?.digest != candidate.version.parts[HikePart.WALKS]?.digest
 
     fun canRepair(base: DriveVersion, current: String, saved: String): Boolean =
-        token == current && token == saved && base.fingerprint() == expected
+        stored.token == current && stored.token == saved && base.fingerprint() == stored.version
 
     fun verifyEdit(base: DriveVersion, candidate: DriveHike?, remote: Collection<DriveHike>): DriveHike? {
         if (!walksDiffer(base, candidate)) return candidate
@@ -757,15 +655,15 @@ internal class Receipt(val value: String, connection: DriveConnection) {
         other.entries.fold(listOf(parts)) { options, (part, stamp) ->
             options + options.map { it + (part to stamp) }
         }
-    }.firstOrNull { deletion.copy(parts = it).contentDigest() == state.substringAfter('-') }
+    }.firstOrNull { stored.retains(deletion.copy(parts = it).contentDigest()) }
 
     fun verifyLive(remote: Collection<DriveHike>) {
-        if (deleted || state == "pending" || proposedDeletions != null) return
+        if (stored.deleted || stored.pending || stored.proposedDeletions != null) return
         if (ancestor != null) return
         // A digest-only receipt from an older build needs the exact file or a
         // validated branch. A newer receipt can also prove a strict successor.
-        val encoded = state.substringAfter('|', "")
-        if (encoded.isEmpty() || !remote.succeedsClock(fields[1], encoded)) throw DriveHikeBusy()
+        val clock = stored.agreedClock ?: throw DriveHikeBusy()
+        if (remote.none { clock.succeededBy(it.version) }) throw DriveHikeBusy()
     }
 
     fun matchesContent(hike: ArchivedHike?): Boolean {
@@ -775,41 +673,41 @@ internal class Receipt(val value: String, connection: DriveConnection) {
         // instead of publishing the same edit again from the older agreement.
         // Returning to the agreement can itself be a new edit, such as removing
         // the only place added in the interrupted upload.
-        return if (attempt != null) {
-            digest == attempted?.contentDigest()
-        } else {
-            digest == state.substringAfter('-').substringBefore('|')
-        }
+        return digest == if (stored.attempt != null) attempted?.contentDigest() else stored.content
     }
 
     /** The content last agreed on, with nothing but values the app has worked out since. */
-    fun onlyDerivedSince(hike: ArchivedHike?): Boolean = (live || retained) &&
-        attempt == null &&
+    fun onlyDerivedSince(hike: ArchivedHike?): Boolean = (stored.live || stored.retained) &&
+        stored.attempt == null &&
         hike?.withoutDerivedValues().orEmpty().any(::matchesContent)
 
     // A copy kept for its photos gets such values when it is opened. It stays deleted elsewhere.
-    fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
-        (state != "deleted" || local.hike == null) &&
-        (token == local.token || matchesContent(local.hike) || (retained && onlyDerivedSince(local.hike)))
+    fun unchanged(local: LocalDriveHike): Boolean = !stored.pending &&
+        (!stored.deleted || stored.retained || local.hike == null) &&
+        (
+            stored.token == local.token ||
+                matchesContent(local.hike) ||
+                (stored.retained && onlyDerivedSince(local.hike))
+            )
 
     fun observe(record: DriveHike) {
         val version = record.version.copy(branches = emptyList())
-        if (sentRevision != null && sentClock?.succeededBy(version) == true) {
-            advancedContent = attemptContent
+        if (stored.sentRevision != null && stored.sentClock?.succeededBy(version) == true) {
+            advancedContent = stored.sentContent
         }
         if (confirmedDeletion == null) {
             // Require a single validated retirement, even if our own
             // tombstone was staged but never reached Drive.
             val deletion = version.retiredVersion()
-            if (proposedDeletions != null && deletion.fingerprint() in proposedDeletions) {
+            if (stored.proposedDeletions != null && deletion.fingerprint() in stored.proposedDeletions) {
                 confirmedDeletion = deletion
             } else if (!retired && retirementClock?.succeededBy(deletion) == true) {
                 retired = true
             }
         }
         when (version.fingerprint()) {
-            expected -> ancestor = version
-            attempt -> {
+            stored.version -> ancestor = version
+            stored.attempt -> {
                 attempted = version
                 attemptedPlaces = record.placeIdsByDigest()
             }
@@ -870,8 +768,6 @@ private fun DriveVersion.competingPlaces(
 private fun DriveVersion.retiredVersion() =
     if (parts.isEmpty()) this else DriveVersion(clock.filterKeys { it in retired }, emptyMap())
 
-private fun String.sentFiles() = split(SENT_AS).drop(1)
-
 private fun Map<String, Long>.tick(writer: String) = this + (writer to (this[writer] ?: 0L) + 1L)
 
 internal fun DriveHike.matchesDeletion(witness: Set<String>) = hike == null && version.fingerprint() in witness
@@ -893,94 +789,10 @@ private fun ArchivedHike.includes(local: ArchivedHike): Boolean {
 // Values the app worked out are no reason to call the two different.
 private fun ArchivedHike.holds(local: ArchivedHike) = bare().includes(local.bare())
 
-// Keep the bounded vector comparable without copying writer identifiers to portable storage.
-private fun DriveVersion.receiptClock(owner: String) = clock.mapKeys { (writer, _) -> "$owner:$writer".digest() }
-
-private fun DriveVersion.encodedClock(owner: String) =
-    receiptClock(owner).entries.joinToString(",") { (writer, tick) -> "$writer=$tick" }
-
-internal fun DriveVersion.liveState(owner: String) = "live2-${contentDigest()}|${encodedClock(owner)}"
-
-private class ReceiptClock(private val owner: String, encoded: String) {
-    private val clock by lazy {
-        encoded.split(',').associate {
-            val tick = it.substringAfter('=').toLong()
-            require(tick > 0)
-            it.substringBefore('=') to tick
-        }
-    }
-
-    fun succeededBy(version: DriveVersion) = version.receiptClock(owner).succeeds(clock)
-
-    fun deletion(writers: Set<String>): DriveVersion? {
-        val names = writers.associateBy { "$owner:$it".digest() }
-        if (!names.keys.containsAll(clock.keys)) return null
-        return DriveVersion(clock.mapKeys { names.getValue(it.key) }, emptyMap())
-    }
-}
-
-// A tombstone proposal is the published digest, optionally followed by +local.
-// A live join adds the two bounded, hashed clocks. Only the exact join or a
-// strict successor in a single validated file can settle it without replay.
-internal class LiveJoin(owner: String, encoded: String) {
-    private val digest = encoded.substringBefore('+')
-    private val local = encoded.substringAfter('+').substringBefore('@')
-    private val ticks = encoded.substringAfter('@').split(';')
-    private val publishedClock = ReceiptClock(owner, ticks.joinToString(",") { it.substringBefore('/') })
-    private val localClock = ReceiptClock(
-        owner,
-        ticks.filter { '/' in it }.joinToString(",") { it.substringBefore('=') + "=" + it.substringAfter('/') }
-    )
-
-    fun confirmedBy(remote: Collection<DriveHike>) = remote.any {
-        it.version.fingerprint() == digest || publishedClock.succeededBy(it.version)
-    }
-
-    fun replay(remote: Collection<DriveHike>, replica: String, fork: String): DriveHike? =
-        remote.firstNotNullOfOrNull { record ->
-            // Recover names only from this head and our own writers. Never infer
-            // counters from the head, which may contain a genuine newer edit.
-            val own = listOf(replica, fork).flatMap { listOf(it, derivedWriter(it)) }
-            localClock.deletion(record.version.clock.keys + own)
-                ?.takeIf { it.fingerprint() == local }
-                ?.let { DriveHike(DriveHike.FORMAT, record.id, it, null) }
-        }
-
-    companion object {
-        fun proposal(version: DriveVersion, local: DriveVersion, owner: String): String {
-            val digest = version.fingerprint()
-            if (local == version) return digest
-            val joined = "$digest+${local.fingerprint()}"
-            return if (version.parts.isEmpty()) joined else "$joined@${clocks(version, local, owner)}"
-        }
-
-        private fun clocks(version: DriveVersion, local: DriveVersion, owner: String): String {
-            // Store each hashed writer once across both clocks, even at the
-            // maximum number of proposals per account and accounts per hike.
-            val deletion = local.receiptClock(owner)
-            return version.receiptClock(owner).entries.joinToString(";") { (writer, tick) ->
-                "$writer=$tick" + deletion[writer]?.let { "/$it" }.orEmpty()
-            }
-        }
-    }
-}
-
-private fun Collection<DriveHike>.succeedsClock(owner: String, encoded: String): Boolean {
-    val clock = ReceiptClock(owner, encoded)
-    return any { clock.succeededBy(it.version) }
-}
-
-// The original restore fingerprint scopes its hashed counters across edits,
-// each of which can change the token and therefore the account fingerprint.
-private fun Collection<DriveHike>.coversOrigin(origin: String): Boolean {
-    val digest = origin.substringBefore('|')
-    return any { it.version.fingerprint() == digest } || succeedsClock(digest, origin.substringAfter('|'))
-}
-
 // An already tracked hike needs a fresh writer. Scope the random revision to this
 // replica so its pending receipt can reconstruct the fork without storing a writer ID.
 internal fun firstWriter(replica: String, token: String) = "$replica." + "$replica:$token".digest()
 
 internal fun DriveConnection.fingerprint(token: String) = "$token:${account.id}".digest()
 
-private fun String.digest() = MessageDigest.getInstance("SHA-256").digest(encodeToByteArray()).toHexString()
+internal fun String.digest() = MessageDigest.getInstance("SHA-256").digest(encodeToByteArray()).toHexString()
