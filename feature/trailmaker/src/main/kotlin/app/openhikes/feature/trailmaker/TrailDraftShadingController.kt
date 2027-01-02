@@ -24,7 +24,6 @@ import kotlinx.coroutines.withContext
  * Coordinates cache-only SAC difficulty shading and Copernicus DEM steepness shading for
  * [TrailMakerViewModel] so drawn hiking routes show the same map colors they will carry once saved.
  */
-@Suppress("LongParameterList")
 internal class TrailDraftShadingController(
     private val scope: CoroutineScope,
     private val engine: TrailDraftEngine,

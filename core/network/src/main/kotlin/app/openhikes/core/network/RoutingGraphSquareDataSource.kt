@@ -49,7 +49,6 @@ interface RoutingGraphSquareDataSource {
 }
 
 @Singleton
-@Suppress("LongParameterList")
 internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     @TileOkHttpClient httpClient: OkHttpClient,
     archivesManager: VectorTileArchivesManager,

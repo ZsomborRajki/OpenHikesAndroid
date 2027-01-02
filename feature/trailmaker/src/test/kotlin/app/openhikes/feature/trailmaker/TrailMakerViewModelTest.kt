@@ -12,6 +12,7 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
@@ -264,7 +265,8 @@ class TrailMakerViewModelTest {
                 route: List<RouteCoordinate>,
                 madeOnEpochMillis: Long,
                 places: List<TrailPoint>,
-                commonsPhotos: List<CommonsTrailPhoto>
+                commonsPhotos: List<CommonsTrailPhoto>,
+                hikeId: HikeId
             ): Result<Hike> {
                 saveStarted.complete(Unit)
                 saveGate.await()
@@ -274,7 +276,8 @@ class TrailMakerViewModelTest {
                     route,
                     madeOnEpochMillis,
                     places,
-                    commonsPhotos
+                    commonsPhotos,
+                    hikeId
                 )
             }
         }

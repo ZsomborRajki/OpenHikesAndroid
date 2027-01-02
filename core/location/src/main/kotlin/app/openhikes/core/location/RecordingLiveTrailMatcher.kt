@@ -37,7 +37,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Coordinates sliding-window live trail matching, background routing-square prefetching,
  * dominant trail name tallying, and Stop-time gap-bridging graph loading for recording sessions.
  */
-@Suppress("LongParameterList")
 internal class RecordingLiveTrailMatcher(
     private val runtime: RecordingSessionRuntime,
     private val engineMutex: Mutex,

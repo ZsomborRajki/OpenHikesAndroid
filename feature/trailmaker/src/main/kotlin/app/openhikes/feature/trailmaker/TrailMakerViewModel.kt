@@ -579,8 +579,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun restoreInitialDraft() {
         viewModelScope.launch {
-            draftWriteCoordinator.awaitPendingWrites()
-            when (val result = trailDraftRepository.loadDraft()) {
+            when (val result = draftWriteCoordinator.load(trailDraftRepository)) {
                 TrailDraftLoadResult.Empty -> {
                     isTemporaryStorage = false
                     restoreFailure = null

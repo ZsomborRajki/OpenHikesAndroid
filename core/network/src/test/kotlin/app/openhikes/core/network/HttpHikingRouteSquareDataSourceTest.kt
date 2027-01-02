@@ -413,7 +413,6 @@ class HttpHikingRouteSquareDataSourceTest {
         readFile = readFile
     )
 
-    @Suppress("LongParameterList")
     private suspend fun newHarness(
         dispatcher: CoroutineDispatcher,
         clock: TestClock = TestClock(START_EPOCH_MILLIS),

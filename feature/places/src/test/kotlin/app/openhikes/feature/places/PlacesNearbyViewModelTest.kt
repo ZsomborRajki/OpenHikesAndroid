@@ -382,7 +382,6 @@ class PlacesNearbyViewModelTest {
         nextOutage = PlaceSearchOutage.OFFLINE
     )
 
-    @Suppress("LongParameterList")
     private fun nearbyViewModel(
         hikeId: HikeId,
         here: GeoCoordinate,

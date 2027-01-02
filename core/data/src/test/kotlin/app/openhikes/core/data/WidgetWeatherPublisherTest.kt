@@ -207,7 +207,6 @@ class WidgetWeatherPublisherTest {
         }
     }
 
-    @Suppress("TooManyFunctions")
     private class LocalUserSettingsRepo(initial: UserSettings = UserSettings()) : UserSettingsRepository {
         private val flow = MutableStateFlow(initial)
         override val userSettings: Flow<UserSettings> = flow

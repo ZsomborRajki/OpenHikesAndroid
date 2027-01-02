@@ -286,6 +286,9 @@ interface HikeRepository {
      * downloaded and pinned onto it, are then copied onto the new hike as *Add to My Hikes* copies a
      * curated trail's: credited, licensed, never mirrored to the device's photo library and never
      * offered for publishing. A photo that cannot be copied is left out; the hike is saved either way.
+     *
+     * [hikeId] is a new UUID, and the save fails if a hike in the library has it already. A caller
+     * that chooses it can tell later whether the hike was written.
      */
     suspend fun saveDrawnTrail(
         title: String,
@@ -293,7 +296,8 @@ interface HikeRepository {
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<TrailPoint> = emptyList(),
-        commonsPhotos: List<CommonsTrailPhoto> = emptyList()
+        commonsPhotos: List<CommonsTrailPhoto> = emptyList(),
+        hikeId: HikeId = HikeId(UUID.randomUUID().toString())
     ): Result<Hike>
 
     /**

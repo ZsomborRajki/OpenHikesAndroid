@@ -180,7 +180,6 @@ object TrailWidgetFormatter {
      * ([isWalkLiveAt]) keeps where it got to and drops what runs on with the clock: its time left,
      * its arrival and its time spent.
      */
-    @Suppress("LongParameterList")
     fun trailStats(
         snapshot: SharedTrailSnapshot,
         nowEpochMillis: Long,
@@ -217,7 +216,6 @@ object TrailWidgetFormatter {
      * names what is paused ("Hike Recording") rather than the Trail widget's "Recording Paused",
      * and TalkBack, which reads the title and then the heading, hears the word once too.
      */
-    @Suppress("LongParameterList")
     fun recordingStats(
         snapshot: SharedRecordingSnapshot,
         nowEpochMillis: Long,

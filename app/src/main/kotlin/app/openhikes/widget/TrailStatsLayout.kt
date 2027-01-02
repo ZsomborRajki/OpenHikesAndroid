@@ -141,7 +141,6 @@ internal data class TrailStatsLayout(
         private const val SIZE_STEP_SP = 0.5f
 
         /** [temperature] is what the panel's corner says, or `null` for no reading. */
-        @Suppress("LongParameterList")
         fun of(
             widthDp: Float,
             heightDp: Float,
@@ -223,7 +222,6 @@ internal data class TrailStatsLayout(
             )
         }
 
-        @Suppress("LongParameterList")
         private fun large(
             widthDp: Float,
             heightDp: Float,

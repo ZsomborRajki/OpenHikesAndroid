@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 
 /** An in-memory [WidgetSnapshotStore] for the widget sync tests. */
-@Suppress("TooManyFunctions")
 internal class SyncWidgetStore : WidgetSnapshotStore {
     private val versionFlow = MutableStateFlow(0L)
     override val snapshotVersion: StateFlow<Long> = versionFlow
@@ -124,7 +123,6 @@ internal class SyncMinuteTicks : MinuteTicks {
 }
 
 /** A [TrailWalkController] whose walk a test sets by hand. */
-@Suppress("TooManyFunctions")
 internal class SyncWalkStub(
     override val sessionState: MutableStateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState()),
     override val progressState: MutableStateFlow<TrailWalkProgressState> =

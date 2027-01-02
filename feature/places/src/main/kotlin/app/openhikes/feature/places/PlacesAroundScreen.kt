@@ -55,7 +55,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private const val ITEMS_ABOVE_SECTIONS = 2
 
-@Suppress("LongParameterList")
 @Composable
 fun PlacesAroundRoute(
     hikeId: HikeId,
@@ -104,7 +103,6 @@ fun PlacesAroundRoute(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 fun PlacesAroundScreen(
     uiState: PlacesAroundUiState,
@@ -168,7 +166,6 @@ fun PlacesAroundScreen(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun PlacesAroundListContent(
     uiState: PlacesAroundUiState,

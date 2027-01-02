@@ -451,7 +451,6 @@ private suspend fun AwaitPointerEventScope.trackScrubPointer(
     }
 }
 
-@Suppress("LongParameterList")
 private fun processScrubChange(
     change: PointerInputChange,
     widthPx: Int,

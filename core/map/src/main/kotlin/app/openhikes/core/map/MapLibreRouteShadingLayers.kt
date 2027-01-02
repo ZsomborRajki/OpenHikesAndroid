@@ -313,7 +313,6 @@ private object ShadedRoutePartitioner {
         val midPoint: GeoCoordinate
     )
 
-    @Suppress("LongParameterList")
     private fun findOnTrack(
         track: WalkedTrack,
         minStart: Double,

@@ -279,7 +279,9 @@ internal class TrailDraftExit(
 
     /**
      * Save on a drawing that already is a hike, one whose drawing storage refused to clear, asks to
-     * finish that clear instead of adding a second copy to My Hikes.
+     * finish that clear instead of adding a second copy to My Hikes. Paths still on their way, as
+     * they are when Trail Maker has just opened, are waited for first: until then the line on screen
+     * is not the saved one. What has not arrived in time leaves the drawing a new trail.
      */
     private fun openSaveDialog() {
         if (!host.canMutateDraft) return
@@ -290,6 +292,22 @@ internal class TrailDraftExit(
             return
         }
         scope.launch {
+            val waits = !savableNow().isSettled && hikeRepository.observeHike(savedAs).first() != null
+            if (!host.canMutateDraft) return@launch
+            if (waits) {
+                holdForPaths()
+                awaitPaths()
+                val isAlreadySaved = isExactlySavedAs(savedAs)
+                if (!isAlreadySaved) askForName()
+                stop(
+                    if (isAlreadySaved) {
+                        TrailDraftExitState.Refused(TrailDraftWayOut.FinishSave(savedAs))
+                    } else {
+                        TrailDraftExitState.Editing
+                    }
+                )
+                return@launch
+            }
             val isAlreadySaved = isExactlySavedAs(savedAs)
             if (!host.canMutateDraft) return@launch
             if (isAlreadySaved) {
@@ -379,15 +397,9 @@ internal class TrailDraftExit(
      * limit: what has not arrived by then counts as not answered, and stops the save the same way.
      */
     private fun saveOnceRouted(madeOn: Long) {
-        host.cancelDrag()
-        state = TrailDraftExitState.WaitingForPaths
-        host.onStateChanged()
+        holdForPaths()
         scope.launch {
-            val arrived = withTimeoutOrNull(PATHS_WAIT_LIMIT_MILLIS) {
-                drawing.awaitSettled()
-                backgroundQueues.awaitRoutingSettled()
-            }
-            if (arrived == null) stopAskingForPaths()
+            if (!awaitPaths()) stopAskingForPaths()
             // Checked again as the drawing is now, not as it was when Save was tapped.
             if (engine.canBeSaved) {
                 saveOnceTold(madeOn)
@@ -397,6 +409,18 @@ internal class TrailDraftExit(
             }
         }
     }
+
+    private fun holdForPaths() {
+        host.cancelDrag()
+        state = TrailDraftExitState.WaitingForPaths
+        host.onStateChanged()
+    }
+
+    /** Whether every path arrived within the limit. */
+    private suspend fun awaitPaths(): Boolean = withTimeoutOrNull(PATHS_WAIT_LIMIT_MILLIS) {
+        drawing.awaitSettled()
+        backgroundQueues.awaitRoutingSettled()
+    } != null
 
     /** Keeps a line still being matched as it was drawn, and flags the legs that got no answer. */
     private fun stopAskingForPaths() {
@@ -417,14 +441,15 @@ internal class TrailDraftExit(
         host.onSaveStarted()
         // Back waits for the save, but Android can still end the screen, so the save, the clear of
         // the drawing after it and the photos it copies are not this editor's to end.
-        val save = writeCoordinator.enqueueSave(draftRepository) {
+        val save = writeCoordinator.enqueueSave(draftRepository, engine.toStoredDraft()) { hikeId ->
             hikeRepository.saveDrawnTrail(
                 title = titleInput,
                 distanceMeters = distanceMeters,
                 route = route,
                 madeOnEpochMillis = madeOn,
                 places = placesPassed(foundPlaces, route),
-                commonsPhotos = photosPassed(foundPhotos, route)
+                commonsPhotos = photosPassed(foundPhotos, route),
+                hikeId = hikeId
             )
         }
         found.keepFilesFor(save)

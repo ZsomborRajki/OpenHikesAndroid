@@ -191,7 +191,6 @@ object RouteTrim {
      * The clock at [targetMeters] between the stamped points at [before] and [after], the nearest on
      * either side. `null` where a pause lies between them ([isPaused]).
      */
-    @Suppress("LongParameterList")
     internal fun timeBetween(
         targetMeters: Double,
         before: Int,

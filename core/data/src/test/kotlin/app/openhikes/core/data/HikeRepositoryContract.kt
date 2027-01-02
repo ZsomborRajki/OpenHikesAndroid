@@ -74,6 +74,26 @@ abstract class HikeRepositoryContract {
     }
 
     @Test
+    fun aDrawnTrailIsKeptUnderTheIdItWasGiven() = onLibrary { library ->
+        assertThat(library.drawnTrail(id = hikeId).id).isEqualTo(hikeId)
+
+        assertThat(library.hike().title).isEqualTo("Ridge")
+    }
+
+    @Test
+    fun aDrawnTrailNeverReplacesAHikeWithItsId() = onLibrary { library ->
+        library.finishRecording()
+        val before = library.hike()
+        val line = prepared.route.map { it.copy(timestampEpochMillis = null) }
+
+        val refused = library.saveDrawnTrail("Ridge", 100.0, line, STARTED_AT, hikeId = hikeId)
+
+        assertThat(refused.isFailure).isTrue()
+        assertThat(library.hike()).isEqualTo(before)
+        assertIsTheRecordedWalk(library.walks().single())
+    }
+
+    @Test
     fun walkSnapshotIncludesItsOwnTrailAndDisappearsWithIt() = onLibrary { library ->
         library.finishRecording()
         val walk = library.walks().single()
@@ -393,10 +413,20 @@ abstract class HikeRepositoryContract {
     private suspend fun HikeRepository.history(): LibraryHistory =
         computeLibraryHistory(asOfEpochMillis = endedAt + A_DAY_MILLIS, zoneId = ZoneOffset.UTC).getOrThrow()
 
-    private suspend fun HikeRepository.drawnTrail(places: List<TrailPoint> = emptyList()): Hike {
+    private suspend fun HikeRepository.drawnTrail(
+        places: List<TrailPoint> = emptyList(),
+        id: HikeId = HikeId("7c1e5a90-3b62-4f0d-9a58-d2c4e6f8a1b3")
+    ): Hike {
         // Without times: a line with a clock would be an outing of its own.
         val line = prepared.route.map { it.copy(timestampEpochMillis = null) }
-        return saveDrawnTrail("Ridge", RouteGeometry.routeLengthMeters(line), line, STARTED_AT, places).getOrThrow()
+        return saveDrawnTrail(
+            title = "Ridge",
+            distanceMeters = RouteGeometry.routeLengthMeters(line),
+            route = line,
+            madeOnEpochMillis = STARTED_AT,
+            places = places,
+            hikeId = id
+        ).getOrThrow()
     }
 
     private fun assertIsTheRecordedWalk(walk: HikeWalk) {

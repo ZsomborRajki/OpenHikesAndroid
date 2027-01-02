@@ -9,6 +9,7 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailDraftRefusal
@@ -318,7 +319,8 @@ class TrailMakerStopNamingViewModelTest {
                 route: List<RouteCoordinate>,
                 madeOnEpochMillis: Long,
                 places: List<TrailPoint>,
-                commonsPhotos: List<CommonsTrailPhoto>
+                commonsPhotos: List<CommonsTrailPhoto>,
+                hikeId: HikeId
             ): Result<Hike> {
                 written.await()
                 return Result.failure(IOException("Disk full"))

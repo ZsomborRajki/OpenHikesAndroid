@@ -174,7 +174,8 @@ internal class GpxImportStore(
         val distanceMeters: Double,
         val route: List<RouteCoordinate>,
         val madeOnEpochMillis: Long,
-        val places: List<TrailPoint> = emptyList()
+        val places: List<TrailPoint> = emptyList(),
+        val hikeId: HikeId = HikeId(UUID.randomUUID().toString())
     )
 
     private data class PreparedDrawnRecord(
@@ -187,7 +188,8 @@ internal class GpxImportStore(
     /**
      * Writes each drawn trail with the places kept along it in one transaction, so a refused write
      * leaves neither the hike nor its places, and a save tried again makes one hike with each place
-     * once rather than adding to a hike half written.
+     * once rather than adding to a hike half written. A trail whose id is already in the library is
+     * refused too: an insert would replace that hike and cascade away its walks, photos and places.
      */
     suspend fun persistDrawnTrails(trails: List<DrawnTrailDraft>): List<Hike> = withContext(ioDispatcher) {
         if (trails.isEmpty()) return@withContext emptyList()
@@ -197,6 +199,7 @@ internal class GpxImportStore(
         }
         database.withTransaction {
             for (record in prepared) {
+                check(hikeDao.getHikeById(record.hike.id) == null) { "A drawn trail never replaces a hike" }
                 hikeDao.insertHikeWithRoute(record.hike, record.routeChunks)
                 if (record.places.isNotEmpty()) trailPointDao.insertAll(record.places)
             }
@@ -212,9 +215,10 @@ internal class GpxImportStore(
         distanceMeters: Double,
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
-        places: List<TrailPoint> = emptyList()
+        places: List<TrailPoint>,
+        hikeId: HikeId
     ): Hike = persistDrawnTrails(
-        listOf(DrawnTrailDraft(title, distanceMeters, route, madeOnEpochMillis, places))
+        listOf(DrawnTrailDraft(title, distanceMeters, route, madeOnEpochMillis, places, hikeId))
     ).single()
 
     /**
@@ -245,7 +249,7 @@ internal class GpxImportStore(
         }
 
     private fun prepareDrawnRecord(trail: DrawnTrailDraft, tintIndex: Int): PreparedDrawnRecord {
-        val hikeId = UUID.randomUUID().toString()
+        val hikeId = trail.hikeId.value
         val boundedTitle = HikeTitle.drawn(trail.title, trail.madeOnEpochMillis, titleWords)
         val stats = HikeRouteStatistics.from(trail.distanceMeters, trail.route)
         val entity = HikeEntity(

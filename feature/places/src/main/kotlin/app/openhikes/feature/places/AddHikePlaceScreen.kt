@@ -132,7 +132,6 @@ fun AddHikePlaceRoute(
 
 private data class PlacePhotoStagingLaunchers(val onTakePhoto: () -> Unit, val onAddPhotos: () -> Unit)
 
-@Suppress("LongParameterList")
 @Composable
 private fun rememberPlacePhotoStagingLaunchers(
     ownerKey: String,
@@ -158,7 +157,6 @@ private fun rememberPlacePhotoStagingLaunchers(
     return PlacePhotoStagingLaunchers(onTakePhoto = onTakePhoto, onAddPhotos = onAddPhotos)
 }
 
-@Suppress("LongParameterList")
 @Composable
 internal fun rememberPlaceCameraStagingAction(
     onSetBusy: (Boolean) -> Unit,
@@ -212,7 +210,6 @@ private fun rememberPlaceLibraryStagingAction(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 fun AddHikePlaceScreen(
     uiState: AddHikePlaceUiState,
@@ -314,7 +311,6 @@ private fun PlacePhotoAttachFailureDialog(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun AddPlaceFormContent(
     uiState: AddHikePlaceUiState,

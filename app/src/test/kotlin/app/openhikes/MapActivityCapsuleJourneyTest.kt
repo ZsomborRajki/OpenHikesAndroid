@@ -29,6 +29,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
@@ -64,7 +65,6 @@ import org.robolectric.annotation.Config
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
-@Suppress("TooManyFunctions")
 class MapActivityCapsuleJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -384,7 +384,7 @@ class MapActivityCapsuleJourneyTest {
             waitForScreen(OpenHikesTestTags.trailDraftPoint(1))
             // Keeping the drawing waits behind this write, as it would on slow storage.
             val write = CompletableDeferred<Unit>()
-            draftWriteCoordinator.enqueueSave(trailDraftRepository) {
+            draftWriteCoordinator.enqueueSave(trailDraftRepository, StoredTrailDraft.Empty) {
                 write.await()
                 Result.failure(IOException("Only here to be waited for"))
             }

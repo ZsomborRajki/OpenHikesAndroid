@@ -480,7 +480,6 @@ private object TrailCorridorSweeper {
 
     private fun clampY(y: Double, count: Int): Double = y.coerceIn(0.0, count.toDouble() - CORNER_TIE_EPSILON)
 
-    @Suppress("LongParameterList")
     private fun sweepMercatorSegment(
         x0: Double,
         y0: Double,

@@ -518,7 +518,6 @@ class TrailGlanceWidgetTest {
         )
     }
 
-    @Suppress("LongParameterList")
     private class LiveSessionHarness(
         private val dispatcher: kotlinx.coroutines.CoroutineDispatcher,
         val clock: TestClock,

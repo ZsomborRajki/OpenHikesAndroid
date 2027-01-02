@@ -55,7 +55,6 @@ internal data class TrailStopQuestion(val waypointId: String, val coordinate: Ge
  * A stop that moves loses its name and height. Moved back, it is a spot already asked about, so
  * what each spot answered is kept and handed to a stop that stands there without it.
  */
-@Suppress("TooManyFunctions")
 internal class TrailStopNamer(
     private val scope: CoroutineScope,
     private val geocoder: StopPlaceSearchSource,

@@ -67,7 +67,6 @@ fun RowReorderMenuItem(label: String, onClick: () -> Unit, modifier: Modifier = 
  * naming the row it moves. A button whose move would run off the list is disabled, not hidden, so
  * the rows keep one shape.
  */
-@Suppress("LongParameterList")
 @Composable
 fun RowMoveButtons(
     title: String,
@@ -115,7 +114,6 @@ fun RowMoveButtons(
  * Switch Access move a row from the row without hunting for its buttons. Only the moves that stay
  * inside the list are offered.
  */
-@Suppress("LongParameterList")
 fun rowMoveAccessibilityActions(
     moveUpLabel: String,
     moveDownLabel: String,

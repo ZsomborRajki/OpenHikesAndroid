@@ -198,7 +198,6 @@ data class RouteHeightSamples(
         }
     }
 
-    @Suppress("LongParameterList")
     private fun interpolateContinuousSpan(
         route: List<RouteCoordinate>,
         filled: MutableList<RouteCoordinate>,

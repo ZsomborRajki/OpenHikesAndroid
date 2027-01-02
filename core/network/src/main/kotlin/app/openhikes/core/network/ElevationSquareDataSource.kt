@@ -75,7 +75,6 @@ interface ElevationSquareDataSource {
  * it asks the network. Readers never write, so no square is written twice.
  */
 @Singleton
-@Suppress("LongParameterList")
 internal class HttpElevationSquareDataSource @Inject constructor(
     @TileOkHttpClient httpClient: OkHttpClient,
     archivesManager: VectorTileArchivesManager,

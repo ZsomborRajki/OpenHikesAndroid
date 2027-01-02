@@ -380,7 +380,6 @@ class StaleRecordingReconciliationTest {
         updatedAtEpochMillis = nowEpochMillis
     )
 
-    @Suppress("TooManyFunctions")
     private class IdleWalk : TrailWalkController {
         override val sessionState: StateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState())
         override val progressState: StateFlow<TrailWalkProgressState> = MutableStateFlow(TrailWalkProgressState())

@@ -126,7 +126,6 @@ internal data class TrailWidgetFoot(
         /** The trail's line takes room from the head before it has less than this share of the widget. */
         private const val LEAST_LINE_SHARE = 0.25f
 
-        @Suppress("LongParameterList")
         fun of(
             sizeClass: TrailWidgetSizeClass,
             widthDp: Float,

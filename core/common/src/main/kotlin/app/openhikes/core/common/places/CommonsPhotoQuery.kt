@@ -215,7 +215,6 @@ object CommonsText {
 /**
  * Pure-JVM Wikimedia Commons `imageinfo` URL builder, metadata validator, and image magic check.
  */
-@Suppress("TooManyFunctions")
 object CommonsPhotoQuery {
     const val ENDPOINT = "https://commons.wikimedia.org/w/api.php"
     const val THUMBNAIL_WIDTH = 960

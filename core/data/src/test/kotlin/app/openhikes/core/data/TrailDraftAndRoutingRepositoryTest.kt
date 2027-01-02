@@ -14,6 +14,7 @@ import app.openhikes.core.database.dao.TrailDraftDao
 import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TileNetworkPurpose
@@ -95,6 +96,33 @@ class TrailDraftAndRoutingRepositoryTest {
 
         repository.clearDraft()
         assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Empty)
+    }
+
+    @Test
+    fun theHikeADraftWasSavedAsIsKeptWithItAndNothingIsStoredForOneNeverSaved() = runTest {
+        val draft = StoredTrailDraft(waypoints = listOf(TrailWaypoint(id = "a", latitude = 47.718, longitude = 12.831)))
+        repository.saveDraft(draft)
+        assertThat(localDb.trailDraftDao().getDraft()?.draftJson).doesNotContain("savedAs")
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Loaded(draft))
+
+        val saved = draft.copy(savedAs = HikeId("ridge"))
+        repository.saveDraft(saved)
+        assertThat(localDb.trailDraftDao().getDraft()?.draftJson).contains("\"savedAs\":\"ridge\"")
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Loaded(saved))
+    }
+
+    @Test
+    fun aDraftWithAFieldOfALaterVersionStillOpens() = runTest {
+        localDb.trailDraftDao().upsert(
+            TrailDraftEntity(
+                id = TrailDraftEntity.SINGLETON_ID,
+                draftJson = """{"waypoints":[{"id":"a","latitude":47.718,"longitude":12.831}],"later":"x"}""",
+                updatedAtEpochMillis = 0L
+            )
+        )
+
+        val restored = (repository.loadDraft() as TrailDraftLoadResult.Loaded).draft
+        assertThat(restored.waypoints.map { it.id }).containsExactly("a")
     }
 
     @Test

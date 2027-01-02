@@ -85,7 +85,6 @@ internal class SerialTaskQueue(private val scope: CoroutineScope) {
  * published through immutable [RecordingSessionState], [RecordingStatsSnapshot], and
  * [RecordingTraceSnapshot] flows.
  */
-@Suppress("LongParameterList")
 internal class RecordingSessionRuntime(
     val clock: HikeClock,
     private val locationFeed: LocationFeed,

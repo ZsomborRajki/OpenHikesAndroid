@@ -59,7 +59,6 @@ class MapRouteOverlay(
         explicitPausedSegments ?: collectChunkSegments(requireNotNull(liveGeometry)) { it.pausedSegments }
     }
 
-    @Suppress("LongParameterList")
     fun copy(
         hikeId: HikeId = this.hikeId,
         walkedSegments: List<List<GeoCoordinate>> = this.explicitWalkedSegments.orEmpty(),
