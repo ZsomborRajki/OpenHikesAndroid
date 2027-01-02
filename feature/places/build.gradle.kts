@@ -12,4 +12,5 @@ dependencies {
     implementation(projects.core.data)
     implementation(projects.core.location)
     implementation(projects.core.map)
+    implementation(libs.androidx.core.ktx)
 }
