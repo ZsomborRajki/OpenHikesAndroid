@@ -8,7 +8,6 @@ import app.openhikes.core.common.offline.OfflineStoreList
 import app.openhikes.core.common.places.PlaceSquareFile
 import app.openhikes.core.common.routing.TrailGraphSquareFile
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountriesState
@@ -22,30 +21,18 @@ import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSquare
 import app.openhikes.core.model.PlaceSquareGrid
-import app.openhikes.core.model.RouteColoring
-import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
-import app.openhikes.core.model.TrailPlaceSymbol
-import app.openhikes.core.model.UserSettings
-import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -299,7 +286,8 @@ class OfflineCountryReconcilerTest {
         val archives: OfflineCountryArchives,
         val dispatcher: CoroutineDispatcher
     ) {
-        private val settings = InMemorySettingsRepo()
+        private val settings = FakeUserSettingsRepository()
+        private val policy = FakeTileNetworkPolicy()
         val reconciler = OfflineCountryReconciler(
             store = store,
             archives = archives,
@@ -311,10 +299,10 @@ class OfflineCountryReconcilerTest {
         fun newRepository(): DefaultOfflineCountryRepository = DefaultOfflineCountryRepository(
             store = store,
             server = server,
-            scheduler = NoOpScheduler,
-            tileNetworkPolicy = OnlinePolicy,
+            scheduler = RecordingDownloadScheduler(),
+            tileNetworkPolicy = policy,
             userSettingsRepository = settings,
-            executor = OfflineCountryDownloadExecutor(store, server, OnlinePolicy, TestClock(100_000L), dispatcher),
+            executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher),
             reconciler = reconciler,
             applicationScope = CoroutineScope(dispatcher),
             ioDispatcher = dispatcher
@@ -357,81 +345,5 @@ class OfflineCountryReconcilerTest {
             onProgress(bytes.size.toLong())
             return OfflineFileTransferStatus.COMPLETE
         }
-    }
-
-    private object NoOpScheduler : OfflineCountryDownloadScheduler {
-        override suspend fun enqueue(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
-
-        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long, tryAtEpochMillis: Long?) =
-            OfflineDownloadEnqueueResult.ENQUEUED
-
-        override suspend fun workState(countryId: String) = OfflineDownloadWorkState.MISSING
-
-        override suspend fun cancel(countryId: String) = Unit
-    }
-
-    private object OnlinePolicy : TileNetworkPolicy {
-        private val online = TileNetworkConditions(isOnline = true)
-        override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(online)
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, online)
-    }
-
-    private class InMemorySettingsRepo : UserSettingsRepository {
-        private val state = MutableStateFlow(UserSettings())
-        override val userSettings: Flow<UserSettings> = state.asStateFlow()
-        override suspend fun setShowsHikingRoutes(enabled: Boolean) =
-            state.update { it.copy(showsHikingRoutes = enabled) }
-
-        override suspend fun setAutoPauseEnabled(enabled: Boolean) =
-            state.update { it.copy(autoPauseEnabled = enabled) }
-
-        override suspend fun setHikeRemindersEnabled(enabled: Boolean) =
-            state.update { it.copy(hikeRemindersEnabled = enabled) }
-
-        override suspend fun setLiveUpdatesEnabled(enabled: Boolean) =
-            state.update { it.copy(liveUpdatesEnabled = enabled) }
-
-        override suspend fun setKeepScreenAwake(enabled: Boolean) = state.update { it.copy(keepScreenAwake = enabled) }
-        override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) =
-            state.update { it.copy(autoSaveTilesEnabled = enabled) }
-
-        override suspend fun setSavePhotosToLibrary(enabled: Boolean) =
-            state.update { it.copy(savePhotosToLibrary = enabled) }
-
-        override suspend fun setMapStyleId(styleId: String) = state.update { it.copy(mapStyleId = styleId) }
-        override suspend fun useOpenHikesMap() = Unit
-        override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) =
-            state.update { it.copy(offlineCountriesExtraDetail = enabled) }
-
-        override suspend fun setOfflineCountriesElevationData(enabled: Boolean) =
-            state.update { it.copy(offlineCountriesElevationData = enabled) }
-
-        override suspend fun setJunctionWarningsEnabled(enabled: Boolean) =
-            state.update { it.copy(junctionWarningsEnabled = enabled) }
-
-        override suspend fun setShowsPlacePins(enabled: Boolean) = state.update { it.copy(showsPlacePins = enabled) }
-        override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) = Unit
-        override suspend fun setTrailPhotosShown(shown: Boolean) = Unit
-
-        override suspend fun setMotionAccessAsked(asked: Boolean) = Unit
-        override suspend fun setMotionDisclosureAccepted(version: Int) = Unit
-        override suspend fun setNotificationsDeclined(declined: Boolean) = Unit
-        override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
-        override suspend fun setRouteColoring(coloring: RouteColoring) =
-            state.update { it.copy(routeColoring = coloring) }
-
-        override suspend fun setWalkShareLayout(layout: WalkShareLayout) =
-            state.update { it.copy(walkShareLayout = layout) }
-
-        override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) =
-            state.update { it.copy(savesHikesToHealthConnect = enabled) }
-
-        override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) =
-            state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
-
-        override suspend fun setCommonsPhotosEnabled(enabled: Boolean) =
-            state.update { it.copy(commonsPhotosEnabled = enabled) }
     }
 }

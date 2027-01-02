@@ -169,6 +169,7 @@ internal class TappedCountryServer(vararg offered: OfflineCountry) : OfflineCoun
     }
 }
 
+/** Apart from [RecordingDownloadScheduler]: canceled work is gone, as once WorkManager pruned it. */
 internal class TappedCountryScheduler : OfflineCountryDownloadScheduler {
     val enqueuedIds = mutableListOf<String>()
     private val queued = mutableSetOf<String>()

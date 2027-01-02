@@ -40,13 +40,13 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.feature.hikes.HikeDetailViewModel
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -162,14 +162,14 @@ class RestoredHikeCommonsPhotosTest {
             it.copy(isUiTesting = false, communityScenarioName = CommunityScenarios.EMPTY)
         }
         open(emptyAnswerId)
-        idleUntil { searches.finished.get() == 1 }
+        idleMainLooperUntil("search 1 to finish") { searches.finished.get() == 1 }
         assertThat(hikeOf(emptyAnswerId).commonsPhotosAsked).isTrue()
         closeAll()
 
         // Commons answers with seeded photos, and the hiker deletes every one of them.
         launchConfigHolder.mergeWith { launch.copy(seedsHikeCommonsPhotos = true) }
         open(deletedPhotosId)
-        idleUntil { searches.finished.get() == 2 }
+        idleMainLooperUntil("search 2 to finish") { searches.finished.get() == 2 }
         val landed = hikeOf(deletedPhotosId)
         assertThat(landed.commonsPhotosAsked).isTrue()
         assertThat(landed.photos).isNotEmpty()
@@ -199,7 +199,7 @@ class RestoredHikeCommonsPhotosTest {
 
         // The switch on asks the open, never-answered hike, and only it.
         userSettingsRepository.setCommonsPhotosEnabled(true)
-        idleUntil { searches.finished.get() == 3 }
+        idleMainLooperUntil("search 3 to finish") { searches.finished.get() == 3 }
         idleMainLooper()
         assertThat(searches.asked).containsExactly(unansweredId)
         val answered = hikeOf(unansweredId)
@@ -262,7 +262,9 @@ class RestoredHikeCommonsPhotosTest {
             keptTileStore = keptTileStore
         )
         viewModels.put("detail-${viewModelCount.incrementAndGet()}", viewModel)
-        idleUntil { hikes.hasAnswered(hikeId) && settings.hasAnswered() }
+        idleMainLooperUntil("Hike Detail to read the hike and the switch") {
+            hikes.hasAnswered(hikeId) && settings.hasAnswered()
+        }
     }
 
     private fun closeAll() {
@@ -272,19 +274,6 @@ class RestoredHikeCommonsPhotosTest {
 
     private fun idleMainLooper() {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    /** Idles the main looper until [condition] holds across a whole idle, or fails at the deadline. */
-    private fun idleUntil(condition: () -> Boolean) {
-        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_TIMEOUT_SECONDS)
-        while (System.nanoTime() < deadlineNanos) {
-            idleMainLooper()
-            if (condition()) {
-                idleMainLooper()
-                if (condition()) return
-            }
-        }
-        assertThat(condition()).isTrue()
     }
 
     /** The app's [HikeCommonsPhotoSearch], counting the questions Hike Detail asks it. */
@@ -355,9 +344,5 @@ class RestoredHikeCommonsPhotosTest {
                 if (first) readers.decrementAndGet()
             }
         }
-    }
-
-    private companion object {
-        const val WAIT_TIMEOUT_SECONDS = 10L
     }
 }

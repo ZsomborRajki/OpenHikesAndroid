@@ -28,6 +28,7 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeNotificationPoster
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -151,7 +152,7 @@ class RecordingForegroundServiceTest {
         deliverPendingIntent(service, pauseAction)
         waitUntilRecordingPhase(RecordingPhase.PAUSED)
 
-        val resumeAction = actionIntentOf(latestPostedNotification(), "Resume")
+        val resumeAction = postedResume()
         deliverPendingIntent(service, resumeAction)
         waitUntilRecordingPhase(RecordingPhase.WAITING_FOR_FIX)
 
@@ -223,7 +224,7 @@ class RecordingForegroundServiceTest {
 
         deliverPendingIntent(service, walkOnePause)
         waitUntilWalkPhase(TrailWalkPhase.PAUSED)
-        val walkOneResume = actionIntentOf(latestPostedNotification(), "Resume")
+        val walkOneResume = postedResume()
 
         trailWalkController.endWalk()
         // The second walk starts at the same clock time as the first: only its walk ID tells them apart.
@@ -242,7 +243,7 @@ class RecordingForegroundServiceTest {
         awaitActions(service)
         assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
 
-        val walkTwoResume = actionIntentOf(latestPostedNotification(), "Resume")
+        val walkTwoResume = postedResume()
         deliverPendingIntent(service, walkTwoResume)
         waitUntilWalkPhase(TrailWalkPhase.FOLLOWING)
         serviceController.destroy()
@@ -254,7 +255,7 @@ class RecordingForegroundServiceTest {
         recordingController.start()
         recordingController.pause()
         waitUntilRecordingPhase(RecordingPhase.PAUSED)
-        val recordingOneResume = actionIntentOf(latestPostedNotification(), "Resume")
+        val recordingOneResume = postedResume()
 
         recordingController.discard()
         waitUntilRecordingPhase(RecordingPhase.IDLE)
@@ -262,7 +263,7 @@ class RecordingForegroundServiceTest {
         recordingController.start()
         recordingController.pause()
         waitUntilRecordingPhase(RecordingPhase.PAUSED)
-        val recordingTwoResume = actionIntentOf(latestPostedNotification(), "Resume")
+        val recordingTwoResume = postedResume()
 
         val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
         val service = serviceController.get()
@@ -314,8 +315,7 @@ class RecordingForegroundServiceTest {
 
         deliverPendingIntent(service, arrivalTwoNotNow)
         waitUntilArrivalCleared()
-        waitUntil { shadowOf(service).isStoppedBySelf }
-        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        waitUntilStoppedBySelf(service)
         serviceController.destroy()
         Unit
     }
@@ -346,8 +346,7 @@ class RecordingForegroundServiceTest {
         val idleServiceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
         val idleService = idleServiceController.get()
         deliverPendingIntent(idleService, stalePause)
-        waitUntil { shadowOf(idleService).isStoppedBySelf }
-        assertThat(shadowOf(idleService).isStoppedBySelf).isTrue()
+        waitUntilStoppedBySelf(idleService)
         idleServiceController.destroy()
         Unit
     }
@@ -357,7 +356,7 @@ class RecordingForegroundServiceTest {
         recordingController.start()
         recordingController.pause()
         waitUntilRecordingPhase(RecordingPhase.PAUSED)
-        val oldRecordingResume = actionIntentOf(latestPostedNotification(), "Resume")
+        val oldRecordingResume = postedResume()
         recordingController.discard()
         waitUntilRecordingPhase(RecordingPhase.IDLE)
 
@@ -391,19 +390,36 @@ class RecordingForegroundServiceTest {
         return hike
     }
 
-    private fun actionIntentOf(notification: Notification, expectedTitle: String): PendingIntent {
-        val count = NotificationCompat.getActionCount(notification)
-        val action = (0 until count)
-            .mapNotNull { NotificationCompat.getAction(notification, it) }
-            .firstOrNull { it.title?.toString() == expectedTitle }
-        return checkNotNull(action?.actionIntent) {
-            "Expected notification action '$expectedTitle' among $count actions"
+    private fun actionIntentOf(notification: Notification, expectedTitle: String): PendingIntent =
+        checkNotNull(actionIntentOrNull(notification, expectedTitle)) {
+            "Expected notification action '$expectedTitle' among " +
+                "${NotificationCompat.getActionCount(notification)} actions"
         }
+
+    private fun actionIntentOrNull(notification: Notification, title: String): PendingIntent? =
+        (0 until NotificationCompat.getActionCount(notification))
+            .mapNotNull { NotificationCompat.getAction(notification, it) }
+            .firstOrNull { it.title?.toString() == title }
+            ?.actionIntent
+
+    /**
+     * Resume on the notification of the outing that is paused now. It is posted from another thread
+     * some time after the pause, and until then the last one can be an earlier outing's.
+     */
+    private fun postedResume(): PendingIntent {
+        val outing = recordingController.state.value.sessionId ?: trailWalkController.sessionState.value.walkId
+        checkNotNull(outing) { "Nothing is paused" }
+        idleMainLooperUntil("a notification that resumes $outing") { latestResume()?.outing() == outing }
+        return checkNotNull(latestResume())
     }
 
-    private fun latestPostedNotification(): Notification = checkNotNull(
-        notificationPoster.postedNotifications.lastOrNull()?.second
-    )
+    private fun latestResume(): PendingIntent? =
+        notificationPoster.postedNotifications.lastOrNull()?.second?.let { actionIntentOrNull(it, "Resume") }
+
+    private fun PendingIntent.outing(): String? = shadowOf(this).savedIntent.run {
+        getStringExtra(RecordingForegroundService.EXTRA_RECORDING_SESSION_ID)
+            ?: getStringExtra(RecordingForegroundService.EXTRA_WALK_ID)
+    }
 
     private fun deliverPendingIntent(service: RecordingForegroundService, pendingIntent: PendingIntent) {
         clearQueuedStartedServices()
@@ -431,37 +447,23 @@ class RecordingForegroundServiceTest {
         }
     }
 
-    private suspend fun awaitActions(service: RecordingForegroundService) {
-        waitUntil { !service.hasActionsInFlight }
-        assertThat(service.hasActionsInFlight).isFalse()
+    private fun awaitActions(service: RecordingForegroundService) =
+        idleMainLooperUntil("the service to have carried out its actions") { !service.hasActionsInFlight }
+
+    private fun waitUntilRecordingPhase(target: RecordingPhase) =
+        idleMainLooperUntil("the recording to be $target") { recordingController.state.value.phase == target }
+
+    private fun waitUntilWalkPhase(target: TrailWalkPhase) =
+        idleMainLooperUntil("the walk to be $target") { trailWalkController.sessionState.value.phase == target }
+
+    private fun waitUntilArrivalCleared() = idleMainLooperUntil("the arrival to be dismissed") {
+        trailWalkController.sessionState.value.arrivingTrail == null
     }
 
-    private suspend fun waitUntilRecordingPhase(target: RecordingPhase) {
-        waitUntil { recordingController.state.value.phase == target }
-        assertThat(recordingController.state.value.phase).isEqualTo(target)
-    }
-
-    private suspend fun waitUntilWalkPhase(target: TrailWalkPhase) {
-        waitUntil { trailWalkController.sessionState.value.phase == target }
-        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(target)
-    }
-
-    private suspend fun waitUntilArrivalCleared() {
-        waitUntil { trailWalkController.sessionState.value.arrivingTrail == null }
-        assertThat(trailWalkController.sessionState.value.arrivingTrail).isNull()
-    }
-
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        val deadlineNanos = System.nanoTime() + PHASE_WAIT_NANOS
-        while (!condition() && System.nanoTime() < deadlineNanos) {
-            ShadowLooper.idleMainLooper()
-            kotlinx.coroutines.delay(POLL_INTERVAL_MILLIS)
-        }
-    }
+    private fun waitUntilStoppedBySelf(service: RecordingForegroundService) =
+        idleMainLooperUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
 
     private companion object {
-        const val PHASE_WAIT_NANOS = 3_000_000_000L
-        const val POLL_INTERVAL_MILLIS = 15L
         const val DRAIN_PASSES = 5
     }
 }

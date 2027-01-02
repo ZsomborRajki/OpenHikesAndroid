@@ -6,7 +6,6 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
-import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
@@ -15,20 +14,13 @@ import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.PendingCountryDownload
-import app.openhikes.core.model.RouteColoring
-import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
-import app.openhikes.core.model.TrailPlaceSymbol
-import app.openhikes.core.model.UserSettings
-import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -39,11 +31,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -74,7 +61,7 @@ class OfflineCountryWorkReconciliationTest {
         val harness = createHarness(server, dispatcher)
         try {
             harness.repository.refreshCatalog()
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
             harness.repository.downloadCountry("AT")
             assertThat(harness.repository.state.value.downloads["AT"]?.phase)
                 .isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
@@ -90,7 +77,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(harness.scheduler.enqueuedIds).hasSize(1)
 
             // Reconnecting unmetered Wi-Fi lets the existing queued work finish exactly once.
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
             assertThat(reopened.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
@@ -219,7 +206,7 @@ class OfflineCountryWorkReconciliationTest {
         val harness = createHarness(server, dispatcher)
         try {
             harness.repository.refreshCatalog()
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
             harness.scheduler.nextEnqueueResult = OfflineDownloadEnqueueResult.FAILED
 
             harness.repository.downloadCountry("AT")
@@ -247,7 +234,7 @@ class OfflineCountryWorkReconciliationTest {
 
             // Once WorkManager accepts the retry enqueue and Wi-Fi returns, it resumes from byte 32 and installs.
             harness.scheduler.nextEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
             reopened.retryDownload("AT")
             assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
             assertThat(reopened.runScheduledDownloadStep("AT").result)
@@ -419,7 +406,7 @@ class OfflineCountryWorkReconciliationTest {
         val harness = createHarness(server, dispatcher)
         try {
             harness.repository.refreshCatalog()
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
             harness.repository.downloadCountry("AT")
             harness.repository.downloadCountry("DE")
             // DE's request is gone from WorkManager; AT's is still queued for Wi-Fi.
@@ -443,7 +430,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(reopened.state.value.downloads["DE"]?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
 
             // The original request runs when Wi-Fi returns and installs exactly once, without a new request.
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
             assertThat(reopened.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
@@ -703,8 +690,8 @@ class OfflineCountryWorkReconciliationTest {
         directory = File(tempFolder.root, "OfflineCountries"),
         server = server,
         scheduler = FakeScheduler(),
-        networkPolicy = MutableNetworkPolicy(),
-        settingsRepo = InMemorySettingsRepo(),
+        networkPolicy = FakeTileNetworkPolicy(),
+        settingsRepo = FakeUserSettingsRepository(),
         archives = OfflineCountryArchives(),
         clock = TestClock(initialEpochMillis = 50_000L),
         dispatcher = dispatcher
@@ -714,8 +701,8 @@ class OfflineCountryWorkReconciliationTest {
         directory: File,
         val server: FakeCountryServer,
         val scheduler: FakeScheduler,
-        val networkPolicy: MutableNetworkPolicy,
-        val settingsRepo: InMemorySettingsRepo,
+        val networkPolicy: FakeTileNetworkPolicy,
+        val settingsRepo: FakeUserSettingsRepository,
         val archives: OfflineCountryArchives,
         val clock: TestClock,
         val dispatcher: CoroutineDispatcher
@@ -795,6 +782,7 @@ class OfflineCountryWorkReconciliationTest {
         }
     }
 
+    /** Apart from [RecordingDownloadScheduler]: it keeps the order of operations and the app's own requests. */
     private class FakeScheduler : OfflineCountryDownloadScheduler {
         val enqueuedIds = mutableListOf<String>()
         val cancelledIds = mutableListOf<String>()
@@ -850,90 +838,5 @@ class OfflineCountryWorkReconciliationTest {
             operations.add("cancel $countryId")
             workStates[countryId] = OfflineDownloadWorkState.CANCELLED
         }
-    }
-
-    private class MutableNetworkPolicy : TileNetworkPolicy {
-        private val conditionsFlow = MutableStateFlow(
-            TileNetworkConditions(
-                isOnline = true,
-                isMetered = false,
-                isDataSaverEnabled = false,
-                isPowerSaveMode = false,
-                thermalSeverity = ThermalSeverity.NOMINAL
-            )
-        )
-        override val conditions: StateFlow<TileNetworkConditions> = conditionsFlow.asStateFlow()
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        fun update(next: TileNetworkConditions) {
-            conditionsFlow.value = next
-        }
-
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
-    }
-
-    private class InMemorySettingsRepo : UserSettingsRepository {
-        private val state = MutableStateFlow(UserSettings())
-        override val userSettings: Flow<UserSettings> = state.asStateFlow()
-        override suspend fun setShowsHikingRoutes(enabled: Boolean) =
-            state.update { it.copy(showsHikingRoutes = enabled) }
-
-        override suspend fun setAutoPauseEnabled(enabled: Boolean) =
-            state.update { it.copy(autoPauseEnabled = enabled) }
-
-        override suspend fun setHikeRemindersEnabled(enabled: Boolean) =
-            state.update { it.copy(hikeRemindersEnabled = enabled) }
-
-        override suspend fun setLiveUpdatesEnabled(enabled: Boolean) =
-            state.update { it.copy(liveUpdatesEnabled = enabled) }
-
-        override suspend fun setKeepScreenAwake(enabled: Boolean) = state.update { it.copy(keepScreenAwake = enabled) }
-        override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) =
-            state.update { it.copy(autoSaveTilesEnabled = enabled) }
-
-        override suspend fun setSavePhotosToLibrary(enabled: Boolean) =
-            state.update { it.copy(savePhotosToLibrary = enabled) }
-
-        override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) =
-            state.update { it.copy(savesHikesToHealthConnect = enabled) }
-
-        override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) =
-            state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
-
-        override suspend fun setCommonsPhotosEnabled(enabled: Boolean) =
-            state.update { it.copy(commonsPhotosEnabled = enabled) }
-
-        override suspend fun setMapStyleId(styleId: String) = state.update { it.copy(mapStyleId = styleId) }
-        override suspend fun useOpenHikesMap() = Unit
-        override suspend fun setRouteColoring(coloring: RouteColoring) =
-            state.update { it.copy(routeColoring = coloring) }
-
-        override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) =
-            state.update { it.copy(offlineCountriesExtraDetail = enabled) }
-
-        override suspend fun setOfflineCountriesElevationData(enabled: Boolean) =
-            state.update { it.copy(offlineCountriesElevationData = enabled) }
-
-        override suspend fun setJunctionWarningsEnabled(enabled: Boolean) =
-            state.update { it.copy(junctionWarningsEnabled = enabled) }
-
-        override suspend fun setShowsPlacePins(enabled: Boolean) = state.update { it.copy(showsPlacePins = enabled) }
-        override suspend fun setTrailPhotosShown(shown: Boolean) = state.update { it.copy(trailPhotosShown = shown) }
-        override suspend fun setMotionAccessAsked(asked: Boolean) = state.update { it.copy(motionAccessAsked = asked) }
-        override suspend fun setMotionDisclosureAccepted(version: Int) =
-            state.update { it.copy(motionDisclosureAcceptedVersion = version) }
-
-        override suspend fun setNotificationsDeclined(declined: Boolean) =
-            state.update { it.copy(notificationsDeclined = declined) }
-
-        override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) =
-            state.update { current ->
-                val next = if (visible) current.hiddenPlaceSymbols - symbol else current.hiddenPlaceSymbols + symbol
-                current.copy(hiddenPlaceSymbols = next)
-            }
-
-        override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
-        override suspend fun setWalkShareLayout(layout: WalkShareLayout) =
-            state.update { it.copy(walkShareLayout = layout) }
     }
 }

@@ -2,6 +2,7 @@ package app.openhikes.core.testing.android
 
 import android.app.Notification
 import app.openhikes.core.location.NotificationPoster
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -10,7 +11,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class FakeNotificationPoster @Inject constructor() : NotificationPoster {
-    private val posted = mutableListOf<Pair<Int, Notification>>()
+    // The engines post from another thread than the one a test reads on.
+    private val posted = CopyOnWriteArrayList<Pair<Int, Notification>>()
 
     val postedNotifications: List<Pair<Int, Notification>>
         get() = posted.toList()
