@@ -24,6 +24,7 @@ internal class RoomDriveReplacedFileTest : RoomDriveFixture() {
         files.afterRead = {
             files.afterRead = {}
             files.records.remove(old)
+            files.gone += old
             files.records[DriveFile("newer", "lake")] = codec.encode(renamed)
         }
         newPhone.sync()

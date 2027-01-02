@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // One protocol: each step reads or writes the same receipts.
+
 package app.openhikes.core.data
 
 import androidx.room.withTransaction
@@ -36,6 +38,9 @@ import kotlinx.coroutines.withContext
 private const val RECOVERED = "recovered:"
 private const val RESTORED = "restored:"
 private const val RESTORED_AFTER_RECOVERY = RECOVERED + RESTORED
+
+// Goes before the ID of each file an unconfirmed deletion was sent as.
+private const val SENT_AS = "^"
 private val retainedState = Regex(":retained-[a-f0-9]+:")
 
 // Record the origin in the insert transaction. A later edit moves the revision but
@@ -94,44 +99,43 @@ internal class RoomDriveReconciler @Inject constructor(
 
     override suspend fun sync(connection: DriveConnection, access: DriveGrant.Access) = withContext(io) {
         recoverPulls()
-        val first = round(connection, access)
+        val pass = Pass(connection, access)
+        val first = round(pass)
         // Another phone replaced these files after the listing. Look once more, never in a loop.
-        val last = if (first.replaced.isEmpty()) first else round(connection, access, first.replaced)
+        val last = if (first.replaced.isEmpty()) first else round(pass, first.replaced)
         if (first.waiting || last.waiting || last.replaced.isNotEmpty()) throw IOException("Some hikes still need sync")
     }
 
     private class Round(val waiting: Boolean, val replaced: Set<String>)
 
-    private suspend fun round(
-        connection: DriveConnection,
-        access: DriveGrant.Access,
-        only: Set<String>? = null
-    ): Round {
+    private suspend fun round(pass: Pass, only: Set<String>? = null): Round {
+        val connection = pass.connection
+        val access = pass.access
         val remote = files.list(access).groupBy { it.hikeId }
         val saved = checkpoints.forAccount(connection.account.id).associateBy { it.hikeId }
         val local = revisions.all().associateBy { it.hikeId }
         val witnessed = revisions.remoteDeletions().filter {
             Receipts(it.appliedRevision, connection).agreed?.deleted == true
         }.mapTo(hashSetOf()) { it.hikeId }
-        val pass = Pass(connection, access)
+        val entries = (only ?: (local.keys + remote.keys))
+            .map { Entry(it, local[it], saved[it], remote[it].orEmpty()) }
+            .filter { it.needsSync(witnessed, connection) }
+        pass.deletions = maxOf(pass.deletions, entries.count { it.deleted })
         var waiting = false
         val replaced = mutableSetOf<String>()
-        for (id in only ?: (local.keys + remote.keys)) {
+        for (entry in entries) {
             currentCoroutineContext().ensureActive()
-            val entry = Entry(id, local[id], saved[id], remote[id].orEmpty())
-            if (entry.needsSync(witnessed, connection)) {
-                try {
-                    pass.sync(entry)
-                } catch (_: DriveFileMissingException) {
-                    replaced += id
-                } catch (_: DriveHikeBusy) {
-                    waiting = true
-                } catch (_: InvalidDriveHike) {
-                    waiting = true
-                } catch (_: IllegalArgumentException) {
-                    // A record failed validation. Neither discard it nor block other hikes.
-                    waiting = true
-                }
+            try {
+                pass.sync(entry)
+            } catch (_: DriveFileMissingException) {
+                replaced += entry.id
+            } catch (_: DriveHikeBusy) {
+                waiting = true
+            } catch (_: InvalidDriveHike) {
+                waiting = true
+            } catch (_: IllegalArgumentException) {
+                // A record failed validation. Neither discard it nor block other hikes.
+                waiting = true
             }
         }
         return Round(waiting, replaced)
@@ -155,6 +159,8 @@ internal class RoomDriveReconciler @Inject constructor(
         val saved: DriveCheckpointEntity?,
         val remote: List<DriveFile>
     ) {
+        val deleted get() = local?.deleted == true
+
         fun needsSync(witnessed: Set<String>, connection: DriveConnection): Boolean = when {
             saved == null -> remote.isNotEmpty() ||
                 local?.deleted == false ||
@@ -180,12 +186,23 @@ internal class RoomDriveReconciler @Inject constructor(
     )
 
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
+        /** At most this many hikes deleted here still have to reach Drive. */
+        var deletions = 0
+        private val newIds = ArrayDeque<String>()
+
+        // One request covers every deletion of the pass, unless hikes are deleted while it runs.
+        private suspend fun newId(): String {
+            if (newIds.isEmpty()) newIds += files.newIds(access, deletions.coerceIn(1, MAX_NEW_IDS))
+            return newIds.removeFirst()
+        }
+
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
             val history = Receipts(before.revision?.appliedRevision, connection, entry, live = before.hike != null)
             val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.accountReceipt.takeIf { recovering })
+            if (recovering && before.hike != null) lookForDeletion(entry.id, history, there.values)
             val mine = if (recovering) {
                 convert { before.recover(history, there.values, entry.saved != null) }
             } else {
@@ -202,31 +219,48 @@ internal class RoomDriveReconciler @Inject constructor(
             if (before.hike == joined.hike) {
                 acknowledge(before, joined, history, keep.id)
             } else {
-                val token = UUID.randomUUID().toString()
-                val pending = DriveCheckpointEntity(
-                    connection.account.id,
-                    joined.id,
-                    token,
-                    keep.id,
-                    joined.version.checkpoint()
-                )
-                checkpoints.prepare(PendingDriveCheckpoint(pending))
-                val normal = history.update(receipt(token, joined))
-                val retained = if (joined.hike == null) {
-                    val content = convert { checkNotNull(before.hike).driveContentDigest() }
-                    history.update(receipt(token, joined, content))
-                } else {
-                    normal
-                }
-                library.apply(before, joined.hike, token) { if (it) retained else normal }
-                device.withTransaction {
-                    checkpoints.save(pending)
-                    checkpoints.clear(pending.accountId, pending.hikeId)
-                }
+                replace(before, joined, history, keep.id)
             }
             for (file in entry.remote) {
                 if (file != keep) files.remove(access, file)
             }
+        }
+
+        private suspend fun replace(before: LocalDriveHike, joined: DriveHike, history: Receipts, fileId: String) {
+            val token = UUID.randomUUID().toString()
+            val pending = DriveCheckpointEntity(
+                connection.account.id,
+                joined.id,
+                token,
+                fileId,
+                joined.version.checkpoint()
+            )
+            checkpoints.prepare(PendingDriveCheckpoint(pending))
+            val normal = history.update(receipt(token, joined))
+            val retained = if (joined.hike == null) {
+                val content = convert { checkNotNull(before.hike).driveContentDigest() }
+                history.update(receipt(token, joined, content))
+            } else {
+                normal
+            }
+            library.apply(before, joined.hike, token) { if (it) retained else normal }
+            device.withTransaction {
+                checkpoints.save(pending)
+                checkpoints.clear(pending.accountId, pending.hikeId)
+            }
+        }
+
+        // A listing can be stale, but a read by ID is not.
+        private suspend fun lookForDeletion(id: String, history: Receipts, remote: Collection<DriveHike>) {
+            val sent = history.unconfirmedDeletion(remote) ?: return
+            if (sent.none { it.isNotEmpty() && exists(DriveFile(it, id)) }) history.confirmUnsent(sent)
+        }
+
+        private suspend fun exists(file: DriveFile): Boolean = try {
+            files.read(access, file)
+            true
+        } catch (_: DriveFileMissingException) {
+            false
         }
 
         private suspend fun acknowledge(before: LocalDriveHike, joined: DriveHike, history: Receipts, fileId: String) {
@@ -472,17 +506,19 @@ internal class RoomDriveReconciler @Inject constructor(
             history: Receipts
         ): DriveFile {
             val bytes = convert { codec.encode(result) }
+            // Only the outcome of a deletion matters later, if the hike is restored meanwhile.
+            val fileId = if (here != null && here.hike == null) newId() else null
             if (here != null) {
                 // Even a first upload can land without a reply, then be retired by another phone.
                 // Keep the attempted local version through checkpoint loss without treating it as
                 // an agreement. A merged upload may contain remote changes not yet applied here.
                 library.rememberSync(before) { token ->
                     val proposal = if (here.hike == null) result.version else here.version
-                    history.attempt(token, connection, proposal, here.version)?.let(history::update)
+                    history.attempt(token, connection, proposal, here.version, fileId)?.let(history::update)
                 }
                 save(here, before.token, "")
             }
-            return files.create(access, result.id, bytes)
+            return files.create(access, result.id, bytes, fileId)
         }
 
         private suspend fun save(hike: DriveHike, revision: String, fileId: String) {
@@ -494,8 +530,9 @@ internal class RoomDriveReconciler @Inject constructor(
 
     /**
      * A switch to a different Drive must not destroy the last agreement with this one.
-     * Each line contains only tokens, digests and state. A single receipt from an older
-     * build is already a one-line history. Keep the latest first for [recoverPulls].
+     * Each line contains only tokens, digests, state and the file IDs of an unconfirmed
+     * deletion. A single receipt from an older build is already a one-line history. Keep
+     * the latest first for [recoverPulls].
      */
     private class Receipts(value: String?, connection: DriveConnection, entry: Entry? = null, live: Boolean = false) {
         private val entries = value?.lines().orEmpty().map { Receipt(it, connection) }
@@ -565,7 +602,10 @@ internal class RoomDriveReconciler @Inject constructor(
                 accountReceipt?.proposedDeletions ?: accountReceipt?.deletionFingerprint?.let(::setOf)
             else -> entry?.let(::legacyRestoreBase)?.let(::setOf)
         }
-        private var restoreParent = restoreBases?.singleOrNull()
+        private var restoreParent = agreed?.retryParent ?: restoreBases?.singleOrNull()
+
+        // Each file the deletion was sent as, once Drive answered that it has none of them.
+        private var unsent: List<String>? = null
 
         private fun savedVersion(remote: Collection<DriveHike>): DriveVersion? = try {
             checkpoint?.let { DriveVersion.decode(it.versionJson) }
@@ -649,9 +689,55 @@ internal class RoomDriveReconciler @Inject constructor(
         /** The deletion a restore undoes, and the version another phone published over it. */
         inner class Undeleted(val deletion: DriveVersion, val live: DriveHike) {
             fun restore(hike: ArchivedHike, fork: String): DriveHike {
-                restoreParent = deletion.fingerprint()
+                val files = unsent.orEmpty().joinToString("") { SENT_AS + it }
+                restoreParent = deletion.fingerprint() + files
+                // The deletion saw all there is in Drive, so the restored copy replaces it.
+                if (deletion.covers(live.version)) return DriveHike.changed(hike.id, hike, deletion, fork)
                 return restoredBeside(hike, deletion, live, fork) ?: throw DriveHikeBusy()
             }
+        }
+
+        /**
+         * The files an unconfirmed deletion was sent as, if only that is in doubt: empty strings for
+         * sends by an older build, which kept no ID. Null if the restore has other proof, or if the
+         * listing could be older than the deletion and hide what came after it.
+         */
+        fun unconfirmedDeletion(remote: Collection<DriveHike>): List<String>? {
+            val sent = when {
+                agreed != null -> agreed.unsentFiles
+                provisionalDeletion != null || marker?.value?.startsWith(RESTORED_AFTER_RECOVERY) == true ->
+                    if (accountReceipt?.proposedDeletions == null) listOf("") else accountReceipt.sentFiles
+                else -> null
+            }
+            return sent?.takeIf { undeleted(remote) == null && unsentDeletion(remote) != null }
+        }
+
+        fun confirmUnsent(files: List<String>) {
+            unsent = files
+        }
+
+        // Rebuild the deletion from the version it was about to retire, which has to be listed,
+        // alone or with edits by other phones. Only our own writes may be missing: the deletion
+        // covers each of them, whether or not it arrived.
+        private fun unsentDeletion(remote: Collection<DriveHike>): Undeleted? {
+            val live = remote.singleOrNull()?.takeIf { it.hike != null } ?: return null
+            // A deletion joined with a live edit was sent as that join. Undo our part of it.
+            val witness = restoreBases.orEmpty() + accountReceipt?.replayDeletions.orEmpty()
+            val writers = listOf(replica) + live.version.clock.keys.filter { it.startsWith("$replica.") }
+            val rebuilt = listOfNotNull(live.version, accountReceipt?.replayBase).flatMap { base ->
+                writers.flatMap { writer ->
+                    val deletion = base.clock.tick(writer)
+                    listOf(deletion, deletion.tick(derivedWriter(replica)))
+                }
+            }.map { DriveVersion(it, emptyMap()) }
+            val sent = (listOfNotNull(savedVersion(remote)?.retiredVersion()) + rebuilt)
+                .filter { it.fingerprint() in witness }
+            val deletion = sent.firstOrNull { it.covers(live.version) } ?: sent.firstOrNull()
+            val seen = deletion?.clock?.all { (writer, tick) ->
+                val own = writer.removePrefix(derivedWriter("")).startsWith(replica)
+                own || (live.version.clock[writer] ?: 0L) >= tick
+            }
+            return deletion?.takeIf { seen == true && !live.version.covers(it) }?.let { Undeleted(it, live) }
         }
 
         // A live version that retired exactly the deletion we saw, or covers our record of
@@ -659,10 +745,12 @@ internal class RoomDriveReconciler @Inject constructor(
         private fun undeleted(remote: Collection<DriveHike>): Undeleted? {
             val live = remote.singleOrNull()?.takeIf { it.hike != null } ?: return null
             val witness = restoreBases ?: setOfNotNull(agreed?.retryBase)
+            // A deletion joined with others before it was sent keeps its own ticks.
+            val joined = accountReceipt?.takeIf { it.joins.isEmpty() }?.replayDeletions.orEmpty()
             val deletion = live.version.retiredVersion().takeIf { it.fingerprint() in witness }
                 ?: savedVersion(remote)?.retiredVersion()
-                    ?.takeIf { it.fingerprint() in witness && live.version.covers(it) }
-            return deletion?.let { Undeleted(it, live) }
+                    ?.takeIf { it.fingerprint() in witness + joined && live.version.covers(it) }
+            return deletion?.let { Undeleted(it, live) } ?: unsent?.let { unsentDeletion(remote) }
         }
 
         /**
@@ -672,8 +760,10 @@ internal class RoomDriveReconciler @Inject constructor(
          */
         fun restoredByPeer(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
             val hike = local.hike
-            if (hike == null || agreed?.retained == true || agreed?.editedSinceRestore(hike) == true) return false
-            return undeleted(remote)?.live?.hike?.holds(hike) == true
+            // Nobody has seen a deletion that never arrived, but a stale listing could still hide
+            // a newer one. Publishing the restored copy over ours is safe either way.
+            if (hike == null || unsent != null || agreed?.retained == true) return false
+            return agreed?.editedSinceRestore(hike) != true && undeleted(remote)?.live?.hike?.holds(hike) == true
         }
 
         fun restore(
@@ -714,20 +804,26 @@ internal class RoomDriveReconciler @Inject constructor(
             return agreed?.replay(restored, fork) { savedVersion(remote) } ?: restored
         }
 
-        fun attempt(token: String, connection: DriveConnection, version: DriveVersion, local: DriveVersion): String? {
+        fun attempt(
+            token: String,
+            connection: DriveConnection,
+            version: DriveVersion,
+            local: DriveVersion,
+            fileId: String?
+        ): String? {
             val live = agreed?.confirmedPending()
             val restoring = restoreParent?.takeIf { local.parts.isNotEmpty() }
             return when {
                 // A read proved the pending write landed. Keep its original token and
                 // live content as the base even if the next edit never reaches Drive.
-                live != null -> Receipt(live, connection).withAttempt(version, local, token) ?: live
+                live != null -> Receipt(live, connection).withAttempt(version, local, token, fileId) ?: live
                 // A failed tombstone upload must not displace the live write it retired.
                 agreed != null && (restoring == null || agreed.retained) ->
-                    agreed.withAttempt(version, local, token)
+                    agreed.withAttempt(version, local, token, fileId)
                 // A local checkpoint can outlive an evicted portable receipt.
                 local.parts.isEmpty() -> {
                     val owner = connection.fingerprint(token)
-                    "$token:$owner:pending:~${LiveJoin.proposal(version, local, owner)}"
+                    "$token:$owner:pending:~${LiveJoin.proposal(version, local, owner)}$SENT_AS${fileId.orEmpty()}"
                 }
                 else -> {
                     // The upload may land without a reply, or fail before sending
@@ -784,13 +880,16 @@ internal class RoomDriveReconciler @Inject constructor(
 
         // Only a published join can confirm a restore. Its local component can
         // prove a replay even if later heads hide the original sibling deletions.
-        private val proposals = value.substringAfter('~', "").ifEmpty { null }?.split(',')
-            ?.associateBy { it.substringBefore('+') }
+        // Each ends with the ID of every file it was sent as. An older build kept none.
+        private val sends = value.substringAfter('~', "").ifEmpty { null }?.split(',')
+            ?.associateBy { it.substringBefore(SENT_AS).substringBefore('+') }
+        private val proposals = sends?.mapValues { it.value.substringBefore(SENT_AS) }
 
         // An empty set still blocks reimport. A live join and its unpublished
         // local input are both ineligible as parents of a restore.
         val proposedDeletions = proposals?.filterValues { '@' !in it }?.keys
         val joins = proposals.orEmpty().values.filter { '@' in it }.map { LiveJoin(fields[1], it) }
+        val sentFiles: List<String>? = sends?.values?.flatMap { it.sentFiles().ifEmpty { listOf("") } }
         val replayDeletions = proposals.orEmpty().values.flatMap { it.substringBefore('@').split('+') }.toSet()
         var confirmedDeletion: DriveVersion? = null
             private set
@@ -816,7 +915,9 @@ internal class RoomDriveReconciler @Inject constructor(
         var restoreOrigin = proof.takeIf { state == "pending" }
             private set
         val deletionFingerprint = expected.takeIf { deleted }
-        val retryBase = extra.takeIf { state == "pending" }
+        val retryParent = extra.takeIf { state == "pending" }
+        val retryBase = retryParent?.substringBefore(SENT_AS)
+        val unsentFiles = retryParent?.takeIf { SENT_AS in it }?.sentFiles()
         val firstAttempt = expected.takeIf { state == "pending" && retryBase == null && proposedDeletions == null }
         private val attempt = extra.takeUnless { state == "pending" }
         val hasLiveAttempt = attempt != null || state == "pending"
@@ -845,14 +946,21 @@ internal class RoomDriveReconciler @Inject constructor(
             return "$token:${fields[1]}:${base.liveState(fields[1])}:$expected${value.removePrefix(prior)}"
         }
 
-        fun withAttempt(version: DriveVersion, local: DriveVersion, revision: String): String? {
+        fun withAttempt(version: DriveVersion, local: DriveVersion, revision: String, fileId: String?): String? {
             val digest = version.fingerprint()
             return when {
                 local.parts.isEmpty() -> {
                     // The next join may never reach Drive. Do not lose an earlier
                     // deletion a peer could already have restored.
-                    val sent = proposals.orEmpty().toMutableMap()
-                    sent.putIfAbsent(digest, LiveJoin.proposal(version, local, fields[1]))
+                    val sent = sends.orEmpty().toMutableMap()
+                    val earlier = sent[digest]?.let { if (SENT_AS in it) it else it + SENT_AS }
+                    val proposal = earlier ?: LiveJoin.proposal(version, local, fields[1])
+                    // After too many failed sends, give up telling whether any of them arrived.
+                    sent[digest] = if (proposal.sentFiles().size < MAX_SENDS) {
+                        proposal + SENT_AS + fileId.orEmpty()
+                    } else {
+                        proposal.substringBefore(SENT_AS) + SENT_AS
+                    }
                     if (sent.size > MAX_PROPOSALS) throw DriveHikeBusy()
                     "$prior~${sent.values.joinToString(",")}"
                 }
@@ -1087,6 +1195,8 @@ internal class RoomDriveReconciler @Inject constructor(
         const val RECEIPT_FIELDS = 4
         const val MAX_RECEIPTS = 8
         const val MAX_PROPOSALS = 8
+        const val MAX_SENDS = 8
+        const val MAX_NEW_IDS = 1_000
     }
 }
 
@@ -1142,6 +1252,10 @@ private fun DriveVersion.competingPlaces(
 // Never assemble a witness from different files or a subset of those counters.
 private fun DriveVersion.retiredVersion() =
     if (parts.isEmpty()) this else DriveVersion(clock.filterKeys { it in retired }, emptyMap())
+
+private fun String.sentFiles() = split(SENT_AS).drop(1)
+
+private fun Map<String, Long>.tick(writer: String) = this + (writer to (this[writer] ?: 0L) + 1L)
 
 private fun DriveHike.matchesDeletion(witness: Set<String>) = hike == null && version.fingerprint() in witness
 

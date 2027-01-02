@@ -88,6 +88,29 @@ class HttpDriveFilesTest {
     }
 
     @Test
+    fun reservesFileIdsInTheAppFolderAndUploadsUnderOne() = runTest {
+        val drive = client()
+        server.enqueue(MockResponse(body = """{"ids":["id-1","id-2"],"space":"appDataFolder"}"""))
+        server.enqueue(MockResponse(body = """{"ids":["id-1"]}"""))
+        server.enqueue(MockResponse(body = """{"ids":["../unsafe","id-2"]}"""))
+        server.enqueue(MockResponse(body = item))
+        server.enqueue(MockResponse(body = item))
+        assertThat(drive.newIds(grant, 2)).containsExactly("id-1", "id-2").inOrder()
+        val request = server.takeRequest()
+        assertThat(request.url.encodedPath).isEqualTo("/drive/v3/files/generateIds")
+        assertThat(request.url.queryParameter("space")).isEqualTo("appDataFolder")
+        assertThat(request.url.queryParameter("count")).isEqualTo("2")
+        repeat(2) {
+            assertThat(runCatching { drive.newIds(grant, 2) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+            server.takeRequest()
+        }
+        assertThat(drive.create(grant, "hill", byteArrayOf(3), "id-1")).isEqualTo(file)
+        assertThat(checkNotNull(server.takeRequest().body).utf8()).contains(""""id":"id-1"""")
+        drive.create(grant, "hill", byteArrayOf(3))
+        assertThat(checkNotNull(server.takeRequest().body).utf8()).doesNotContain(""""id"""")
+    }
+
+    @Test
     fun largeHikeUploadsToASameOriginSessionOnly() = runTest {
         val drive = client()
         val contents = ByteArray(5_000_001)

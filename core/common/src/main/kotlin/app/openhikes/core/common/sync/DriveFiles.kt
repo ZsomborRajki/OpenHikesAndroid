@@ -13,7 +13,12 @@ interface DriveFiles {
 
     /** Throws [DriveFileMissingException] only if Drive answered that it has no such file. */
     suspend fun read(access: DriveGrant.Access, file: DriveFile): ByteArray
-    suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray): DriveFile
+
+    /** IDs that no file has yet, to know where a file will be even if the reply to its upload is lost. */
+    suspend fun newIds(access: DriveGrant.Access, count: Int): List<String>
+
+    /** [id] is one of [newIds], for a single attempt. Without one Drive chooses. */
+    suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray, id: String? = null): DriveFile
     suspend fun remove(access: DriveGrant.Access, file: DriveFile)
 }
 

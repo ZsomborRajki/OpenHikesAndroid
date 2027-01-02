@@ -376,7 +376,20 @@ in Settings → Backup.
     advance the same deletion file the account already saw. If the phone sent
     a deletion and lost the reply, an ordinary restore must first find that
     exact deletion on Drive. The earlier live receipt cannot establish a base
-    even when the imported content matches it. In a replacement library an
+    even when the imported content matches it.
+    The deletion may also never have reached Drive. To tell the two apart, a pass with
+    deletions to send first asks Drive for that many file IDs (`files.generateIds`, one
+    request), and the portable receipt keeps the ID of every send next to the proposal.
+    If the one listed version is the one the deletion was about to retire, or a later edit
+    of it, sync reads those IDs directly. Earlier writes of this phone may be missing
+    from it too, because the deletion covers them. A file it finds did land, so the listing is
+    stale and the restore waits. If Drive has none of them, sync rebuilds the deletion and
+    publishes the restored copy as its successor, as if it had landed. That also holds if
+    another phone’s copy of the deletion turns up later. The receipt keeps the IDs until
+    the restore is confirmed. Builds up to 0.1.3 kept no ID for a send.
+    Nothing can settle such a deletion later, so the restore goes ahead on that listing
+    alone. A landed join with another phone’s live edit still authorizes no restore.
+    In a replacement library an
     unmarked copy can agree with an exact match only. Sync reads the
     listed files first. A single live version can supply additional walks, places or a
     missing custom name if it preserves every local value and the marker shows
@@ -390,7 +403,8 @@ in Settings → Backup.
     may have been evicted. Other hikes still sync. A later pass can proceed if the
     ancestor reappears, the copies agree or the hiker reverts the local edit
     to the last agreed content. Retrying alone cannot resolve a persistent
-    disagreement. Account and Drive file IDs stay in the local
+    disagreement. Except for the file IDs of an unconfirmed deletion,
+    account and Drive file IDs stay in the local
     database. Unchanged hikes cost no route reads or file transfers. No file
     contains credentials, account
     details, device state, images, photo metadata or pending photo requests.
