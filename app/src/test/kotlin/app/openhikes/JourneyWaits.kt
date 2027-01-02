@@ -1,5 +1,6 @@
 package app.openhikes
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -24,6 +25,12 @@ import org.robolectric.shadows.ShadowLooper
  * the looper, so a value that lands after the last synced action waits in the queue for the whole
  * timeout. Waits on semantics (`waitUntilExactlyOneExists`, `fetchSemanticsNodes`) already sync and
  * do not need this.
+ *
+ * It also tells Compose of state written outside a composition, such as the request `MainActivity`
+ * takes from an intent. On a phone Compose's own collector on the main looper does that. In a test
+ * the collector can be dead: state written in the background just as an earlier test in the same
+ * process ended leaves its message in a looper that is then reset, and it never posts another. A
+ * screen at rest would then not recompose, however long the looper runs.
  */
 internal fun ComposeTestRule.waitUntilMainLooperShows(
     timeoutMillis: Long = JOURNEY_WAIT_MILLIS,
@@ -31,6 +38,7 @@ internal fun ComposeTestRule.waitUntilMainLooperShows(
 ) {
     waitUntil(timeoutMillis = timeoutMillis) {
         ShadowLooper.idleMainLooper()
+        Snapshot.sendApplyNotifications()
         condition()
     }
 }

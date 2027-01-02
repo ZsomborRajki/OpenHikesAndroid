@@ -389,6 +389,7 @@
     <string name="shared_hike_shared_by">Udostępniono przez: %1$s</string>
     <string name="shared_hike_not_saved">Nic nie zostanie zapisane na tym telefonie, dopóki jej nie dodasz.</string>
     <string name="shared_hike_already_saved">Ta wędrówka jest już dodana.</string>
+    <string name="shared_hike_stat_estimated_time">Szacowany czas</string>
     <string name="shared_hike_notes_heading">Notatki</string>
     <string name="shared_hike_adding">Dodawanie do moich wędrówek…</string>
     <string name="hike_detail_offline_tiles">Kafelki offline</string>

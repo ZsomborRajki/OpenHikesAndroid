@@ -716,7 +716,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clickable { handlerProvider()?.onTapPlacePin(pin.id) }
+                        .clickable(enabled = overlay.pinsAreButtons) { handlerProvider()?.onTapPlacePin(pin.id) }
                         .semantics { contentDescription = label }
                         .testTag(OpenHikesTestTags.HIKE_PLACE_PIN)
                 )

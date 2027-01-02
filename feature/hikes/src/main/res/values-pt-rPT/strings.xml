@@ -367,6 +367,7 @@
     <string name="shared_hike_shared_by">Partilhada por %1$s</string>
     <string name="shared_hike_not_saved">Nada é guardado neste telemóvel até a adicionar.</string>
     <string name="shared_hike_already_saved">Já adicionou esta caminhada.</string>
+    <string name="shared_hike_stat_estimated_time">Tempo estimado</string>
     <string name="shared_hike_notes_heading">Notas</string>
     <string name="shared_hike_adding">A adicionar às minhas caminhadas…</string>
     <string name="hike_detail_offline_tiles">Blocos offline</string>

@@ -70,14 +70,21 @@ enum class HikeLinkAnswer {
     /** The site has taken as much from this network as it does in a minute. */
     BUSY,
 
-    /** The phone has no connection. */
+    /** Nothing was sent: the phone has no connection. */
     OFFLINE,
 
-    /** Data Saver holds back requests on this metered connection. */
+    /** Nothing was sent: Data Saver holds back requests on this metered connection. */
     DATA_SAVER,
 
     /** No usable answer came back, so what was asked may have happened all the same. */
-    UNAVAILABLE
+    UNAVAILABLE;
+
+    /**
+     * Whether it is certain that the request never left the phone. A publisher answers these two
+     * only before it sends anything; a connection lost on the way is [UNAVAILABLE].
+     */
+    val sentNothing: Boolean
+        get() = this == OFFLINE || this == DATA_SAVER
 }
 
 /** Puts a hike's document behind a link, and takes it away. Every failure is an answer. */

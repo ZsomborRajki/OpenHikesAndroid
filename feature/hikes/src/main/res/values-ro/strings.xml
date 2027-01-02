@@ -367,6 +367,7 @@
     <string name="shared_hike_shared_by">Partajată de %1$s</string>
     <string name="shared_hike_not_saved">Nimic nu se salvează pe acest telefon până nu o adăugați.</string>
     <string name="shared_hike_already_saved">Ați adăugat deja această drumeție.</string>
+    <string name="shared_hike_stat_estimated_time">Timp estimat</string>
     <string name="shared_hike_notes_heading">Notițe</string>
     <string name="shared_hike_adding">Se adaugă la drumețiile mele…</string>
     <string name="hike_detail_offline_tiles">Dale offline</string>
