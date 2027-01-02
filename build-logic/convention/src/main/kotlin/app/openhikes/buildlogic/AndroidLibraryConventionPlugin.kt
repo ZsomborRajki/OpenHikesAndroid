@@ -16,6 +16,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                     "app.openhikes.core.testing.android.OpenHikesTestRunner"
                 configureGradleManagedDevices(this)
             }
+            buildDeviceTestsOnlyWhereThereAreAny()
         }
     }
 }

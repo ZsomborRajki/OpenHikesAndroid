@@ -261,9 +261,10 @@ jobs:
           fi
 
       - name: Find modules with instrumented tests
-        # Library modules without src/androidTest still build a Hilt test APK
-        # whose HiltTestApplication crashes on launch, so only modules that
-        # own device tests run them.
+        # build-logic gives a library module a test APK and device tasks only
+        # when it has src/androidTest. The steps below need those modules by
+        # name: to build them before any emulator boots, and to check that
+        # each one ran its tests. No module at all is a mistake, not a pass.
         run: |
           modules=()
           while IFS= read -r dir; do

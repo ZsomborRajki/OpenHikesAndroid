@@ -27,6 +27,7 @@ class WearApplicationConventionPlugin : Plugin<Project> {
                 configureReleaseVersion(this, FormFactor.WATCH)
                 configureUploadSigning(this)
             }
+            buildDeviceTestsOnlyWhereThereAreAny()
             configureGooglePlayRecordTests()
 
             val bom = libs.findLibrary("androidx-compose-bom").get()
