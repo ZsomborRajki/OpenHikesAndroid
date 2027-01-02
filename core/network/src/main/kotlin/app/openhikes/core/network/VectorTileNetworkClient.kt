@@ -88,6 +88,12 @@ private fun VectorTileSource.requestFor(
 private fun VectorTileFetchResult?.bytesOrNull(): ByteArray? =
     if (this == VectorTileFetchResult.Missing) ByteArray(0) else (this as? VectorTileFetchResult.Tile)?.bytes
 
+/** Whether [url]'s time is still to come; one that has passed is dropped. */
+private fun ConcurrentHashMap<String, Long>.holds(url: String, nowMillis: Long): Boolean {
+    val until = this[url] ?: return false
+    return (nowMillis < until).also { if (!it) remove(url, until) }
+}
+
 private fun VectorTileSource.uses(archiveUrl: String): Boolean =
     archiveUrl == basemapUrl || archiveUrl == extras?.archiveUrl
 
@@ -277,7 +283,8 @@ class VectorTileNetworkClient @Inject constructor(
                 }
                 val pausedFor = pauseRemainingMillis(archiveUrl)
                 if (pausedFor > 0L) return@withContext FetchOutcome.Paused(pausedFor)
-                if (wasTooLong(request.url)) return@withContext FetchOutcome.Refused
+                val wasTooLong = tooLongUntilByUrl.holds(request.url, clock.monotonicMillis())
+                if (wasTooLong) return@withContext FetchOutcome.Refused
                 try {
                     if (request.onDeviceOnly()) return@withContext FetchOutcome.Offline
                     return@withContext executeOnce(url = request.url, archiveUrl = archiveUrl)
@@ -324,11 +331,6 @@ class VectorTileNetworkClient @Inject constructor(
                 else -> FetchOutcome.Refused
             }
         }
-    }
-
-    private fun wasTooLong(url: String): Boolean {
-        val until = tooLongUntilByUrl[url] ?: return false
-        return (clock.monotonicMillis() < until).also { if (!it) tooLongUntilByUrl.remove(url, until) }
     }
 
     private fun pauseArchive(archiveUrl: String, delayMillis: Long) {
