@@ -323,7 +323,10 @@ in Settings → Backup.
     single validated file matching that join or strictly succeeding it settles
     the deletion. Otherwise sync can replay the exact local tombstone if one
     head and the phone’s own writers supply its identifiers and the reconstructed
-    digest matches. Neither the live join nor its local input authorizes a restore.
+    digest matches. If the hike was restored meanwhile, a file that confirms the join as
+    the sole head authorizes the restore too. Sync rebuilds the local tombstone from it
+    and publishes the restored copy over that tombstone, beside the live version, as
+    described below.
     Only a matching deletion or its complete retired clock in a single validated
     file can confirm a tombstone proposal. While the hike is absent,
     another phone’s independent deletion can also settle the local deletion
@@ -400,7 +403,7 @@ in Settings → Backup.
     another phone’s copy of the deletion turns up later. The receipt keeps the IDs until
     the restore is confirmed. Builds up to 0.1.3 kept no ID for a send.
     Nothing can settle such a deletion later, so the restore goes ahead on that listing
-    alone. A landed join with another phone’s live edit still authorizes no restore.
+    alone.
     In a replacement library an
     unmarked copy can agree with an exact match only. Sync reads the
     listed files first. A single live version can supply additional walks, places or a

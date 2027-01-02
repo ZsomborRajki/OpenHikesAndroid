@@ -829,8 +829,15 @@ internal class RoomDriveReconciler @Inject constructor(
             val deletion = live.version.retiredVersion().takeIf { it.fingerprint() in witness }
                 ?: savedVersion(remote)?.retiredVersion()
                     ?.takeIf { it.fingerprint() in witness + joined && live.version.covers(it) }
-            return deletion?.let { Undeleted(it, live) } ?: unsent?.let { unsentDeletion(remote) }
+            return (deletion ?: joinedDeletion(live))?.let { Undeleted(it, live) }
+                ?: unsent?.let { unsentDeletion(remote) }
         }
+
+        // The deletion met an edit it had not seen, so it was sent as a live join of the two.
+        // A version that is that join, or has seen it, proves that it landed.
+        private fun joinedDeletion(live: DriveHike): DriveVersion? = accountReceipt?.joins.orEmpty()
+            .filter { it.confirmedBy(listOf(live)) }
+            .firstNotNullOfOrNull { it.replay(listOf(live), replica, replica) }?.version
 
         /**
          * Another phone restored the same hike, or kept it, and its version has all that this copy
@@ -976,8 +983,8 @@ internal class RoomDriveReconciler @Inject constructor(
             ?.associateBy { it.substringBefore(SENT_AS).substringBefore('+') }
         private val proposals = sends?.mapValues { it.value.substringBefore(SENT_AS) }
 
-        // An empty set still blocks reimport. A live join and its unpublished
-        // local input are both ineligible as parents of a restore.
+        // An empty set still blocks reimport. A live join is no parent for a restore, and its
+        // unpublished local input is one only once the join has been seen on Drive.
         val proposedDeletions = proposals?.filterValues { '@' !in it }?.keys
         val joins = proposals.orEmpty().values.filter { '@' in it }.map { LiveJoin(fields[1], it) }
         val sentFiles: List<String>? = sends?.values?.flatMap { it.sentFiles().ifEmpty { listOf("") } }
