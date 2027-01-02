@@ -19,9 +19,7 @@ import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.LibraryHikeKeyRow
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeEntity
-import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
-import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
@@ -99,7 +97,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     private val hikeLocalStateDao: HikeLocalStateDao,
     private val photoStore: HikePhotoStore,
     photoLibraryMirror: PhotoLibraryMirror,
-    private val photoFileIo: PhotoFileIo,
+    photoFileIo: PhotoFileIo,
     commonsPhotoSource: CommonsPhotoSource,
     communityStagingManager: CommunityStagingManager,
     gpxFileSource: GpxFileSource,
@@ -122,9 +120,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     photoStagingManager: PhotoStagingManager = PhotoStagingManager(context, ioDispatcher),
     private val routeCommits: TrailRouteCommits = TrailRouteCommits()
 ) : HikeRepository {
-    private val gpxSaveSnapshots =
-        GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
-
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
     internal var singleHikeArchiveLimits: HikeArchiveLimits = HikeArchiveLimits()
@@ -248,9 +243,26 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
         creditWording = ResourcePhotoCreditWording(context),
+        buildSearchPlan = { route, walks -> buildPhotoSearchPlan(route, walks) }
+    )
+    private val hikeExportStore = HikeExportStore(
+        database = database,
+        hikeDao = hikeDao,
+        trailPointDao = trailPointDao,
+        hikePhotoDao = hikePhotoDao,
+        photoStore = photoStore,
+        photoFileIo = photoFileIo,
+        gpxSaveSnapshots = GpxSaveSnapshotStore(
+            root = File(context.cacheDir, "gpx_save_snapshots"),
+            clock = clock,
+            ioDispatcher = ioDispatcher,
+            documents = photoFileIo
+        ),
+        shareFiles = shareCache.hikes,
         stagingManager = photoStagingManager,
         archiveLimits = { singleHikeArchiveLimits },
-        buildSearchPlan = { route, walks -> buildPhotoSearchPlan(route, walks) }
+        ioDispatcher = ioDispatcher,
+        defaultDispatcher = defaultDispatcher
     )
     private val libraryMetricsStore = LibraryMetricsStore(
         hikeDao = hikeDao,
@@ -389,14 +401,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun documentDisplayName(uriString: String): String? = documentImporter.displayName(uriString)
 
     override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> =
-        withExportHike(hikeId) { gpxSaveSnapshots.prepare(it, requestId) }
+        hikeExportStore.prepareGpxSave(hikeId, requestId)
 
     override suspend fun writePreparedGpxSave(requestId: String, uriString: String): Result<Unit> =
-        gpxSaveSnapshots.write(requestId, uriString)
+        hikeExportStore.writePreparedGpxSave(requestId, uriString)
 
-    override suspend fun discardPreparedGpxSave(requestId: String) = gpxSaveSnapshots.discard(requestId)
+    override suspend fun discardPreparedGpxSave(requestId: String) = hikeExportStore.discardPreparedGpxSave(requestId)
 
-    override suspend fun deleteEmptyExportDocument(uriString: String) = photoFileIo.deleteUriIfEmpty(uriString)
+    override suspend fun deleteEmptyExportDocument(uriString: String) =
+        hikeExportStore.deleteEmptyExportDocument(uriString)
 
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = writeResult {
         val failSave = shouldFailFirstSave()
@@ -873,32 +886,27 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun prepareHikeArchiveFileName(
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String>
-    ): Result<HikeArchiveSavePlan> = withExportHike(hikeId) {
-        hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds)
-    }
+    ): Result<HikeArchiveSavePlan> = hikeExportStore.prepareHikeArchiveFileName(hikeId, allowedMissingPhotoIds)
 
     override suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,
         allowedMissingPhotoIds: Set<String>,
         requiredPhotoIds: Set<String>
-    ): Result<Unit> = withExportHike(hikeId, uriString) { hike ->
-        hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString, allowedMissingPhotoIds, requiredPhotoIds)
-    }
+    ): Result<Unit> =
+        hikeExportStore.exportHikeArchiveToUri(hikeId, uriString, allowedMissingPhotoIds, requiredPhotoIds)
 
     override suspend fun prepareShareFile(
         hikeId: HikeId,
         format: HikeExportFormat,
         allowedMissingPhotoIds: Set<String>
-    ): Result<PreparedShareFile> = withExportHike(hikeId) {
-        hikePhotoImportStore.prepareShareFile(it, format, allowedMissingPhotoIds)
-    }
+    ): Result<PreparedShareFile> = hikeExportStore.prepareShareFile(hikeId, format, allowedMissingPhotoIds)
 
     override suspend fun discardPreparedHikeShare(prepared: PreparedShareFile) =
-        hikePhotoImportStore.discardPreparedHikeShare(prepared)
+        hikeExportStore.discardPreparedHikeShare(prepared)
 
     override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
-        hikePhotoImportStore.prepareGpxShareFile(exported)
+        hikeExportStore.prepareGpxShareFile(exported)
 
     /** What [write] answers, or the database's refusal of it (a full disk), for the screen to say. */
     private suspend fun <T> writeResult(write: suspend () -> Result<T>): Result<T> = withContext(ioDispatcher) {
@@ -909,49 +917,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
-    /** Read one version of the hike, then validate the exact line going into the file outside Room. */
-    private suspend fun <T> withExportHike(
-        hikeId: HikeId,
-        destination: String? = null,
-        block: suspend (Hike) -> Result<T>
-    ): Result<T> {
-        val hike = readExportHike(hikeId.value).getOrElse { failure ->
-            if (destination != null) deleteEmptyExportDocument(destination)
-            return Result.failure(failure)
-        }
-        return block(hike)
-    }
-
-    private suspend fun readExportHike(id: String): Result<Hike> = withContext(defaultDispatcher) {
-        try {
-            val rows = database.withTransaction {
-                val hike = hikeDao.getHikeById(id) ?: return@withTransaction null
-                ExportRows(
-                    hike = hike,
-                    chunks = hikeDao.getRouteChunks(id),
-                    places = trailPointDao.getByHikeId(id),
-                    photos = hikePhotoDao.getByHikeId(id)
-                )
-            } ?: return@withContext Result.failure(NoSuchElementException("Hike not found: $id"))
-            val route = decodeCurrentRouteForExport(rows.hike.routePointCount, rows.chunks)
-                ?: return@withContext Result.failure(HikeExportReadException())
-            Result.success(rows.hike.toDomainWithRoute(route, rows.places, rows.photos))
-        } catch (failure: SQLException) {
-            Result.failure(HikeExportReadException(failure))
-        }
-    }
-
-    private class ExportRows(
-        val hike: HikeEntity,
-        val chunks: List<HikeRouteChunkEntity>,
-        val places: List<TrailPointEntity>,
-        val photos: List<HikePhotoEntity>
-    )
-
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()
 
     override suspend fun reclaimOrphanedPhotos(): Result<Int> {
-        gpxSaveSnapshots.sweepExpired()
+        hikeExportStore.sweepExpiredGpxSaves()
         return hikePhotoImportStore.reclaimOrphanedPhotos()
     }
 
