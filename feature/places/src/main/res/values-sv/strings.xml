@@ -70,6 +70,7 @@
     <string name="places_around_section_on_trail">På den här leden</string>
     <string name="places_around_section_nearby">I närheten</string>
     <string name="places_around_searching">Letar runt leden…</string>
+    <string name="places_choose_kind">Välj ett slags plats att leta efter.</string>
     <string name="places_around_empty_title">Inget kartlagt</string>
     <string name="places_around_empty_message">OpenStreetMap har inget av de här slagen så här nära leden.</string>
     <string name="places_around_footer">Platser från OpenStreetMap. Tryck och håll på kartan för att lägga till en egen plats var som helst, på leden eller utanför den.</string>

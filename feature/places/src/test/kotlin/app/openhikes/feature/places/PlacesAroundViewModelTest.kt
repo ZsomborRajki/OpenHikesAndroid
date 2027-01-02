@@ -198,6 +198,7 @@ class PlacesAroundViewModelTest {
             awaitItem()
             advanceUntilIdle()
             val settled = expectMostRecentItem()
+            assertThat(settled.needsKind).isTrue()
             assertThat(settled.phase).isEqualTo(PlacesAroundPhase.FOUND)
             assertThat(pointSource.searchCount).isEqualTo(0)
             assertThat(settled.listing.onTrail.map { it.row.place.name }).containsExactly("Boathouse")

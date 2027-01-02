@@ -50,7 +50,13 @@ class PlacesNearbyWikidataTest {
             advanceUntilIdle()
             val pending = viewModel.cards.state.first()
             viewModel.onCloseCard()
-            val stale = viewModel.cards.resolve(pending, listOf(TrailPlaceRow(peak)), emptyList(), emptyList())
+            val stale = viewModel.cards.resolve(
+                pending,
+                listOf(TrailPlaceRow(peak)),
+                emptyList(),
+                emptyList(),
+                emptySet()
+            )
             advanceUntilIdle()
             assertThat(stale).isNull()
             assertThat(source.callsFor("Q101")).isEqualTo(1)

@@ -72,6 +72,8 @@ enum class PlacesAroundPhase {
 data class PlacesAroundUiState(
     val phase: PlacesAroundPhase = PlacesAroundPhase.SEARCHING,
     val outage: PlaceSearchOutage? = null,
+    /** Every kind is switched off, so nothing is asked and the list can only hold the hike's own places. */
+    val needsKind: Boolean = false,
     val reach: TrailPlaceReach = TrailPlaceReach.AROUND,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
     val failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet(),
@@ -118,7 +120,8 @@ class PlacesAroundViewModel @AssistedInject constructor(
         routeKey = routeKey,
         depth = INITIAL_CLAIM_DEPTH,
         held = { latestHike?.places.orEmpty() },
-        found = { searchState.value.found }
+        found = { searchState.value.found },
+        shownSymbols = { latestShownSymbols }
     )
     internal val haptics = cards.haptics
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
@@ -189,7 +192,13 @@ class PlacesAroundViewModel @AssistedInject constructor(
             held = heldSnapshot.places
         )
         val listing = TrailPlaceAroundListing.from(held = heldRows, candidates = candidates)
-        val selectedCard = cards.resolve(sel.card, heldRows, search.found, heldSnapshot.photos)
+        val selectedCard = cards.resolve(
+            state = sel.card,
+            heldRows = heldRows,
+            foundRows = search.found,
+            photos = heldSnapshot.photos,
+            shownSymbols = settings.shownSearchPlaceSymbols
+        )
         publishMapClaim(
             heldRows = heldRows,
             candidates = candidates,
@@ -200,6 +209,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
         PlacesAroundUiState(
             phase = search.phase,
             outage = search.outage,
+            needsKind = settings.shownSearchPlaceSymbols.isEmpty(),
             reach = search.reach,
             shownSymbols = filterSaves.resolveShownSymbols(
                 storedShown = settings.shownSearchPlaceSymbols,
@@ -445,11 +455,10 @@ class PlacesAroundViewModel @AssistedInject constructor(
         shownSymbols: Set<TrailPlaceSymbol>,
         held: List<TrailPoint>
     ): List<TrailPlaceRow> {
-        val within = found.filter { row ->
-            val kindOk = row.place.symbolKind?.let { it in shownSymbols } ?: true
+        val within = found.mapNotNull { row ->
             val off = row.offRouteMeters
             val nearOk = off != null && off <= reach.meters
-            kindOk && (nearOk || row.id in askedAbout)
+            if (nearOk || row.id in askedAbout) row.drawnAmong(shownSymbols) else null
         }
         val unheldIds = TrailPlaceHolding.unheld(within.map { it.place }, held).map { it.id }.toSet()
         return within.filter { it.id in unheldIds }

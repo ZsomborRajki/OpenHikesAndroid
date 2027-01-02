@@ -131,6 +131,21 @@ fun PlacesNearbyEmptyLightPreview() {
     )
 }
 
+/** Every kind is off, so there is nothing to look for; the hut on the hike stays listed. */
+@PreviewTest
+@Preview(name = "Places Nearby Every Kind Off Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PlacesNearbyEveryKindOffDarkPreview() {
+    PlacesNearbyPreview(
+        darkTheme = true,
+        uiState = PlacesNearbyUiState(
+            needsKind = true,
+            shownSymbols = emptySet(),
+            entries = SampleEntries.filter { it.entry.isAdded }
+        )
+    )
+}
+
 /** The map shows too wide an area to search. */
 @PreviewTest
 @Preview(name = "Places Nearby Zoom In Dark", showBackground = true, widthDp = 411, heightDp = 760)

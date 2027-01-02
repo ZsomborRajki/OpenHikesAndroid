@@ -72,6 +72,7 @@
     <string name="places_around_section_on_trail">На этой тропе</string>
     <string name="places_around_section_nearby">Рядом</string>
     <string name="places_around_searching">Поиск вокруг тропы…</string>
+    <string name="places_choose_kind">Выберите тип мест для поиска.</string>
     <string name="places_around_empty_title">На карте ничего нет</string>
     <string name="places_around_empty_message">В OpenStreetMap нет ничего из выбранных типов так близко к тропе.</string>
     <string name="places_around_footer">Места из OpenStreetMap. Нажмите и удерживайте карту, чтобы добавить свое место где угодно, на тропе или вне ее.</string>

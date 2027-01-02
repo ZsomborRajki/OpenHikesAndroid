@@ -352,7 +352,9 @@ class PlacesNearbyViewModelTest {
             assertThat(openingCommand).isInstanceOf(MapCameraCommand.FitBounds::class.java)
             assertThat(pointSource.searchCount).isEqualTo(0)
             assertThat(pointSource.cachedReadCount).isEqualTo(0)
-            assertThat(expectMostRecentItem().entries).isEmpty()
+            val allOff = expectMostRecentItem()
+            assertThat(allOff.entries).isEmpty()
+            assertThat(allOff.needsKind).isTrue()
             assertThat(candidatePinIds(overlayState)).isEmpty()
 
             mapClaimCoordinator.consumeCameraCommand(checkNotNull(openingCommand).id)
@@ -360,6 +362,7 @@ class PlacesNearbyViewModelTest {
             advanceUntilIdle()
 
             val enabled = expectMostRecentItem()
+            assertThat(enabled.needsKind).isFalse()
             assertThat(mapClaimCoordinator.pendingCameraCommand.value).isNull()
             assertThat(pointSource.searchCount).isEqualTo(1)
             assertThat(pointSource.cachedReadCount).isEqualTo(1)

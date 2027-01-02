@@ -63,6 +63,36 @@ class TrailPointDecodingTest {
     }
 
     @Test
+    fun anOverpassAnswerAndASquareBothNameEveryKindOfAPeakThatIsAlsoAViewpoint() {
+        val tags = mapOf("natural" to "peak", "tourism" to "viewpoint")
+        val json = """
+            {"elements": [{"type": "node", "id": 7, "lat": 47.5, "lon": 12.5,
+              "tags": {"natural": "peak", "tourism": "viewpoint"}}]}
+        """.trimIndent().encodeToByteArray()
+        val square = PlaceSquareFile(
+            listOf(
+                PlaceSquareFile.Place(
+                    PlaceSquareFile.Element.NODE,
+                    id = 7L,
+                    point = PlaceSquareFile.Point(47_500_000, 12_500_000),
+                    tags = tags
+                )
+            )
+        )
+        val bothKinds = listOf(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.VIEWPOINT)
+        val askedFor = listOf(bothKinds.toSet(), setOf(TrailPlaceSymbol.VIEWPOINT))
+
+        for (showing in askedFor) {
+            val live = TrailPointDecoding.decodeOverpassPlaces(json, showing).single().place
+            val stored = PlaceSquareFile.extractPlaces(listOf(square), showing) { _, _ -> true }.single()
+
+            assertThat(live.symbolKind).isEqualTo(showing.first())
+            assertThat(live.kinds).isEqualTo(bothKinds)
+            assertThat(stored).isEqualTo(live)
+        }
+    }
+
+    @Test
     fun throwsOverpassRemarkExceptionWhenServerReportsRemark() {
         val json = """
             {

@@ -70,6 +70,7 @@
     <string name="places_around_section_on_trail">Bu Parkurda</string>
     <string name="places_around_section_nearby">Yakındakiler</string>
     <string name="places_around_searching">Parkurun çevresine bakılıyor…</string>
+    <string name="places_choose_kind">Aranacak bir yer türü seçin.</string>
     <string name="places_around_empty_title">Haritalanmış Bir Şey Yok</string>
     <string name="places_around_empty_message">OpenStreetMap’te parkura bu kadar yakın bu türlerden hiçbir şey yok.</string>
     <string name="places_around_footer">OpenStreetMap’ten yerler. Parkurun üzerinde ya da dışında, herhangi bir yere kendi yerinizi eklemek için haritayı basılı tutun.</string>

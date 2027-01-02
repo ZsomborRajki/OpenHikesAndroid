@@ -46,6 +46,16 @@ class SelectedAroundCardTest {
     }
 
     @Test
+    fun aFoundPlaceBesideOneTheHikeHoldsOpensAsItself() {
+        val spring = onlyFound.copy(place = onlyFound.place.copy(coordinate = held.place.coordinate))
+
+        val card = cardOf(spring.id, found = listOf(spring))
+
+        assertThat(card?.row).isEqualTo(spring)
+        assertThat(card?.isOnHike).isFalse()
+    }
+
+    @Test
     fun noCardOpensWithoutAPlaceOrForOneThatIsGone() {
         assertThat(cardOf(null)).isNull()
         assertThat(cardOf("osm-node-9")).isNull()

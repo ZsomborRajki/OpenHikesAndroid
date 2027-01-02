@@ -255,23 +255,25 @@ object TrailPlaceHolding {
         return others.any { other -> other.osm?.let(osm::isSameElement) == true }
     }
 
-    fun holds(place: TrailPoint, held: Collection<TrailPoint>): Boolean = isSameElement(place, held) ||
-        held.any { existing ->
+    /**
+     * Whether [held] has [place] already. Two OpenStreetMap elements are two places however near they
+     * stand, as a hut and the spring beside it are, unless they share a kind and a name within
+     * [ALREADY_MARKED_METERS]: a hut is often mapped as a point and again as its building. Where one
+     * of the two has no element to compare, the hiker's own or a GPX file's, standing that near is
+     * enough.
+     */
+    fun holds(place: TrailPoint, held: Collection<TrailPoint>): Boolean = held.any { existing ->
+        val isToldByDistance = place.osm == null || existing.osm == null || isNamedAlike(place, existing)
+        isSameElement(place, listOf(existing)) ||
+            isToldByDistance &&
             RouteGeometry.distanceMeters(existing.coordinate, place.coordinate) <= ALREADY_MARKED_METERS
-        }
-
-    fun unheld(found: List<TrailPoint>, held: List<TrailPoint>): List<TrailPoint> {
-        if (held.isEmpty()) return found
-        val heldElements = held.mapNotNull { it.osm?.elementKey }.toSet()
-        return found.filter { candidate ->
-            val osmKey = candidate.osm?.elementKey
-            val sameOsm = osmKey != null && osmKey in heldElements
-            val nearby = held.any { existing ->
-                RouteGeometry.distanceMeters(existing.coordinate, candidate.coordinate) <= ALREADY_MARKED_METERS
-            }
-            !sameOsm && !nearby
-        }
     }
+
+    /** Two without a name are not alike: nothing says that two springs side by side are one. */
+    private fun isNamedAlike(place: TrailPoint, other: TrailPoint): Boolean =
+        place.name.isNotBlank() && place.name == other.name && place.symbol == other.symbol
+
+    fun unheld(found: List<TrailPoint>, held: List<TrailPoint>): List<TrailPoint> = found.filterNot { holds(it, held) }
 }
 
 private const val TRAIL_PLACE_NEARBY_METERS = 500.0

@@ -279,13 +279,11 @@ object TrailPointQuery {
         return "[out:json][timeout:$TIMEOUT_SECONDS];\n(\n$filters\n);\nout tags bb;"
     }
 
-    fun symbolFor(
-        tags: Map<String, String>,
-        among: Set<TrailPlaceSymbol> = TrailPlaceSymbol.entries.toSet(),
-        isArea: Boolean = false
-    ): TrailPlaceSymbol? = kinds.firstOrNull { kind ->
-        kind.symbol in among && (!isArea || kind.includesAreas) && tags[kind.key] == kind.value
-    }?.symbol
+    /** Every symbol [tags] can be drawn as, the preferred one first. */
+    fun symbolsFor(tags: Map<String, String>, isArea: Boolean = false): List<TrailPlaceSymbol> = kinds
+        .filter { kind -> (!isArea || kind.includesAreas) && tags[kind.key] == kind.value }
+        .map { it.symbol }
+        .distinct()
 
     private fun splitAntimeridian(south: Double, west: Double, north: Double, east: Double): List<PlaceSearchBox> {
         if (east - west >= FULL_TURN) {
@@ -653,22 +651,41 @@ object NearbyPlaceSuggestions {
         radiusMeters = MATCH_RADIUS_METERS
     )
 
-    fun suggestions(found: List<TrailPoint>, around: GeoCoordinate, excluding: List<TrailPoint>): List<TrailPoint> {
-        val heldElements = excluding.mapNotNull { it.osm?.elementKey }.toSet()
+    /**
+     * Of [found], one of each element within reach of [around], nearest first, marked as added where
+     * [held] has it from OpenStreetMap; the hiker's own places mark none. Left out instead, a spot
+     * whose only place is on the hike would read as having none. Only what can still be added counts
+     * toward [MAXIMUM_SUGGESTIONS].
+     */
+    fun suggestions(
+        found: List<TrailPoint>,
+        around: GeoCoordinate,
+        held: List<TrailPoint>
+    ): List<TrailPlaceAroundEntry> {
         val seen = HashSet<String>()
         val candidates = ArrayList<Pair<TrailPoint, Double>>()
         for (place in found) {
             val elementKey = place.osm?.elementKey
-            if (elementKey != null && elementKey !in heldElements && seen.add(elementKey)) {
+            if (elementKey != null && seen.add(elementKey)) {
                 val distance = RouteGeometry.distanceMeters(around, place.coordinate)
                 if (distance <= MATCH_RADIUS_METERS) {
                     candidates.add(place to distance)
                 }
             }
         }
+        val heldFromMap = held.filter { it.osm != null }
+        var room = MAXIMUM_SUGGESTIONS
         return candidates
             .sortedBy { it.second }
-            .take(MAXIMUM_SUGGESTIONS)
-            .map { it.first }
+            .map { (place, _) ->
+                TrailPlaceAroundEntry(
+                    row = TrailPlaceRow(place = place),
+                    isAdded = TrailPlaceHolding.holds(place, heldFromMap)
+                )
+            }
+            .takeWhile { entry ->
+                if (!entry.isAdded) room -= 1
+                room >= 0
+            }
     }
 }

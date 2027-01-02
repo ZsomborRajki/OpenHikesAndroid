@@ -4,11 +4,11 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftFoundPhotos
-import app.openhikes.core.model.TrailDraftFoundPlaces
 import app.openhikes.core.model.TrailPlaceAnchor
 import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.drawnAmong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -58,7 +58,7 @@ internal class TrailDraftFoundAlongLine(
      * While every place is of a kind not in [shownSymbols], none has a row, so none is measured.
      */
     fun refresh(shownSymbols: Set<TrailPlaceSymbol>, photos: List<CommonsTrailPhoto>) {
-        val isAnyShown = engine.places.any { TrailDraftFoundPlaces.isShownAmong(it, shownSymbols) }
+        val isAnyShown = engine.places.any { it.drawnAmong(shownSymbols) != null }
         val places = if (isAnyShown) engine.places else emptyList()
         val line = if (places.isEmpty() && photos.isEmpty()) emptyList() else engine.routeCoordinates
         placesAnswer.ask(places, line)

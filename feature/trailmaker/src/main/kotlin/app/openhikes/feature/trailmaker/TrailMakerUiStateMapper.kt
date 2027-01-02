@@ -20,6 +20,8 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.model.drawnAmong
+import app.openhikes.core.model.foundPlaceShown
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.model.stopPromise
 
@@ -61,6 +63,8 @@ internal data class TrailMakerUiProjectionInput(
     val currentMakerTip: FirstRunTip?,
     val followsPathsFromOfflineMaps: Boolean = false,
     val places: TrailMakerPlacesState = TrailMakerPlacesState(),
+    /** The kinds the pins and rows are drawn by: the saved ones, which the chips can be ahead of. */
+    val drawnPlaceSymbols: Set<TrailPlaceSymbol> = emptySet(),
     val photoCard: TrailPhotoCardInput? = null
 )
 
@@ -112,13 +116,7 @@ internal object TrailMakerUiStateMapper {
             namingStartedAtEpochMillis = input.namingStartedAtEpochMillis,
             refusal = input.refusal,
             savePathWarning = input.savePathWarning,
-            placeCard = buildPlaceCard(
-                engine,
-                input.droppedPin,
-                input.selection,
-                input.placeCardAddress,
-                input.photoCard
-            ),
+            placeCard = buildPlaceCard(input),
             pendingPlaceShare = input.pendingPlaceShare,
             showPlaceShareFailure = input.showPlaceShareFailure,
             activeTip = if (input.drawing) null else resolveActiveTip(engine, input.currentMakerTip),
@@ -245,13 +243,12 @@ internal object TrailMakerUiStateMapper {
         )
     }
 
-    private fun buildPlaceCard(
-        engine: TrailDraftEngine,
-        droppedPin: TrailDraftDroppedPin?,
-        selection: TrailDraftSelection?,
-        placeCardAddress: String?,
-        photoCard: TrailPhotoCardInput?
-    ): TrailPlaceCardState? {
+    private fun buildPlaceCard(input: TrailMakerUiProjectionInput): TrailPlaceCardState? {
+        val engine = input.engine
+        val droppedPin = input.droppedPin
+        val selection = input.selection
+        val placeCardAddress = input.placeCardAddress
+        val photoCard = input.photoCard
         val promise = engine.stopPromise(selection, droppedPin, photoSpot = photoCard?.photo?.coordinate) ?: return null
         return when (selection) {
             null -> null
@@ -270,8 +267,9 @@ internal object TrailMakerUiStateMapper {
                     preferredLegEnds = spot.legEnds
                 )
             }
-            is TrailDraftSelection.Place -> engine.foundPlace(selection.placeId)?.let { place ->
-                foundPlaceCard(place, promise, placeCardAddress)
+            is TrailDraftSelection.Place -> {
+                val place = engine.foundPlaceShown(selection.placeId, input.drawnPlaceSymbols)
+                place?.let { foundPlaceCard(it, promise, placeCardAddress) }
             }
             is TrailDraftSelection.Photo -> photoCard?.let { photoCard(it, promise, placeCardAddress) }
             is TrailDraftSelection.Stop -> {
@@ -314,7 +312,7 @@ internal fun foundPlaceRows(
 ): List<TrailFoundPlaceRow> {
     val shown = engine.placesShown(shownSymbols, among = found.places)
     if (shown.isEmpty()) return emptyList()
-    val ofShownKinds = found.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownSymbols) }
+    val ofShownKinds = found.places.mapNotNull { it.drawnAmong(shownSymbols) }
     val passed = TrailDraftFoundPlaces.onTheLine(ofShownKinds, found.anchors).mapTo(HashSet()) { it.id }
     return TrailPlaceOrder.ordered(shown, found.anchors).map { row ->
         TrailFoundPlaceRow(
