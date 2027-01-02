@@ -244,7 +244,9 @@ in Settings → Backup.
   writer ID and last successful sync time in its excluded Proto DataStore. On
   foreground launch, `DriveSync` checks durable storage and network policy, obtains
   a short-lived grant silently and checks the account ID before listing or
-  transferring anything. A missing grant needs another tap in Backup. See
+  transferring anything. A missing grant needs another tap in Backup. Opening the app while
+  a pass still runs owes one more pass after it, because Android may have frozen the first.
+  That one is dropped when the app is left, on Disconnect, or without access. See
   [Google Drive setup](releasing.md#google-drive-sync).
   - `RoomDriveReconciler` lists the private app folder once per pass. If another
     phone replaced a listed file before it was read, the other hikes still sync, and

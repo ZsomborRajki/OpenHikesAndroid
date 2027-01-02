@@ -279,6 +279,7 @@ class MainActivity : ComponentActivity() {
             locationsKeptOnPhone.onAppBackgrounded()
             trailWalkController.onAppBackgrounded()
             interruptedHikeNotice.onAppBackgrounded()
+            driveSync.onAppBackgrounded()
         }
         lifecycleScope.launch {
             recordingController.flushJournal()
