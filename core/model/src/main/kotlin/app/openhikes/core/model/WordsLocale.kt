@@ -10,7 +10,8 @@ object WordsLocale {
     /**
      * Android has already matched [locale] to the packaged translations. If it is still a language
      * outside [MapNameLanguage.APP_LANGUAGES], the strings on screen are the default English ones,
-     * so this is English too, in the same region to keep its spelling and its order of a date.
+     * so this is English too, in the same region to keep its spelling and its order of a date. For a
+     * region English has no order for it is the American one, so name the month in such a date.
      */
     fun of(locale: Locale): Locale = if (locale.language in MapNameLanguage.APP_LANGUAGES) {
         locale

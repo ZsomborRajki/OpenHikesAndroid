@@ -146,6 +146,8 @@ class WatchFigureFormatterTest {
         val stopped = WatchFigureFormatter.timeOfDay(stoppedAt, nextMorning, ZoneOffset.UTC, bulgarian, is24Hour = true)
         assertThat(stopped).contains("08:10")
         assertThat(stopped).doesNotContainMatch("\\p{IsCyrillic}")
+        // Never 06/15/26: a Bulgarian reads the day first, and would misread it on another day.
+        assertThat(stopped).contains("Jun 15, 2026")
     }
 
     /** What TalkBack reads is the figure the screen draws, in the phone's spoken words. */

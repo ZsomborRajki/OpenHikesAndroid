@@ -209,9 +209,12 @@ object WatchFigureFormatter {
             false -> "hm"
             null -> "jm"
         }
-        val skeleton = if (at.toLocalDate() == today) hourSkeleton else "yyMMdd$hourSkeleton"
         // A pattern holds words of its own, such as Finnish `klo` before the time.
         val words = locale.wordsLocale
+        // English has no date order for many regions and writes the American 06/07/26 there, so a
+        // watch in a language the app lacks gets the month's name instead of a date to misread.
+        val dateSkeleton = if (words == locale) "yyMMdd" else "yMMMd"
+        val skeleton = if (at.toLocalDate() == today) hourSkeleton else "$dateSkeleton$hourSkeleton"
         val pattern = ClockPattern.keepDayPeriodTogether(DateFormat.getBestDateTimePattern(words, skeleton))
         return DateTimeFormatter.ofPattern(pattern, words)
             .withDecimalStyle(DecimalStyle.of(locale))
