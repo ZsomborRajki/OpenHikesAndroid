@@ -265,6 +265,11 @@ interface RecordingController {
 
     suspend fun suggestedTitleForSession(expectedSessionId: String): String?
 
+    /**
+     * Ends the recording and saves it. When an earlier Stop could not be written and the recording has
+     * not gone on since, the hike ended at that one, and is saved under its name unless this Stop
+     * brings one, as the tile's and the watch's do not.
+     */
     suspend fun stop(
         customName: String? = null,
         offeredTitle: String? = null,

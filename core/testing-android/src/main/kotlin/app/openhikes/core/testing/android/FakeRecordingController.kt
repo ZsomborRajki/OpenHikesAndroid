@@ -144,6 +144,8 @@ class FakeRecordingController(
     override var unclaimedSeed: RecordingSeed? = null
         private set
 
+    /** As the real engine remembers it: until the recording goes on or ends. */
+    private var nameTypedAtFailedStop: String? = null
     private var sessionCounter = 1
     private var failedStarts = 0
 
@@ -281,6 +283,7 @@ class FakeRecordingController(
                 hasRun = true
             )
         }
+        if (stateFlow.value.failure == null) nameTypedAtFailedStop = null
         refusesNextResume = false
     }
 
@@ -294,7 +297,7 @@ class FakeRecordingController(
             hasDrawableLeg = RecordingPreparation.hasDrawableRouteLeg(traceFlow.value.points),
             holdsKeepsakes = holdsKeepsakesForStop
         )
-        return SettledRecordingStop(sessionId = sessionId, step = step)
+        return SettledRecordingStop(sessionId = sessionId, step = step, typedName = nameTypedAtFailedStop)
     }
 
     override suspend fun suggestedTitleForSession(expectedSessionId: String): String? {
@@ -357,6 +360,7 @@ class FakeRecordingController(
         return when {
             failsNextStopWrite -> {
                 failsNextStopWrite = false
+                nameTypedAtFailedStop = RecordingStopName.typed(customName.orEmpty(), offeredTitle)
                 val failedStop = FailedRecordingStop(customName, offeredTitle, defaultStartEpochMillis)
                 fail(RecordingFailure.Storage("Stop failed", failedStop = failedStop))
                 Result.failure(IllegalStateException("Stop failed"))
@@ -582,6 +586,7 @@ class FakeRecordingController(
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }
+        nameTypedAtFailedStop = null
         val current = stateFlow.value
         stateFlow.value = RecordingSessionState(
             libraryUnavailable = current.libraryUnavailable,

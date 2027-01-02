@@ -22,6 +22,7 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -473,6 +474,43 @@ class MapActivityCapsuleCoordinatorTest {
         coordinator.onTogglePause(walkControls(walkController))
         advanceUntilIdle()
         assertThat(coordinator.walkPrompt.value.refusedPhase).isEqualTo(TrailWalkPhase.PAUSED)
+    }
+
+    @Test
+    fun theNameQuestionGoesWithTheRecordingSavedFromTheTileUnderIt() = runTest {
+        val recorder = FakeRecordingController()
+        val coordinator =
+            MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this, FakeAppReviewPrompt())
+        val closing = launch { coordinator.closeQuestionsAnsweredElsewhere() }
+        startDrawableRecording(recorder)
+        coordinator.onStopRequested(recordingControls(recorder))
+        advanceUntilIdle()
+        coordinator.onRecordingNameDraftChanged("Summit Day")
+        advanceUntilIdle()
+        assertThat(coordinator.recordingPrompt.value.nameDraft).isEqualTo("Summit Day")
+
+        recorder.stop()
+        advanceUntilIdle()
+
+        assertThat(coordinator.recordingPrompt.value.isShowingAnyDialog).isFalse()
+        closing.cancel()
+    }
+
+    @Test
+    fun theNameQuestionAfterAFailedStopHoldsTheNameTypedBefore() = runTest {
+        val recorder = FakeRecordingController()
+        val coordinator =
+            MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this, FakeAppReviewPrompt())
+        startDrawableRecording(recorder)
+        recorder.failsNextStopWrite = true
+        recorder.stop(customName = "Summit Day", offeredTitle = "Morning Hike")
+        recorder.dismissFailure()
+
+        coordinator.onStopRequested(recordingControls(recorder))
+        advanceUntilIdle()
+
+        assertThat(coordinator.recordingPrompt.value.nameDraft).isEqualTo("Summit Day")
+        assertThat(coordinator.recordingPrompt.value.offeredTitle).isNotEqualTo("Summit Day")
     }
 
     private fun recordingControls(recorder: FakeRecordingController): MapActivityCapsuleControls {

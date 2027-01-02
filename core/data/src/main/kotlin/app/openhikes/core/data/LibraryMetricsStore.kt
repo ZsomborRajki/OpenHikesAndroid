@@ -43,7 +43,8 @@ internal class LibraryMetricsStore(
     private val clock: OpenHikesClock,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val decodeRoute: (List<ByteArray>) -> List<RouteCoordinate> = RouteBlobCodec::decodeChunksOrEmpty
 ) {
     suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
@@ -110,8 +111,8 @@ internal class LibraryMetricsStore(
     }
 
     /**
-     * Sweeps all finished hikes and walks off the main thread, holding full decoded routes only
-     * for trails that have followed walks, and computes [LibraryTotals].
+     * Sweeps all finished hikes and walks off the main thread, one decoded route at a time, and
+     * computes [LibraryTotals].
      */
     suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals> =
         sweepLibrary { hikes, walks ->
@@ -128,18 +129,17 @@ internal class LibraryMetricsStore(
         }
 
     /**
-     * Reads every finished hike and walk off the main thread, holding full decoded routes only for
-     * trails that have followed walks, and hands their facts to [gather] on the default dispatcher.
+     * Reads every finished hike and walk off the main thread and hands their facts to [gather] on the
+     * default dispatcher, the walks in the order they are stored. A hike's walks are worked out right
+     * after its route was decoded, and the route and all drawn from it let go of before the next: the
+     * routes of a library of long trails together can be more than Android gives the app.
      */
     private suspend fun <T> sweepLibrary(gather: (List<LibraryHikeFacts>, List<LibraryWalkFacts>) -> T): Result<T> =
         withContext(ioDispatcher) {
             runStorageCatching {
                 val hikes = hikeDao.getAllFinishedHikes()
                 val walks = hikeWalkDao.getAllWalks()
-                val walkedIds = walks.mapTo(HashSet()) { it.hikeId }
-                val followedIds = walks
-                    .filter { it.endReasonId != TrailWalkEndReason.RECORDED.storedId }
-                    .mapTo(HashSet()) { it.hikeId }
+                val walksByHike = walks.groupBy { it.hikeId }
                 // The walk each recording wrote of itself, whose clock a line that lost its stamps keeps.
                 val recordedWalks = HashMap<String, HikeWalkEntity>()
                 for (walk in walks) {
@@ -148,21 +148,16 @@ internal class LibraryMetricsStore(
                     }
                 }
 
-                val revisions = HashMap<String, String>()
-                val followedRoutes = HashMap<String, List<RouteCoordinate>>()
+                val walkFacts = HashMap<String, LibraryWalkFacts>()
                 val hikeFacts = ArrayList<LibraryHikeFacts>(hikes.size)
 
                 for (entity in hikes) {
                     val chunks = hikeDao.getRouteChunks(entity.id)
                     val fact = withContext(defaultDispatcher) {
-                        val route = RouteBlobCodec.decodeChunksOrEmpty(
-                            chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob }
-                        )
-                        if (entity.id in walkedIds && entity.id !in revisions) {
-                            revisions[entity.id] = TrailWalkRecord.routeRevision(route)
-                            if (entity.id in followedIds) {
-                                followedRoutes[entity.id] = route
-                            }
+                        val route = decodeRoute(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
+                        walksByHike[entity.id]?.let { ownWalks ->
+                            val trail = WalkedTrail(route)
+                            ownWalks.associateTo(walkFacts) { it.id to walkFactsOf(it, trail) }
                         }
                         LibraryHikeFacts.of(
                             hikeId = HikeId(entity.id),
@@ -178,7 +173,7 @@ internal class LibraryMetricsStore(
                 }
 
                 withContext(defaultDispatcher) {
-                    gather(hikeFacts, buildWalkFacts(walks, revisions, followedRoutes))
+                    gather(hikeFacts, walks.map { walkFacts[it.id] ?: walkFactsOf(it, trail = null) })
                 }
             }
         }
@@ -238,50 +233,36 @@ internal class LibraryMetricsStore(
         return FALLBACK_SEED_ROUTE
     }
 
-    private fun buildWalkFacts(
-        walks: List<HikeWalkEntity>,
-        revisions: Map<String, String>,
-        routes: Map<String, List<RouteCoordinate>>
-    ): List<LibraryWalkFacts> {
-        val lineCache = HashMap<String, Pair<RouteProfile, LibraryFootprint.Line>>()
-        return walks.map { entity ->
-            val domain = entity.toDomain()
-            val coverage = domain.coverage
-            val isRecordingsOwn = domain.endReason == TrailWalkEndReason.RECORDED
-            val currentRevision = revisions[entity.hikeId]
-            val trailHasChanged = currentRevision != null && !domain.isAlong(currentRevision)
-            var climbMeters = 0.0
-            var highestMeters: Double? = null
-            var footprint: LibraryFootprint? = null
-            if (!isRecordingsOwn && !trailHasChanged) {
-                val route = routes[entity.hikeId]
-                if (route != null) {
-                    val (profile, groundLine) = lineCache.getOrPut(entity.hikeId) {
-                        val profile = RouteProfile.from(route)
-                        profile to LibraryFootprint.Line(profile)
-                    }
-                    climbMeters = profile.climb(coverage)?.gainMeters ?: 0.0
-                    val stretches = coverage.ranges
-                    highestMeters = profile.highestMeters(route, stretches)
-                    footprint = groundLine.footprint(stretches)
-                }
-            }
-            LibraryWalkFacts(
-                hikeId = domain.hikeId,
-                startedAtEpochMillis = domain.startedAtEpochMillis,
-                endedAtEpochMillis = domain.endedAtEpochMillis,
-                coveredMeters = coverage.coveredMeters,
-                walkedMeters = coverage.walkedMeters,
-                activeSeconds = domain.activeSeconds,
-                climbMeters = climbMeters,
-                highestMeters = highestMeters,
-                isRecordingsOwn = isRecordingsOwn,
-                trailHasChanged = trailHasChanged,
-                footprint = footprint,
-                walkId = domain.id,
-                coveredFraction = domain.coveredFraction
-            )
-        }
+    /** The facts of [entity], a walk along [trail], which is `null` when it was not among the hikes read. */
+    private fun walkFactsOf(entity: HikeWalkEntity, trail: WalkedTrail?): LibraryWalkFacts {
+        val domain = entity.toDomain()
+        val coverage = domain.coverage
+        val isRecordingsOwn = domain.endReason == TrailWalkEndReason.RECORDED
+        val trailHasChanged = trail != null && !domain.isAlong(trail.revision)
+        val line = trail?.takeIf { !isRecordingsOwn && !trailHasChanged }
+        val stretches = coverage.ranges
+        return LibraryWalkFacts(
+            hikeId = domain.hikeId,
+            startedAtEpochMillis = domain.startedAtEpochMillis,
+            endedAtEpochMillis = domain.endedAtEpochMillis,
+            coveredMeters = coverage.coveredMeters,
+            walkedMeters = coverage.walkedMeters,
+            activeSeconds = domain.activeSeconds,
+            climbMeters = line?.profile?.climb(coverage)?.gainMeters ?: 0.0,
+            highestMeters = line?.let { it.profile.highestMeters(it.route, stretches) },
+            isRecordingsOwn = isRecordingsOwn,
+            trailHasChanged = trailHasChanged,
+            footprint = line?.ground?.footprint(stretches),
+            walkId = domain.id,
+            coveredFraction = domain.coveredFraction
+        )
+    }
+
+    /** A trail as its walks are read along it, its [profile] and [ground] made once for all of them. */
+    private class WalkedTrail(val route: List<RouteCoordinate>) {
+        val revision: String = TrailWalkRecord.routeRevision(route)
+        val profile: RouteProfile by lazy(LazyThreadSafetyMode.NONE) { RouteProfile.from(route) }
+        val ground: LibraryFootprint.Line by lazy(LazyThreadSafetyMode.NONE) { LibraryFootprint.Line(profile) }
     }
 
     private suspend fun <T> runStorageCatching(block: suspend () -> T): Result<T> = try {
