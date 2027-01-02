@@ -15,6 +15,7 @@ internal data class RawGpxPoint(
     val name: String? = null,
     val symbol: String? = null,
     val note: String? = null,
+    val comment: String? = null,
     val linkHref: String? = null,
     val firstHttpsLinkHref: String? = null,
     val firstRelativeLinkHref: String? = null

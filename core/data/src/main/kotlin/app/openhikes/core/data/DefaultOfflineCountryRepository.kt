@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -91,27 +92,20 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         unpersistedDownloadIds = unpersistedDownloadIds,
         updateDownloadForAttempt = ::updateDownloadForAttempt,
         failAttemptLocked = ::failAttemptLocked,
+        finishAttempt = ::finishAttempt,
         bringGainedFiles = ::bringGainedFiles
     )
+    private val idleDownloads = OfflineCountryIdleDownloads(stateFlow, tileNetworkPolicy)
+
+    init {
+        applicationScope.launch { idleDownloads.watch { executor.pauseWithoutRun(it, executorCallbacks) } }
+    }
 
     private fun updateDownloadForAttempt(
         countryId: String,
         attemptId: Long,
         transform: (OfflineCountryDownload) -> OfflineCountryDownload
-    ): Boolean {
-        var matched = false
-        stateFlow.update { current ->
-            val existing = current.downloads[countryId]
-            if (existing == null || existing.attemptId != attemptId) {
-                matched = false
-                current
-            } else {
-                matched = true
-                current.copy(downloads = current.downloads + (countryId to transform(existing)))
-            }
-        }
-        return matched
-    }
+    ): Boolean = stateFlow.updateAttempt(countryId, attemptId, transform)
 
     /**
      * Marks [attemptId] failed, writing the failure to `pending.json` before showing it so a
@@ -159,7 +153,24 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         for (readyId in readyIds) finishRecovered(readyId)
     }
 
-    /** Startup and a surviving worker can both arrive here. Only the first takes the staged attempt. */
+    /**
+     * Hands a worker's [download], all staged now, to [finishRecovered], the one place that checks a
+     * staged attempt. A worker that is stopped then leaves a check that ends without it.
+     */
+    private suspend fun finishAttempt(
+        countryId: String,
+        download: OfflineCountryDownload
+    ): OfflineDownloadExecutionResult = taps.carryOut {
+        prepareMutex.withLock {
+            if (stateFlow.markFinishing(countryId, download)) pendingRecovery[countryId] = download
+        }
+        finishRecovered(countryId).result
+    }
+
+    /**
+     * Startup, the worker that staged an attempt and one that runs for it later can all arrive here.
+     * Only the first takes it.
+     */
     private suspend fun finishRecovered(countryId: String): OfflineDownloadExecutionStep = taps.carryOut {
         val download = prepareMutex.withLock { pendingRecovery.remove(countryId) }
         val current = stateFlow.value
@@ -173,13 +184,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
             val result = executor.verifyAndInstall(countryId, download, executorCallbacks)
             OfflineDownloadExecutionStep(result, download.attemptId)
         } finally {
-            stateFlow.update { state ->
-                if (state.downloads[countryId]?.attemptId == download.attemptId) {
-                    state.copy(recovering = state.recovering - countryId)
-                } else {
-                    state
-                }
-            }
+            stateFlow.endFinishing(countryId, download)
         }
     }
 
@@ -462,7 +467,9 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         return if (countryId in stateFlow.value.recovering) {
             finishRecovered(countryId)
         } else {
-            executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
+            idleDownloads.whileRunning(countryId) {
+                executor.executeStep(countryId, executorCallbacks, waitedForTryAt)
+            }
         }
     }
 
@@ -546,7 +553,9 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 reconciler.findGainedMandatoryDownloads(stateFlow.value)
                     .firstOrNull { (listed, _) -> listed.id == candidate.id }
                     ?.takeUnless { taps.isStoppedAfter(list.askedAt, candidate.id) }
-                    ?.let { (listed, gained) -> startDownloadLocked(taps.next(), listed, gained.map { it.role }) }
+                    ?.let { (listed, gained) ->
+                        startDownloadLocked(taps.next(), listed, gained.map { it.role }, isAsked = false)
+                    }
             }
         }
     }
@@ -639,21 +648,25 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         return started
     }
 
-    /** Starts a download that carries the number of the tap that asked for it, [attemptId]. */
+    /**
+     * Starts a download that carries the number of the tap that asked for it, [attemptId]. A refusal is
+     * shown as its failure, except where the hiker did not ask for it ([isAsked]): the area still works,
+     * so its row goes on saying that it is down, and the next read of the list tries again.
+     */
     private suspend fun startDownloadLocked(
         attemptId: Long,
         country: OfflineCountry,
         roles: List<OfflineFileRole>,
         existingStaged: Set<OfflineFileRole> = emptySet(),
-        existingWrittenBytes: Long = 0L
+        existingWrittenBytes: Long = 0L,
+        isAsked: Boolean = true
     ): OfflineCountryDownload? {
         val baseDownload = stateFlow.value.newDownload(country, roles, attemptId, existingStaged, existingWrittenBytes)
         val wasPersisted = country.id in stateFlow.value.downloads && country.id !in unpersistedDownloadIds
         val decision = tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE)
         val preflightFailure = checkPreflightFailure(country.id, baseDownload, decision)
         if (preflightFailure != null) {
-            if (!wasPersisted) unpersistedDownloadIds.add(country.id)
-            stateFlow.recordFailure(country.id, baseDownload, preflightFailure)
+            if (isAsked) showRefusalLocked(baseDownload, preflightFailure, wasPersisted)
             return null
         }
         val initialPhase = if (decision is TileNetworkDecision.Allowed) {
@@ -668,10 +681,18 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
             }
             nextDownload
         } else {
-            if (!wasPersisted) unpersistedDownloadIds.add(country.id)
-            stateFlow.recordFailure(country.id, baseDownload, OfflineDownloadFailure.SPACE)
+            if (isAsked) showRefusalLocked(baseDownload, OfflineDownloadFailure.SPACE, wasPersisted)
             null
         }
+    }
+
+    private fun showRefusalLocked(
+        refused: OfflineCountryDownload,
+        failure: OfflineDownloadFailure,
+        wasPersisted: Boolean
+    ) {
+        if (!wasPersisted) unpersistedDownloadIds.add(refused.country.id)
+        stateFlow.recordFailure(refused.country.id, refused, failure)
     }
 
     private suspend fun startAndEnqueue(start: suspend () -> OfflineCountryDownload?) = taps.carryOut {
@@ -743,6 +764,47 @@ private fun MutableStateFlow<OfflineCountriesState>.markStarting(countryId: Stri
     return before.retryable(countryId) != null
 }
 
+/**
+ * Marks [download] as being finished from its staged files. Returns `false` where it is no longer the
+ * live one of [countryId], or is being finished already.
+ */
+private fun MutableStateFlow<OfflineCountriesState>.markFinishing(
+    countryId: String,
+    download: OfflineCountryDownload
+): Boolean {
+    fun OfflineCountriesState.canFinish() =
+        countryId !in recovering && downloads[countryId]?.attemptId == download.attemptId
+
+    return getAndUpdate { if (it.canFinish()) it.copy(recovering = it.recovering + countryId) else it }.canFinish()
+}
+
+/** Changes [countryId]'s download only while [attemptId] is its live attempt, and says whether it was. */
+private fun MutableStateFlow<OfflineCountriesState>.updateAttempt(
+    countryId: String,
+    attemptId: Long,
+    transform: (OfflineCountryDownload) -> OfflineCountryDownload
+): Boolean {
+    var matched = false
+    update { current ->
+        val existing = current.downloads[countryId]
+        if (existing == null || existing.attemptId != attemptId) {
+            matched = false
+            current
+        } else {
+            matched = true
+            current.copy(downloads = current.downloads + (countryId to transform(existing)))
+        }
+    }
+    return matched
+}
+
+/** Undoes [markFinishing], unless another attempt took [download]'s place meanwhile. */
+private fun MutableStateFlow<OfflineCountriesState>.endFinishing(countryId: String, download: OfflineCountryDownload) =
+    update {
+        val isLive = it.downloads[countryId]?.attemptId == download.attemptId
+        if (isLive) it.copy(recovering = it.recovering - countryId) else it
+    }
+
 private fun MutableStateFlow<OfflineCountriesState>.recordFailure(
     countryId: String,
     baseDownload: OfflineCountryDownload,
@@ -810,6 +872,7 @@ private class RepositoryExecutorCallbacks(
         Long?,
         Set<OfflineFileRole>?
     ) -> Boolean,
+    private val finishAttempt: suspend (String, OfflineCountryDownload) -> OfflineDownloadExecutionResult,
     private val bringGainedFiles: suspend () -> Unit
 ) : OfflineCountryDownloadExecutor.Callbacks {
     override fun currentDownload(countryId: String): OfflineCountryDownload? = stateFlow.value.downloads[countryId]
@@ -874,6 +937,11 @@ private class RepositoryExecutorCallbacks(
             OfflineCountryDownloadExecutor.PendingTransitionResult.Committed(committed)
         }
     }
+
+    override suspend fun finishStaged(
+        countryId: String,
+        download: OfflineCountryDownload
+    ): OfflineDownloadExecutionResult = finishAttempt(countryId, download)
 
     override suspend fun failVerification(
         countryId: String,

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.navigation3.runtime.NavKey
+import androidx.compose.runtime.snapshotFlow
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
@@ -16,19 +16,17 @@ import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
-import app.openhikes.core.ui.navigation.HikeScopedRoute
-import app.openhikes.core.ui.navigation.HoldsBackRoute
 import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
-import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
-import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun HandleExternalNavigationRequests(
@@ -39,6 +37,7 @@ internal fun HandleExternalNavigationRequests(
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
     activityEndingEvent: ActivityEndingEvent?,
+    currentSearchQuery: () -> String,
     onConsumeLibraryLineHikeRequest: (Int) -> Unit,
     onConsumeCommunityMapNavigationEvent: (Long) -> Unit,
     onConsumeActivityEndingEvent: (Long) -> Unit,
@@ -72,61 +71,13 @@ internal fun HandleExternalNavigationRequests(
     }
     LaunchedEffect(activityEndingEvent) {
         val event = activityEndingEvent ?: return@LaunchedEffect
-        handleActivityEnding(controllers, event.ending, onExitSearch)
-        onConsumeActivityEndingEvent(event.token)
-    }
-}
-
-/**
- * Takes the hiker where an activity ended from the map leads. The activity is over by then: only the
- * screen waits for an open form that may hold Back, as in [returnToOrOpen]. A discarded recording
- * leaves nothing to save to, so its forms go with it.
- */
-internal fun handleActivityEnding(controllers: ShellNavControllers, ending: ActivityEnding, onExitSearch: () -> Unit) {
-    when (ending) {
-        is ActivityEnding.RecordingSaved -> showSavedRecording(controllers, ending.hikeId, onExitSearch)
-        ActivityEnding.RecordingKept -> showKeptRecording(controllers, onExitSearch)
-        is ActivityEnding.RecordingDiscarded -> {
-            ending.hikeId?.let { controllers.navigator.removeRoutesForHike(it) }
-            controllers.navigator.removeRoutesMatching { it == RecordingRoute }
+        val ending = event.ending
+        if (ending is ActivityEnding.TrailRedrawn) {
+            // The editor whose save ended the walk may still be closing.
+            snapshotFlow { controllers.backStack.lastOrNull() }.first { it != RouteEditRoute(ending.hikeId) }
         }
-        is ActivityEnding.WalkKept -> controllers.returnToOrOpen(
-            route = HikeDetailRoute(ending.hikeId),
-            exitSearch = onExitSearch,
-            next = WalkSummaryRoute(ending.hikeId, ending.walkId)
-        )
-    }
-}
-
-/**
- * Opens the hike a recording was saved as, and closes the recording's own screens. An open form of it
- * may still be saving to it, so the hike takes the recording's place under that form, also when Map
- * Modes, say, covers it. Another hike's form opened over that one is not asked to close for a hike it
- * has nothing to do with: both stay as they are, under the saved hike.
- */
-private fun showSavedRecording(controllers: ShellNavControllers, hikeId: HikeId, onExitSearch: () -> Unit) {
-    val navigator = controllers.navigator
-    val savedHike = HikeDetailRoute(hikeId)
-    val isAboutHike = { route: NavKey? -> (route as? HikeScopedRoute)?.hikeId == hikeId }
-    val lastHikeForm = controllers.backStack.lastOrNull { it is HoldsBackRoute && it is HikeScopedRoute }
-    if (isAboutHike(lastHikeForm)) navigator.replace(RecordingRoute, savedHike)
-    navigator.removeRoutesMatching { route ->
-        val isOfRecording = route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
-        isOfRecording || (isAboutHike(route) && route != savedHike && route !is HoldsBackRoute)
-    }
-    controllers.returnToOrOpen(savedHike, onExitSearch)
-}
-
-/** No hike exists yet to open: the recording screen says the stopped recording is kept, and why. */
-private fun showKeptRecording(controllers: ShellNavControllers, onExitSearch: () -> Unit) {
-    if (controllers.isSearchActive) onExitSearch()
-    if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-    controllers.navigator.removeRoutesMatching { route ->
-        route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
-    }
-    if (controllers.backStack.lastOrNull() != RecordingRoute) {
-        controllers.navigator.removeRoutesMatching { it == RecordingRoute }
-        controllers.navigator.navigate(RecordingRoute)
+        handleActivityEnding(controllers, ending, currentSearchQuery, ::isDialogOpen, onExitSearch)
+        onConsumeActivityEndingEvent(event.token)
     }
 }
 

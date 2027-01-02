@@ -215,15 +215,7 @@ private fun WalkSharePreviewHost(
                 mapCredit = realMap?.let {
                     WalkShareMapCredit.text(MapAttribution.forOpenHikes(showsHikingRoutes = false))
                 },
-                figures = WalkShareFigures(
-                    title = title,
-                    walkedMeters = 5_420.0,
-                    activeSeconds = 5_400.0,
-                    ascentMeters = 240.0,
-                    descentMeters = 240.0,
-                    completion = 0.68,
-                    startedAtEpochMillis = 1_767_268_800_000L
-                ),
+                figures = PreviewFigures.copy(title = title),
                 shape = PreviewShape,
                 elevation = PreviewElevation,
                 layout = layout,
@@ -237,6 +229,17 @@ private fun WalkSharePreviewHost(
         )
     }
 }
+
+private val PreviewFigures = WalkShareFigures(
+    title = "",
+    coveredMeters = 5_420.0,
+    walkedMeters = 5_420.0,
+    activeSeconds = 5_400.0,
+    ascentMeters = 240.0,
+    descentMeters = 240.0,
+    completion = 0.68,
+    startedAtEpochMillis = 1_767_268_800_000L
+)
 
 private const val PREVIEW_ROAD_WIDTH = 14
 

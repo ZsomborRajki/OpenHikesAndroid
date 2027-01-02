@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Ez véglegesen törli a jelenlegi nyomvonal-piszkozatot erről a készülékről.</string>
     <string name="activity_stop_discard_confirm_action">Rögzítés elvetése</string>
     <string name="activity_walk_end_dialog_title">Befejezi ezt a túrát?</string>
-    <string name="activity_walk_end_dialog_body">A megtett szakaszok és az aktív idő az Előzményekbe kerülnek. A 100 m-nél rövidebb túrák nem kerülnek mentésre.</string>
+    <string name="activity_walk_end_dialog_body">A megtett szakaszok és az aktív idő az Előzményekbe kerülnek. A %1$s alatti túrák nem kerülnek mentésre.</string>
     <string name="activity_walk_end_dialog_confirm">Túra befejezése és mentése</string>
     <string name="activity_walk_end_dialog_cancel">Mégsem</string>
     <string name="activity_walk_end_refused_title">Nem sikerült menteni a túrát</string>

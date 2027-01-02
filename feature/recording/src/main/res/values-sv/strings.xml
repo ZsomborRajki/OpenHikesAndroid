@@ -21,6 +21,7 @@
     <string name="recording_action_retry_save">Försök spara igen</string>
     <string name="recording_action_try_again">Försök igen</string>
     <string name="recording_action_dismiss">Stäng</string>
+    <string name="recording_action_open_settings">Öppna Inställningar</string>
     <string name="recording_waiting_hint">Väntar på en exakt GPS-position innan leden börjar registreras…</string>
     <string name="recording_stat_distance">Distans</string>
     <string name="recording_stat_duration">Tidslängd</string>

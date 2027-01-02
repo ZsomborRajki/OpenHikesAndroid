@@ -14,6 +14,7 @@ import javax.inject.Singleton
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -139,6 +140,9 @@ class WatchSurfacesSync(
      * notification an earlier process left stays as it is. After that, only which kind of walk waits
      * rewords it, not a Continue that is refused. A walk settled while its notification is on the way
      * calls it off.
+     *
+     * A walk that the recording service may carry on by itself, should Android be starting it again, is
+     * given a moment to, so that the wrist is not told of a hike that stopped and then goes on.
      */
     private suspend fun keepNotification() {
         // What the notification says now: the kind of walk that waits, or `null` when it is down.
@@ -146,6 +150,10 @@ class WatchSurfacesSync(
         combine(watchRecording, retries) { _, _ -> }.collectLatest { _ ->
             val watch = watchRecording.value
             if (watch == WatchRecordingState.Loading) return@collectLatest
+            if (watch is WatchRecordingState.Interrupted && watch.mayCarryOnByItself) {
+                if (watch.isStarting) return@collectLatest
+                delay(CARRY_ON_GRACE_MILLIS)
+            }
             val waiting = watch.takeIf { it.needsHiker }?.let { it::class }
             val mayBeSettled = watch is WatchRecordingState.Unreadable && watch.mayBeSettled
             if (!mayBeSettled && waiting != said) {
@@ -162,8 +170,14 @@ class WatchSurfacesSync(
         }
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * Longer than the service takes to ask for the walk in a process Android started for it, and
+         * shorter than [InterruptedHikeCheckReceiver] waits.
+         */
+        const val CARRY_ON_GRACE_MILLIS = 3_000L
+
         /** No walk that waits is of this kind, so the next look says what it finds. */
-        val NOT_SAID = WatchRecordingState.Loading::class
+        private val NOT_SAID = WatchRecordingState.Loading::class
     }
 }

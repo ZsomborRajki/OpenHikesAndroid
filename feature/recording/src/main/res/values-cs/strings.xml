@@ -23,6 +23,7 @@
     <string name="recording_action_retry_save">Zkusit uložit znovu</string>
     <string name="recording_action_try_again">Zkusit znovu</string>
     <string name="recording_action_dismiss">Zavřít</string>
+    <string name="recording_action_open_settings">Otevřít Nastavení</string>
     <string name="recording_waiting_hint">Zjišťuje se přesná poloha GPS, než se začne zaznamenávat vaše trasa…</string>
     <string name="recording_stat_distance">Vzdálenost</string>
     <string name="recording_stat_duration">Doba trvání</string>

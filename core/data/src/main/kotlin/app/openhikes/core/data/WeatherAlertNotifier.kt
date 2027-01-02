@@ -92,7 +92,8 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
     /** Answers `false`, and shows nothing, for a warning that is over: Android reads no time left as no timeout. */
     @SuppressLint("MissingPermission")
     private fun show(warning: OpenedWeatherWarning, isUpdate: Boolean): Boolean {
-        val millisLeft = warning.endEpochMillis - clock.nowEpochMillis()
+        val now = clock.nowEpochMillis()
+        val millisLeft = warning.endAt(now) - now
         if (millisLeft <= 0) return false
         val place = warning.placeName?.takeUnless { it.isBlank() }
         val plainTitle = context.getString(R.string.weather_alert_title)

@@ -529,6 +529,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         }
         emitAll(hikesState.map { list -> list.firstOrNull { it.id == hikeId } })
     }
+    override fun observeDisplayTitle(hikeId: HikeId): Flow<String?> =
+        hikesState.map { list -> list.firstOrNull { it.id == hikeId }?.displayTitle }
     override fun observeMapRoute(hikeId: HikeId): Flow<HikeMapRoute?> = flowOf(null)
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { it[hikeId] }
     override fun observeWalks(hikeId: HikeId): Flow<List<app.openhikes.core.model.HikeWalk>> =

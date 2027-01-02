@@ -21,6 +21,7 @@
     <string name="recording_action_retry_save">Νέα δοκιμή αποθήκευσης</string>
     <string name="recording_action_try_again">Νέα δοκιμή</string>
     <string name="recording_action_dismiss">Παράβλεψη</string>
+    <string name="recording_action_open_settings">Άνοιγμα Ρυθμίσεων</string>
     <string name="recording_waiting_hint">Λήψη ακριβούς θέσης GPS πριν από την καταγραφή του μονοπατιού σας…</string>
     <string name="recording_stat_distance">Απόσταση</string>
     <string name="recording_stat_duration">Διάρκεια</string>

@@ -59,6 +59,7 @@ private fun StoredWeatherReading.toPayload(): StoredReadingPayload {
         conditionKey = snapshot.conditionCode?.storageKey,
         isDaylight = snapshot.isDaylight,
         capturedAtEpochMillis = snapshot.capturedAtEpochMillis,
+        receivedAtEpochMillis = snapshot.receivedAtEpochMillis,
         latitude = subject.coordinate.latitude,
         longitude = subject.coordinate.longitude,
         placeName = subject.placeName,
@@ -74,7 +75,8 @@ private fun StoredWeatherReading.toPayload(): StoredReadingPayload {
             AlertOriginPayload(
                 latitude = origin.coordinate.latitude,
                 longitude = origin.coordinate.longitude,
-                checkedAtEpochMillis = origin.checkedAtEpochMillis
+                checkedAtEpochMillis = origin.checkedAtEpochMillis,
+                clockAheadMillis = origin.clockAheadMillis
             )
         }
     )
@@ -186,7 +188,8 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
                 },
                 alerts = decodedAlerts.value,
                 forecastTimeZoneId = payload.forecastTimeZoneId,
-                alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null }
+                alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null },
+                receivedAtEpochMillis = payload.receivedAtEpochMillis?.takeIf { it > 0L }
             ),
             subject = decodedSubject
         )
@@ -317,7 +320,7 @@ private fun AlertsPayload.toDomainOrNull(): WeatherAlerts? = when {
 
 private fun AlertOriginPayload.toDomainOrNull(): WeatherAlertOrigin? = takeIf { checkedAtEpochMillis > 0L }
     ?.let { runCatching { GeoCoordinate(latitude, longitude) }.getOrNull() }
-    ?.let { WeatherAlertOrigin(coordinate = it, checkedAtEpochMillis = checkedAtEpochMillis) }
+    ?.let { WeatherAlertOrigin(it, checkedAtEpochMillis, clockAheadMillis.coerceAtLeast(0L)) }
 
 @Serializable
 private data class StoredReadingPayload(
@@ -326,6 +329,7 @@ private data class StoredReadingPayload(
     val conditionKey: String? = null,
     val isDaylight: Boolean? = null,
     val capturedAtEpochMillis: Long,
+    val receivedAtEpochMillis: Long? = null,
     val latitude: Double,
     val longitude: Double,
     val placeName: String? = null,
@@ -341,7 +345,12 @@ private data class StoredReadingPayload(
 )
 
 @Serializable
-private data class AlertOriginPayload(val latitude: Double, val longitude: Double, val checkedAtEpochMillis: Long)
+private data class AlertOriginPayload(
+    val latitude: Double,
+    val longitude: Double,
+    val checkedAtEpochMillis: Long,
+    val clockAheadMillis: Long = 0L
+)
 
 @Serializable
 private data class ConditionsPayload(

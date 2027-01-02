@@ -54,6 +54,7 @@ fun WalkSummaryRouteChangedPreview() {
         uiState = state.copy(
             graph = WalkSummaryGraph.Profile(profile, ElevationChartCoverage(emptyList())),
             figures = WalkShareFigures.from(checkNotNull(state.walk), title = "", profile = null),
+            trailAscentMeters = null,
             isRouteChanged = true,
             canShowOnMap = false
         ),

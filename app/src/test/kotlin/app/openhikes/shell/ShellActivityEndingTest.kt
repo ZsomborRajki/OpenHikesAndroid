@@ -26,6 +26,7 @@ class ShellActivityEndingTest {
     private val trailId = HikeId("trail")
     private val trail = HikeDetailRoute(trailId)
     private val summary = WalkSummaryRoute(trailId, "walk-1")
+    private val finished = ActivityEnding.TrailFinished(trailId, summary.walkId)
     private val addPlace = AddHikePlaceRoute(trailId, 47.7, 12.8)
     private val newPlace = HikePlaceDetailRoute(trailId, "place")
     private val editRoute = RouteEditRoute(trailId)
@@ -181,9 +182,70 @@ class ShellActivityEndingTest {
         assertThat(deleted.navigator.backRequestedOn).isNull()
     }
 
+    @Test
+    fun aFinishedTrailOpensItsSummaryOverMyHikesAndOverItsOwnScreen() {
+        val home = shellControllersOn(MapHomeRoute, detent = SheetDetent.PEEK)
+        home.end(finished)
+        home.assertScreens(MapHomeRoute, trail, summary)
+        assertThat(home.sheetDetent).isEqualTo(SheetDetent.HALF)
+
+        val details = shellControllersOn(MapHomeRoute, trail)
+        details.end(finished)
+        details.assertScreens(MapHomeRoute, trail, summary)
+    }
+
+    @Test
+    fun aFinishedTrailClosesNoOtherScreenAndAsksNoneToClose() {
+        val earlierSummary = WalkSummaryRoute(trailId, "walk-0")
+        for (top in listOf(TrailMakerRoute, otherTrail, editRoute, addPlace, earlierSummary, MapModesRoute)) {
+            val controllers = shellControllersOn(MapHomeRoute, trail, top, detent = SheetDetent.PEEK)
+            controllers.end(finished)
+            controllers.assertScreens(MapHomeRoute, trail, top)
+            assertThat(controllers.navigator.backRequestedOn).isNull()
+            assertThat(controllers.sheetDetent).isEqualTo(SheetDetent.PEEK)
+        }
+    }
+
+    @Test
+    fun aFinishedTrailLeavesCommunityTrailsAndASearchAlone() {
+        val community = shellControllersOn(MapHomeRoute).apply { isCommunitySelected = true }
+        community.end(finished)
+        community.assertScreens(MapHomeRoute)
+
+        val openSearch = shellControllersOn(MapHomeRoute).apply { isSearchActive = true }
+        openSearch.end(finished)
+        openSearch.assertScreens(MapHomeRoute)
+
+        val typedSearch = shellControllersOn(MapHomeRoute)
+        typedSearch.end(finished, query = "Ridge")
+        typedSearch.assertScreens(MapHomeRoute)
+    }
+
+    @Test
+    fun aFinishedTrailLeavesAnOpenQuestionAndItsScreenAlone() {
+        for (screens in listOf(listOf(MapHomeRoute), listOf(MapHomeRoute, trail))) {
+            val controllers = shellControllersOn(*screens.toTypedArray())
+            controllers.end(finished, isUnderDialog = true)
+            controllers.assertScreens(*screens.toTypedArray())
+        }
+    }
+
+    @Test
+    fun aWalkItsTrailWasRedrawnUnderShowsItsSummaryOnItsOwnScreenOnly() {
+        val redrawn = ActivityEnding.TrailRedrawn(trailId, summary.walkId)
+        val details = shellControllersOn(MapHomeRoute, trail)
+        details.end(redrawn)
+        details.assertScreens(MapHomeRoute, trail, summary)
+
+        val home = shellControllersOn(MapHomeRoute)
+        home.end(redrawn)
+        home.assertScreens(MapHomeRoute)
+    }
+
     private fun walk(walkId: String = summary.walkId) = ActivityEnding.WalkKept(trailId, walkId)
 
-    private fun ShellNavControllers.end(ending: ActivityEnding) = handleActivityEnding(this, ending, onExitSearch = {})
+    private fun ShellNavControllers.end(ending: ActivityEnding, query: String = "", isUnderDialog: Boolean = false) =
+        handleActivityEnding(this, ending, { query }, { isUnderDialog }, onExitSearch = {})
 
     private fun ShellNavControllers.assertScreens(vararg routes: NavKey) =
         assertThat(backStack.toList()).containsExactlyElementsIn(routes).inOrder()

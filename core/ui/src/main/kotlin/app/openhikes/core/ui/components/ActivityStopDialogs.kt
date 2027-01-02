@@ -30,10 +30,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.ui.R
+import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DialogButtonMinHeight = 48.dp
@@ -270,15 +275,31 @@ fun RecordingDiscardConfirmationDialog(
 }
 
 /**
- * Confirmation dialog asked before ending an active or paused trail walk.
+ * Confirmation dialog asked before ending an active or paused trail walk. It says the shortest walk
+ * that is saved to the whole foot or meter of [distanceUnit]: rounded further, it would be wrong
+ * about a walk just over or under it.
  */
 @Composable
-fun WalkEndConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun WalkEndConfirmationDialog(
+    distanceUnit: DistanceUnit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shortest = HikeMetricsFormatter.formatDistance(TrailWalkPolicy.MINIMUM_COVERAGE_METERS, distanceUnit)
+    val spokenShortest =
+        HikeMetricsFormatter.formatSpokenDistance(TrailWalkPolicy.MINIMUM_COVERAGE_METERS, distanceUnit)
+    val spokenBody = stringResource(R.string.activity_walk_end_dialog_body, spokenShortest)
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_END_DIALOG),
         title = { Text(text = stringResource(R.string.activity_walk_end_dialog_title)) },
-        text = { Text(text = stringResource(R.string.activity_walk_end_dialog_body)) },
+        text = {
+            Text(
+                text = stringResource(R.string.activity_walk_end_dialog_body, shortest),
+                modifier = Modifier.semantics { contentDescription = spokenBody }
+            )
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,

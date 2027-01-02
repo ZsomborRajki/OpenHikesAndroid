@@ -119,7 +119,7 @@
     <string name="activity_stop_discard_confirm_body">Utkastet till spåret raderas permanent från enheten.</string>
     <string name="activity_stop_discard_confirm_action">Kasta inspelningen</string>
     <string name="activity_walk_end_dialog_title">Vill du avsluta den här vandringen?</string>
-    <string name="activity_walk_end_dialog_body">Sträckorna du har gått och din aktiva tid sparas i Historik. Vandringar kortare än 100 m sparas inte.</string>
+    <string name="activity_walk_end_dialog_body">Sträckorna du har gått och din aktiva tid sparas i Historik. Vandringar kortare än %1$s sparas inte.</string>
     <string name="activity_walk_end_dialog_confirm">Avsluta och spara vandringen</string>
     <string name="activity_walk_end_dialog_cancel">Avbryt</string>
     <string name="activity_walk_end_refused_title">Det gick inte att spara vandringen</string>

@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import android.app.Notification
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
@@ -50,6 +51,7 @@ class TrailWalkRemindersIntegrationTest {
     private lateinit var locationFeed: LocalFakeLocationFeed
     private lateinit var serviceBridge: LocalFakeServiceBridge
     private lateinit var recordingController: LocalFakeRecordingController
+    private lateinit var notificationPoster: LocalFakeNotificationPoster
     private lateinit var hike: Hike
     private lateinit var profile: RouteProfile
 
@@ -74,6 +76,7 @@ class TrailWalkRemindersIntegrationTest {
         locationFeed = LocalFakeLocationFeed()
         serviceBridge = LocalFakeServiceBridge()
         recordingController = LocalFakeRecordingController()
+        notificationPoster = LocalFakeNotificationPoster()
     }
 
     @Test
@@ -288,6 +291,148 @@ class TrailWalkRemindersIntegrationTest {
         assertThat(reminderNotifier.postedKinds.count { it == HikeReminderKind.LEFT_THE_TRAIL }).isEqualTo(2)
     }
 
+    @Test
+    fun aRestIsNotTimeOffTheTrail() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
+        clock.advanceBy(Duration.ofSeconds(30))
+        assertThat(walk.pause()).isTrue()
+        clock.advanceBy(Duration.ofHours(1))
+        assertThat(walk.resume()).isTrue()
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 5_000L)
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion).isNull()
+        assertThat(reminderNotifier.postedKinds).doesNotContain(HikeReminderKind.LEFT_THE_TRAIL)
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion).isNotNull()
+        assertThat(reminderNotifier.postedKinds).contains(HikeReminderKind.LEFT_THE_TRAIL)
+    }
+
+    @Test
+    fun timeWithRemindersOffIsNotTimeOffTheTrail() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
+        settingsRepository.setHikeRemindersEnabled(false)
+        clock.advanceBy(Duration.ofMinutes(10))
+        settingsRepository.setHikeRemindersEnabled(true)
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 5_000L)
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion).isNull()
+        assertThat(reminderNotifier.postedKinds).doesNotContain(HikeReminderKind.LEFT_THE_TRAIL)
+    }
+
+    @Test
+    fun aWarningAndroidRefusedIsGivenAfterTheRestThatFollowed() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        reminderNotifier.isAuthorized = false
+        leaveTheTrail()
+        reminders.settle()
+        assertThat(reminderNotifier.postedKinds).isEmpty()
+        assertThat(walk.pause()).isTrue()
+        settingsRepository.setHikeRemindersEnabled(false)
+        settingsRepository.setHikeRemindersEnabled(true)
+        reminderNotifier.isAuthorized = true
+        assertThat(walk.resume()).isTrue()
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 5_000L)
+        reminders.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.LEFT_THE_TRAIL)
+    }
+
+    @Test
+    fun aTrailRenamedDuringAPauseIsNamedAnewInTheReminderToResume() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(distanceMeters = 100.0, stepMillis = 15_000L)
+        assertThat(walk.pause()).isTrue()
+
+        renameTrail()
+        // No later update would bring it while the walk rests.
+        assertThat(ongoingTitle()).contains(NEW_TITLE)
+        emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
+        reminders.settle()
+
+        val payload = reminderNotifier.postedReminders.single().payload as HikeReminderPayload.ResumeWalk
+        assertThat(payload.trailTitle).isEqualTo(NEW_TITLE)
+    }
+
+    @Test
+    fun aTrailRenamedWithItsScreenClosedIsNamedAnewEverywhereAndItsLineIsNotRead() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        val routeReads = hikeRepository.hikeReads
+
+        renameTrail()
+        assertThat(walk.sessionState.value.walkedHikeTitle).isEqualTo(NEW_TITLE)
+        assertThat(ongoingTitle()).contains(NEW_TITLE)
+
+        leaveTheTrail()
+        reminders.settle()
+        assertThat(walk.sessionState.value.offTrailQuestion?.trailTitle).isEqualTo(NEW_TITLE)
+        val warning = reminderNotifier.postedReminders.single().payload as HikeReminderPayload.LeftTheTrail
+        assertThat(warning.trailTitle).isEqualTo(NEW_TITLE)
+        assertThat(hikeRepository.hikeReads).isEqualTo(routeReads)
+    }
+
+    @Test
+    fun aRenameReachesAQuestionThatIsUpAndAWarningStillWaitingToBePosted() = runTest {
+        val (walk, reminders) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+        emitAtDistance(0.0, 15_000L)
+        reminderNotifier.isAuthorized = false
+        leaveTheTrail()
+        reminders.settle()
+
+        renameTrail()
+        assertThat(walk.sessionState.value.offTrailQuestion?.trailTitle).isEqualTo(NEW_TITLE)
+        reminderNotifier.isAuthorized = true
+        reminders.onAppForegrounded()
+        reminders.settle()
+
+        val warning = reminderNotifier.postedReminders.single().payload as HikeReminderPayload.LeftTheTrail
+        assertThat(warning.trailTitle).isEqualTo(NEW_TITLE)
+    }
+
+    @Test
+    fun aWalkRestoredByANewProcessGoesOnFollowingItsTrailsName() = runTest {
+        hikeRepository.seedOpenWalk(pausedRecord())
+        renameTrail()
+        val (walk, _) = createControllers()
+        walk.restoreAtLaunch()
+        assertThat(walk.sessionState.value.walkedHikeTitle).isEqualTo(NEW_TITLE)
+
+        hikeRepository.replaceHikes(listOf(hike.copy(customName = "Another Name")))
+        assertThat(walk.sessionState.value.walkedHikeTitle).isEqualTo("Another Name")
+    }
+
+    @Test
+    fun aHikeGoneFromTheLibraryLeavesItsWalkItsNameUntilTheDeletionIsSaid() = runTest {
+        val (walk, _) = createControllers()
+        assertThat(walk.startByHand(hike.id)).isTrue()
+
+        hikeRepository.replaceHikes(emptyList())
+        assertThat(walk.sessionState.value.walkedHikeTitle).isEqualTo(hike.displayTitle)
+
+        walk.onHikeDeleted(hike.id)
+        assertThat(walk.sessionState.value.phase).isNull()
+    }
+
+    private fun renameTrail() = hikeRepository.replaceHikes(listOf(hike.copy(customName = NEW_TITLE)))
+
+    private fun ongoingTitle(): String =
+        checkNotNull(notificationPoster.showing).extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+
     private suspend fun leaveTheTrail() {
         emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
         emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
@@ -317,7 +462,7 @@ class TrailWalkRemindersIntegrationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notificationController = LiveUpdateNotificationController(
             builder = RecordingNotificationBuilder(context),
-            poster = LocalFakeNotificationPoster(),
+            poster = notificationPoster,
             clock = clock
         )
         val controller = DefaultTrailWalkController(
@@ -369,6 +514,7 @@ class TrailWalkRemindersIntegrationTest {
     }
 
     private companion object {
+        const val NEW_TITLE = "Lake Loop"
         const val START_TIME_MILLIS = 1_760_000_000_000L
     }
 }

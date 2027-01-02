@@ -179,6 +179,45 @@ class TrailWalkLocationOffTest {
     }
 
     @Test
+    fun aWaitForLocationIsNotTimeOffTheTrail() = runTest {
+        val controller = createController()
+        controller.startByHand(hike.id)
+        walkTo(20.0)
+        val hut = GeoCoordinate(47.7300, 12.7900)
+        emitFix(hut)
+        locationFeed.isLocationOn = false
+        passes(Duration.ofMinutes(10))
+        assertThat(controller.sessionState.value.isLocationOff).isTrue()
+        locationFeed.isLocationOn = true
+        passes(Duration.ofSeconds(1))
+
+        emitFix(hut)
+        assertThat(controller.sessionState.value.offTrailQuestion).isNull()
+        repeat(14) { emitFix(hut) }
+        assertThat(controller.sessionState.value.offTrailQuestion).isNotNull()
+    }
+
+    @Test
+    fun anOutageSleptThroughIsNotTimeOffTheTrail() = runTest {
+        val controller = createController()
+        controller.startByHand(hike.id)
+        walkTo(20.0)
+        val hut = GeoCoordinate(47.7300, 12.7900)
+        emitFix(hut)
+        locationFeed.isLocationOn = false
+        // Asleep, no coroutine's delay runs on, so the walk never waits for Location.
+        clock.advanceBy(Duration.ofMinutes(10))
+        locationFeed.isLocationOn = true
+        runCurrent()
+
+        emitFix(hut)
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(controller.sessionState.value.offTrailQuestion).isNull()
+        repeat(14) { emitFix(hut) }
+        assertThat(controller.sessionState.value.offTrailQuestion).isNotNull()
+    }
+
+    @Test
     fun aStartAndAResumeWithLocationOffWaitForIt() = runTest {
         val controller = createController()
         locationFeed.isLocationOn = false

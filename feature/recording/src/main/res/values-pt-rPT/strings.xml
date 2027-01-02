@@ -22,6 +22,7 @@
     <string name="recording_action_retry_save">Voltar a tentar guardar</string>
     <string name="recording_action_try_again">Voltar a tentar</string>
     <string name="recording_action_dismiss">Fechar</string>
+    <string name="recording_action_open_settings">Abrir Definições</string>
     <string name="recording_waiting_hint">A obter uma posição GPS precisa antes de registar o seu trilho…</string>
     <string name="recording_stat_distance">Distância</string>
     <string name="recording_stat_duration">Duração</string>

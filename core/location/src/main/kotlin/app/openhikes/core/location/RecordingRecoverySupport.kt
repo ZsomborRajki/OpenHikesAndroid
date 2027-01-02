@@ -14,6 +14,7 @@ import app.openhikes.core.model.RecordingFixWindow
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPreparation
+import app.openhikes.core.model.RecordingRecoveryPolicy
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingRecoverySummary
 import app.openhikes.core.model.TrackJournalMetadata
@@ -324,11 +325,6 @@ internal class RecordingRecoverySupport(
     }
 }
 
-/**
- * Whether a recording whose process ended goes on without asking the hiker: it was running, not
- * paused, and what it last wrote is no older than a break they would not have noticed.
- */
+/** Whether this recording, whose process ended, goes on without asking the hiker. */
 internal fun TrackJournalMetadata.goesOnByItself(nowEpochMillis: Long): Boolean =
-    !isPaused && nowEpochMillis - lastUpdatedAtEpochMillis < RECENT_RECOVERY_WINDOW_MILLIS
-
-private const val RECENT_RECOVERY_WINDOW_MILLIS = 300_000L
+    RecordingRecoveryPolicy.goesOnByItself(isPaused, lastUpdatedAtEpochMillis, nowEpochMillis)

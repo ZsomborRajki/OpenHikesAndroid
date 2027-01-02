@@ -73,6 +73,8 @@
     <string name="follow_permission_needed">Zezwól na dokładną lokalizację, aby podążać trasą z zegarkiem.</string>
     <string name="follow_permission_allow">Zezwól</string>
     <string name="follow_refusal_service">Ten zegarek nie mógł rozpocząć podążania tą trasą. Spróbuj ponownie.</string>
+    <string name="follow_stopped_title">Podążanie trasą się zatrzymało</string>
+    <string name="follow_stopped_body">Aplikacja OpenHikes została zamknięta. Otwórz ją, aby znów podążać trasą.</string>
     <string name="map_action">Mapa</string>
     <string name="map_description">Mapa: %1$s</string>
     <string name="map_follow_location">Podążaj za położeniem</string>

@@ -891,6 +891,9 @@ class DefaultTrailWalkControllerTest {
             hikes.firstOrNull { it.id == hikeId }
         }
 
+        override fun observeDisplayTitle(hikeId: HikeId): kotlinx.coroutines.flow.Flow<String?> =
+            hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId }?.displayTitle }
+
         override fun observeMapRoute(
             hikeId: HikeId
         ): kotlinx.coroutines.flow.Flow<app.openhikes.core.model.HikeMapRoute?> = kotlinx.coroutines.flow.flowOf(null)

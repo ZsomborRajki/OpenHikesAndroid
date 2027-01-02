@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.cash.turbine.test
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -84,6 +85,22 @@ abstract class HikeRepositoryContract {
 
         library.deleteHike(hikeId).getOrThrow()
         assertThat(snapshots.first()).isNull()
+    }
+
+    @Test
+    fun aHikesNameIsToldAgainOnlyOnceItIsRenamed() = onLibrary { library ->
+        library.finishRecording()
+        library.observeDisplayTitle(hikeId).test {
+            assertThat(awaitItem()).isEqualTo(library.hike().displayTitle)
+
+            library.setAutoFollowEnabled(hikeId, enabled = false).getOrThrow()
+            library.renameHike(hikeId, "Lake Loop").getOrThrow()
+            assertThat(awaitItem()).isEqualTo("Lake Loop")
+
+            library.deleteHike(hikeId).getOrThrow()
+            assertThat(awaitItem()).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

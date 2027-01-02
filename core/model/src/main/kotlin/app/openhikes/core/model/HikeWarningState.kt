@@ -96,6 +96,8 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
         if (offRouteMeters == null || !offRouteMeters.isFinite()) return false
         val (reported, fired) = offTrail.observe(offRouteMeters, atEpochMillis)
         if (fired) {
+            // Said only once it is posted, but earned from here on, whatever drops the proposal.
+            offTrail = reported.retractReport()
             prepare(
                 reminder = HikeReminder(
                     kind = HikeReminderKind.LEFT_THE_TRAIL,
@@ -223,7 +225,13 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
         spent.remove(HikeReminderKind.PAUSE_RECORDING)
     }
 
+    /**
+     * The walk is not watched for now: it is paused, waits for Location, or Hike Reminders are off.
+     * A departure that has earned its warning keeps its dwell, so the next far fix says it.
+     */
     fun cancelWalkWarnings() {
+        offTrail = offTrail.restartDwell()
+        offTrailQuestion = offTrailQuestion.restartDwell()
         pendingWarnings.remove(HikeReminderKind.LEFT_THE_TRAIL)
         pendingWarnings.remove(HikeReminderKind.AFTER_DARK)
         spent[HikeReminderKind.LEFT_THE_TRAIL]?.let {
@@ -232,6 +240,22 @@ class HikeWarningState(private val idGenerator: () -> String = { UUID.randomUUID
         spent[HikeReminderKind.AFTER_DARK]?.let {
             spent[HikeReminderKind.AFTER_DARK] = it.copy(isProposed = false)
         }
+    }
+
+    /** A warning not posted yet, or whose post may still be refused, names the trail as it is called now. */
+    fun renameTrail(trailTitle: String) {
+        pendingWarnings.replaceAll { _, warning -> warning.naming(trailTitle) }
+        spent.replaceAll { _, warning -> warning.copy(proposal = warning.proposal.naming(trailTitle)) }
+    }
+
+    private fun PendingWarning.naming(trailTitle: String): PendingWarning = when (val payload = reminder.payload) {
+        is HikeReminderPayload.LeftTheTrail -> copy(
+            reminder = reminder.copy(payload = payload.copy(trailTitle = trailTitle))
+        )
+        is HikeReminderPayload.AfterDark -> copy(
+            reminder = reminder.copy(payload = payload.copy(trailTitle = trailTitle))
+        )
+        else -> this
     }
 
     fun stopFollowing() {

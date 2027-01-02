@@ -21,6 +21,7 @@
     <string name="recording_action_retry_save">Kaydetmeyi Yeniden Dene</string>
     <string name="recording_action_try_again">Yeniden Dene</string>
     <string name="recording_action_dismiss">Kapat</string>
+    <string name="recording_action_open_settings">Ayarlar’ı Aç</string>
     <string name="recording_waiting_hint">Parkurunuz kaydedilmeden önce doğru bir GPS konumu alınıyor…</string>
     <string name="recording_stat_distance">Mesafe</string>
     <string name="recording_stat_duration">Süre</string>
