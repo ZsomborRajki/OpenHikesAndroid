@@ -4,22 +4,16 @@ import android.database.SQLException
 import android.graphics.ImageDecoder
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.gpx.GpxExporter
-import app.openhikes.core.common.photos.HikeArchiveLimits
-import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.common.photos.PhotoCreditWording
-import app.openhikes.core.common.photos.PreparedHikeArchive
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
-import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
-import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
@@ -29,23 +23,14 @@ import app.openhikes.core.model.PickedPhotoPlacement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import java.io.File
-import java.io.FileNotFoundException
 import java.io.IOException
-import java.io.OutputStream
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * Main-safe persistence coordinator for attaching, deduplicating, mirroring, sharing, removing,
- * and sweeping hike photographs while keeping Room metadata and local disk files consistent, and
- * for writing a hike's GPX file or photo archive for Android's share sheet.
+ * and sweeping hike photographs while keeping Room metadata and local disk files consistent.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
@@ -64,14 +49,11 @@ internal class HikePhotoImportStore(
     private val defaultDispatcher: CoroutineDispatcher,
     private val shareCache: ShareCache,
     private val creditWording: PhotoCreditWording,
-    private val stagingManager: PhotoStagingManager,
-    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
     private val canOpen: (ByteArray) -> Boolean = PhotoBitmapDecoder::canOpen,
     buildSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan = { route, walks ->
         HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true)
     }
 ) {
-    private val shareFiles = shareCache.hikes
     private val searchPlanLoader = HikePhotoSearchPlanLoader(
         database = database,
         hikeDao = hikeDao,
@@ -87,9 +69,6 @@ internal class HikePhotoImportStore(
         photoStore = photoStore,
         photoLibraryMirror = photoLibraryMirror
     )
-
-    /** One save stages at a time: its archive can take as much room as all of a hike's photos. */
-    private val archiveStagingLock = Mutex()
 
     suspend fun addCameraPhoto(
         hikeId: HikeId,
@@ -257,157 +236,6 @@ internal class HikePhotoImportStore(
                 Result.success(Unit)
             }
         }
-    }
-
-    suspend fun prepareHikeArchiveFileName(
-        hike: Hike,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<HikeArchiveSavePlan> = withContext(ioDispatcher) {
-        runPhotoCatching {
-            val filesById = collectArchiveFiles(hike)
-            val stem = HikePhotoArchiveBuilder.archiveStem(hike)
-            val limits = archiveLimits()
-            val plan = withContext(defaultDispatcher) {
-                val hasPhoto = { photo: HikePhoto -> filesById.containsKey(photo.id) }
-                val fileName = HikePhotoArchiveBuilder.validate(
-                    hike = hike,
-                    stem = stem,
-                    hasPhoto = hasPhoto,
-                    photoByteCount = { filesById[it.id]?.length() },
-                    limits = limits,
-                    allowedMissingPhotoIds = allowedMissingPhotoIds
-                )
-                HikeArchiveSavePlan(
-                    fileName = fileName,
-                    photoIds = HikePhotoArchiveBuilder.inspect(hike, hasPhoto).includedPhotoIds
-                )
-            }
-            Result.success(plan)
-        }
-    }
-
-    suspend fun exportHikeArchiveToUri(
-        hike: Hike,
-        uriString: String,
-        allowedMissingPhotoIds: Set<String> = emptySet(),
-        requiredPhotoIds: Set<String> = emptySet()
-    ): Result<Unit> = withContext(ioDispatcher) {
-        // The whole ZIP is staged before the destination is opened, so an original that goes
-        // missing mid-write refuses the export without truncating a file the hiker chose to
-        // replace. Once copying starts, writeStreamToUri deletes a partial file itself. Refused
-        // before that, only the picker's still-empty document goes.
-        var writeStarted = false
-        try {
-            runPhotoCatching {
-                archiveStagingLock.withLock {
-                    val staged = stagedArchivePath()
-                    try {
-                        val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds, requiredPhotoIds)
-                        staged.outputStream().buffered().use(bundle::writeTo)
-                        writeStarted = true
-                        photoFileIo.writeStreamToUri(uriString) { output ->
-                            staged.inputStream().use { it.copyTo(output) }
-                        }
-                    } finally {
-                        staged.delete()
-                    }
-                }
-            }
-        } finally {
-            if (!writeStarted) {
-                withContext(NonCancellable) { photoFileIo.deleteUriIfEmpty(uriString) }
-            }
-        }
-    }
-
-    /** Writes [hike] as [format] into the share cache for Android's share sheet. */
-    suspend fun prepareShareFile(
-        hike: Hike,
-        format: HikeExportFormat,
-        allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<PreparedShareFile> = when (format) {
-        HikeExportFormat.GPX -> preparePlainGpxShare(hike)
-
-        HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
-            runPhotoCatching {
-                val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
-                shareFiles.write(bundle.prepared.fileName, format.mimeType, writeContent = bundle::writeTo)
-            }
-        }
-    }
-
-    private suspend fun preparePlainGpxShare(hike: Hike): Result<PreparedShareFile> {
-        val context = currentCoroutineContext()
-        var exceedsImportLimits = false
-        return shareFiles.write(GpxExporter.fileName(hike), HikeExportFormat.GPX.mimeType) { output ->
-            exceedsImportLimits = GpxExporter.writePlainGpx(hike, output, context::ensureActive).exceedsImportLimits()
-        }.map { it.copy(exceedsGpxImportLimits = exceedsImportLimits) }
-    }
-
-    suspend fun discardPreparedHikeShare(prepared: PreparedShareFile) = shareFiles.discard(prepared)
-
-    /** Writes the kept recording's GPX into the share cache under its file name. */
-    suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
-        shareFiles.write(exported.fileName, HikeExportFormat.GPX.mimeType) { output ->
-            output.write(exported.xml.toByteArray(Charsets.UTF_8))
-        }
-
-    private suspend fun prepareArchiveExport(
-        hike: Hike,
-        allowedMissingPhotoIds: Set<String> = emptySet(),
-        requiredPhotoIds: Set<String> = emptySet()
-    ): PreparedArchiveExport {
-        val filesById = collectArchiveFiles(hike)
-        val stem = HikePhotoArchiveBuilder.archiveStem(hike)
-        val limits = archiveLimits()
-        val prepared = withContext(defaultDispatcher) {
-            HikePhotoArchiveBuilder.prepareArchive(
-                hike = hike,
-                stem = stem,
-                hasPhoto = { filesById.containsKey(it.id) },
-                photoByteCount = { filesById[it.id]?.length() },
-                limits = limits,
-                allowedMissingPhotoIds = allowedMissingPhotoIds,
-                requiredPhotoIds = requiredPhotoIds
-            )
-        }
-        return PreparedArchiveExport(prepared = prepared, filesById = filesById)
-    }
-
-    /** The path for one Save's ZIP, in a folder that is there: Android may clear the cache at any time. */
-    private suspend fun stagedArchivePath(): File {
-        val staged = stagingManager.newArchiveSavePath()
-        val stagingDir = checkNotNull(staged.parentFile)
-        if (!stagingDir.isDirectory && !stagingDir.mkdirs()) {
-            throw IOException("Unable to create the archive staging folder")
-        }
-        return staged
-    }
-
-    private class PreparedArchiveExport(val prepared: PreparedHikeArchive, private val filesById: Map<String, File>) {
-        fun writeTo(output: OutputStream) {
-            prepared.writeTo(output) { photo ->
-                // A file deleted since it was found reads as missing, which the writer refuses.
-                filesById[photo.id]?.let { file ->
-                    try {
-                        file.inputStream()
-                    } catch (_: FileNotFoundException) {
-                        null
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun collectArchiveFiles(hike: Hike): Map<String, File> {
-        val ordered = hike.orderedPhotos
-        val filesById = LinkedHashMap<String, File>(ordered.size)
-        for (photo in ordered) {
-            if (!photo.recordsPlaceOnly) {
-                photoStore.originalFile(photo)?.let { filesById[photo.id] = it }
-            }
-        }
-        return filesById
     }
 
     /**
@@ -662,18 +490,6 @@ internal class HikePhotoImportStore(
         val id = placeId?.takeIf { it.isNotBlank() } ?: return null
         val entity = trailPointDao.getById(id)
         return if (entity != null && entity.hikeId == hikeId.value) id else null
-    }
-
-    private suspend fun <T> runPhotoCatching(block: suspend () -> Result<T>): Result<T> = try {
-        block()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: SQLException) {
-        Result.failure(error)
-    } catch (error: IOException) {
-        Result.failure(error)
-    } catch (error: IllegalStateException) {
-        Result.failure(error)
     }
 
     private companion object {

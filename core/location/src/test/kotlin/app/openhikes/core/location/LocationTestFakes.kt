@@ -595,7 +595,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         route: List<app.openhikes.core.model.RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<app.openhikes.core.model.TrailPoint>,
-        commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
+        commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>,
+        hikeId: HikeId
     ): Result<Hike> = error("Unused")
     override suspend fun importCommunityTrail(
         listing: app.openhikes.core.model.CommunityListing,
