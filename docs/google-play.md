@@ -511,7 +511,7 @@ judgment 8 with the owner before filing.
 5. **Search text for the geocoder is not declared.** OpenHikes itself sends typed text nowhere: it
    hands it to Android’s geocoder, a platform service that passes it to its provider (§4). Search
    Maps and Trail Maker’s stop search hand it over as the hiker types, after a pause of a fifth or a
-   quarter of a second (`HomeSearchViewModel`, `TrailMakerViewModel`), to show the places found, and
+   quarter of a second (`HomeSearchViewModel`, `TrailStopSearchController`), to show the places found, and
    Search Maps hands it over again when the hiker submits. Both also hand over the bounds of the map
    on screen to favor places there, and ask again without them when no place found is there. If
    the geocoder recognizes a town the hiker typed but misses the place in it, either search can
