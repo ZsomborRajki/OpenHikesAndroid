@@ -252,7 +252,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val here = mine.takeUnless { joined.hike == null && it?.hike != null }
             // All readers keep the same file when an upload was repeated.
             val same = there.filterValues { it == joined }.keys.minByOrNull { it.id }
-            val keep = same ?: publish(before, here, joined, history)
+            val keep = same ?: publish(before, entry.saved, here, joined, history)
             currentCoroutineContext().ensureActive()
             if (before.hike == joined.hike) {
                 acknowledge(before, joined, history, keep.id)
@@ -579,6 +579,7 @@ internal class RoomDriveReconciler @Inject constructor(
 
         private suspend fun publish(
             before: LocalDriveHike,
+            saved: DriveCheckpointEntity?,
             here: DriveHike?,
             result: DriveHike,
             history: Receipts
@@ -598,7 +599,27 @@ internal class RoomDriveReconciler @Inject constructor(
                 }
                 save(here, before.token, "")
             }
-            return upload(result.id, bytes, fileId)
+            return try {
+                upload(result.id, bytes, fileId)
+            } catch (refused: DriveStorageFullException) {
+                if (here != null) forgetAttempt(before, saved)
+                throw refused
+            }
+        }
+
+        // Unlike a lost reply, a refusal says for sure that nothing arrived. Return to what was known
+        // before this send. The checkpoint again names the last file this phone saw, which is needed
+        // if the hiker makes room by deleting the app's hidden data.
+        private suspend fun forgetAttempt(before: LocalDriveHike, saved: DriveCheckpointEntity?) {
+            val receipts = before.revision?.appliedRevision
+            if (saved == null || receipts == null) return
+            try {
+                library.rememberSync(before) { receipts }
+            } catch (_: DriveHikeBusy) {
+                // The hike has changed since. The attempt just stays on record.
+                return
+            }
+            checkpoints.save(saved)
         }
 
         private fun requireRoom(bytes: ByteArray) {

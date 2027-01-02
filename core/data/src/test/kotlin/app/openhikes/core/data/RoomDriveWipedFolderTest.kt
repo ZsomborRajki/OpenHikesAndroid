@@ -244,6 +244,100 @@ internal class RoomDriveWipedFolderTest : RoomDriveRestoreFixture() {
         assertThat(second.read()).isEqualTo(joined)
     }
 
+    @Test
+    fun aRestoreAFullDriveRefusedReturnsAfterTheHiddenDataIsDeleted() = runTest {
+        for (rename in listOf(true, false)) {
+            for (holderFirst in listOf(true, false)) {
+                files.wipe()
+                val (phone, holder) = restoreRefused()
+                files.wipe()
+                if (rename) phone.hikes.updateCustomName("hill", "Ridge")
+                val restored = phone.read()
+                // This one never saw the deletion, nor the restore.
+                if (holderFirst) holder.sync()
+                phone.sync()
+                assertWithMessage("$rename $holderFirst").that(phone.read()).isEqualTo(restored)
+                assertThat(remote().hike).isEqualTo(restored)
+                holder.sync()
+                assertSettled(phone, holder)
+            }
+        }
+    }
+
+    @Test
+    fun aRefusedRestoreCanBeDeletedAndRestoredAgain() = runTest {
+        for (syncFull in listOf(true, false)) {
+            for (restore in listOf(true, false)) {
+                files.wipe()
+                val (phone, holder) = restoreRefused()
+                phone.hikes.deleteHikeById("hill")
+                if (syncFull) {
+                    // Drive already holds this deletion, so there is nothing to send.
+                    files.room = 0
+                    phone.sync()
+                    files.room = Int.MAX_VALUE
+                }
+                files.wipe()
+                if (restore) importBackup(phone)
+                phone.sync()
+                holder.sync()
+                assertSettled(phone, holder)
+                assertWithMessage("$syncFull $restore").that(holder.read() != null).isEqualTo(restore)
+            }
+        }
+    }
+
+    /** The refusal says nothing about an earlier send, which may have arrived. */
+    @Test
+    fun aRefusalDoesNotForgetAnEarlierSendWithoutAReply() = runTest {
+        val (phone, holder) = paired()
+        phone.hikes.deleteHikeById("hill")
+        phone.sync()
+        importBackup(phone)
+        val deletion = files.records.toMap()
+        phone.loseUpload(landed = true)
+        val landed = files.records.toMap()
+        files.records.clear()
+        files.records.putAll(deletion)
+        phone.hikes.updateCustomName("hill", "Ridge")
+        files.room = 0
+        phone.expectStorageFull()
+        files.room = Int.MAX_VALUE
+        files.records.putAll(landed)
+        holder.sync()
+        holder.places.deleteById("hill", "spring")
+        holder.sync()
+        phone.sync()
+        holder.sync()
+        assertSettled(phone, holder)
+        assertThat(holder.read()?.customName).isEqualTo("Ridge")
+        assertThat(holder.read()?.places).isEmpty()
+    }
+
+    @Test
+    fun anEmptyListingAloneDoesNotSettleARefusedRestore() = runTest {
+        val (phone, _) = restoreRefused()
+        val deletion = files.records.toMap()
+        files.records.clear()
+        repeat(2) { assertThat(phone.trySync()).isFalse() }
+        assertThat(files.records).isEmpty()
+        files.records.putAll(deletion)
+        phone.sync()
+        assertThat(remote().hike).isEqualTo(phone.read())
+    }
+
+    /** One phone restored a synced deletion that the other never saw, and Drive had no room for it. */
+    private suspend fun TestScope.restoreRefused(): Pair<Phone, Phone> {
+        val (phone, holder) = paired()
+        phone.hikes.deleteHikeById("hill")
+        phone.sync()
+        importBackup(phone)
+        files.room = 0
+        phone.expectStorageFull()
+        files.room = Int.MAX_VALUE
+        return phone to holder
+    }
+
     /** What goes back is an upload like any other: once one is refused, none as large is tried. */
     @Test
     fun aFullDriveIsNotAskedForEveryHikeThatGoesBack() = runTest {
