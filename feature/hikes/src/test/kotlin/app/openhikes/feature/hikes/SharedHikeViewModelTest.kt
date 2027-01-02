@@ -11,7 +11,10 @@ import app.openhikes.core.data.SharedHikeRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapPlacePin
+import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedHike
@@ -19,6 +22,8 @@ import app.openhikes.core.model.SharedHikeAddOutcome
 import app.openhikes.core.model.SharedHikeCopies
 import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.SharedHikeLoad
+import app.openhikes.core.model.SharedHikePlace
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeSharedHikeLinkSource
 import app.openhikes.core.testing.MainDispatcherRule
@@ -53,6 +58,7 @@ class SharedHikeViewModelTest {
     private val source = FakeSharedHikeLinkSource()
     private val repository = RecordingSharedHikeRepository(source)
     private val coordinator = MapClaimCoordinator()
+    private val placesOverlay = TrailPlacesOverlayState()
     private val store = ViewModelStore()
 
     private fun TestScope.viewModel(
@@ -64,6 +70,7 @@ class SharedHikeViewModelTest {
         sharedHikeRepository = repository,
         userSettingsRepository = settings,
         mapClaimCoordinator = coordinator,
+        trailPlacesOverlayState = placesOverlay,
         defaultDispatcher = StandardTestDispatcher(testScheduler),
         libraryStorage = libraryStorage
     ).also { store.put("shared-$linkId", it) }
@@ -97,6 +104,116 @@ class SharedHikeViewModelTest {
         // The walk's pause stays a break: two walked runs, never one line across it.
         assertThat(line.walkedSegments).hasSize(2)
         assertThat(coordinator.pendingCameraCommand.value).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+    }
+
+    @Test
+    fun aWalkShowsItsDurationAndItsPlacesInTheListAndOnTheMapWithoutSavingThem() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val summary = checkNotNull(expectMostRecentItem().summary)
+            assertThat(summary.durationSeconds).isEqualTo(7800.0)
+            assertThat(summary.estimatedSeconds).isNull()
+            assertThat(summary.places.map { Triple(it.place.name, it.place.symbolKind, it.place.note) })
+                .containsExactly(
+                    Triple("Bench", TrailPlaceSymbol.VIEWPOINT, ""),
+                    Triple("Parking by the Lake", TrailPlaceSymbol.PARKING, "Free before nine.")
+                ).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(pins().map { Triple(it.name, it.symbol, it.coordinate) }).containsExactly(
+            Triple("Bench", TrailPlaceSymbol.VIEWPOINT, GeoCoordinate(47.7165, 12.8411)),
+            Triple("Parking by the Lake", TrailPlaceSymbol.PARKING, GeoCoordinate(47.7165, 12.8661))
+        ).inOrder()
+        // There is no page of a place behind them until the hike is added.
+        assertThat(placesOverlay.claimFor(SharedHikeRoute(id.value))?.overlay?.pinsAreButtons).isFalse()
+        assertThat(repository.added).isEmpty()
+    }
+
+    @Test
+    fun aTrailShowsTheTimeItIsEstimatedToTake() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(trail))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val summary = checkNotNull(expectMostRecentItem().summary)
+            assertThat(summary.durationSeconds).isNull()
+            assertThat(summary.estimatedSeconds).isEqualTo(8580.0)
+            assertThat(summary.places.map { it.place.name to it.place.symbolKind })
+                .containsExactly("Kühroint" to TrailPlaceSymbol.SHELTER)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(pins().map { it.name }).containsExactly("Kühroint")
+    }
+
+    @Test
+    fun aPlacesTextsCannotReorderTheScreenOrSpreadOverLines() = runTest {
+        val hostile = SharedHikePlace(
+            coordinate = GeoCoordinate(47.7165, 12.8411),
+            name = "\u202EBench\n\n\nby the lake",
+            kind = "no such kind",
+            note = "Sunny\n\n\n\u2066all day."
+        )
+        val invisible = hostile.copy(name = "\u202E", kind = "WATER", note = "\u2067")
+        source.answer(id, SharedHikeLoad.Loaded(walk.copy(places = listOf(hostile, invisible))))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val places = checkNotNull(expectMostRecentItem().summary).places.map { it.place }
+            assertThat(places.map { it.name }).containsExactly("Bench by the lake", "").inOrder()
+            assertThat(places.map { it.note }).containsExactly("Sunny all day.", "").inOrder()
+            assertThat(places.map { it.symbolKind }).containsExactly(null, TrailPlaceSymbol.WATER).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(pins().map { it.name }).containsExactly("Bench by the lake", "").inOrder()
+    }
+
+    @Test
+    fun aLinkFullOfPlacesListsAndPinsThemAll() = runTest {
+        val many = List(SharedHikeDocument.MAXIMUM_PLACES) { index ->
+            SharedHikePlace(GeoCoordinate(47.0 + index * 0.001, 12.8), "Place $index", "water", note = null)
+        }
+        source.answer(id, SharedHikeLoad.Loaded(walk.copy(places = many)))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(checkNotNull(expectMostRecentItem().summary).places).hasSize(many.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(pins().map { it.name }).containsExactlyElementsIn(many.map { it.name }).inOrder()
+        assertThat(pins().map { it.id }.toSet()).hasSize(many.size)
+    }
+
+    @Test
+    fun aPlaceTheMapCannotShowIsListedWithoutAPin() = runTest {
+        val pole = SharedHikePlace(GeoCoordinate(90.0, 0.0), "North Pole", "summit", note = null)
+        source.answer(id, SharedHikeLoad.Loaded(walk.copy(places = walk.places + pole)))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(checkNotNull(expectMostRecentItem().summary).places.last().place.name).isEqualTo("North Pole")
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(pins().map { it.name }).containsExactly("Bench", "Parking by the Lake").inOrder()
+    }
+
+    @Test
+    fun thePinsKeepToTheHikersPinsSwitch() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val settings = FakeUserSettingsRepository(UserSettings(showsPlacePins = false))
+        viewModel(settings = settings)
+        advanceUntilIdle()
+        assertThat(pins()).isEmpty()
+
+        settings.setShowsPlacePins(true)
+        advanceUntilIdle()
+        assertThat(pins()).hasSize(2)
     }
 
     @Test
@@ -375,12 +492,17 @@ class SharedHikeViewModelTest {
         viewModel()
         advanceUntilIdle()
         assertThat(coordinator.activeClaim.value?.routeKey).isEqualTo(SharedHikeRoute(id.value))
+        assertThat(pins()).isNotEmpty()
 
         store.clear()
+        advanceUntilIdle()
 
         assertThat(coordinator.activeClaim.value?.routeKey).isEqualTo(RecordingRoute)
         assertThat(coordinator.activeClaim.value?.previewRoute).isNull()
+        assertThat(placesOverlay.claims.value).isEmpty()
     }
+
+    private fun pins(): List<MapPlacePin> = placesOverlay.claimFor(SharedHikeRoute(id.value))?.overlay?.pins.orEmpty()
 
     private fun read(name: String): SharedHike =
         (SharedHikeDocument.read(SharedHikeFixtures.goldenText(name)) as SharedHikeDocumentRead.Read).hike

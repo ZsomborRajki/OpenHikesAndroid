@@ -36,7 +36,9 @@ data class MapTrailPlacesOverlay(
     /** The chosen spot stays pinned during recovery, even when tracking or insets move the map. */
     val placementCoordinate: GeoCoordinate? = null,
     val placementSymbol: TrailPlaceSymbol? = null,
-    val allowLongPressDrop: Boolean = false
+    val allowLongPressDrop: Boolean = false,
+    /** Off where a pin has nothing to open: it is then a mark TalkBack reads, not a dead button. */
+    val pinsAreButtons: Boolean = true
 ) {
     val hasPlacementPin: Boolean
         get() = showCenterPlacementPin || placementCoordinate != null

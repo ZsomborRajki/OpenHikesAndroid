@@ -345,6 +345,7 @@
     <string name="shared_hike_shared_by">Gedeeld door %1$s</string>
     <string name="shared_hike_not_saved">Er wordt niets op deze telefoon bewaard totdat je hem toevoegt.</string>
     <string name="shared_hike_already_saved">Je hebt deze wandeling al toegevoegd.</string>
+    <string name="shared_hike_stat_estimated_time">Geschatte tijd</string>
     <string name="shared_hike_notes_heading">Notities</string>
     <string name="shared_hike_adding">Toevoegen aan mijn wandelingen…</string>
     <string name="hike_detail_offline_tiles">Offline tegels</string>

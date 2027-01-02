@@ -160,13 +160,30 @@ class PlacePinTargetTest {
         candidateNode().assertIsUsableButton("Viewpoint")
     }
 
+    @Test
+    fun aPinWithNothingToOpenIsReadByNameButIsNoButton() {
+        setMapContent(
+            candidateAt = { DpOffset(20.dp, 20.dp) },
+            savedAt = { DpOffset(120.dp, 120.dp) },
+            onSavedClick = null
+        )
+
+        savedNode().assertContentDescriptionEquals("Boathouse")
+        savedNode().assertHasNoClickAction()
+        savedNode().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Role))
+        savedNode().assert(
+            SemanticsMatcher("is one stop for TalkBack") { it.config.isMergingSemanticsOfDescendants }
+        )
+    }
+
     private fun setMapContent(
         candidateAt: () -> DpOffset,
         savedAt: () -> DpOffset? = { null },
         usablePadding: () -> PaddingValues = { SheetPeekPadding },
         sheetTop: () -> Dp? = { null },
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-        onCandidateClick: () -> Unit = {}
+        onCandidateClick: () -> Unit = {},
+        onSavedClick: (() -> Unit)? = {}
     ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -197,7 +214,7 @@ class PlacePinTargetTest {
                                 targets = targets,
                                 stackIndex = 1,
                                 usablePadding = usablePadding(),
-                                onClick = {},
+                                onClick = onSavedClick,
                                 modifier = Modifier.absoluteOffset(x = position.x, y = position.y)
                             )
                         }

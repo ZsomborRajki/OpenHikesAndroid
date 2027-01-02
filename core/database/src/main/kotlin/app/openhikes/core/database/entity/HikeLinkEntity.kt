@@ -9,9 +9,9 @@ import androidx.room.PrimaryKey
  * One link this device shared a hike by, kept in the device-local database because its key is
  * what stops the link, and a backup handed to somebody else must not carry it.
  *
- * A row is written before its hike is sent and goes only once the link is stopped, so no link is
- * ever out there that this device has no key for. It outlives its hike: deleting a hike stops its
- * links, which may have to wait for a connection.
+ * A row is written before its hike is sent and goes only once the link is stopped, or when nothing
+ * was sent after all, so no link is ever out there that this device has no key for. It outlives its
+ * hike: deleting a hike stops its links, which may have to wait for a connection.
  */
 @Entity(tableName = "hike_links", indices = [Index("hike_id")])
 data class HikeLinkEntity(

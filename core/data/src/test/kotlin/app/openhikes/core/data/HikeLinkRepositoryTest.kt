@@ -264,6 +264,76 @@ class HikeLinkRepositoryTest {
     }
 
     @Test
+    fun aNewLinkThatWasNeverSentLeavesNothingToStop() = runTest {
+        val repository = repository()
+        for (heldBack in listOf(HikeLinkAnswer.OFFLINE, HikeLinkAnswer.DATA_SAVER)) {
+            site.refusal = heldBack
+            val before = site.requestCount
+
+            repository.share(HIKE_ID) { "Named" }
+
+            assertThat(links.getAll()).isEmpty()
+            assertThat(repository.pendingStops.first()).isFalse()
+            // The save alone: a stop would have been held back as well.
+            assertThat(site.requestCount - before).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun aNewLinkThatMayHaveBeenSavedIsStillToBeStopped() = runTest {
+        val repository = repository()
+        for (unsure in listOf(HikeLinkAnswer.UNAVAILABLE, HikeLinkAnswer.BUSY, HikeLinkAnswer.REFUSED)) {
+            site.refusal = unsure
+
+            repository.share(HIKE_ID) { "Named" }
+
+            assertThat(links.getAll().single().isStopping).isTrue()
+            assertThat(repository.pendingStops.first()).isTrue()
+            site.refusal = null
+            repository.onAppForegrounded().join()
+            assertThat(links.getAll()).isEmpty()
+        }
+    }
+
+    @Test
+    fun aLinkHandedOutBeforeIsKeptWhenSharingItAgainIsHeldBack() = runTest {
+        val repository = repository()
+        val first = repository.shared()
+        for (heldBack in listOf(HikeLinkAnswer.OFFLINE, HikeLinkAnswer.DATA_SAVER)) {
+            site.refusal = heldBack
+            repository.share(HIKE_ID) { "Named" }
+            assertThat(repository.observeHasLinks(HIKE_ID).first()).isTrue()
+            assertThat(repository.pendingStops.first()).isFalse()
+        }
+
+        site.refusal = null
+        assertThat(repository.shared().url).isEqualTo(first.url)
+    }
+
+    @Test
+    fun aKeyAnEarlierVersionKeptForALinkNeverSentGoesWithTheFirstConnection() = runTest {
+        // Nothing in its row tells it from a link that may be online, so the site is asked.
+        links.insert(
+            HikeLinkEntity(
+                linkKey = HikeLinkKey.make(SecureRandom()).value,
+                hikeId = HIKE_ID.value,
+                digest = "",
+                createdAtEpochMillis = 0L,
+                isStopping = true
+            )
+        )
+        val repository = repository()
+        site.refusal = HikeLinkAnswer.OFFLINE
+        repository.onAppForegrounded().join()
+        assertThat(repository.pendingStops.first()).isTrue()
+
+        site.refusal = null
+        repository.onAppForegrounded().join()
+        assertThat(repository.pendingStops.first()).isFalse()
+        assertThat(links.getAll()).isEmpty()
+    }
+
+    @Test
     fun whatHeldAShareBackIsSaid() = runTest {
         val repository = repository()
         val failures = mapOf(
