@@ -119,7 +119,7 @@ data class OfflineCountry(
 
     private fun localeDisplayCountryOrNull(locale: Locale): String? {
         if (group != null) return null
-        val localized = Locale.Builder().setRegion(id).build().getDisplayCountry(locale)
+        val localized = Locale.Builder().setRegion(id).build().getDisplayCountry(WordsLocale.of(locale))
         return localized.takeIf { it.isNotBlank() && !it.equals(id, ignoreCase = true) }
     }
 
@@ -128,7 +128,7 @@ data class OfflineCountry(
      */
     fun groupLocalizedName(locale: Locale = Locale.getDefault()): String? {
         val parentCode = group ?: return null
-        val localized = Locale.Builder().setRegion(parentCode).build().getDisplayCountry(locale)
+        val localized = Locale.Builder().setRegion(parentCode).build().getDisplayCountry(WordsLocale.of(locale))
         return localized.takeIf { it.isNotBlank() } ?: parentCode
     }
 

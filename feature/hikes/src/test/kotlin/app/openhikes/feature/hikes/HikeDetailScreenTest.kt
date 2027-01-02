@@ -49,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -632,6 +633,36 @@ class HikeDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("follow_trail")
         composeRule.onNodeWithTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH).assertIsOff().performClick()
         assertThat(requested).containsExactly(HikeWalkAction.SetAutoFollow(true, 42L))
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE")
+    fun writesTheTrackPointsInTheLanguagesNumberFormat() {
+        val sample = sampleDetailUiState()
+        val uiState = sample.copy(statistics = sample.statistics?.copy(pointCount = 14_400))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onShareAction = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("statistics")
+        composeRule.onNodeWithText("14.400", useUnmergedTree = true).assertExists()
     }
 
     private fun sampleWalkProgress(): TrailWalkProgressState = TrailWalkProgressState(

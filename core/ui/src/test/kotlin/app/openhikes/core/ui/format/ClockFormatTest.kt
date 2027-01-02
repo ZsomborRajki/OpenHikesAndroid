@@ -12,6 +12,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
@@ -256,7 +257,7 @@ class ClockFormatTest {
     fun allShippedLanguagesFormatHourTimeAndDateTimeForBoth12And24HourOverrides() {
         val zone = ZoneId.of("UTC")
         val afternoon = ZonedDateTime.of(2026, 6, 15, 15, 5, 0, 0, zone).toInstant().toEpochMilli()
-        for (language in LocaleUnits.SHIPPED_LANGUAGES) {
+        for (language in MapNameLanguage.APP_LANGUAGES) {
             val locale = Locale.forLanguageTag(language)
             for (is24Hour in listOf(true, false)) {
                 val hour = ClockFormat.formatHour(afternoon, locale, zone, is24Hour)
@@ -272,6 +273,20 @@ class ClockFormatTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun aPhoneLanguageWithoutATranslationLeavesNoWordOfItsOwnInADate() {
+        val zone = ZoneId.of("UTC")
+        val morning = ZonedDateTime.of(2026, 6, 15, 9, 30, 0, 0, zone).toInstant().toEpochMilli()
+
+        val korean = ClockFormat.formatDateTime(morning, Locale.forLanguageTag("ko-KR"), zone, is24Hour = true)
+        assertThat(korean).contains("Jun")
+        assertThat(korean).doesNotContainMatch("\\p{IsHangul}")
+        assertThat(ClockFormat.formatHour(morning, Locale.forLanguageTag("ko-KR"), zone, is24Hour = true))
+            .isEqualTo("09")
+        assertThat(ClockFormat.formatDateTime(morning, Locale.forLanguageTag("fi-FI"), zone, is24Hour = true))
+            .doesNotContain("klo")
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapNameLanguage
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -17,23 +18,8 @@ import org.w3c.dom.Element
 @Config(sdk = [36])
 class LocaleUnitsTest {
     @Test
-    fun aLanguageTheAppShipsIsUsedAsAsked() {
-        val german = Locale.GERMANY
-        assertThat(LocaleUnits.appLanguage(german)).isSameInstanceAs(german)
-        assertThat(LocaleUnits.appLanguage(Locale.forLanguageTag("pt-BR")))
-            .isEqualTo(Locale.forLanguageTag("pt-BR"))
-    }
-
-    @Test
-    fun aPhoneLanguageTheAppDoesNotShipUsesEnglishInItsRegion() {
-        val finnish = Locale.forLanguageTag("fi-FI")
-        assertThat(LocaleUnits.appLanguage(finnish)).isEqualTo(Locale.forLanguageTag("en-FI"))
-    }
-
-    @Test
     fun aSwedishPhoneReadsSwedishFiguresBesideTheSwedishStrings() {
         val swedish = Locale.forLanguageTag("sv-SE")
-        assertThat(LocaleUnits.appLanguage(swedish)).isSameInstanceAs(swedish)
         assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish)).isEqualTo("1 meter")
         assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
         assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1\u00A0tim 30\u00A0min")
@@ -43,7 +29,6 @@ class LocaleUnitsTest {
     @Test
     fun japaneseTakesPrecedenceAndKeepsUnitsAndSpeechInJapanese() {
         val japanese = Locale.JAPAN
-        assertThat(LocaleUnits.appLanguage(japanese)).isSameInstanceAs(japanese)
         assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, japanese)).isEqualTo("5.4 km")
         assertThat(HikeMetricsFormatter.formatSpokenElevation(120.0, DistanceUnit.METRIC, japanese))
             .isEqualTo("120 メートル")
@@ -113,7 +98,7 @@ class LocaleUnitsTest {
 
     @Test
     fun theShippedLanguagesAreTheOnesTheAppDeclares() {
-        assertThat(LocaleUnits.SHIPPED_LANGUAGES)
+        assertThat(MapNameLanguage.APP_LANGUAGES)
             .containsExactlyElementsIn(declaredLocales().map { it.language }.toSet())
     }
 

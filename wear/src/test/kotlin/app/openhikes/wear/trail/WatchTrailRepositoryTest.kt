@@ -83,6 +83,22 @@ class WatchTrailRepositoryTest {
     }
 
     @Test
+    fun theHikersSendIsAcknowledgedOverACopyStampedByAClockThatWasAhead() = runTest {
+        val repository = repository()
+        val now = clock.now().toEpochMilli()
+        repository.receive(trailMessage(sentAt = now + 3_600_000L))
+        runCurrent()
+        link.clearSent()
+
+        repository.receive(trailMessage(sentAt = now, title = "Ridge and back"))
+        runCurrent()
+
+        assertThat(store.stored.trails.single().title).isEqualTo("Ridge and back")
+        val receipt = WatchLinkCodec.decodeTrailReceipt(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED).single().payload)
+        assertThat(receipt).isEqualTo(WatchTrailReceipt.of(watchTrail(sentAt = now, title = "Ridge and back")))
+    }
+
+    @Test
     fun aNodeThatIsNotANearbyPhoneGetsNoAnswer() = runTest {
         val repository = repository()
 

@@ -538,10 +538,11 @@ private fun Header(textRes: Int, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Distance(meters: Double, unit: DistanceUnit) {
-    Text(
-        text = WatchFigureFormatter.distance(LocalResources.current, meters, unit),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.testTag(WatchTestTags.RECORD_DISTANCE)
+    DistanceText(
+        meters = meters,
+        unit = unit,
+        modifier = Modifier.testTag(WatchTestTags.RECORD_DISTANCE),
+        style = MaterialTheme.typography.titleMedium
     )
 }
 

@@ -37,4 +37,24 @@ class RecordingTitleTest {
         assertThat(result).isNotNull()
         assertThat(result!!.toByteArray(Charsets.UTF_8).size).isAtMost(HikeTitle.MAXIMUM_UTF8_BYTES)
     }
+
+    @Test
+    fun aPhoneLanguageWithoutATranslationDatesTheNameInEnglish() {
+        val startedAt = Instant.parse("2026-05-15T08:30:00Z").toEpochMilli()
+        val danish = Locale.forLanguageTag("da-DK")
+
+        assertThat(RecordingTitle.defaultTitle(startedAt, EnglishRecordingTitleWords, ZoneOffset.UTC, danish))
+            .isEqualTo("Morning Hike – 15 May 2026")
+        assertThat(
+            RecordingTitle.title(
+                city = "Ribe",
+                trail = null,
+                shape = null,
+                startedAtEpochMillis = startedAt,
+                words = EnglishRecordingTitleWords,
+                zoneId = ZoneOffset.UTC,
+                locale = danish
+            )
+        ).isEqualTo("Ribe – 15 May 2026")
+    }
 }

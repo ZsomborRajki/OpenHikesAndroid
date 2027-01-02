@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
+import app.openhikes.core.model.WordsLocale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.chrono.IsoChronology
@@ -157,8 +158,7 @@ object ClockFormat {
     }
 
     private fun format(epochMillis: Long, locale: Locale, zoneId: ZoneId, skeleton: String): String {
-        // Plain JVM unit tests have no Android locale list.
-        val words = runCatching { LocaleUnits.appLanguage(locale) }.getOrDefault(locale)
+        val words = WordsLocale.of(locale)
         val key = PatternKey(locale, words, skeleton)
         val formatter = formatters[key] ?: run {
             if (formatters.size >= MAX_CACHED_PATTERNS) formatters.clear()
@@ -169,7 +169,8 @@ object ClockFormat {
 
     private fun buildFormatter(locale: Locale, words: Locale, skeleton: String): DateTimeFormatter {
         val pattern = try {
-            DateFormat.getBestDateTimePattern(locale, skeleton)
+            // A pattern holds words of its own: Finnish `klo` before the time, Korean `년` after the year.
+            DateFormat.getBestDateTimePattern(words, skeleton)
         } catch (_: RuntimeException) {
             // Plain JVM unit tests run against stubbed android.jar without Robolectric.
             null

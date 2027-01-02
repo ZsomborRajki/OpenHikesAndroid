@@ -105,8 +105,8 @@
     <string name="map_drop_pin_action">Haritanın ortasına iğne bırak</string>
     <string name="shortcut_record_hike_short">Yürüyüş kaydet</string>
     <string name="shortcut_record_hike_long">Bir yürüyüş kaydet</string>
-    <string name="shortcut_make_trail_short">Rota oluştur</string>
-    <string name="shortcut_make_trail_long">Bir rota oluştur</string>
+    <string name="shortcut_make_trail_short">Parkur oluştur</string>
+    <string name="shortcut_make_trail_long">Parkur oluştur</string>
     <string name="shortcut_hike_fallback_label">Yürüyüş</string>
     <string name="shortcut_hike_deleted">Bu yürüyüş silindi</string>
     <string name="trail_widget_config_save_error">Bu seçim kaydedilemedi, bu yüzden widget değişmedi. Yeniden deneyin.</string>

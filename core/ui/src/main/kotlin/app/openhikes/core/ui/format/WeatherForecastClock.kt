@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.format
 
+import app.openhikes.core.model.WordsLocale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -7,7 +8,8 @@ import java.util.Locale
 
 /**
  * Formats forecast hours, daylight clock times, and weekday labels in the forecast's local
- * [ZoneId] while keeping the reader's [Locale] and 12/24-hour preference.
+ * [ZoneId] while keeping the reader's [Locale] and 12/24-hour preference. Weekdays are words, so
+ * they are in the app's language ([WordsLocale]).
  */
 data class WeatherForecastClock(
     val forecastZoneId: ZoneId? = null,
@@ -27,13 +29,13 @@ data class WeatherForecastClock(
     fun formatWeekday(epochMillis: Long, isToday: Boolean, todayLabel: String = "Today"): String {
         if (isToday) return todayLabel
         val zoned = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
-        return zoned.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        return zoned.dayOfWeek.getDisplayName(TextStyle.SHORT, WordsLocale.of(locale))
     }
 
     fun formatSpokenWeekday(epochMillis: Long, isToday: Boolean, todayLabel: String = "Today"): String {
         if (isToday) return todayLabel
         val zoned = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
-        return zoned.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+        return zoned.dayOfWeek.getDisplayName(TextStyle.FULL, WordsLocale.of(locale))
     }
 
     companion object {

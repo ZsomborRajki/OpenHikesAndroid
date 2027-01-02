@@ -139,18 +139,15 @@ private fun ScalingLazyListScope.trailItems(
             )
         }
         else -> items(trails, key = { it.hikeId }) { trail ->
-            val resources = LocalResources.current
             FilledTonalButton(
                 onClick = { onOpenTrail(trail.hikeId) },
                 label = { Text(trail.title, style = LocalTextStyle.current.forTrailName()) },
                 secondaryLabel = {
-                    Text(
-                        if (trail.hikeId == followingHikeId) {
-                            stringResource(R.string.following_label)
-                        } else {
-                            WatchFigureFormatter.distance(resources, trail.lengthMeters, distanceUnit)
-                        }
-                    )
+                    if (trail.hikeId == followingHikeId) {
+                        Text(stringResource(R.string.following_label))
+                    } else {
+                        DistanceText(trail.lengthMeters, distanceUnit)
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,6 +221,11 @@ private fun RecordHikeButton(
         waitingCount > 0 -> pluralStringResource(R.plurals.record_waiting, waitingCount, waitingCount)
         else -> stringResource(R.string.record_on_this_watch)
     }
+    val secondaryModifier = if (watch is WatchRecordingState.Active) {
+        Modifier.readAs(WatchFigureFormatter.spokenDistance(resources, watch.distanceMeters, distanceUnit))
+    } else {
+        Modifier
+    }
     // No icon: on a small watch at the largest font the label needs the whole row, or words such
     // as “Enregistrement” and “Registrazione” split across lines (WatchHomeRecordRowWordsTest).
     val modifier = Modifier
@@ -233,14 +235,14 @@ private fun RecordHikeButton(
         Button(
             onClick = onClick,
             label = { Text(label) },
-            secondaryLabel = { Text(secondary, maxLines = 2) },
+            secondaryLabel = { Text(secondary, modifier = secondaryModifier, maxLines = 2) },
             modifier = modifier
         )
     } else {
         FilledTonalButton(
             onClick = onClick,
             label = { Text(label) },
-            secondaryLabel = { Text(secondary, maxLines = 2) },
+            secondaryLabel = { Text(secondary, modifier = secondaryModifier, maxLines = 2) },
             modifier = modifier
         )
     }
@@ -249,15 +251,16 @@ private fun RecordHikeButton(
 @Composable
 private fun FollowingButton(following: TrailFollowState, distanceUnit: DistanceUnit, onClick: () -> Unit) {
     val resources = LocalResources.current
+    val metersLeft = following.reading.metersLeft
+    val left = WatchFigureFormatter.distance(resources, metersLeft, distanceUnit)
+    val spokenLeft = WatchFigureFormatter.spokenDistance(resources, metersLeft, distanceUnit)
     Button(
         onClick = onClick,
         label = { Text(following.title, style = LocalTextStyle.current.forTrailName()) },
         secondaryLabel = {
             Text(
-                resources.getString(
-                    R.string.follow_left,
-                    WatchFigureFormatter.distance(resources, following.reading.metersLeft, distanceUnit)
-                )
+                text = stringResource(R.string.follow_left, left),
+                modifier = Modifier.readAs(stringResource(R.string.follow_left, spokenLeft))
             )
         },
         modifier = Modifier
@@ -290,7 +293,6 @@ fun TrailDetailScreen(
 ) {
     var confirmingRemove by rememberSaveable { mutableStateOf(false) }
     val listState = rememberWatchListState()
-    val resources = LocalResources.current
     val offersSettings = locationOff && !needsPermission && !isFollowing
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
@@ -300,7 +302,7 @@ fun TrailDetailScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             item { TrailTitleHeader(trail.title) }
-            item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, distanceUnit)) }
+            item { DistanceText(trail.lengthMeters, distanceUnit) }
             if (needsPermission) {
                 item { TrailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
             }
@@ -502,6 +504,7 @@ private fun ScalingLazyListScope.followFigures(
         item(key = "left") {
             val resources = LocalResources.current
             val left = WatchFigureFormatter.distance(resources, reading.metersLeft, distanceUnit)
+            val spokenLeft = WatchFigureFormatter.spokenDistance(resources, reading.metersLeft, distanceUnit)
             Text(
                 text = stringResource(R.string.follow_left, left),
                 style = MaterialTheme.typography.titleMedium,
@@ -509,6 +512,7 @@ private fun ScalingLazyListScope.followFigures(
                 modifier = Modifier
                     .watchListTextPadding()
                     .testTag(WatchTestTags.FOLLOW_LEFT)
+                    .readAs(stringResource(R.string.follow_left, spokenLeft))
             )
         }
         item(key = "walked") {
@@ -523,13 +527,15 @@ private fun ScalingLazyListScope.followFigures(
     }
     reading.nextJunction?.takeUnless { isPositionStale }?.let { ahead ->
         item(key = "next-turn") {
+            val resources = LocalResources.current
             Text(
-                text = WatchFigureFormatter.junctionAhead(LocalResources.current, ahead, distanceUnit),
+                text = WatchFigureFormatter.junctionAhead(resources, ahead, distanceUnit),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .watchListTextPadding()
                     .testTag(WatchTestTags.NEXT_JUNCTION)
+                    .readAs(WatchFigureFormatter.spokenJunctionAhead(resources, ahead, distanceUnit))
             )
         }
     }
@@ -553,7 +559,7 @@ internal fun JunctionCueCard(
     contentPadding: PaddingValues = CardDefaults.ContentPadding,
     textStyle: TextStyle = MaterialTheme.typography.titleSmall
 ) {
-    val text = WatchFigureFormatter.junctionCue(LocalResources.current, shown.cue, distanceUnit)
+    val resources = LocalResources.current
     Card(
         onClick = { onDismissCue(shown.id) },
         contentPadding = contentPadding,
@@ -562,7 +568,11 @@ internal fun JunctionCueCard(
             .testTag(WatchTestTags.JUNCTION_CUE)
             .semantics { liveRegion = LiveRegionMode.Assertive }
     ) {
-        Text(text = text, style = textStyle)
+        Text(
+            text = WatchFigureFormatter.junctionCue(resources, shown.cue, distanceUnit),
+            style = textStyle,
+            modifier = Modifier.readAs(WatchFigureFormatter.spokenJunctionCue(resources, shown.cue, distanceUnit))
+        )
     }
 }
 

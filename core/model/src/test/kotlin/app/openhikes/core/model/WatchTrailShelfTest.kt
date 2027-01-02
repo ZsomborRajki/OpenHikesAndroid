@@ -58,6 +58,37 @@ class WatchTrailShelfTest {
             .isEqualTo(WatchTrailArrival.NOT_HELD)
     }
 
+    /** An hour ahead when the held copy was sent, and right since. */
+    @Test
+    fun aCopyStampedWhileThePhonesClockWasAheadGivesWayToTheHikersOwnSendOnly() {
+        val now = 10_000_000L
+        val shelf = WatchTrailShelf().accept(trail("a", now + HOUR_MILLIS, "Old"), now).first
+        val edited = trail("a", now + 1_000L, "New")
+
+        val (refreshed, refresh) = shelf.accept(edited, now, isRefresh = true)
+        assertThat(refresh).isEqualTo(WatchTrailArrival.ALREADY_HELD)
+        assertThat(refreshed.trail("a")).isEqualTo(shelf.trail("a"))
+
+        val (sent, send) = shelf.accept(edited, now)
+        assertThat(send).isEqualTo(WatchTrailArrival.KEPT)
+        assertThat(sent.trails).containsExactly(edited)
+        assertThat(sent.accept(trail("a", now + 2_000L, "Newer"), now, isRefresh = true).second)
+            .isEqualTo(WatchTrailArrival.KEPT)
+
+        assertThat(shelf.remove("a", now).accept(edited, now).second).isEqualTo(WatchTrailArrival.REMOVED)
+    }
+
+    /** A phone that counts up from a stamp far ahead still has its copies kept in order. */
+    @Test
+    fun anOlderCopyFromAheadNeverReplacesANewerOneFromAhead() {
+        val shelf = WatchTrailShelf().accept(trail("a", HOUR_MILLIS + 1L, "New"), 0L).first
+
+        val (late, arrival) = shelf.accept(trail("a", HOUR_MILLIS, "Old"), 0L)
+
+        assertThat(arrival).isEqualTo(WatchTrailArrival.ALREADY_HELD)
+        assertThat(late.trail("a")?.title).isEqualTo("New")
+    }
+
     @Test
     fun theRemovalIsForgottenAfterADay() {
         val removed = WatchTrailShelf().accept(trail("a", 10L), 0L).first.remove("a", nowEpochMillis = 100L)
@@ -87,5 +118,9 @@ class WatchTrailShelfTest {
         val point = trail("a", 1L).copy(points = listOf(GeoCoordinate(46.0, 8.0)))
 
         assertThat(WatchTrailShelf().accept(point, 0L).second).isEqualTo(WatchTrailArrival.NOT_FOLLOWABLE)
+    }
+
+    private companion object {
+        const val HOUR_MILLIS = 3_600_000L
     }
 }
