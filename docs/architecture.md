@@ -344,8 +344,11 @@ in Settings → Backup.
     until the hiker makes them agree. If the live version holds all of the copy and the copy
     still cannot be published beside it, the phone takes that version and publishes nothing.
     This happens if the name there dates from the first upload and its stamp is too low to be
-    sure to win over a copy without one, or if the app stopped while it recorded an earlier
-    attempt, which cannot be repeated exactly. A newer deletion as the sole head still waits.
+    sure to win over a copy without one, or if the phone lost the checkpoint of an earlier
+    attempt, which then cannot be repeated exactly. Sync writes the receipt of a restore first, then its
+    checkpoint, and only then sends it. So while the checkpoint still names the file of the deletion,
+    the restore was never sent, and sync starts again from the deletion, also if the hiker has edited
+    the copy since. A newer deletion as the sole head still waits.
     The same deletion, published again only to cover derived values, is not newer.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears

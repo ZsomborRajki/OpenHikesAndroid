@@ -381,18 +381,62 @@ internal class RoomDriveRepeatedRestoreTest : RoomDriveDerivedFixture() {
         }
     }
 
-    /** The receipt of the restore was written and its checkpoint was not. Then the other phone's edit arrives. */
+    /** The app stopped after writing the receipt of a restore, lost its checkpoints, and then met another edit. */
     @Test
     fun anAttemptThatCannotBeRepeatedLeavesTheOtherPhonesCopy() = runTest {
         val (phone, peer) = paired()
         phone.deleteAndSync()
         importBackup(phone)
         phone.failCheckpoint()
+        phone.loseCheckpoints()
         peer.walks.insert(walk("evening"))
         peer.sync()
         phone.sync()
         assertThat(phone.read()?.walks).hasSize(2)
         assertSettled(phone, peer, name = null)
+    }
+
+    /** The app stopped between writing the receipt of a restore and its checkpoint. Nothing was sent. */
+    @Test
+    fun aRestoreEditedAfterAnInterruptedAttemptStillReachesDrive() = runTest {
+        for (peerRestores in listOf(true, false, null)) {
+            for (peerGoesOn in listOf(true, false)) {
+                val (phone, peer, backup) = if (peerRestores == null) deletedWithBackup() else met(peerRestores)
+                importBackup(phone, archive = backup)
+                phone.failCheckpoint(expected = backup)
+                phone.hikes.updateCustomName("hill", "Ridge")
+                if (peerGoesOn && peer.read() != null) {
+                    peer.walks.insert(walk("night"))
+                    peer.sync()
+                }
+                phone.sync()
+                peer.sync()
+                assertWithMessage("$peerRestores $peerGoesOn").that(remote().hike?.customName).isEqualTo("Ridge")
+                assertSettled(phone, peer, name = "Ridge")
+            }
+        }
+    }
+
+    @Test
+    fun aHikeDeletedAfterAnInterruptedRestoreStaysDeleted() = runTest {
+        val (phone, peer, backup) = deletedWithBackup()
+        importBackup(phone, archive = backup)
+        phone.failCheckpoint(expected = backup)
+        val uploads = files.uploads
+        phone.deleteAndSync()
+        peer.sync()
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(remote().hike).isNull()
+        assertThat(peer.read()).isNull()
+    }
+
+    private suspend fun TestScope.deletedWithBackup(): Triple<Phone, Phone, ArchivedHike> {
+        files.wipe()
+        val (phone, peer) = paired()
+        val backup = checkNotNull(phone.read())
+        phone.deleteAndSync()
+        peer.sync()
+        return Triple(phone, peer, backup)
     }
 
     /** The first phone's deletion is on Drive, and the second has brought the hike back since. */

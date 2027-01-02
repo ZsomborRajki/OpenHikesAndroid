@@ -17,6 +17,7 @@ import app.openhikes.core.common.sync.succeeds
 import app.openhikes.core.common.sync.withoutDerivedValues
 import app.openhikes.core.data.RoomDriveReconciler.Entry
 import app.openhikes.core.database.dao.HikeRevisionDao
+import app.openhikes.core.database.entity.DriveCheckpointEntity
 import app.openhikes.core.model.DriveConnection
 import java.security.MessageDigest
 
@@ -64,7 +65,8 @@ internal class Receipts(history: String?, connection: DriveConnection, entry: En
 
     // The lines of this account. Only the first one counts.
     private val own = lines.filter { it.receipt?.run { owner == connection.fingerprint(token) } == true }
-    val accountReceipt = own.firstOrNull()?.receipt?.let(::Receipt)
+    private val checkpoint = entry?.saved
+    val accountReceipt = own.firstOrNull()?.receipt?.let { Receipt(it.withoutUnsentRestore(checkpoint)) }
 
     /**
      * A damaged line could be what is missing for this account. Without it a deletion here would be
@@ -75,7 +77,6 @@ internal class Receipts(history: String?, connection: DriveConnection, entry: En
     // A surviving receipt may describe the deletion of the very hike the archive
     // just inserted. Only receipts newer than the marker can establish a base.
     private val previous = accountReceipt.takeIf { lines.takeWhile { line -> line != marker }.any(own::contains) }
-    private val checkpoint = entry?.saved
 
     // Sending a deletion keeps the earlier live receipt until Drive answers. A
     // subsequent import can match that old content exactly. Do not treat it as
@@ -460,6 +461,25 @@ internal class Receipts(history: String?, connection: DriveConnection, entry: En
         agreed?.stored?.legacyLive == true && !agreed.matchesContent(local)
     } else {
         agreed != null || possiblyEvicted || remote.all { it.hike == null }
+    }
+}
+
+/**
+ * Before a restore is sent, its receipt is written and then a checkpoint that names it. While the
+ * [checkpoint] still names the file of a deletion, the app stopped in between and Drive never got
+ * the restore. Forget it, or a copy edited since could neither repeat that attempt nor replace it.
+ */
+private fun StoredReceipt.withoutUnsentRestore(checkpoint: DriveCheckpointEntity?): StoredReceipt {
+    val named = checkpoint?.takeIf { retryBase != null && it.fileId.isNotEmpty() } ?: return this
+    val deletion = try {
+        DriveVersion.decode(named.versionJson).takeIf { it.parts.isEmpty() }
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+    return if (deletion == null) {
+        this
+    } else {
+        StoredReceipt.agreed(token, owner, DriveHike(DriveHike.FORMAT, named.hikeId, deletion, null))
     }
 }
 
