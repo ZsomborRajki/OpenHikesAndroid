@@ -276,6 +276,21 @@ class LibraryLineStoreTest {
     }
 
     @Test
+    fun aNewColorWaitsForNoWriteInEachBatch() = runTest {
+        val library = library()
+        val map = Collected()
+        val slow = SlowToAnswer(library.hikeDao())
+        map.collect(store(library, keptLines(), hikeDao = slow, maxBatchBytes = ROUTE_BYTES), this)
+        runCurrent()
+
+        library.hikeDao().updateHike(hike(1).copy(tintHex = "#D85A17"))
+        advanceTimeBy(ANSWER_MILLIS * 2 + 1)
+
+        assertThat(map.lines.first().tintHex).isEqualTo("#D85A17")
+        map.leave()
+    }
+
+    @Test
     fun linesNobodyWaitsForAnyMoreAreStillKeptForTheNextLaunch() = runTest {
         val library = library()
         val map = Collected()

@@ -149,7 +149,12 @@ internal class LibraryLineStore(
             .groupBy { it.hikeId }
             .mapValues { (_, chunks) -> StoredRoute(chunks, ruleVersion) }
         val changed = routes.filter { (hikeId, route) -> thinnedLines[hikeId]?.isOf(route) != true }
-        val kept = keptLines?.read(changed.mapValues { it.value.fingerprint }).orEmpty()
+        // Nothing to read back: then the batch does not wait for a line that is being written either.
+        val kept = if (changed.isEmpty()) {
+            emptyMap()
+        } else {
+            keptLines?.read(changed.mapValues { it.value.fingerprint }).orEmpty()
+        }
         return looks.mapNotNull { look ->
             val hikeId = look.hikeId
             // Deleted since the looks were read, which are read again for it.
