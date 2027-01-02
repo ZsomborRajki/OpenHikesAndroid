@@ -30,7 +30,9 @@ sealed interface CommunityQueryAction {
 
 /**
  * While *Community trails* is on, decides when to fetch, offer *Search This Area*, or ask the
- * hiker to zoom in. Panning never fires requests automatically; it only updates the offer state.
+ * hiker to zoom in. Moving the map never fires requests by itself; it only updates the offer state.
+ * The one exception is the search that opening the list asked for while the map was too wide, which
+ * runs once the map is narrow enough.
  */
 object CommunityQueryPolicy {
     const val MINIMUM_RADIUS_METERS = 10_000.0

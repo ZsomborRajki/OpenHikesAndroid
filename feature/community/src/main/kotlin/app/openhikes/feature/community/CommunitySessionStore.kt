@@ -45,8 +45,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -130,9 +132,15 @@ class CommunitySessionStore @Inject constructor(
     @Volatile
     private var areaStagingDir: File? = null
 
+    /** The area the snapshot's photos are of. Written under [publicationLock], with the photos. */
+    private var areaPhotosArea: CommunitySearchArea? = null
+
     @Volatile
     private var lastAttemptedArea: CommunitySearchArea? = null
 
+    // These jobs are started and cancelled under publicationLock, because the opening search starts
+    // off the main thread.
+    private var openingSearchJob: Job? = null
     private var searchJob: Job? = null
     private var areaPhotosJob: Job? = null
     private var areaNameJob: Job? = null
@@ -252,7 +260,7 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
-    fun startBrowsing() {
+    fun startBrowsing() = synchronized(publicationLock) {
         val region = mapCameraTracker.currentCommunityRegion()
         val current = snapshotFlow.value
         val tooWide = CommunityQueryPolicy.searchArea(region) == null
@@ -272,15 +280,64 @@ class CommunitySessionStore @Inject constructor(
             CommunityQueryAction.ZoomIn -> {
                 snapshotFlow.update { it.copy(isZoomTooWide = true) }
                 publishOverlay()
+                oweOpeningSearch()
             }
             CommunityQueryAction.Stay -> Unit
         }
     }
 
+    /**
+     * Opening the list asked for one search, which the map was zoomed out too far to run: runs it
+     * once the map is narrow enough. Any search uses it up, however it ends, and closing the list
+     * withdraws it, so a camera that moves on never starts another.
+     *
+     * The camera reports every frame of a pinch, and the first narrow enough one shows an area the
+     * hiker is still zooming past, so the zoom has to rest first. The zoom alone: a map that follows
+     * the hiker may never rest.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun oweOpeningSearch() {
+        val owedSince = searchGeneration.get()
+        openingSearchJob?.cancel()
+        openingSearchJob = applicationScope.launch {
+            val area = combine(
+                mapCameraTracker.cameraState.map { it.zoom },
+                mapCameraTracker.canSearchCommunityArea,
+                ::Pair
+            )
+                .distinctUntilChanged()
+                .mapLatest { (_, canSearch) ->
+                    if (canSearch) {
+                        delay(ZOOM_REST_MILLIS)
+                        CommunityQueryPolicy.searchArea(mapCameraTracker.currentCommunityRegion())
+                    } else {
+                        null
+                    }
+                }
+                .filterNotNull()
+                .first()
+            synchronized(publicationLock) {
+                // A search or a stop since then has used it up or withdrawn it.
+                if (searchGeneration.get() == owedSince) fetchArea(area)
+            }
+        }
+    }
+
+    /**
+     * Puts the list away, and cancels a search whose trails have not been answered. Once they have,
+     * the requests for the area's photos and name run on: the list opens again on the trails it
+     * holds, so nothing would ask for either again.
+     */
     fun stopBrowsing() {
         isReorderingFlow.value = false
         synchronized(publicationLock) {
-            searchGeneration.incrementAndGet()
+            if (snapshotFlow.value.phase != CommunityBrowsePhase.LOADED) {
+                searchGeneration.incrementAndGet()
+                openingSearchJob?.cancel()
+                searchJob?.cancel()
+                areaPhotosJob?.cancel()
+                areaNameJob?.cancel()
+            }
             snapshotFlow.update { current ->
                 current.copy(
                     isBrowsing = false,
@@ -294,16 +351,18 @@ class CommunitySessionStore @Inject constructor(
                 )
             }
         }
-        searchJob?.cancel()
-        areaPhotosJob?.cancel()
-        areaNameJob?.cancel()
         communityOverlayState.clear()
     }
 
-    fun updateZoomEligibility(region: CommunityMapRegion = mapCameraTracker.currentCommunityRegion()) {
+    fun updateZoomEligibility(region: CommunityMapRegion = mapCameraTracker.currentCommunityRegion()) =
+        synchronized(publicationLock) { applyZoomEligibility(region) }
+
+    private fun applyZoomEligibility(region: CommunityMapRegion) {
         val current = snapshotFlow.value
         if (!current.isBrowsing) return
         val tooWide = CommunityQueryPolicy.searchArea(region) == null
+        // Until the opening search starts, "no hikes here" would be about an area nobody asked about.
+        if (!tooWide && openingSearchJob?.isActive == true) return
         if (current.isZoomTooWide != tooWide) {
             snapshotFlow.update { it.copy(isZoomTooWide = tooWide) }
             publishOverlay()
@@ -479,9 +538,10 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
-    private fun fetchArea(area: CommunitySearchArea) {
-        val generation = synchronized(publicationLock) { searchGeneration.incrementAndGet() }
+    private fun fetchArea(area: CommunitySearchArea) = synchronized(publicationLock) {
+        val generation = searchGeneration.incrementAndGet()
         lastAttemptedArea = area
+        openingSearchJob?.cancel()
         searchJob?.cancel()
         areaPhotosJob?.cancel()
         areaNameJob?.cancel()
@@ -530,40 +590,43 @@ class CommunitySessionStore @Inject constructor(
         fetchAreaCommonsPhotos(area, generation)
     }
 
+    /**
+     * Asks for [area]'s photos, and shows them once they would not stand beside another area's
+     * trails: with trails already listed they wait for [area]'s own, and go if those fail.
+     */
     private fun fetchAreaCommonsPhotos(area: CommunitySearchArea, generation: Long) {
         areaPhotosJob = applicationScope.launch {
-            val previousDir = areaStagingDir
             val nextDir = stagingManager.createVisitDirectory("area")
-            val photos = runCatching {
-                commonsPhotoSource.photosInArea(area, nextDir.absolutePath)
-            }.onFailure { error ->
-                if (error is CancellationException) {
-                    withContext(NonCancellable) { stagingManager.deleteDirectory(nextDir) }
-                    throw error
-                }
-            }.getOrDefault(emptyList())
-            val sorted = photos.sortedWith(
-                compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
-            )
-            val groups = CommonsAreaPhotos.groupNearby(sorted)
-            val published = synchronized(publicationLock) {
-                (searchGeneration.get() == generation).also { current ->
-                    if (current) {
+            var previousDir: File? = null
+            var published = false
+            try {
+                val photos = runCatching {
+                    commonsPhotoSource.photosInArea(area, nextDir.absolutePath)
+                }.onFailure { error -> if (error is CancellationException) throw error }
+                    .getOrDefault(emptyList())
+                val sorted = photos.sortedWith(
+                    compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
+                )
+                val groups = CommonsAreaPhotos.groupNearby(sorted)
+                snapshotFlow.first { it.phase == CommunityBrowsePhase.FAILED || it.canShowPhotosOf(area) }
+                synchronized(publicationLock) {
+                    if (searchGeneration.get() == generation && snapshotFlow.value.canShowPhotosOf(area)) {
+                        previousDir = areaStagingDir
                         areaStagingDir = nextDir
+                        areaPhotosArea = area
                         snapshotFlow.update { it.copy(areaPhotos = sorted, areaPhotoGroups = groups) }
+                        published = true
                     }
                 }
-            }
-            if (!published) {
-                stagingManager.deleteDirectory(nextDir)
-            } else {
-                if (snapshotFlow.value.isBrowsing) publishOverlay()
-                if (previousDir != null && previousDir.absolutePath != nextDir.absolutePath) {
-                    stagingManager.deleteDirectory(previousDir)
-                }
+                if (published && snapshotFlow.value.isBrowsing) publishOverlay()
+            } finally {
+                (if (published) previousDir else nextDir)?.let { stagingManager.deleteDirectory(it) }
             }
         }
     }
+
+    private fun CommunityBrowseSnapshot.canShowPhotosOf(area: CommunitySearchArea): Boolean =
+        searchedArea == null || searchedArea == area
 
     private fun applyTrailOutcome(area: CommunitySearchArea, outcome: CuratedTrailOutcome, name: String?) {
         when (outcome) {
@@ -576,12 +639,17 @@ class CommunitySessionStore @Inject constructor(
                     listings.isEmpty() -> CuratedTrailNotice.NoTrails
                     else -> null
                 }
+                // The last area's photos go with its trails. Their files stay until the new area's
+                // photos replace them, because a viewer may still be open on one.
+                val keepsPhotos = areaPhotosArea == area
                 snapshotFlow.update { current ->
                     current.copy(
                         phase = CommunityBrowsePhase.LOADED,
                         listings = listings,
                         searchedArea = area,
                         areaName = name,
+                        areaPhotos = if (keepsPhotos) current.areaPhotos else emptyList(),
+                        areaPhotoGroups = if (keepsPhotos) current.areaPhotoGroups else emptyList(),
                         notice = notice,
                         failureOutage = null
                     )
@@ -706,6 +774,9 @@ class CommunitySessionStore @Inject constructor(
 
     companion object {
         const val AREA_OWNER_KEY = "area"
+
+        /** How long the zoom rests before the opening search runs. */
+        internal const val ZOOM_REST_MILLIS = 500L
         private const val ROW_LINES_STOP_TIMEOUT_MILLIS = 5_000L
 
         /**
