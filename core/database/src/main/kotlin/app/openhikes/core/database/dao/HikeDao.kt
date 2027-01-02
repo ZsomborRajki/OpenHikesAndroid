@@ -71,11 +71,14 @@ interface HikeDao {
     )
     fun observeLibraryHikeKeys(): Flow<List<LibraryHikeKeyRow>>
 
+    /**
+     * How every finished hike with a route is drawn, newest first, and how long that route is stored:
+     * never the route itself, which [getRouteChunksOf] reads. Asked again when a route changes too.
+     */
     @Query(
         """
         SELECT h.id AS hike_id,
-               c.chunk_index AS chunk_index,
-               c.chunk_blob AS chunk_blob,
+               SUM(LENGTH(c.chunk_blob)) AS route_bytes,
                h.tint_hex AS tint_hex,
                h.route_border_hex AS route_border_hex,
                h.route_width_dp AS route_width_dp,
@@ -83,12 +86,13 @@ interface HikeDao {
         FROM hikes h
         INNER JOIN hike_route_chunks c ON h.id = c.hike_id
         WHERE h.is_recording = 0
-        ORDER BY h.date_epoch_millis DESC, h.id ASC, c.chunk_index ASC
+        GROUP BY h.id
+        ORDER BY h.date_epoch_millis DESC, h.id ASC
         """
     )
-    fun observeAllMapRouteChunks(): Flow<List<HikeMapRouteChunkRow>>
+    fun observeMapRouteLooks(): Flow<List<HikeMapRouteLookRow>>
 
-    /** [observeAllMapRouteChunks] of one hike: empty when it is deleted, or still being recorded. */
+    /** One hike's look and its route: empty when it is deleted, or still being recorded. */
     @Query(
         """
         SELECT h.id AS hike_id,
@@ -125,6 +129,10 @@ interface HikeDao {
 
     @Query("SELECT * FROM hike_route_chunks WHERE hike_id = :hikeId ORDER BY chunk_index ASC")
     suspend fun getRouteChunks(hikeId: String): List<HikeRouteChunkEntity>
+
+    /** The routes of [hikeIds] in one answer, so the caller bounds how much it asks for at once. */
+    @Query("SELECT * FROM hike_route_chunks WHERE hike_id IN (:hikeIds) ORDER BY hike_id ASC, chunk_index ASC")
+    suspend fun getRouteChunksOf(hikeIds: List<String>): List<HikeRouteChunkEntity>
 
     @Query("DELETE FROM hike_route_chunks WHERE hike_id = :hikeId")
     suspend fun deleteRouteChunks(hikeId: String): Int

@@ -71,17 +71,19 @@ class OpenHikesDatabaseTest {
         assertThat(updated.tintHex).isEqualTo("#D85A17")
         assertThat(updated.routeLinePatternId).isEqualTo(RouteLinePattern.DASHED.id)
 
-        hikeDao.observeAllMapRouteChunks().test {
-            val rows = awaitItem()
-            assertThat(rows).hasSize(1)
-            assertThat(RouteBlobCodec.decodeChunks(rows.map { it.chunkBlob })).isEqualTo(route)
+        val stored = hikeDao.getRouteChunksOf(listOf("h1", "missing"))
+        assertThat(RouteBlobCodec.decodeChunks(stored.map { it.chunkBlob })).isEqualTo(route)
+        hikeDao.observeMapRouteLooks().test {
+            val look = awaitItem().single()
+            assertThat(look.tintHex).isEqualTo("#D85A17")
+            assertThat(look.routeBytes).isEqualTo(stored.sumOf { it.chunkBlob.size })
             cancelAndIgnoreRemainingEvents()
         }
 
         hikeDao.deleteHikeById("h1")
         assertThat(hikeDao.getHikeById("h1")).isNull()
         assertThat(hikeDao.observeHikeWithRoute("h1").first()).isNull()
-        assertThat(hikeDao.observeAllMapRouteChunks().first()).isEmpty()
+        assertThat(hikeDao.observeMapRouteLooks().first()).isEmpty()
         assertThat(trailPointDao.getByHikeId("h1")).isEmpty()
     }
 
@@ -106,7 +108,9 @@ class OpenHikesDatabaseTest {
             routeChunks = chunks
         )
 
-        val mapChunkRows = hikeDao.observeAllMapRouteChunks().first()
+        assertThat(hikeDao.observeMapRouteLooks().first().single().routeBytes)
+            .isEqualTo(chunks.sumOf { it.chunkBlob.size })
+        val mapChunkRows = hikeDao.getRouteChunksOf(listOf("large"))
         assertThat(mapChunkRows).hasSize(chunks.size)
         assertThat(RouteBlobCodec.decodeChunks(mapChunkRows.map { it.chunkBlob })).hasSize(80_000)
 
