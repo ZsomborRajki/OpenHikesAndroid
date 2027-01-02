@@ -92,8 +92,9 @@ internal class TrailStopNamer(
     private val known = HashMap<TrailStopQuestion, Known>()
 
     /**
-     * Asks about every stop that has no name, or no height, and has not been asked about. Called
-     * after each edit to the line, so one call covers a tap, a restore, and a reorder alike.
+     * Asks about every stop that has no name, or no height, and has not been asked about, and hands
+     * over what is already known about the others. Called after each edit to the line, so one call
+     * covers a tap, a restore, and a reorder alike, and after a save or a close that stopped.
      */
     fun nameUnnamed(waypoints: List<TrailWaypoint>) {
         remind(waypoints)
@@ -131,7 +132,8 @@ internal class TrailStopNamer(
     }
 
     /**
-     * Forgets everything in flight and everything asked: what closing or saving the maker does.
+     * Forgets everything in flight and everything asked: what ends with a saved or discarded drawing,
+     * and with the screen. Not what a save that may still be refused does.
      * Reopening a drawing whose lookups failed in a tunnel is a hiker who has plausibly moved, so
      * one more attempt per stop per opening is a bound the hiker sets.
      */

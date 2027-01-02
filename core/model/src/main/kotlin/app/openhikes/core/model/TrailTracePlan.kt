@@ -16,12 +16,13 @@ internal class TrailTracePlan(
     private val end = before.lastOrNull()?.coordinate
     private val extends = !engine.startIsOpen && meets(stroke.coordinates.first(), end)
     private val arrives = before.size == 1 && !extends && meets(stroke.coordinates.last(), start)
-    private val closes = !engine.returnsToStart &&
-        when (before.size) {
-            0 -> goesRound() && meets(stroke.coordinates.last(), stroke.coordinates.first())
-            1 -> goesRound() && extends && meets(stroke.coordinates.last(), start)
-            else -> meets(stroke.coordinates.last(), start)
-        }
+
+    /** Whether the line is the way back to the start. On a loop it is that only from the last stop. */
+    private val closes = when (before.size) {
+        0 -> goesRound() && meets(stroke.coordinates.last(), stroke.coordinates.first())
+        1 -> goesRound() && extends && meets(stroke.coordinates.last(), start)
+        else -> meets(stroke.coordinates.last(), start) && (extends || !engine.returnsToStart)
+    }
 
     // The last stop is reused as the start and the first is reused too when extending a pin.
     private val fewestStopsForLoop = TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP - before.size +
@@ -61,7 +62,7 @@ internal class TrailTracePlan(
             spots = spots,
             ways = ways,
             prepend = engine.startIsOpen || arrives,
-            closes = loop,
+            returns = loop,
             startWasOpen = engine.startIsOpen
         )
     }
@@ -187,9 +188,14 @@ internal class TrailAddition(
     val spots: List<TrailLineSpot>,
     val ways: List<TrailLegChoice>,
     val prepend: Boolean,
-    val closes: Boolean,
+    returns: Boolean,
     val startWasOpen: Boolean
 ) {
+    /** Whether the line made the route a loop, which one that is the way back of a loop did not. */
+    val closes = returns && !wasLoop
+
+    /** The leg from the line's first stop straight to its last, if the route has one. */
+    val visit = TrailLegVisit.between(spots.first().stop, spots.last().stop)
     val points = spots.map { it.stop }.distinctBy { it.id }.filter { stop -> route.none { it.id == stop.id } }
 
     /**

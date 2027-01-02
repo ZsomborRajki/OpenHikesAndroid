@@ -68,6 +68,7 @@
     <string name="places_around_section_on_trail">このトレイル上</string>
     <string name="places_around_section_nearby">この周辺</string>
     <string name="places_around_searching">トレイル周辺を検索しています…</string>
+    <string name="places_choose_kind">検索する場所の種類を選択してください。</string>
     <string name="places_around_empty_title">登録なし</string>
     <string name="places_around_empty_message">トレイルのこの近くには、これらの種類のものはOpenStreetMapに登録されていません。</string>
     <string name="places_around_footer">OpenStreetMapの場所です。マップを長押しすると、トレイル上でもトレイル外でも、どこにでも独自の場所を追加できます。</string>

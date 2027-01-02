@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.util.Locale
 import org.junit.Test
 
@@ -54,6 +55,22 @@ class HikeListSortTest {
     }
 
     @Test
+    fun alphabeticalFollowsTheAlphabetOfTheHikersLanguage() {
+        for ((language, ascending) in listOf(
+            "pl" to listOf("Lubań", "Łysica", "Morskie Oko", "Zakopane"),
+            "uk" to listOf("Говерла", "Єдинка", "Івано-Франківськ", "Київ", "Яремче"),
+            "tr" to listOf("Hasan Dağı", "Isparta", "İzmir", "Kaçkar", "Zigana"),
+            "hr" to listOf("Delnice", "Đurđevac", "Gorski Kotar", "Zagreb"),
+            "sv" to listOf("Abisko", "Zinkgruvan", "Åre", "Ödeshög"),
+            "cs" to listOf("Cínovec", "Hora", "Chopok", "Ivančice")
+        )) {
+            assertWithMessage(language)
+                .that(alphabetical(*ascending.reversed().toTypedArray(), locale = Locale.forLanguageTag(language)))
+                .containsExactlyElementsIn(ascending).inOrder()
+        }
+    }
+
+    @Test
     fun alphabeticalGroupsTurkishDottedSpellingsByDateAndKeepsDotlessISeparate() {
         val turkish = Locale.forLanguageTag("tr-TR")
         val (oldest, newest, middle) = sampleHikes()
@@ -61,8 +78,8 @@ class HikeListSortTest {
 
         assertThat(HikeListOrder.arrange(hikes, null, HikeListSort.ALPHABETICAL, turkish).map { it.title })
             .containsExactly("İzmir", "izmir", "Zonguldak").inOrder()
-        assertThat(HikeListSort.foldTitle("I\u0307zmir", turkish)).isEqualTo("izmir")
-        assertThat(HikeListSort.foldTitle("Izmir", turkish)).isEqualTo("ızmir")
+        assertThat(alphabetical("I\u0307zmir 2", "Izmir 3", "izmir 1", locale = turkish))
+            .containsExactly("Izmir 3", "izmir 1", "I\u0307zmir 2").inOrder()
         assertThat(alphabetical("izmir 10", "İzmir 2", locale = turkish))
             .containsExactly("İzmir 2", "izmir 10").inOrder()
     }
@@ -71,7 +88,7 @@ class HikeListSortTest {
     fun alphabeticalGroupsFullWidthAndMathematicalIWithTurkishDotlessI() {
         val turkish = Locale.forLanguageTag("tr-TR")
         assertThat(alphabetical("Ｉzmir", "𝐈zmir", "Izmir", "Zonguldak", "İzmir", locale = turkish))
-            .containsExactly("İzmir", "Zonguldak", "Izmir", "𝐈zmir", "Ｉzmir").inOrder()
+            .containsExactly("Izmir", "𝐈zmir", "Ｉzmir", "İzmir", "Zonguldak").inOrder()
     }
 
     @Test

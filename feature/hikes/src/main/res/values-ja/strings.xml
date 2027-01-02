@@ -320,6 +320,7 @@
     <string name="shared_hike_shared_by">共有者: %1$s</string>
     <string name="shared_hike_not_saved">追加するまで、このスマートフォンには保存されません。</string>
     <string name="shared_hike_already_saved">このハイキングは追加済みです。</string>
+    <string name="shared_hike_stat_estimated_time">予想所要時間</string>
     <string name="shared_hike_notes_heading">メモ</string>
     <string name="shared_hike_adding">マイハイキングに追加中…</string>
     <string name="hike_detail_offline_tiles">オフラインタイル</string>

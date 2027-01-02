@@ -1,5 +1,6 @@
 package app.openhikes.core.network
 
+import android.os.LocaleList
 import app.openhikes.core.common.places.CommonsNamedFileAnswer
 import app.openhikes.core.common.places.CommonsPhotoQuery
 import app.openhikes.core.common.places.WikidataApiException
@@ -10,7 +11,6 @@ import app.openhikes.core.model.WikidataPhoto
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.model.WikidataPlaceSource
 import app.openhikes.core.model.WikipediaArticle
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.async
@@ -19,12 +19,24 @@ import kotlinx.coroutines.coroutineScope
 /**
  * Fetches Wikidata entity links, Wikipedia REST summaries, and Wikimedia Commons thumbnails on
  * demand while honoring interactive network / Data Saver policy and Wikimedia User-Agent rules.
+ *
+ * Wikidata is asked once for the articles in every language of [WikidataQuery.languages], and only
+ * the first of those it has is then fetched, so a second language costs no request of its own.
  */
 @Singleton
-internal class HttpWikidataPlaceSource @Inject constructor(private val wikimedia: WikimediaRequests) :
-    WikidataPlaceSource {
+internal class HttpWikidataPlaceSource(
+    private val wikimedia: WikimediaRequests,
+    private val preferredLanguageTags: () -> List<String>
+) : WikidataPlaceSource {
+    /** Asks in the phone's languages in the hiker's order, the one chosen for the app first. */
+    @Inject
+    constructor(wikimedia: WikimediaRequests) : this(
+        wikimedia = wikimedia,
+        preferredLanguageTags = { LocaleList.getDefault().toLanguageTags().split(',') }
+    )
+
     override suspend fun place(item: String): WikidataFetchResult {
-        val languages = WikidataQuery.languages(listOf(Locale.getDefault().toLanguageTag()))
+        val languages = WikidataQuery.languages(preferredLanguageTags())
         val entity = fetchEntity(item, languages) ?: return WikidataFetchResult.Failed("entity_failed")
         return resolveDetails(item, entity, languages)
     }

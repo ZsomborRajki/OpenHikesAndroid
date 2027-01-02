@@ -389,6 +389,7 @@
     <string name="shared_hike_shared_by">Автор: %1$s</string>
     <string name="shared_hike_not_saved">На цьому телефоні нічого не зберігається, доки ви не додасте похід.</string>
     <string name="shared_hike_already_saved">Ви вже додали цей похід.</string>
+    <string name="shared_hike_stat_estimated_time">Орієнтовний час</string>
     <string name="shared_hike_notes_heading">Нотатки</string>
     <string name="shared_hike_adding">Додавання до моїх походів…</string>
     <string name="hike_detail_offline_tiles">Офлайн-тайли</string>

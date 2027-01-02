@@ -20,9 +20,11 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -430,7 +432,7 @@ class HikeLibraryScreenTest {
             )
         )
         var selectedSort: HikeListSort? = null
-        val moves = mutableListOf<Pair<Int, Int>>()
+        val moves = mutableListOf<Pair<HikeId, Int>>()
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -443,7 +445,7 @@ class HikeLibraryScreenTest {
                     onSelectSort = { selectedSort = it },
                     onEnterReorderMode = { uiState = uiState.copy(isReordering = true) },
                     onExitReorderMode = { uiState = uiState.copy(isReordering = false) },
-                    onMoveHike = { from, to -> moves.add(from to to) }
+                    onMoveHike = { id, offset -> moves.add(id to offset) }
                 )
             }
         }
@@ -464,7 +466,7 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(first.id.value)).assertIsEnabled().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveUp(second.id.value)).assertIsEnabled().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(second.id.value)).assertIsNotEnabled()
-        assertThat(moves).containsExactly(1 to 2, 2 to 1).inOrder()
+        assertThat(moves).containsExactly(first.id to 1, second.id to -1).inOrder()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
@@ -474,14 +476,7 @@ class HikeLibraryScreenTest {
     @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun theListKeepsItsPlaceAcrossAScreenOpenedOverItAndGoesToTheTopForANewOrderOrAHikeStartedMeanwhile() {
-        val hikes = (0 until LONG_LIBRARY).map { index ->
-            HikeSummary(
-                id = HikeId("h-$index"),
-                title = "Hike $index",
-                distanceMeters = 1_000.0,
-                dateEpochMillis = 1_000_000L - index
-            )
-        }
+        val hikes = longLibrary()
         var uiState by mutableStateOf(HikeLibraryUiState(hikes = hikes))
         // Whether the library is on top; a screen opened over it takes it out of composition, as Nav3 does.
         var isOnTop by mutableStateOf(true)
@@ -536,6 +531,132 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(recording.id.value)).assertIsDisplayed()
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeMovedPastTheTopOfTheViewportStaysInSight() {
+        val order = showLongLibraryBeingReordered()
+
+        // To the very top, and then from the middle of the list, past the first hike shown.
+        moveUp("h-1")
+        assertThat(order().take(2)).containsExactly("h-1", "h-0").inOrder()
+        assertThat(isFullyShown("h-1")).isTrue()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToKey("h-10")
+        repeat(3) {
+            moveUp("h-12")
+            assertThat(isFullyShown("h-12")).isTrue()
+        }
+        assertThat(order().indexOf("h-12")).isEqualTo(9)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeMovedPastTheBottomOfTheViewportStaysInSight() {
+        val order = showLongLibraryBeingReordered()
+        val lastShown = order().last { isFullyShown(it) }
+
+        repeat(2) {
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(lastShown)).performClick()
+            composeRule.waitForIdle()
+            assertThat(isFullyShown(lastShown)).isTrue()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun movingTheFirstHikeDownShowsTheOneThatTakesItsPlace() {
+        val order = showLongLibraryBeingReordered()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown("h-0")).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(order().take(2)).containsExactly("h-1", "h-0").inOrder()
+        assertThat(isFullyShown("h-1")).isTrue()
+        assertThat(isFullyShown("h-0")).isTrue()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeStaysInSightWhenItsNewPlacesComeAfterTheTaps() {
+        val saves = mutableListOf<() -> Unit>()
+        val order = showLongLibraryBeingReordered(onSave = { saves += it })
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToKey("h-10")
+
+        repeat(2) { moveUp("h-11") }
+        saves.forEach { save ->
+            composeRule.runOnIdle(save)
+            composeRule.waitForIdle()
+            assertThat(isFullyShown("h-11")).isTrue()
+        }
+        assertThat(order().indexOf("h-11")).isEqualTo(9)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aHikeArrivingAfterAMoveThatFailedDoesNotScrollTheList() {
+        val saves = mutableListOf<() -> Unit>()
+        var library by mutableStateOf(longLibrary())
+        showLibraryBeingReordered({ library }, { library = it }, onSave = { saves += it })
+        // The first move is never saved; the same one asked for again is.
+        repeat(2) { moveUp("h-5") }
+        composeRule.runOnIdle(saves.last())
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToKey("h-20")
+        val top = rowTop("h-20")
+
+        library = listOf(longLibrary().first().copy(id = HikeId("h-synced"))) + library
+        composeRule.waitForIdle()
+
+        assertThat(rowTop("h-20")).isEqualTo(top)
+    }
+
+    /** Applies each move as the view model does, once [onSave] runs it, and answers the order so far. */
+    private fun showLongLibraryBeingReordered(onSave: (() -> Unit) -> Unit = { it() }): () -> List<String> {
+        var library by mutableStateOf(longLibrary())
+        showLibraryBeingReordered({ library }, { library = it }, onSave)
+        return { library.map { it.id.value } }
+    }
+
+    private fun showLibraryBeingReordered(
+        library: () -> List<HikeSummary>,
+        onOrder: (List<HikeSummary>) -> Unit,
+        onSave: (() -> Unit) -> Unit
+    ) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = HikeLibraryUiState(hikes = library(), isReordering = true),
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onMoveHike = { id, offset ->
+                        onSave {
+                            val from = library().indexOfFirst { it.id == id }
+                            onOrder(library().toMutableList().apply { add(from + offset, removeAt(from)) })
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    private fun rowTop(hikeId: String): Float =
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hikeId)).fetchSemanticsNode().positionInRoot.y
+
+    private fun moveUp(hikeId: String) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveUp(hikeId)).performClick()
+        composeRule.waitForIdle()
+    }
+
+    /** Whether the row is laid out wholly inside the list's viewport. */
+    private fun isFullyShown(hikeId: String): Boolean {
+        val row = composeRule.onAllNodesWithTag(OpenHikesTestTags.hikeRow(hikeId))
+            .fetchSemanticsNodes().singleOrNull() ?: return false
+        val viewport = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).fetchSemanticsNode().boundsInRoot
+        val top = row.positionInRoot.y
+        return top >= viewport.top && top + row.size.height <= viewport.bottom
+    }
+
     private fun rowActionLabels(hike: HikeSummary): List<String> =
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hike.id.value))
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
@@ -545,6 +666,15 @@ class HikeLibraryScreenTest {
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
             .single { it.label == label }
         assertThat(action.action()).isTrue()
+    }
+
+    private fun longLibrary(): List<HikeSummary> = (0 until LONG_LIBRARY).map { index ->
+        HikeSummary(
+            id = HikeId("h-$index"),
+            title = "Hike $index",
+            distanceMeters = 1_000.0,
+            dateEpochMillis = 1_000_000L - index
+        )
     }
 
     private fun sampleReorderHikes(): Triple<HikeSummary, HikeSummary, HikeSummary> = Triple(

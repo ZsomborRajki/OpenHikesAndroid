@@ -51,7 +51,7 @@ data class ArrivalConfirmation(
      * One fix, taken at [takenAtElapsedMillis], which was [atEpochMillis] on the hike clock:
      * [distanceAlongMeters] along the route where it matched, or `null` off the trail,
      * [offRouteMeters] from the line (`null` when unknown), with its [speedMps] and
-     * [accuracyMeters].
+     * [accuracyMeters]. [passedEnds] is set when the hiker came there past the trail's ends.
      */
     @Suppress("LongParameterList")
     fun observed(
@@ -61,7 +61,8 @@ data class ArrivalConfirmation(
         atEpochMillis: Long,
         takenAtElapsedMillis: Long,
         nowElapsedMillis: Long,
-        offRouteMeters: Double? = null
+        offRouteMeters: Double? = null,
+        passedEnds: PassedEnds? = null
     ): Step {
         val onFoot = speedMps?.takeIf { it.isFinite() && it >= 0.0 }
         val surelyAway = offRouteMeters != null &&
@@ -75,12 +76,17 @@ data class ArrivalConfirmation(
             onFoot == null -> Step.Waiting(this)
             distanceAlongMeters == null || onFoot > MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS ->
                 Step.Waiting(copy(pending = null))
-            else -> advanced(distanceAlongMeters, accuracyMeters, atEpochMillis)
+            else -> advanced(distanceAlongMeters, accuracyMeters, atEpochMillis, passedEnds)
         }
     }
 
-    private fun advanced(distanceAlongMeters: Double, accuracyMeters: Double, atEpochMillis: Long): Step {
-        val next = pending?.withRecordedMatch(distanceAlongMeters, atEpochMillis)
+    private fun advanced(
+        distanceAlongMeters: Double,
+        accuracyMeters: Double,
+        atEpochMillis: Long,
+        passedEnds: PassedEnds?
+    ): Step {
+        val next = pending?.withRecordedMatch(distanceAlongMeters, atEpochMillis, passedEnds)
             ?: PendingWalkStart.start(
                 hikeId = hikeId.value,
                 routeDistanceMeters = routeDistanceMeters,

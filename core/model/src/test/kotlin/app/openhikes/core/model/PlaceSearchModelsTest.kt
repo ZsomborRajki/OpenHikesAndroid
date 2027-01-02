@@ -32,28 +32,25 @@ class PlaceSearchModelsTest {
     @Test
     fun symbolClassifierHonorsTagPriorityAndAreaDistinction() {
         // On nodes, water beats shelter (a spring beside a hut is the water source you look for).
-        val nodeWithWaterAndHut = TrailPointQuery.symbolFor(
+        val nodeWithWaterAndHut = TrailPointQuery.symbolsFor(
             tags = mapOf("tourism" to "alpine_hut", "amenity" to "drinking_water"),
-            among = TrailPlaceSymbol.entries.toSet(),
             isArea = false
         )
-        assertThat(nodeWithWaterAndHut).isEqualTo(TrailPlaceSymbol.WATER)
+        assertThat(nodeWithWaterAndHut).containsExactly(TrailPlaceSymbol.WATER, TrailPlaceSymbol.SHELTER).inOrder()
 
         // On areas (ways/relations), drinking_water is node-only so the alpine_hut building wins.
-        val areaWithWaterAndHut = TrailPointQuery.symbolFor(
+        val areaWithWaterAndHut = TrailPointQuery.symbolsFor(
             tags = mapOf("tourism" to "alpine_hut", "amenity" to "drinking_water"),
-            among = TrailPlaceSymbol.entries.toSet(),
             isArea = true
         )
-        assertThat(areaWithWaterAndHut).isEqualTo(TrailPlaceSymbol.SHELTER)
+        assertThat(areaWithWaterAndHut).containsExactly(TrailPlaceSymbol.SHELTER)
 
         // Summits beat viewpoints on peaks carrying both tags.
-        val peakViewpoint = TrailPointQuery.symbolFor(
+        val peakViewpoint = TrailPointQuery.symbolsFor(
             tags = mapOf("natural" to "peak", "tourism" to "viewpoint", "name" to "Thumsee Kopf"),
-            among = TrailPlaceSymbol.entries.toSet(),
             isArea = false
         )
-        assertThat(peakViewpoint).isEqualTo(TrailPlaceSymbol.SUMMIT)
+        assertThat(peakViewpoint).containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.VIEWPOINT).inOrder()
     }
 
     @Test
@@ -102,13 +99,14 @@ class PlaceSearchModelsTest {
         val suggestions = NearbyPlaceSuggestions.suggestions(
             found = listOf(held, far) + closePlaces,
             around = here,
-            excluding = listOf(held)
+            held = listOf(held.copy(id = "h1:osm-node-10"))
         )
 
-        assertThat(suggestions).hasSize(NearbyPlaceSuggestions.MAXIMUM_SUGGESTIONS)
-        assertThat(suggestions.map { it.id }).doesNotContain("held-1")
+        // The one on the hike is listed with its mark, and takes no room from those to add.
+        assertThat(suggestions.filter { it.isAdded }.map { it.id }).containsExactly("held-1")
+        assertThat(suggestions.filterNot { it.isAdded }).hasSize(NearbyPlaceSuggestions.MAXIMUM_SUGGESTIONS)
         assertThat(suggestions.map { it.id }).doesNotContain("far-1")
-        assertThat(suggestions.first().id).isEqualTo("near-1")
+        assertThat(suggestions.first { !it.isAdded }.id).isEqualTo("near-1")
     }
 
     @Test

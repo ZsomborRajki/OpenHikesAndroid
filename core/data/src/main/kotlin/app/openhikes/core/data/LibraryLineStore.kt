@@ -5,7 +5,8 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
-import app.openhikes.core.database.dao.HikeMapRouteChunkRow
+import app.openhikes.core.database.dao.HikeMapRouteLookRow
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryLine
@@ -40,6 +41,11 @@ import kotlinx.coroutines.yield
  * - Every collector of [lines] shares one reading of the library in [sharingScope], which goes on
  *   for the others when one leaves. One coroutine does the work, so it holds one thread at most,
  *   and it gives that one up before each hike it thins.
+ * - The stored routes of a large library can take more memory than the app is given, so they are
+ *   read [maxBatchBytes] at a time, or one hike at a time when its route alone is longer, and only
+ *   the thinned lines stay. A query for each hike would hold less, but takes a library of many short
+ *   hikes three times as long. A hike that changes between two of these reads is settled by the next
+ *   reading, which its change asks for.
  * - A hike whose encoded route did not change keeps its line, so a new color or name thins nothing,
  *   and [keptLines] hands the lines on to the next launch. The collectors are given them first; they
  *   are written afterwards, one at a time, whether or not anyone is still there to draw them.
@@ -56,6 +62,7 @@ internal class LibraryLineStore(
     private val sharingScope: CoroutineScope? = null,
     private val keptLines: KeptLibraryLines? = null,
     private val ruleVersion: Int = LibraryLineOutline.RULE_VERSION,
+    private val maxBatchBytes: Long = MAX_BATCH_BYTES,
     private val thin: (List<RouteCoordinate>) -> List<List<GeoCoordinate>> = { route -> LibraryLineOutline.runs(route) }
 ) {
     @Inject
@@ -67,7 +74,7 @@ internal class LibraryLineStore(
     ) : this(hikeDao, defaultDispatcher, sharingScope = applicationScope, keptLines = keptLines)
 
     /** A hike's route as it is stored, and the [fingerprint] of it and of the rule that thins it. */
-    private class StoredRoute(val chunks: List<HikeMapRouteChunkRow>, ruleVersion: Int) {
+    private class StoredRoute(val chunks: List<HikeRouteChunkEntity>, ruleVersion: Int) {
         val fingerprint: ByteArray = MessageDigest.getInstance("SHA-256").run {
             update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(ruleVersion).array())
             chunks.forEach { update(it.chunkBlob) }
@@ -90,11 +97,11 @@ internal class LibraryLineStore(
     private val keeping = Mutex()
 
     /** Every finished hike's line, newest hike first. */
-    val lines: Flow<List<LibraryLine>> = hikeDao.observeAllMapRouteChunks()
-        .transform { rows ->
+    val lines: Flow<List<LibraryLine>> = hikeDao.observeMapRouteLooks()
+        .transform { looks ->
             // Also when everyone left in the middle: what was thinned until then is worth keeping.
             try {
-                emit(linesOf(rows))
+                emit(linesOf(looks))
             } finally {
                 keepNewLines()
             }
@@ -114,20 +121,49 @@ internal class LibraryLineStore(
         keptLines?.forget(hikeId.value)
     }
 
-    private suspend fun linesOf(rows: List<HikeMapRouteChunkRow>): List<LibraryLine> {
-        val routes = rows.groupBy { it.hikeId }
-            .mapValues { (_, chunks) -> StoredRoute(chunks.sortedBy { it.chunkIndex }, ruleVersion) }
-        thinnedLines.keys.retainAll(routes.keys)
-        keptLines?.forgetAllBut(routes.keys)
+    private suspend fun linesOf(looks: List<HikeMapRouteLookRow>): List<LibraryLine> {
+        val hikeIds = looks.mapTo(HashSet()) { it.hikeId }
+        thinnedLines.keys.retainAll(hikeIds)
+        keptLines?.forgetAllBut(hikeIds)
+        return inBatches(looks).flatMap { batch -> linesOfBatch(batch) }
+    }
+
+    /** [looks] in order, cut so that no batch of several hikes stores more than [maxBatchBytes]. */
+    private fun inBatches(looks: List<HikeMapRouteLookRow>): List<List<HikeMapRouteLookRow>> {
+        val batches = mutableListOf<MutableList<HikeMapRouteLookRow>>()
+        var batchBytes = 0L
+        for (look in looks) {
+            if (batches.isEmpty() || batchBytes + look.routeBytes > maxBatchBytes) {
+                batches += mutableListOf<HikeMapRouteLookRow>()
+                batchBytes = 0L
+            }
+            batches.last() += look
+            batchBytes += look.routeBytes
+        }
+        return batches
+    }
+
+    /** A function of its own, so that a batch's routes are let go of before the next one is read. */
+    private suspend fun linesOfBatch(looks: List<HikeMapRouteLookRow>): List<LibraryLine> {
+        val routes = hikeDao.getRouteChunksOf(looks.map { it.hikeId })
+            .groupBy { it.hikeId }
+            .mapValues { (_, chunks) -> StoredRoute(chunks, ruleVersion) }
         val changed = routes.filter { (hikeId, route) -> thinnedLines[hikeId]?.isOf(route) != true }
-        val kept = keptLines?.read(changed.mapValues { it.value.fingerprint }).orEmpty()
-        return routes.mapNotNull { (hikeId, route) ->
+        // Nothing to read back: then the batch does not wait for a line that is being written either.
+        val kept = if (changed.isEmpty()) {
+            emptyMap()
+        } else {
+            keptLines?.read(changed.mapValues { it.value.fingerprint }).orEmpty()
+        }
+        return looks.mapNotNull { look ->
+            val hikeId = look.hikeId
+            // Deleted since the looks were read, which are read again for it.
+            val route = routes[hikeId] ?: return@mapNotNull null
             val line = thinnedLines[hikeId]?.takeIf { it.isOf(route) }
                 ?: kept[hikeId]?.let { runs -> ThinnedLine(route.fingerprint, runs, isToBeKept = false) }
                 ?: thinned(route)
             thinnedLines[hikeId] = line
             line.runs.takeIf { it.isNotEmpty() }?.let { runs ->
-                val look = route.chunks.first()
                 LibraryLine(
                     hikeId = HikeId(hikeId),
                     tintHex = look.tintHex,
@@ -167,5 +203,14 @@ internal class LibraryLineStore(
         hikeDao.getHikeById(hikeId) != null
     } catch (_: SQLException) {
         false
+    }
+
+    private companion object {
+        /**
+         * Sixteen hours of recording at one fix a second, or three hundred hikes of 200 points. It is
+         * under a hundredth of a 256 MB heap, and the smallest measured that read a library of long
+         * hikes, and one of short hikes, about as fast as in one piece.
+         */
+        const val MAX_BATCH_BYTES = 2 * 1024 * 1024L
     }
 }

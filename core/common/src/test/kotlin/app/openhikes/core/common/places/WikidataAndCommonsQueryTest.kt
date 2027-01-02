@@ -14,6 +14,29 @@ class WikidataAndCommonsQueryTest {
     }
 
     @Test
+    fun onlyTheWikipediaCodesOfTwoDifferentLanguagesAreAskedAbout() {
+        val expected = mapOf(
+            listOf("de-AT", "de-DE", "hu-HU", "fr-FR") to listOf("de", "hu", "en"),
+            listOf("en-US", "de-DE", "hu-HU") to listOf("en", "de"),
+            listOf("nn-NO", "nb-NO") to listOf("nn", "no", "en"),
+            listOf("iw-IL", "in-ID") to listOf("he", "id", "en"),
+            listOf("zh-Hant-TW", "zh-Hans-CN", "yue-Hant-HK") to listOf("zh", "zh-yue", "en"),
+            listOf("sr-Latn-RS", "sr-Cyrl-RS") to listOf("sr", "en"),
+            listOf("", "und", "hu-HU-u-fw-mon-mu-celsius") to listOf("hu", "en")
+        )
+        for ((phone, asked) in expected) {
+            assertThat(WikidataQuery.languages(phone)).containsExactlyElementsIn(asked).inOrder()
+        }
+        assertThat(WikidataQuery.entityUrl("Q1", listOf("zh-yue", "en"))).endsWith("&sitefilter=zh_yuewiki%7Cenwiki")
+    }
+
+    @Test
+    fun anArticlesLanguageIsNamedAsAVoiceKnowsIt() {
+        assertThat(listOf("no", "zh-yue", "als", "de").map(WikidataQuery::languageTag))
+            .containsExactly("nb", "yue", "gsw", "de").inOrder()
+    }
+
+    @Test
     fun decodesWikidataEntitySitelinkAndPreferredImageAndWikipediaSummary() {
         val entityJson = """
             {

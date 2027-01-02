@@ -102,8 +102,9 @@ interface HikeLinkRepository {
  * ## No link this device cannot stop
  *
  * A link's key is written down before its hike is sent, and forgotten only once the site says the
- * link is stopped. So whatever happens between, a process that ended or an answer that was lost,
- * the key is still here to stop it with.
+ * link is stopped, or when the hike never left the phone ([HikeLinkAnswer.sentNothing]). So
+ * whatever happens between, a process that ended or an answer that was lost, the key is still here
+ * to stop it with.
  *
  * ## A save that did not succeed is stopped
  *
@@ -231,7 +232,8 @@ internal class DefaultHikeLinkRepository(
         linkDao.insert(link)
         val answer = publisher.publish(key, document.bytes)
         if (answer == HikeLinkAnswer.DONE) return published(link, key, source.title)
-        stopAfterPublish(link, answer)
+        // The key is a moment old and was never sent, so there is no link for it to stop.
+        if (answer.sentNothing) linkDao.forget(link.linkKey) else stopAfterPublish(link, answer)
         return HikeLinkShare.Failed(failureOf(answer))
     }
 

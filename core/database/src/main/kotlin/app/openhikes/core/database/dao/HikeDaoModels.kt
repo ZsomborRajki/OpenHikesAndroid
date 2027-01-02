@@ -37,6 +37,16 @@ data class HikeWithRouteRow(
     val routeChunks: List<HikeRouteChunkEntity>
 )
 
+/** How a hike's line is drawn, and the [routeBytes] its stored route takes. */
+data class HikeMapRouteLookRow(
+    @ColumnInfo(name = "hike_id") val hikeId: String,
+    @ColumnInfo(name = "route_bytes") val routeBytes: Long,
+    @ColumnInfo(name = "tint_hex") val tintHex: String,
+    @ColumnInfo(name = "route_border_hex") val routeBorderHex: String,
+    @ColumnInfo(name = "route_width_dp") val routeWidthDp: Double,
+    @ColumnInfo(name = "route_line_pattern_id") val routeLinePatternId: String
+)
+
 data class HikeMapRouteChunkRow(
     @ColumnInfo(name = "hike_id") val hikeId: String,
     @ColumnInfo(name = "chunk_index") val chunkIndex: Int,

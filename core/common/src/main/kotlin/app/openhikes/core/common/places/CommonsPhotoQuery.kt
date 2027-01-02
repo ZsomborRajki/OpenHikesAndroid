@@ -14,6 +14,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -60,6 +61,9 @@ sealed interface CommonsRevisionAnswer {
 /**
  * Parses Wikimedia Commons `DateTimeOriginal` metadata values (EXIF colons, ISO-8601, `<time>`
  * tags, date-only strings) with upload `timestamp` fallback.
+ *
+ * A camera writes its own local time and no zone. Such a reading is taken in the phone's zone, the
+ * one the screens show it in, so the date shown is the one the file gives.
  */
 object CommonsDate {
     private const val EARLIEST_PHOTOGRAPH_YEAR = 1826
@@ -73,16 +77,27 @@ object CommonsDate {
         """(\d{4})[-:](\d{2})[-:](\d{2})(?:[T\s]+(\d{2}):(\d{2})(?::(\d{2}))?)?"""
     )
 
-    fun parseEpochMillis(dateTimeOriginal: String?, uploadTimestamp: String?): Long =
-        parseOriginal(dateTimeOriginal) ?: parseIsoInstant(uploadTimestamp) ?: 0L
+    /** [zone] is the zone a reading that names none is in: the phone's. */
+    fun parseEpochMillis(dateTimeOriginal: String?, uploadTimestamp: String?, zone: ZoneId): Long =
+        parseOriginal(dateTimeOriginal, zone) ?: parseIsoInstant(uploadTimestamp) ?: 0L
 
-    fun parseOriginal(raw: String?): Long? {
-        if (raw.isNullOrBlank()) return null
-        val attrMatch = TIME_TAG_DATETIME.find(raw)?.groupValues?.getOrNull(1)
-        val candidates = listOfNotNull(attrMatch, CommonsText.plain(raw))
-        return candidates.firstNotNullOfOrNull { candidate ->
-            parseIsoInstant(candidate) ?: parseDateTimeMatch(candidate)
-        }
+    fun parseOriginal(raw: String?, zone: ZoneId): Long? = candidates(raw).firstNotNullOfOrNull { candidate ->
+        parseIsoInstant(candidate) ?: parseDateTimeMatch(candidate)?.let { epochMillis(it, zone) }
+    }
+
+    /** The time [parseOriginal] reads in the zone it is given, or `null` when [raw] names its own or gives none. */
+    fun parseWithoutZone(raw: String?): LocalDateTime? = candidates(raw)
+        .firstOrNull { parseIsoInstant(it) != null || parseDateTimeMatch(it) != null }
+        ?.takeIf { parseIsoInstant(it) == null }
+        ?.let(::parseDateTimeMatch)
+
+    /** When [written], a time that names no zone, was in [zone]. */
+    fun epochMillis(written: LocalDateTime, zone: ZoneId): Long = written.atZone(zone).toInstant().toEpochMilli()
+
+    private fun candidates(raw: String?): List<String> = if (raw.isNullOrBlank()) {
+        emptyList()
+    } else {
+        listOfNotNull(TIME_TAG_DATETIME.find(raw)?.groupValues?.getOrNull(1), CommonsText.plain(raw))
     }
 
     private fun parseIsoInstant(raw: String?): Long? {
@@ -99,7 +114,7 @@ object CommonsDate {
         }
     }
 
-    private fun parseDateTimeMatch(raw: String): Long? {
+    private fun parseDateTimeMatch(raw: String): LocalDateTime? {
         val match = DATE_TIME_PATTERN.find(raw)
         val year = match?.groupValues?.get(1)?.toIntOrNull()
         val month = match?.groupValues?.get(2)?.toIntOrNull()
@@ -116,11 +131,7 @@ object CommonsDate {
             minute in 0..MAX_MINUTE &&
             second in 0..MAX_SECOND
         val date = if (valid) runCatching { LocalDate.of(year, month, day) }.getOrNull() else null
-        return date?.let {
-            LocalDateTime.of(it, LocalTime.of(hour, minute, second))
-                .toInstant(ZoneOffset.UTC)
-                .toEpochMilli()
-        }
+        return date?.let { LocalDateTime.of(it, LocalTime.of(hour, minute, second)) }
     }
 }
 
@@ -283,7 +294,8 @@ object CommonsPhotoQuery {
         return results.mapNotNull(::parseGeosearchCandidate)
     }
 
-    fun decodeImageInfo(bytes: ByteArray): CommonsImageInfoResult {
+    /** [zone] is the zone a capture time with none of its own is read in; see [CommonsDate]. */
+    fun decodeImageInfo(bytes: ByteArray, zone: ZoneId = ZoneId.systemDefault()): CommonsImageInfoResult {
         val root = parseCheckedRoot(bytes)
         val query = root["query"] as? JsonObject
         val pages = query?.get("pages") as? JsonArray ?: return CommonsImageInfoResult(emptyList(), emptySet())
@@ -300,7 +312,7 @@ object CommonsPhotoQuery {
                     answered.add(pageId)
                 }
                 if (imageInfo != null && !hasThumbError) {
-                    parsePhotoFile(pageId, imageInfo)?.let(files::add)
+                    parsePhotoFile(pageId, imageInfo, zone)?.let(files::add)
                 }
             }
         }
@@ -310,8 +322,9 @@ object CommonsPhotoQuery {
     /**
      * What an answer to [imageInfoUrl] for one file name says about it, or `null` when it says
      * nothing usable this time (no page, or a thumbnail Commons failed to make just now).
+     * [zone] is as in [decodeImageInfo].
      */
-    fun decodeNamedFile(bytes: ByteArray): CommonsNamedFileAnswer? {
+    fun decodeNamedFile(bytes: ByteArray, zone: ZoneId = ZoneId.systemDefault()): CommonsNamedFileAnswer? {
         val root = parseCheckedRoot(bytes)
         val page = ((root["query"] as? JsonObject)?.get("pages") as? JsonArray)?.firstOrNull() as? JsonObject
             ?: return null
@@ -320,7 +333,8 @@ object CommonsPhotoQuery {
         return when {
             pageId != null && imageInfo != null && imageInfo["thumberror"]?.asStringOrNull() != null -> null
             pageId != null && imageInfo != null ->
-                parsePhotoFile(pageId, imageInfo)?.let(CommonsNamedFileAnswer::File) ?: CommonsNamedFileAnswer.Refused
+                parsePhotoFile(pageId, imageInfo, zone)?.let(CommonsNamedFileAnswer::File)
+                    ?: CommonsNamedFileAnswer.Refused
             page.isFlagged("missing") || page.isFlagged("invalid") -> CommonsNamedFileAnswer.Refused
             else -> null
         }
@@ -386,7 +400,7 @@ object CommonsPhotoQuery {
         }
     }
 
-    private fun parsePhotoFile(pageId: Int, info: JsonObject): CommonsPhotoFile? {
+    private fun parsePhotoFile(pageId: Int, info: JsonObject, zone: ZoneId): CommonsPhotoFile? {
         val mime = info["mime"]?.asStringOrNull()
         val width = info["width"]?.asIntOrNull() ?: 0
         val ext = info["extmetadata"] as? JsonObject
@@ -401,9 +415,11 @@ object CommonsPhotoQuery {
             sourceUrl != null &&
             licenseName != null
         return if (valid) {
+            val original = ext.metadataValue("DateTimeOriginal")
             val capturedAt = CommonsDate.parseEpochMillis(
-                dateTimeOriginal = ext.metadataValue("DateTimeOriginal"),
-                uploadTimestamp = info["timestamp"]?.asStringOrNull()
+                dateTimeOriginal = original,
+                uploadTimestamp = info["timestamp"]?.asStringOrNull(),
+                zone = zone
             )
             CommonsPhotoFile(
                 pageId = pageId,
@@ -417,7 +433,8 @@ object CommonsPhotoQuery {
                         sourceUrl = sourceUrl,
                         fileSha1 = info["sha1"]?.asStringOrNull()
                     )
-                )
+                ),
+                writtenCaptureTime = CommonsDate.parseWithoutZone(original)
             )
         } else {
             null

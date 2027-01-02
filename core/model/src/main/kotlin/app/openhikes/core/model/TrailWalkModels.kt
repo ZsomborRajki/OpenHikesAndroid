@@ -142,13 +142,30 @@ data class TrailWalkCoverage(
     fun withRecordedMatch(distanceMeters: Double, accuracyMeters: Double = 0.0): TrailWalkCoverage =
         withMatchReached(distanceMeters, accuracyMeters, from = lastMatchedDistance)
 
-    /** Records one followed fix: [leftLegAtMeters] is set when it moved the follow to another leg. */
-    fun withFollowed(distanceMeters: Double, leftLegAtMeters: Double?, accuracyMeters: Double): TrailWalkCoverage =
-        if (leftLegAtMeters == null) {
-            withRecordedMatch(distanceMeters, accuracyMeters)
-        } else {
-            withMatchOnAnotherLeg(distanceMeters, leftLegAtMeters, accuracyMeters)
+    /** Records the fix that [step] matched on the trail. */
+    fun withFollowed(step: FollowStep, accuracyMeters: Double): TrailWalkCoverage {
+        val distanceMeters = step.match?.distanceAlongRouteMeters
+        return when {
+            distanceMeters == null -> this
+            step.passedEnds != null -> withMatchPastTheEnds(distanceMeters, step.passedEnds, accuracyMeters)
+            step.leftLegAtMeters != null ->
+                withMatchOnAnotherLeg(distanceMeters, step.leftLegAtMeters, accuracyMeters)
+            else -> withRecordedMatch(distanceMeters, accuracyMeters)
         }
+    }
+
+    /** Records a match at [distanceMeters] that the hiker walked to past the trail's [ends], where they meet. */
+    fun withMatchPastTheEnds(
+        distanceMeters: Double,
+        ends: PassedEnds,
+        accuracyMeters: Double = 0.0
+    ): TrailWalkCoverage {
+        if (lastMatchedDistance == null) return withRecordedMatch(distanceMeters, accuracyMeters)
+        // The way walked is read from the end they came in by, or it would turn round there.
+        return withRecordedMatch(ends.leftAtMeters, accuracyMeters)
+            .copy(furthestThisWayMeters = ends.enteredAtMeters)
+            .withMatchReached(distanceMeters, accuracyMeters, from = ends.enteredAtMeters)
+    }
 
     /**
      * Records a match at [distanceMeters] on another leg than the walk was matched on, where the same
@@ -544,10 +561,19 @@ data class PendingWalkStart(
     fun isExpired(nowEpochMillis: Long): Boolean =
         (nowEpochMillis - record.lastActivityAtEpochMillis) > EXPIRES_AFTER_MILLIS
 
-    fun withRecordedMatch(distanceMeters: Double, atEpochMillis: Long): PendingWalkStart {
+    /** Records a match; [passedEnds] is set when the hiker came to it past the trail's ends. */
+    fun withRecordedMatch(
+        distanceMeters: Double,
+        atEpochMillis: Long,
+        passedEnds: PassedEnds? = null
+    ): PendingWalkStart {
         if (atEpochMillis < record.lastActivityAtEpochMillis) return this
         val nextRecord = record.copy(
-            coverage = record.coverage.withRecordedMatch(distanceMeters),
+            coverage = if (passedEnds == null) {
+                record.coverage.withRecordedMatch(distanceMeters)
+            } else {
+                record.coverage.withMatchPastTheEnds(distanceMeters, passedEnds)
+            },
             lastMatchedAtEpochMillis = atEpochMillis,
             lastFollowedDistanceMeters = distanceMeters
         )

@@ -164,6 +164,7 @@ in Settings → Backup.
   for that hike alone (`HikeRepository.observeMapRoute`); until it is there, the
   thinned line stands in for it in the look of the selected route.
   `LibraryLineStore` (`:core:data`) reads the library once for all of them,
+  never holding more than 2 MB of stored routes, or one route that is longer,
   thins one hike at a time on one thread, and `KeptLibraryLines` hands the lines
   on to the next launch in `noBackupFilesDir/library-lines/`: one file of about
   4 KB a hike, named by the SHA-256 of its ID, holding a SHA-256 of the stored
@@ -959,7 +960,8 @@ decision diverges them:
   verified once the site serves a matching `assetlinks.json`).
   `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
-  `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
+  `previewRoute` and its places through a `TrailPlacesOverlayState` claim, and saves
+  nothing until the hiker taps *Add to My Hikes*.
 - **Sharing a hike by link:** `HikeLinkDocument` (`:core:common`) writes the
   "openhikes.share" document whose specification OpenHikesWeb owns
   (`src/lib/hikes/share-document.ts` there), held to its golden documents.

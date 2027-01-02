@@ -17,6 +17,8 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -36,6 +38,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -356,6 +361,61 @@ class HttpCommonsPhotoSourceTest {
     }
 
     @Test
+    fun anAreaWhosePhotosCannotBeDescribedOrDownloadedIsNotAnAnswerOfNone() = runTest {
+        var info = MockResponse(code = 503)
+        var gorge = 503
+        var falls = 503
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+                request.target.contains("prop=imageinfo") -> info
+                else -> MockResponse.Builder()
+                    .code(if (request.target.contains("Gorge.jpg")) gorge else falls)
+                    .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+                    .build()
+            }
+        }
+        val area = CommunitySearchArea(center = GeoCoordinate(47.6740, 13.0190), radiusMeters = 2_000.0)
+        val staging = File(tempDir, "staging_failures").absolutePath
+        val source = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val unavailable = CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.UNAVAILABLE)
+
+        // Photos are there, but what they are never came.
+        assertThat(source.areaPhotos(area, staging)).isEqualTo(unavailable)
+
+        // Described, and no picture arrives.
+        info = MockResponse(body = IMAGEINFO_ROUTE_JSON)
+        assertThat(source.areaPhotos(area, staging)).isEqualTo(unavailable)
+
+        // One of the two arrives: that is what was found.
+        falls = 200
+        val partial = source.areaPhotos(area, staging) as CommonsAreaPhotoAnswer.Photos
+        assertThat(partial.photos.map { it.pageId }).containsExactly(9002)
+
+        // Asked to wait while the pictures load, the answer says that instead.
+        gorge = 429
+        falls = 429
+        assertThat(source.areaPhotos(area, staging))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
+    }
+
+    @Test
+    fun anAreaWhosePhotosMayNotBeShownIsAnAnswerOfNone() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+                else -> MockResponse(body = IMAGEINFO_ROUTE_JSON.replace("CC BY", "CC BY-NC"))
+            }
+        }
+        val area = CommunitySearchArea(center = GeoCoordinate(47.6740, 13.0190), radiusMeters = 2_000.0)
+
+        assertThat(
+            createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+                .areaPhotos(area, File(tempDir, "staging_refused").absolutePath)
+        ).isEqualTo(CommonsAreaPhotoAnswer.Photos(emptyList()))
+    }
+
+    @Test
     fun aTemporaryFileAKilledProcessLeftAmongThePhotoDescriptionsIsGoneOnceTheyAreRead() = runTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
@@ -385,11 +445,59 @@ class HttpCommonsPhotoSourceTest {
         assertThat(leftover.exists()).isFalse()
     }
 
+    @Test
+    fun aKeptCaptureTimeIsReadInTheZoneThePhoneIsInWithoutAskingAgain() = runTest {
+        val imageInfoCalls = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+                request.target.contains("prop=imageinfo") -> {
+                    imageInfoCalls.incrementAndGet()
+                    MockResponse(body = IMAGEINFO_ROUTE_JSON)
+                }
+                else -> MockResponse.Builder()
+                    .code(200)
+                    .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+                    .build()
+            }
+        }
+        val staging = File(tempDir, "staging_zones").absolutePath
+        suspend fun capturedIn(zone: ZoneId): Long =
+            createSource(true, UnconfinedTestDispatcher(testScheduler), phoneZone = zone)
+                .photosAlongRoute(ROUTE, staging)
+                .first { it.pageId == 9001 }
+                .capturedAtEpochMillis
+        val onTheCamera = LocalDateTime.of(2024, 6, 15, 10, 0)
+        val denver = ZoneId.of("America/Denver")
+        val tokyo = ZoneId.of("Asia/Tokyo")
+
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(1)
+
+        assertThat(capturedIn(tokyo)).isEqualTo(onTheCamera.atZone(tokyo).toInstant().toEpochMilli())
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(1)
+
+        // As an earlier version kept it: the same time read as UTC, and nothing that says so.
+        val kept = File(tempDir, "commons_meta/page_9001.json")
+        val changedAt = kept.lastModified()
+        val fields = Json.parseToJsonElement(kept.readText()).jsonObject
+        kept.writeText(JsonObject(fields - setOf("writtenCaptureTime", "format")).toString())
+        kept.setLastModified(changedAt)
+
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(2)
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(2)
+    }
+
     private fun createSource(
         allowsNetwork: Boolean,
         ioDispatcher: kotlinx.coroutines.CoroutineDispatcher,
         clock: TestClock = TestClock(1_780_000_000_000L),
-        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork)
+        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
+        phoneZone: ZoneId = ZoneId.of("UTC")
     ): HttpCommonsPhotoSource {
         val mockHost = server.hostName
         val mockPort = server.port
@@ -415,7 +523,8 @@ class HttpCommonsPhotoSourceTest {
             wikimedia = WikimediaRequests(redirectingClient, policy, CommonsRequestGate(clock), ioDispatcher),
             clock = clock,
             metaCacheDir = File(tempDir, "commons_meta"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            phoneZone = { phoneZone }
         )
     }
 

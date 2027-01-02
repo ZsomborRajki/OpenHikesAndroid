@@ -367,6 +367,7 @@
     <string name="shared_hike_shared_by">Partagée par %1$s</string>
     <string name="shared_hike_not_saved">Rien n’est enregistré sur ce téléphone tant que vous ne l’ajoutez pas.</string>
     <string name="shared_hike_already_saved">Vous avez déjà ajouté cette randonnée.</string>
+    <string name="shared_hike_stat_estimated_time">Durée estimée</string>
     <string name="shared_hike_notes_heading">Notes</string>
     <string name="shared_hike_adding">Ajout à Mes randonnées…</string>
     <string name="hike_detail_offline_tiles">Tuiles hors ligne</string>

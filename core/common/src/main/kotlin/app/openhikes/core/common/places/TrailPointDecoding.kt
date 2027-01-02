@@ -71,12 +71,12 @@ object TrailPointDecoding {
         val validIdentity = elementType in TrailPlaceOsm.ELEMENT_TYPES &&
             id > 0L &&
             Mercator.isRepresentable(latitude, longitude)
-        val symbol = if (validIdentity) {
-            TrailPointQuery.symbolFor(tags = tags, among = showing, isArea = elementType != "node")
+        val kinds = if (validIdentity) {
+            TrailPointQuery.symbolsFor(tags = tags, isArea = elementType != "node")
         } else {
-            null
+            emptyList()
         }
-        return symbol?.let { resolved ->
+        return kinds.firstOrNull { it in showing }?.let { resolved ->
             TrailPoint(
                 id = "osm-$elementType-$id",
                 hikeId = UNASSIGNED_HIKE_ID,
@@ -88,7 +88,8 @@ object TrailPointDecoding {
                     elementId = id,
                     facts = TrailPlaceFact.facts(tags) { raw -> BoundedText.bounded(raw, TextBound.KEYWORDS) },
                     wikidata = TrailPlaceOsm.wikidataItem(tags["wikidata"])
-                )
+                ),
+                kinds = kinds
             )
         }
     }

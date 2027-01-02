@@ -32,6 +32,12 @@ private val SampleSuggestions = listOf(
     suggestion("preview-hut", "Seehaus Hut", TrailPlaceSymbol.SHELTER, 140.0)
 )
 
+/** The hut the hiker stands at is on the hike; the spring beside it can still be added. */
+private val SuggestionsWithHutOnHike = listOf(
+    suggestion("preview-hut-here", "Seehaus Hut", TrailPlaceSymbol.SHELTER, 12.0).copy(isOnHike = true),
+    suggestion("preview-spring-here", "Thumsee Spring", TrailPlaceSymbol.WATER, 48.0)
+)
+
 /** Names long enough to take several lines in each row at 200%, all of them shown whole. */
 private val LongSuggestions = listOf(
     suggestion(
@@ -56,6 +62,17 @@ fun RecordingAddPlaceSuggestionsLightPreview() {
     RecordingAddPlacePreview(
         darkTheme = false,
         uiState = searchableState(suggestions = SampleSuggestions)
+    )
+}
+
+/** A mapped place the hike has is listed with its mark. */
+@PreviewTest
+@Preview(name = "Recording Add Place On Hike Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun RecordingAddPlaceOnHikeLightPreview() {
+    RecordingAddPlacePreview(
+        darkTheme = false,
+        uiState = searchableState(suggestions = SuggestionsWithHutOnHike)
     )
 }
 

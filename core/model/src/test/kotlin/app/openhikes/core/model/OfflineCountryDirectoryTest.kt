@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.util.Locale
 import org.junit.Test
 
@@ -186,6 +187,37 @@ class OfflineCountryDirectoryTest {
 
         assertThat(OfflineCountryDirectoryBuilder.search(state, "zone", Locale.US).map { it.displayName })
             .containsExactlyElementsIn(zonesByValue).inOrder()
+    }
+
+    @Test
+    fun aCountryStandsUnderTheLetterItsLanguageFilesItAt() {
+        for ((language, expected) in listOf(
+            "sv" to listOf("O" to "Oman", "Z" to "Zambia", "Å" to "Åland", "Ö" to "Österrike"),
+            "de" to listOf("O" to "Oman", "O" to "Österreich", "P" to "Polen"),
+            "cs" to listOf("C" to "Curaçao", "Č" to "Česko", "H" to "Honduras", "Ch" to "Chorvatsko", "I" to "Irsko"),
+            "pl" to listOf("L" to "Litwa", "Ł" to "Łotwa", "M" to "Malta"),
+            "tr" to listOf("H" to "Hollanda", "I" to "Irak", "İ" to "İtalya", "J" to "Japonya"),
+            "uk" to listOf("І" to "Ірландія", "Й" to "Йорданія", "К" to "Канада"),
+            "fr" to listOf("C" to "Chili", "E" to "Émirats", "E" to "Espagne")
+        )) {
+            val state = OfflineCountriesState(
+                offered = expected.reversed().mapIndexed { index, (_, name) ->
+                    val names = mapOf(language to name)
+                    makeCountry("X$index", 1_000L, west = 0.0, south = 0.0, east = 1.0, north = 1.0, names = names)
+                }
+            )
+            val sections = OfflineCountryDirectoryBuilder
+                .build(state, OfflineCountrySort.NAME, locale = Locale.forLanguageTag(language)).sections
+
+            assertWithMessage(language).that(
+                sections.flatMap { section ->
+                    section.items.map {
+                        section.title to (it as OfflineDirectoryItem.CountryItem).entry.displayName
+                    }
+                }
+            ).containsExactlyElementsIn(expected).inOrder()
+            assertWithMessage(language).that(sections.map { it.title }).containsNoDuplicates()
+        }
     }
 
     private fun makeCountry(

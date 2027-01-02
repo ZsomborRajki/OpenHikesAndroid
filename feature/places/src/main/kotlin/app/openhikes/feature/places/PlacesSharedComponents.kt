@@ -44,8 +44,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.common.places.WikidataQuery
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
@@ -210,8 +214,14 @@ internal fun WikidataPlaceSection(place: WikidataPlace, onOpenUrl: (String) -> U
             if (place.photo != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
+            // The article may be in the phone's second language or in English, so TalkBack is told
+            // which voice to read it with.
+            val extract = remember(article.extract, article.language) {
+                val language = LocaleList(WikidataQuery.languageTag(article.language))
+                AnnotatedString(article.extract, SpanStyle(localeList = language))
+            }
             Text(
-                text = article.extract,
+                text = extract,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = EXTRACT_MAX_LINES,
@@ -369,6 +379,20 @@ private fun WikidataCreditDialog(photo: WikidataPhoto, onOpenUrl: (String) -> Un
                 Text(text = stringResource(R.string.places_action_close))
             }
         }
+    )
+}
+
+/**
+ * What a places search says while every kind is switched off. It stands in place of the searching,
+ * failed and empty words: nothing is being asked, so none of them would be true.
+ */
+@Composable
+internal fun PlaceKindPrompt() {
+    Text(
+        text = stringResource(R.string.places_choose_kind),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(OpenHikesTestTags.PLACES_CHOOSE_KIND)
     )
 }
 

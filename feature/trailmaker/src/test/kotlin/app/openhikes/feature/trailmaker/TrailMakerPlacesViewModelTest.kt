@@ -375,6 +375,33 @@ class TrailMakerPlacesViewModelTest {
     }
 
     @Test
+    fun aPeakThatIsAViewpointTooStaysAndIsSavedAsOneWithSummitsSwitchedOff() = runTest(testDispatcher) {
+        val peak = hut.copy(
+            name = "",
+            symbol = TrailPlaceSymbol.SUMMIT.rawValue,
+            kinds = listOf(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.VIEWPOINT)
+        )
+        val viewModel = openMaker(FakeTrailPointSource(placesList = listOf(peak)))
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(claim.overlay.candidates.single().symbol).isEqualTo(TrailPlaceSymbol.SUMMIT)
+
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.SUMMIT, visible = false))
+        viewModel.onAction(TrailMakerAction.OpenFoundPlace(peak.id))
+        advanceUntilIdle()
+        assertThat(claim.overlay.candidates.single().symbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(viewModel.uiState.value.places.rows.single().symbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+        assertThat(viewModel.uiState.value.placeCard?.placeSymbol).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave()
+        advanceUntilIdle()
+        val savedId = requireNotNull(viewModel.uiState.value.savedHikeId)
+        val saved = requireNotNull(hikeRepository.observeHike(savedId).first())
+        assertThat(saved.places.single().symbolKind).isEqualTo(TrailPlaceSymbol.VIEWPOINT)
+    }
+
+    @Test
     fun foundPlacesComeBackWithTheDrawingAfterTheProcessIsKilled() = runTest(testDispatcher) {
         openMaker()
         tapSearchThisArea()

@@ -273,6 +273,7 @@ private fun PlacesNearbyEntriesCard(
 @Composable
 private fun PlacesNearbyStatusBlock(uiState: PlacesNearbyUiState, onRetry: () -> Unit) {
     when {
+        uiState.needsKind -> PlaceKindPrompt()
         uiState.isSearching -> PlacesNearbySearchingRow()
         uiState.outage != null && uiState.entries.isEmpty() -> PlacesNearbyFailedCard(uiState.outage, onRetry)
         uiState.outage != null -> PlacesNearbyOutageRow(uiState.outage)

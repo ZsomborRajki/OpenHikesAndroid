@@ -58,6 +58,7 @@ import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.RowMoveButtons
 import app.openhikes.core.ui.components.RowReorderMenu
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rememberReorderListState
 import app.openhikes.core.ui.components.rowMoveAccessibilityActions
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.haptics.InteractionHapticsEffect
@@ -154,7 +155,8 @@ fun CommunityBrowseScreen(
     val isReordering = uiState.isReordering
     val canReorder = listings.size > 1
     RouteBackHandler(enabled = isReordering, onBack = onExitReorderMode)
-    val reorderList = rememberReorderListState(listings, isReordering, onMoveListing)
+    val listingIds = remember(listings) { listings.map { it.id } }
+    val reorderList = rememberReorderListState(listingIds, isReordering, onMoveListing)
     LazyColumn(
         state = reorderList.listState,
         contentPadding = PaddingValues(

@@ -71,6 +71,7 @@
     <string name="places_around_section_on_trail">Neste trilho</string>
     <string name="places_around_section_nearby">Por perto</string>
     <string name="places_around_searching">A procurar à volta do trilho…</string>
+    <string name="places_choose_kind">Escolha um tipo de local para procurar.</string>
     <string name="places_around_empty_title">Nada mapeado</string>
     <string name="places_around_empty_message">O OpenStreetMap não tem nada destes tipos tão perto do trilho.</string>
     <string name="places_around_footer">Locais do OpenStreetMap. Mantenha premido o mapa para adicionar um local seu em qualquer ponto, no trilho ou fora dele.</string>

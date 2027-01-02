@@ -71,6 +71,7 @@
     <string name="places_around_section_on_trail">Pe acest traseu</string>
     <string name="places_around_section_nearby">În apropiere</string>
     <string name="places_around_searching">Se caută în jurul traseului…</string>
+    <string name="places_choose_kind">Alegeți ce tip de loc căutați.</string>
     <string name="places_around_empty_title">Nimic cartografiat</string>
     <string name="places_around_empty_message">OpenStreetMap nu are nimic de aceste tipuri atât de aproape de traseu.</string>
     <string name="places_around_footer">Locuri din OpenStreetMap. Mențineți apăsat pe hartă pentru a adăuga oriunde un loc propriu, pe traseu sau în afara lui.</string>

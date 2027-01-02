@@ -99,8 +99,7 @@ internal class TrailDraftBackgroundQueues(
         run = started
         started.job = scope.launch {
             for (ends in started.legs) {
-                val stillWaiting = engine.legs.any { it.ends == ends && it.snap.isRouting }
-                if (!stillWaiting || engine.travelMode != mode) {
+                if (!engine.awaitsRouter(ends) || engine.travelMode != mode) {
                     started.askedAt.remove(ends)
                 } else {
                     val askedAt = coverageRefresher.revision
