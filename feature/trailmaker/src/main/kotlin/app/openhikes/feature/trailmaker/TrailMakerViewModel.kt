@@ -1257,6 +1257,7 @@ class TrailMakerViewModel @Inject constructor(
                 isClosing = false
                 hasUnseenStop = true
                 drawing.resume()
+                resolveLegs(retryingRefusals = false)
                 enqueueUnnamedStops()
                 askForName()
                 return@launch
