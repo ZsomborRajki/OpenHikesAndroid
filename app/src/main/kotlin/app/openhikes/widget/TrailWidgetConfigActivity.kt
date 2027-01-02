@@ -323,14 +323,15 @@ private fun WidgetConfigTopBar(title: String, onClose: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SCREEN_PADDING_DP.dp, vertical = TOP_BAR_VERTICAL_DP.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() }
         )
         IconButton(
             onClick = onClose,

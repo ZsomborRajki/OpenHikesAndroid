@@ -1,13 +1,14 @@
 package app.openhikes.core.ui.format
 
 import androidx.compose.runtime.Composable
+import app.openhikes.core.model.WordsLocale
 import java.text.NumberFormat
 import java.util.Locale
 
 /**
  * Locale-aware decimal file-size formatter matching SI units (KB, MB, GB) for offline country downloads.
  *
- * The figure is in the digits of the app's language (see [LocaleUnits.appLanguage]) and the unit
+ * The figure is in the digits of the app's language (see [WordsLocale]) and the unit
  * comes from [StorageSizeWords]: ICU's own English units are `byte` and `kB`, not the `B` and `KB`
  * the app writes, so they are string resources like the app's other words.
  */
@@ -19,7 +20,7 @@ object StorageSizeFormatter {
     private const val TEN_THRESHOLD = 10.0
 
     fun formatBytes(bytes: Long, words: StorageSizeWords, locale: Locale = Locale.getDefault()): String {
-        val figures = LocaleUnits.appLanguage(locale)
+        val figures = WordsLocale.of(locale)
         val safe = bytes.coerceAtLeast(0L).toDouble()
         return when {
             safe >= GIGABYTE -> {

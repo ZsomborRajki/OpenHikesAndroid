@@ -20,6 +20,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Cache
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
@@ -72,6 +73,31 @@ class HttpOfflineCountryServerTest {
         assertThat(destination.readBytes()).isEqualTo(fullPayload)
         assertThat(partial.exists()).isFalse()
         assertThat(progressSteps.last()).isEqualTo(fullPayload.size.toLong())
+    }
+
+    @Test
+    fun aCatalogTooLongIsAFailureTheHttpCacheDoesNotKeep() = runTest {
+        val limit = HttpOfflineCountryServer.MAX_MANIFEST_BYTES
+        for (length in listOf(limit + 1, limit)) {
+            server.enqueue(
+                paddedAnswer(TestFixtures.offlineCountriesSeedJson(), length)
+                    .addHeader("Cache-Control", "max-age=3600")
+                    .build()
+            )
+        }
+        Cache(tempFolder.root, limit).use { cache ->
+            val countryServer = createCountryServer(
+                StandardTestDispatcher(testScheduler),
+                OkHttpClient.Builder().cache(cache).build()
+            )
+
+            assertThat(runCatching { countryServer.fetchManifest() }.exceptionOrNull())
+                .isInstanceOf(IOException::class.java)
+            assertThat(server.requestCount).isEqualTo(1)
+
+            assertThat(countryServer.fetchManifest().readableCountries).hasSize(10)
+            assertThat(server.requestCount).isEqualTo(2)
+        }
     }
 
     @Test

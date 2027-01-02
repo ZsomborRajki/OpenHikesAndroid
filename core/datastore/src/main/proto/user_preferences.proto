@@ -43,4 +43,6 @@ message UserPreferences {
     string drive_email = 29;
     string drive_replica = 30;
     optional int64 drive_last_synced_millis = 31;
+    // The stamp of the last trail packed for the watch, which the next one has to be later than.
+    int64 watch_trail_last_stamp_millis = 32;
 }

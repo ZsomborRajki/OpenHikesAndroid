@@ -60,4 +60,18 @@ class HikeTitleWatchTest {
         assertThat(title.encodeToByteArray().size).isAtMost(HikeTitle.MAXIMUM_UTF8_BYTES)
         assertThat(title.length % "👨‍👩‍👧".length).isEqualTo(0)
     }
+
+    @Test
+    fun aPhoneLanguageWithoutATranslationDatesTheNameInEnglish() {
+        val title = HikeTitle.watchRecording(
+            trailName = null,
+            recordedAtEpochMillis = 1_778_837_400_000L, // 2026-05-15 09:30 UTC
+            words = EnglishHikeTitleWords,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.forLanguageTag("da-DK")
+        )
+
+        assertThat(title).contains("May")
+        assertThat(title).doesNotContain("maj")
+    }
 }

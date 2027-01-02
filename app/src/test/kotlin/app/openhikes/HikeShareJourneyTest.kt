@@ -60,6 +60,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * *Share* on a hike hands its GPX file, or its archive with photographs, to Android's share sheet
@@ -70,6 +71,7 @@ import org.robolectric.annotation.Config
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HikeShareJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)

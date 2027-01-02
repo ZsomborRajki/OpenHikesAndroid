@@ -2,15 +2,11 @@ package app.openhikes.feature.trailmaker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.openhikes.core.common.ControlSaveOutcome
-import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.PlaceSymbolFilterSaves
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
@@ -19,22 +15,13 @@ import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.LocationFeed
-import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.MapCommonsPhotoPinItem
-import app.openhikes.core.map.MapPlacePin
-import app.openhikes.core.map.MapSearchAreaPillState
-import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.PendingTrailPlanDestination
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
-import app.openhikes.core.map.TrailPlacesClaim
-import app.openhikes.core.map.TrailPlacesMapInteractionHandler
-import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsTrailPhoto
-import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoBoundingBox
@@ -56,18 +43,12 @@ import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceOrder
-import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
-import app.openhikes.core.model.TrailPointQuery
-import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
-import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
-import app.openhikes.core.model.drawnAmong
 import app.openhikes.core.model.foundPlaceShown
-import app.openhikes.core.model.placesShown
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import app.openhikes.core.ui.navigation.TrailMakerRoute
@@ -77,15 +58,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -94,7 +71,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Scoped ViewModel for [TrailMakerRoute] owning draft restoration & persistence, sequential leg
- * routing, reverse stop naming, stop search, place card state, map overlay publication, and save.
+ * routing, reverse stop naming, place card state, map overlay publication, and save. The stop search is
+ * the [TrailStopSearchController]'s, and the places and photos found the [TrailDraftFoundController]'s.
  */
 @Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 @HiltViewModel
@@ -110,12 +88,12 @@ class TrailMakerViewModel @Inject constructor(
     private val stopPlaceSearchSource: StopPlaceSearchSource,
     trailStopGround: TrailStopGround,
     private val stopWords: TrailStopWords,
-    private val locationFeed: LocationFeed,
+    locationFeed: LocationFeed,
     private val clock: OpenHikesClock,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val trailDraftOverlayState: TrailDraftOverlayState,
     private val draftWriteCoordinator: TrailDraftWriteCoordinator,
-    private val placeSources: TrailMakerPlaceSources,
+    placeSources: TrailMakerPlaceSources,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val engine = TrailDraftEngine()
@@ -132,8 +110,8 @@ class TrailMakerViewModel @Inject constructor(
     val nameDraft: StateFlow<String> = nameDraftFlow.asStateFlow()
 
     /** The stop search while it is open, with what is typed in it and what that found. */
-    private val stopSearchFlow = MutableStateFlow<TrailStopSearchUiState?>(null)
-    val stopSearch: StateFlow<TrailStopSearchUiState?> = stopSearchFlow.asStateFlow()
+    val stopSearch: StateFlow<TrailStopSearchUiState?>
+        get() = stopSearchController.state
 
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var routeColoring: RouteColoring = RouteColoring.Default
@@ -141,7 +119,6 @@ class TrailMakerViewModel @Inject constructor(
     private var routeColoringWrite: Long = 0L
     private var hasColoringSaveError: Boolean = false
     private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
-    private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
 
     /**
@@ -189,9 +166,6 @@ class TrailMakerViewModel @Inject constructor(
      * again, but not when a finished download gives one of them a path: nobody has to be told of that.
      */
     private var toldLegs: List<TrailLeg> = emptyList()
-    private var searchJob: Job? = null
-    private var myLocationCoordinate: GeoCoordinate? = null
-    private var myLocationJob: Job? = null
     private var hasFramedDrawing: Boolean = false
     private var shownLanguageTags: String? = null
 
@@ -202,21 +176,6 @@ class TrailMakerViewModel @Inject constructor(
      */
     private var followsPathsFromOfflineMaps: Boolean = false
 
-    /** The kinds of place the app-wide chips ask for; see [TrailMakerAction.TogglePlaceKind]. */
-    private var shownPlaceSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet()
-    private var shownFilterOverrides: Map<TrailPlaceSymbol, Boolean> = emptyMap()
-    private var failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet()
-    private var photoSaveFailed = false
-    private val photoSaves = ControlSaves(viewModelScope, mapOf(Unit to ::writePhotosShown))
-    private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
-    private var canSearchVisibleArea: Boolean = false
-    private var publishedPlaces: PublishedPlaces? = null
-    private var placeRowsCache: Pair<PlaceRowsKey, List<TrailFoundPlaceRow>>? = null
-
-    /** Trail Maker's *Photos* chip, the app-wide choice; see [TrailMakerAction.SetPhotosShown]. */
-    private var photosShown: Boolean = true
-    private var photoPins: List<MapCommonsPhotoPinItem> = emptyList()
-    private var photoRowsCache: Pair<PhotoRowsKey, List<TrailFoundPhotoRow>>? = null
     private val stopNamer = TrailStopNamer(
         scope = viewModelScope,
         geocoder = stopPlaceSearchSource,
@@ -258,6 +217,18 @@ class TrailMakerViewModel @Inject constructor(
     private val canMutateDraft: Boolean
         get() = !isRestoring && restoreFailure == null && !isSaving && !isClosing
 
+    private val stopSearchController = TrailStopSearchController(
+        scope = viewModelScope,
+        engine = engine,
+        searchSource = stopPlaceSearchSource,
+        draftRepository = trailDraftRepository,
+        locationFeed = locationFeed,
+        cameraTracker = placeSources.cameraTracker,
+        haptics = feedback,
+        canMutateDraft = { canMutateDraft },
+        onPicked = ::onStopPicked
+    )
+
     private val shadingController = TrailDraftShadingController(
         scope = viewModelScope,
         engine = engine,
@@ -285,39 +256,20 @@ class TrailMakerViewModel @Inject constructor(
         }
     )
 
-    private val placeFinder = TrailDraftPlaceFinder(
-        scope = viewModelScope,
-        sources = placeSources,
-        defaultDispatcher = defaultDispatcher,
-        routeProvider = { engine.routeCoordinates },
-        foundProvider = { engine.places },
-        onFound = ::onPlacesFound,
-        onStateChanged = ::publishPlacesAndUiState
-    )
-
-    private val photoFinder = TrailDraftPhotoFinder(
-        scope = viewModelScope,
-        source = placeSources.commonsPhotoSource,
-        staging = placeSources.photoStaging,
-        onChanged = ::onPhotosChanged
-    )
-
-    private val foundAlongLine = TrailDraftFoundAlongLine(
+    private val foundController = TrailDraftFoundController(
         scope = viewModelScope,
         engine = engine,
+        sources = placeSources,
+        userSettingsRepository = userSettingsRepository,
+        stopWords = stopWords,
         defaultDispatcher = defaultDispatcher,
-        onLanded = ::publishUiState
+        canMutateDraft = { canMutateDraft },
+        ownsMap = { ownsDraftOverlay },
+        onOpened = { selectPlace(it) },
+        onPlacesAdded = ::persistDraft,
+        onPhotosChanged = ::onFoundPhotosChanged,
+        onStateChanged = ::publishUiState
     )
-
-    /**
-     * Taps on the found places' pins. A long press on a pin opens the place too, rather than
-     * dropping a pin under it: the pin takes the press before the map does.
-     */
-    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
-        override fun onTapPlacePin(placeId: String) = openFoundPlace(placeId)
-
-        override fun onTapCandidatePin(placeId: String) = openFoundPlace(placeId)
-    }
 
     private val mapInteractionHandler = object : TrailDraftMapInteractionHandler {
         override fun onStroke(stroke: TrailStroke) {
@@ -402,7 +354,7 @@ class TrailMakerViewModel @Inject constructor(
         }
 
         override fun onTapPhotoPin(groupId: String) {
-            photoFinder.spot(groupId)?.let { openFoundPhoto(it.cover.id) }
+            foundController.openSpot(groupId)
         }
     }
 
@@ -426,28 +378,20 @@ class TrailMakerViewModel @Inject constructor(
             // Keeps watching while the screen is in the background, so the line is current on return.
             trailGraphCoverage.revisions.collect { coverageRefresher.refresh(coverageChanged = true) }
         }
-        viewModelScope.launch {
-            // Coarse: emits only when the map crosses the ceiling a search may ask about.
-            placeSources.cameraTracker.canSearchVisibleArea.collect { searchable ->
-                canSearchVisibleArea = searchable
-                publishPlacesAndUiState()
-            }
-        }
+        foundController.observeSearchableArea()
     }
 
     override fun onCleared() {
         cancelRouting()
         cancelNaming()
         cancelShading()
-        cancelMyLocationLookup()
-        searchJob?.cancel()
+        stopSearchController.cancel()
         placeCardAddressJob?.cancel()
         engine.cancelDrag()
-        placeFinder.cancel()
-        photoFinder.clear()
+        foundController.reset()
         if (!ownsDraftOverlay) return
         trailDraftOverlayState.clear()
-        placeSources.overlayState.clearClaim(TrailMakerRoute)
+        foundController.leaveMap()
         mapClaimCoordinator.releaseClaim(TrailMakerRoute)
     }
 
@@ -458,22 +402,22 @@ class TrailMakerViewModel @Inject constructor(
             is TrailMakerAction.SelectRouteColoring -> selectRouteColoring(action.coloring)
             TrailMakerAction.RetryRefusedLegs -> retryRefusedLegs()
             is TrailMakerAction.OpenStopSearch -> openStopSearch(action.target)
-            TrailMakerAction.CloseStopSearch -> closeStopSearch()
-            is TrailMakerAction.UpdateSearchQuery -> updateSearchQuery(action.query)
-            is TrailMakerAction.PickSearchResult -> applySearchPick(
+            TrailMakerAction.CloseStopSearch -> stopSearchController.close()
+            is TrailMakerAction.UpdateSearchQuery -> stopSearchController.updateQuery(action.query)
+            is TrailMakerAction.PickSearchResult -> stopSearchController.pick(
                 coordinate = action.result.coordinate,
                 name = action.result.name,
                 subtitle = action.result.subtitle
             )
-            is TrailMakerAction.PickRecentStop -> applySearchPick(
+            is TrailMakerAction.PickRecentStop -> stopSearchController.pick(
                 coordinate = action.recent.coordinate,
                 name = action.recent.name,
                 subtitle = action.recent.subtitle
             )
-            TrailMakerAction.PickMyLocation -> pickMyLocation()
-            is TrailMakerAction.RemoveRecentStop -> removeRecentStop(action.id)
+            TrailMakerAction.PickMyLocation -> stopSearchController.pickMyLocation()
+            is TrailMakerAction.RemoveRecentStop -> stopSearchController.removeRecent(action.id)
             is TrailMakerAction.Loop -> onLoopAction(action)
-            is TrailMakerAction.Places -> onPlacesAction(action)
+            is TrailMakerAction.Places -> foundController.onAction(action)
             else -> onEditingOrDialogAction(action)
         }
     }
@@ -769,8 +713,8 @@ class TrailMakerViewModel @Inject constructor(
     private fun saveDrawing(madeOn: Long) {
         val titleInput = nameDraftFlow.value
         val distanceMeters = engine.distanceMeters
-        val foundPlaces = placesOfShownKinds
-        val foundPhotos = shownPhotos
+        val foundPlaces = foundController.placesOfShownKinds
+        val foundPhotos = foundController.shownPhotos
         val rawRoute = engine.routeCoordinates
         val route = elevationController.samples?.interpolating(rawRoute) ?: rawRoute
         prepareForSave()
@@ -786,7 +730,7 @@ class TrailMakerViewModel @Inject constructor(
                 commonsPhotos = photosPassed(foundPhotos, route)
             )
         }
-        photoFinder.keepFilesFor(save)
+        foundController.keepFilesFor(save)
         viewModelScope.launch {
             save.await().fold(
                 onSuccess = { saved ->
@@ -807,12 +751,6 @@ class TrailMakerViewModel @Inject constructor(
             )
         }
     }
-
-    private val placesOfShownKinds: List<TrailPoint>
-        get() = engine.places.mapNotNull { it.drawnAmong(shownPlaceSymbols) }
-
-    private val shownPhotos: List<CommonsTrailPhoto>
-        get() = if (photosShown) photoFinder.photos else emptyList()
 
     /**
      * What a save keeps of [places]: only the ones [route] passes. Measured for the line being
@@ -842,15 +780,11 @@ class TrailMakerViewModel @Inject constructor(
         isSaving = true
         cancelRouting()
         cancelShading()
-        cancelMyLocationLookup()
-        placeFinder.cancel()
-        photoFinder.cancel()
-        searchJob?.cancel()
-        searchJob = null
+        stopSearchController.close()
+        foundController.cancelSearches()
         placeCardAddressJob?.cancel()
         placeCardAddressJob = null
         engine.cancelDrag()
-        stopSearchFlow.value = null
         selection = null
         showCloseDialog = false
         publishAll()
@@ -864,48 +798,19 @@ class TrailMakerViewModel @Inject constructor(
                     // A stop pin's height is spoken in the chosen units, so the overlay follows them.
                     val unitChanged = distanceUnit != settings.distanceUnit
                     distanceUnit = settings.distanceUnit
-                    val redrawsMap = unitChanged ||
-                        routeColoring != settings.routeColoring ||
-                        shownPlaceSymbols != settings.shownSearchPlaceSymbols ||
-                        photosShown != settings.trailPhotosShown
+                    val coloringChanged = routeColoring != settings.routeColoring
                     savedRouteColoring = settings.routeColoring
                     routeColoring = settings.routeColoring
-                    shownPlaceSymbols = settings.shownSearchPlaceSymbols
-                    filterSaves.onStored(settings.shownSearchPlaceSymbols)
-                    if (shownPlaceSymbols.isEmpty() && placeFinder.isSearching) placeFinder.cancel()
-                    if (photosShown && !settings.trailPhotosShown) hidePhotos()
-                    photosShown = settings.trailPhotosShown
-                    photoSaves.onStored(Unit, photosShown)
-                    photoSaves.dismissFailure(Unit, photosShown)
-                    if (redrawsMap) {
+                    val foundChanged = foundController.onSettings(settings)
+                    if (unitChanged || coloringChanged || foundChanged) {
                         publishAll()
                     } else {
                         publishUiState()
                     }
                 }
         }
-        viewModelScope.launch {
-            combine(photoSaves.shownValues, photoSaves.failedControls) { _, failures -> failures.isNotEmpty() }
-                .collect { failed ->
-                    photoSaveFailed = failed
-                    publishUiState()
-                }
-        }
-        viewModelScope.launch {
-            combine(filterSaves.shownValues, filterSaves.failedSymbols) { shown, failed ->
-                shown to failed
-            }.collect { (shown, failed) ->
-                shownFilterOverrides = shown
-                failedFilterSymbols = failed
-                publishUiState()
-            }
-        }
-        viewModelScope.launch {
-            trailDraftRepository.recentStops.collect { list ->
-                recentStops = list
-                stopSearchFlow.value = stopSearchFlow.value?.copy(recents = list)
-            }
-        }
+        foundController.observeSaves()
+        stopSearchController.observeRecents()
         viewModelScope.launch {
             firstRunTipsRepository.state
                 .map { it.currentMakerTip }
@@ -1078,159 +983,10 @@ class TrailMakerViewModel @Inject constructor(
     private fun openStopSearch(target: TrailStopSearchTarget) {
         if (!canMutateDraft) return
         selectPlace(null)
-        cancelMyLocationLookup()
-        locationFeed.refreshPermissionStatus()
-        val prefill = when (target) {
-            is TrailStopSearchTarget.Existing ->
-                engine.waypoints
-                    .firstOrNull { it.id == target.waypointId }
-                    ?.name
-                    .orEmpty()
-            is TrailStopSearchTarget.Open, TrailStopSearchTarget.NewStop -> ""
-        }
-        val permission = locationFeed.permissionStatus.value
-        val denied = permission == LocationPermissionStatus.DENIED
-        val cached = if (denied) null else locationFeed.lastKnownCoordinate()
-        myLocationCoordinate = cached
-        stopSearchFlow.value = TrailStopSearchUiState(
-            target = target,
-            query = prefill,
-            prefill = prefill,
-            recents = recentStops,
-            myLocationAvailable = cached != null,
-            myLocationDenied = denied
-        )
-        if (!denied) {
-            startMyLocationLookup(needsOneShot = cached == null)
-        }
+        stopSearchController.open(target)
     }
 
-    private fun startMyLocationLookup(needsOneShot: Boolean) {
-        myLocationJob = viewModelScope.launch {
-            launch {
-                // The search can stay open while the app is closed and an arrival is confirmed on this
-                // feed: those fixes stay on the phone, and a picked place does not.
-                locationFeed.fixes.filter { locationFeed.mayLeavePhone(it) }.collect { fix ->
-                    val coord = runCatching { GeoCoordinate(fix.latitude, fix.longitude) }.getOrNull() ?: return@collect
-                    publishResolvedMyLocation(coord)
-                }
-            }
-            if (needsOneShot) {
-                lookUpMyLocation()
-                // Leaving the app ends a lookup, so a search still without a position looks again once
-                // its screen, which listens only while it shows, is back.
-                stopSearchFlow.subscriptionCount
-                    .map { it > 0 }
-                    .distinctUntilChanged()
-                    .dropWhile { isShown -> isShown }
-                    .filter { isShown -> isShown }
-                    .collect { if (myLocationCoordinate == null) lookUpMyLocation() }
-            }
-        }
-    }
-
-    private suspend fun lookUpMyLocation() {
-        val fresh = locationFeed.requestCurrentCoordinate()
-        if (fresh != null) {
-            publishResolvedMyLocation(fresh)
-        } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
-            val active = stopSearchFlow.value ?: return
-            stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
-        }
-    }
-
-    private fun publishResolvedMyLocation(coordinate: GeoCoordinate) {
-        myLocationCoordinate = coordinate
-        val active = stopSearchFlow.value ?: return
-        if (!active.myLocationAvailable || active.myLocationDenied) {
-            stopSearchFlow.value = active.copy(myLocationAvailable = true, myLocationDenied = false)
-        }
-    }
-
-    private fun cancelMyLocationLookup() {
-        myLocationJob?.cancel()
-        myLocationJob = null
-    }
-
-    private fun closeStopSearch() {
-        searchJob?.cancel()
-        searchJob = null
-        cancelMyLocationLookup()
-        stopSearchFlow.value = null
-    }
-
-    private fun updateSearchQuery(query: String) {
-        val current = stopSearchFlow.value.takeIf { canMutateDraft } ?: return
-        searchJob?.cancel()
-        val trimmed = query.trim()
-        if (trimmed.isEmpty() || query == current.prefill) {
-            stopSearchFlow.value = current.copy(
-                query = query,
-                results = emptyList(),
-                isSearching = false,
-                failure = null
-            )
-            return
-        }
-        stopSearchFlow.value = current.copy(query = query, isSearching = true, failure = null)
-        searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MILLIS)
-            // Read once, as the search goes out: the area moves with every camera frame, so nothing collects it.
-            val showing = placeSources.cameraTracker.currentCommunityRegionOrNull()
-            val answer = stopPlaceSearchSource.search(trimmed, showing)
-            val active = stopSearchFlow.value
-            if (active != null && active.query == query) {
-                stopSearchFlow.value = when (answer) {
-                    is TrailStopSearchAnswer.Found ->
-                        active.copy(results = answer.results, isSearching = false, failure = null)
-                    is TrailStopSearchAnswer.Failed ->
-                        active.copy(results = emptyList(), isSearching = false, failure = answer.reason)
-                }
-            }
-        }
-    }
-
-    private fun pickMyLocation() {
-        if (!canMutateDraft) return
-        val here = myLocationCoordinate ?: locationFeed.lastKnownCoordinate() ?: return
-        applySearchPick(coordinate = here, name = "", subtitle = "", recordRecent = false)
-    }
-
-    private fun applySearchPick(
-        coordinate: GeoCoordinate,
-        name: String,
-        subtitle: String,
-        recordRecent: Boolean = true
-    ) {
-        if (!canMutateDraft) return
-        val target = stopSearchFlow.value?.target ?: return
-        val boundedName = HikeTitle.bounded(name).orEmpty()
-        val previous = engine.waypoints
-        when (target) {
-            is TrailStopSearchTarget.Open -> engine.fill(target.role, coordinate, boundedName)
-            is TrailStopSearchTarget.Existing -> engine.place(target.waypointId, coordinate, boundedName)
-            TrailStopSearchTarget.NewStop -> {
-                if (!engine.fillOpenField(coordinate, boundedName)) {
-                    engine.append(coordinate, boundedName)
-                }
-            }
-        }
-        if (engine.waypoints != previous) feedback.signal(InteractionHaptic.TARGET_HIT)
-        if (recordRecent && boundedName.isNotEmpty()) {
-            viewModelScope.launch {
-                trailDraftRepository.recordRecentStop(
-                    TrailStopRecent(
-                        name = boundedName,
-                        subtitle = subtitle,
-                        latitude = coordinate.latitude,
-                        longitude = coordinate.longitude
-                    )
-                )
-            }
-        }
-        stopSearchFlow.value = null
-        searchJob?.cancel()
-        cancelMyLocationLookup()
+    private fun onStopPicked(target: TrailStopSearchTarget, coordinate: GeoCoordinate) {
         commitLineAndRoute()
         if (target.landsOnAnEnd && engine.coordinates.size > 1) {
             frameCoordinates(engine.coordinates)
@@ -1243,13 +999,6 @@ class TrailMakerViewModel @Inject constructor(
                     zoom = PICKED_STOP_ZOOM
                 )
             )
-        }
-    }
-
-    private fun removeRecentStop(id: String) {
-        if (!canMutateDraft) return
-        viewModelScope.launch {
-            trailDraftRepository.removeRecentStop(id)
         }
     }
 
@@ -1277,7 +1026,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailDraftSelection.DroppedPin -> droppedPin?.coordinate
             is TrailDraftSelection.Stop -> engine.waypoints.firstOrNull { it.id == next.waypointId }?.coordinate
             is TrailDraftSelection.Place -> engine.foundPlace(next.placeId)?.coordinate
-            is TrailDraftSelection.Photo -> photoFinder.photo(next.photoId)?.coordinate
+            is TrailDraftSelection.Photo -> foundController.photo(next.photoId)?.coordinate
             null -> null
         }
         publishAll()
@@ -1322,68 +1071,10 @@ class TrailMakerViewModel @Inject constructor(
         commitAddedStop()
     }
 
-    private suspend fun writePhotosShown(shown: Boolean): ControlSaveOutcome = try {
-        userSettingsRepository.setTrailPhotosShown(shown)
-        ControlSaveOutcome.SAVED
-    } catch (_: IOException) {
-        ControlSaveOutcome.FAILED
-    }
-
-    private fun onPlacesAction(action: TrailMakerAction.Places) {
-        when (action) {
-            is TrailMakerAction.TogglePlaceKind -> filterSaves.toggle(action.symbol, action.visible)
-            TrailMakerAction.RetryPlaceKindSaves -> {
-                filterSaves.retryFailed()
-                photoSaves.retryFailed()
-            }
-            TrailMakerAction.DismissPlaceKindSaveError -> {
-                filterSaves.dismissFailures()
-                photoSaves.dismissFailures()
-            }
-            is TrailMakerAction.OpenFoundPlace -> openFoundPlace(action.placeId)
-            is TrailMakerAction.SetPhotosShown -> photoSaves.save(Unit, action.shown)
-            is TrailMakerAction.OpenFoundPhoto -> openFoundPhoto(action.photoId)
-        }
-    }
-
-    /**
-     * The *Photos* chip turned off: the photos found leave the map and their files are deleted, as
-     * on iOS, and a photo's card closes. Turned on again, the pill brings them back.
-     */
-    private fun hidePhotos() {
-        photoFinder.clear()
-        if (selection is TrailDraftSelection.Photo) selection = null
-        onPhotosChanged()
-    }
-
-    private fun onPhotosChanged() {
-        photoPins = photoFinder.spots.map { spot ->
-            val cover = spot.cover
-            MapCommonsPhotoPinItem(
-                groupId = spot.id,
-                coordinate = spot.coordinate,
-                coverFilePath = cover.localFilePath,
-                count = spot.count,
-                spokenLabel = if (spot.count > 1) {
-                    stopWords.photoCount(spot.count)
-                } else {
-                    PhotoCreditNotice.of(cover.credit, stopWords.photoCredit)?.line ?: stopWords.photoCount(1)
-                }
-            )
-        }
-        if (selection is TrailDraftSelection.Photo &&
-            photoFinder.photo((selection as TrailDraftSelection.Photo).photoId) == null
-        ) {
-            selection = null
-        }
+    /** A photo that is no longer held closes its card, and the pins on the map follow the ones that are. */
+    private fun onFoundPhotosChanged() {
+        if (selection is TrailDraftSelection.Photo && selectedPhoto() == null) selection = null
         publishOverlay()
-        publishPlacesAndUiState()
-    }
-
-    private fun openFoundPhoto(photoId: String) {
-        if (canMutateDraft && photoFinder.photo(photoId) != null) {
-            selectPlace(TrailDraftSelection.Photo(photoId))
-        }
     }
 
     /**
@@ -1393,7 +1084,7 @@ class TrailMakerViewModel @Inject constructor(
      * passes it.
      */
     private fun addStopFromPhoto(photoId: String) {
-        val photo = photoFinder.photo(photoId) ?: return
+        val photo = foundController.photo(photoId) ?: return
         selection = null
         engine.addStop(
             coordinate = photo.coordinate,
@@ -1404,49 +1095,12 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     /**
-     * *Search This Area*: asks only when the hiker taps, about the map as it is at the tap, for the
-     * kinds of place switched on and, with the *Photos* chip on, for Commons photos. Refused while
-     * either search from the last tap is still out.
-     */
-    private fun searchVisibleArea() {
-        if (!canMutateDraft || placeFinder.isSearching || photoFinder.isSearching) return
-        val area = placeSources.cameraTracker.currentSearchableArea() ?: return
-        if (shownPlaceSymbols.isEmpty()) {
-            placeFinder.forgetNotice()
-        } else {
-            placeFinder.searchVisibleArea(
-                symbols = shownPlaceSymbols,
-                area = area
-            )
-        }
-        if (photosShown) {
-            photoFinder.search(CommunitySearchArea(center = area.center, radiusMeters = area.radiusMeters))
-        }
-        publishPlacesAndUiState()
-    }
-
-    /**
-     * What a search found joins the drawing, each place once, and is written with it so the pins
-     * come back after the app is closed in the background.
-     */
-    private fun onPlacesFound(found: List<TrailPoint>) {
-        if (!canMutateDraft) return
-        if (engine.addPlaces(found).isNotEmpty()) persistDraft()
-    }
-
-    private fun openFoundPlace(placeId: String) {
-        if (canMutateDraft && engine.foundPlace(placeId) != null) {
-            selectPlace(TrailDraftSelection.Place(placeId))
-        }
-    }
-
-    /**
      * *Add Stop* on a found place's card: a stop named after the place, where its card said it would
      * go. A place beside a leg splits that leg, so on a loop one beside the way back goes in before
      * it. The place stays found: its pin hides under the stop, and comes back if the stop is removed.
      */
     private fun addStopFromFoundPlace(placeId: String) {
-        val place = engine.foundPlaceShown(placeId, shownPlaceSymbols) ?: return
+        val place = engine.foundPlaceShown(placeId, foundController.shownPlaceSymbols) ?: return
         selection = null
         val name = place.name.ifBlank { stopWords.placeKind(place.symbolKind) }
         engine.addStop(
@@ -1495,7 +1149,7 @@ class TrailMakerViewModel @Inject constructor(
                 engine.closesLoop(it.coordinate)
             } ==
                 true
-            is TrailDraftSelection.Photo -> photoFinder.photo(current.photoId)?.let {
+            is TrailDraftSelection.Photo -> foundController.photo(current.photoId)?.let {
                 engine.closesLoop(it.coordinate)
             } == true
             null -> false
@@ -1560,8 +1214,8 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun savableNow() = SavableDrawing(
         line = engine.routeCoordinates,
-        places = placesOfShownKinds,
-        photos = shownPhotos,
+        places = foundController.placesOfShownKinds,
+        photos = foundController.shownPhotos,
         isSettled = !engine.isRouting && !drawing.pending
     )
 
@@ -1676,22 +1330,17 @@ class TrailMakerViewModel @Inject constructor(
         cancelNaming()
         shadingController.reset()
         elevationController.reset()
-        cancelMyLocationLookup()
+        stopSearchController.close()
         droppedPin = null
         selection = null
         placeCardAddress = null
-        stopSearchFlow.value = null
         followsPathsFromOfflineMaps = false
-        placeFinder.cancel()
-        photoFinder.clear()
-        photoPins = emptyList()
+        foundController.reset()
         engine.clear()
-        foundAlongLine.reset()
         if (ownsDraftOverlay) {
             trailDraftOverlayState.clearOverlay()
-            placeSources.overlayState.clearClaim(TrailMakerRoute)
+            foundController.leaveMap()
         }
-        publishedPlaces = null
         publishUiState()
     }
 
@@ -1784,82 +1433,8 @@ class TrailMakerViewModel @Inject constructor(
         shadingController.refresh()
         elevationController.refresh()
         publishOverlay()
-        publishPlaces()
+        foundController.publish()
         publishUiState()
-    }
-
-    private fun publishPlacesAndUiState() {
-        publishPlaces()
-        publishUiState()
-    }
-
-    /**
-     * The found places' pins and *Search This Area* on the map, under Trail Maker's route key so
-     * they leave the map with the maker and give way to a screen pushed over it. Not on a pin drag's
-     * every move: the pins only change when the stops, the places or the chips do. The rows in the
-     * sheet are measured again here too, for the same reason; see [TrailDraftFoundAlongLine].
-     */
-    private fun publishPlaces() {
-        foundAlongLine.refresh(shownPlaceSymbols, photoFinder.photos)
-        val pins = engine.placesShown(shownPlaceSymbols).map { place ->
-            MapPlacePin(
-                id = place.id,
-                coordinate = place.coordinate,
-                symbol = place.symbolKind,
-                name = place.name,
-                isCandidate = true
-            )
-        }
-        val isSearching = placeFinder.isSearching || photoFinder.isSearching
-        val pill = PublishedPill(
-            isVisible = (placeFinder.isAvailable && shownPlaceSymbols.isNotEmpty()) ||
-                (photoFinder.isAvailable && photosShown),
-            isSearching = isSearching,
-            isEnabled = canSearchVisibleArea && !isSearching && canMutateDraft
-        )
-        val next = PublishedPlaces(pins, pill)
-        if (next == publishedPlaces) return
-        publishedPlaces = next
-        if (!ownsDraftOverlay) return
-        placeSources.overlayState.setClaim(
-            TrailPlacesClaim(
-                routeKey = TrailMakerRoute,
-                overlay = MapTrailPlacesOverlay(candidates = pins),
-                handler = placesInteractionHandler,
-                searchAreaPill = MapSearchAreaPillState(
-                    isVisible = pill.isVisible,
-                    isSearching = pill.isSearching,
-                    isEnabled = pill.isEnabled,
-                    onSearchArea = ::searchVisibleArea
-                )
-            )
-        )
-    }
-
-    private fun placesUiState(): TrailMakerPlacesState {
-        val key = PlaceRowsKey(foundAlongLine.places, shownPlaceSymbols, engine.coordinates)
-        val rows = placeRowsCache?.takeIf { it.first == key }?.second
-            ?: foundPlaceRows(engine, shownPlaceSymbols, key.found).also { placeRowsCache = key to it }
-        val photoKey = PhotoRowsKey(photoFinder.spots, foundAlongLine.photos)
-        val photoRows = photoRowsCache?.takeIf { it.first == photoKey }?.second
-            ?: foundPhotoRows(photoKey.spots, photoKey.passed).also { photoRowsCache = photoKey to it }
-        return TrailMakerPlacesState(
-            isAvailable = placeFinder.isAvailable || photoFinder.isAvailable,
-            shownSymbols = filterSaves.resolveShownSymbols(shownPlaceSymbols, shownFilterOverrides),
-            failedSymbols = failedFilterSymbols,
-            isSearching = placeFinder.isSearching || photoFinder.isSearching,
-            canSearchArea = canSearchVisibleArea,
-            notice = TrailPlaceSearchNotices.combined(
-                places = placeFinder.notice,
-                photos = photoFinder.answer.takeIf { photosShown },
-                placesAsked = placeFinder.isAvailable && shownPlaceSymbols.isNotEmpty()
-            ),
-            rows = rows,
-            photosAvailable = photoFinder.isAvailable,
-            photosShown = photoSaves.shownValue(Unit, photosShown),
-            photoSaveFailed = photoSaveFailed,
-            photoRows = photoRows
-        )
     }
 
     private val ownsDraftOverlay: Boolean
@@ -1876,7 +1451,7 @@ class TrailMakerViewModel @Inject constructor(
                 droppedPin = droppedPin,
                 selection = selection,
                 photoSpot = selectedPhoto()?.coordinate,
-                photoPins = photoPins,
+                photoPins = foundController.photoPins,
                 shadedStretches = shadingController.activeStretches(
                     routeColoring = routeColoring,
                     elevationAvailable = routeElevationSource.isAvailable
@@ -1891,7 +1466,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerUiProjectionInput(
                 drawing = drawingEnabled,
                 engine = engine,
-                drawnPlaceSymbols = shownPlaceSymbols,
+                drawnPlaceSymbols = foundController.shownPlaceSymbols,
                 distanceUnit = distanceUnit,
                 routeColoring = routeColoring,
                 hasColoringSaveError = hasColoringSaveError,
@@ -1930,16 +1505,16 @@ class TrailMakerViewModel @Inject constructor(
                 showPlaceShareFailure = showPlaceShareFailure,
                 currentMakerTip = currentMakerTip,
                 followsPathsFromOfflineMaps = followsPathsFromOfflineMaps,
-                places = placesUiState(),
+                places = foundController.uiState(),
                 photoCard = selectedPhoto()?.let { photo ->
-                    TrailPhotoCardInput(photo = photo, spot = photoFinder.spotOf(photo.id))
+                    TrailPhotoCardInput(photo = photo, spot = foundController.spotOf(photo.id))
                 }
             )
         )
     }
 
     private fun selectedPhoto(): CommonsTrailPhoto? =
-        (selection as? TrailDraftSelection.Photo)?.let { photoFinder.photo(it.photoId) }
+        (selection as? TrailDraftSelection.Photo)?.let { foundController.photo(it.photoId) }
 
     private fun cancelShading() {
         shadingController.cancel()
@@ -1974,23 +1549,10 @@ class TrailMakerViewModel @Inject constructor(
         val isSettled: Boolean
     )
 
-    private data class PublishedPill(val isVisible: Boolean, val isSearching: Boolean, val isEnabled: Boolean)
-
-    private data class PublishedPlaces(val pins: List<MapPlacePin>, val pill: PublishedPill)
-
-    private data class PhotoRowsKey(val spots: List<CommonsAreaPhotoGroup>, val passed: Map<String, Boolean>)
-
-    private data class PlaceRowsKey(
-        val found: FoundPlacesAlongLine,
-        val shown: Set<TrailPlaceSymbol>,
-        val stops: List<GeoCoordinate>
-    )
-
     internal companion object {
         /** How long a save waits for paths still being asked for before it stops; see [saveOnceRouted]. */
         const val PATHS_WAIT_LIMIT_MILLIS = 15_000L
         private const val INITIAL_CLAIM_DEPTH = 1
-        private const val SEARCH_DEBOUNCE_MILLIS = 250L
         private const val PICKED_STOP_ZOOM = 14.0
     }
 }

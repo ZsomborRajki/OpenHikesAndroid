@@ -12,20 +12,15 @@ import app.openhikes.core.common.ControlSaveOutcome
 import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.common.photos.HikeArchivePhotosUnavailableException
-import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.unavailability
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.DriveLibraryChanges
 import app.openhikes.core.data.HikeCommonsPhotoSearch
-import app.openhikes.core.data.HikeExportReadException
-import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeLinkRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.OfflineCountryRepository
-import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.location.RecordingController
@@ -59,7 +54,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeElevationFill
-import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
@@ -100,13 +94,11 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
@@ -126,7 +118,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
@@ -205,15 +196,16 @@ class HikeDetailViewModel @AssistedInject constructor(
     val titleDraft: StateFlow<String> = titleDraftState.asStateFlow()
     private val showDeleteDialogState = MutableStateFlow(false)
     private val actionErrorState = MutableStateFlow(ActionErrorState())
-    private val saveRequests = HikeSaveRequests(hikeId, savedState)
-    internal val saveRequest = saveRequests.request
-    private var saveWrite: Job? = null
-    private val archivePhotosPromptState = MutableStateFlow<HikeArchivePhotosPrompt?>(null)
-    private val pendingOversizedGpx = MutableStateFlow<PendingOversizedGpx?>(null)
-    private val exportSuccessState = MutableStateFlow(false)
-    private val isPreparingDocumentState = MutableStateFlow(false)
-    private val shareState = MutableStateFlow(HikeShareState())
-    private var archiveSavePlan: ArchiveSavePlan? = null
+    private val sharing = HikeDetailShare(
+        hikeId = hikeId,
+        hikeRepository = hikeRepository,
+        savedState = savedState,
+        scope = viewModelScope,
+        applicationScope = applicationScope,
+        showError = ::showActionError,
+        clearError = ::clearActionError
+    )
+    internal val saveRequest = sharing.saveRequest
     private val showOfflineDialogState = MutableStateFlow(false)
     private val selectedTabState = MutableStateFlow(HikeDetailTab.DETAILS)
     private val showEndWalkDialogState = MutableStateFlow(false)
@@ -397,31 +389,9 @@ class HikeDetailViewModel @AssistedInject constructor(
         isRenamingState,
         showDeleteDialogState,
         combine(actionErrorState, pinSaves.failedRequests, pinSaves.shownValues, ::Triple),
-        combine(
-            combine(exportSuccessState, archivePhotosPromptState, pendingOversizedGpx, ::Triple),
-            shareState,
-            combine(
-                isPreparingDocumentState,
-                isReadingElevationState,
-                commonsPhotoQuestion.isSearching,
-                ::Triple
-            )
-        ) {
-                (success, archivePrompt, oversizedGpx),
-                share,
-                (preparingDocument, readingElevation, searchingCommons)
-            ->
-            ExportAndElevationTransient(
-                archivePhotosPrompt = archivePrompt,
-                gpxLimitPrompt = oversizedGpx?.target,
-                exportSuccess = success,
-                isPreparingDocument = preparingDocument,
-                share = share,
-                isReadingElevation = readingElevation,
-                isSearchingCommonsPhotos = searchingCommons
-            )
-        }
-    ) { isRenaming, showDelete, (error, failedControls, shownControls), exportTransient ->
+        sharing.state,
+        combine(isReadingElevationState, commonsPhotoQuestion.isSearching, ::Pair)
+    ) { isRenaming, showDelete, (error, failedControls, shownControls), share, (readingElevation, searchingCommons) ->
         TransientDetailState(
             isRenaming = isRenaming,
             showDeleteDialog = showDelete,
@@ -429,13 +399,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             failureCount = error.failureCount,
             failedControlSaves = failedControls,
             shownControlValues = shownControls,
-            archivePhotosPrompt = exportTransient.archivePhotosPrompt,
-            gpxLimitPrompt = exportTransient.gpxLimitPrompt,
-            exportSuccess = exportTransient.exportSuccess,
-            isPreparingDocument = exportTransient.isPreparingDocument,
-            share = exportTransient.share,
-            isReadingElevation = exportTransient.isReadingElevation,
-            isSearchingCommonsPhotos = exportTransient.isSearchingCommonsPhotos
+            sharing = share,
+            isReadingElevation = readingElevation,
+            isSearchingCommonsPhotos = searchingCommons
         )
     }
 
@@ -596,11 +562,11 @@ class HikeDetailViewModel @AssistedInject constructor(
             failureCount = transient.failureCount,
             failedControlSaves = transient.failedControlSaves + currentFollow?.failed.orEmpty(),
             shownControlValues = transient.shownControlValues + currentFollow?.shown.orEmpty(),
-            archivePhotosPrompt = transient.archivePhotosPrompt,
-            gpxLimitPrompt = transient.gpxLimitPrompt,
-            exportSuccess = transient.exportSuccess,
-            isPreparingDocument = transient.isPreparingDocument,
-            share = transient.share,
+            archivePhotosPrompt = transient.sharing.archivePhotosPrompt,
+            gpxLimitPrompt = transient.sharing.gpxLimitPrompt,
+            exportSuccess = transient.sharing.exportSuccess,
+            isPreparingDocument = transient.sharing.isPreparingDocument,
+            share = transient.sharing.share,
             orderedPhotos = bundle.placesBundle.photosSummary.orderedPhotos,
             anchoredPhotoCount = bundle.placesBundle.photosSummary.anchoredCount,
             canMatchPhotos = bundle.placesBundle.photosSummary.canMatchPhotos,
@@ -803,218 +769,20 @@ class HikeDetailViewModel @AssistedInject constructor(
         addPlaceRequestRelay.requestAddPlace()
     }
 
-    /** *Share* or *Save to Files*, for the GPX file or the archive with photographs. */
-    fun onShareAction(action: HikeShareAction) {
-        when (action) {
-            is HikeShareAction.Share -> requestShare(action.format)
-            is HikeShareAction.SaveToFiles -> when (action.format) {
-                HikeExportFormat.GPX -> requestExportGpx()
-                HikeExportFormat.PHOTO_ARCHIVE -> requestExportArchive()
-            }
-        }
-    }
+    fun onShareAction(action: HikeShareAction) = sharing.onShareAction(action)
 
-    /**
-     * Writes the file for Android's share sheet off the main thread. A second request while one
-     * is still being written or waiting for the sheet is dropped, so a double tap shares once.
-     */
-    private fun requestShare(format: HikeExportFormat, allowedMissingPhotoIds: Set<String> = emptySet()) {
-        if (!canPrepareExport()) return
-        clearActionError()
-        exportSuccessState.value = false
-        shareState.value = HikeShareState(preparing = format)
-        viewModelScope.launch {
-            val result = hikeRepository.prepareShareFile(
-                hikeId = hikeId,
-                format = format,
-                allowedMissingPhotoIds = allowedMissingPhotoIds
-            )
-            val prepared = result.getOrNull()
-            if (prepared?.exceedsGpxImportLimits == true) {
-                pendingOversizedGpx.value = PendingOversizedGpx.Share(prepared)
-                shareState.value = HikeShareState()
-                return@launch
-            }
-            shareState.value = HikeShareState(ready = prepared)
-            if (prepared == null) {
-                val error = result.exceptionOrNull()
-                if (error is HikeArchivePhotosUnavailableException) {
-                    archivePhotosPromptState.value = HikeArchivePhotosPrompt(
-                        target = HikeArchiveExportTarget.SHARE,
-                        availability = error.availability
-                    )
-                } else {
-                    showActionError(
-                        when (error) {
-                            is HikeExportReadException -> HikeDetailError.EXPORT_UNREADABLE
-                            is HikeArchiveTooLargeException -> HikeDetailError.ARCHIVE_TOO_LARGE
-                            else -> HikeDetailError.SHARE_FAILED
-                        }
-                    )
-                }
-            }
-        }
-    }
+    fun onShareSheetOpened(opened: Boolean) = sharing.onShareSheetOpened(opened)
 
-    /**
-     * The route has handed the prepared file to the share sheet, or [opened] is false because the
-     * sheet couldn't be opened for it.
-     */
-    fun onShareSheetOpened(opened: Boolean) {
-        shareState.value = HikeShareState()
-        if (!opened) {
-            showActionError(HikeDetailError.SHARE_FAILED)
-        }
-    }
+    fun onGpxLimitPromptChoice(confirmed: Boolean) = sharing.onGpxLimitPromptChoice(confirmed)
 
-    private fun canPrepareExport(): Boolean = !isPreparingDocumentState.value &&
-        !shareState.value.isBusy &&
-        saveRequest.value == null &&
-        archivePhotosPromptState.value == null &&
-        pendingOversizedGpx.value == null &&
-        saveWrite?.isActive != true
+    fun onArchivePromptAction(action: HikeArchivePromptAction) = sharing.onArchivePromptAction(action)
 
-    private fun prepareDocument(prepare: suspend (String) -> Unit) {
-        if (!canPrepareExport()) return
-        clearActionError()
-        exportSuccessState.value = false
-        isPreparingDocumentState.value = true
-        viewModelScope.launch {
-            val requestId = UUID.randomUUID().toString()
-            try {
-                prepare(requestId)
-            } finally {
-                isPreparingDocumentState.value = false
-            }
-        }
-    }
+    internal fun claimSaveDocumentLaunch(requestId: String): Boolean = sharing.claimSaveDocumentLaunch(requestId)
 
-    private fun requestExportGpx() = prepareDocument { requestId ->
-        hikeRepository.prepareGpxSave(hikeId, requestId).onSuccess { prepared ->
-            val request = HikeSaveRequest(requestId, HikeExportFormat.GPX, prepared.fileName)
-            if (prepared.exceedsImportLimits) {
-                pendingOversizedGpx.value = PendingOversizedGpx.Save(request)
-            } else {
-                saveRequests.prepare(request)
-            }
-        }.onFailure(::showDocumentSaveFailure)
-    }
+    internal fun onSaveDocumentLaunchFailed(requestId: String) = sharing.onSaveDocumentLaunchFailed(requestId)
 
-    private fun requestExportArchive(allowedMissingPhotoIds: Set<String> = emptySet()) = prepareDocument { requestId ->
-        hikeRepository.prepareHikeArchiveFileName(hikeId, allowedMissingPhotoIds).onSuccess { plan ->
-            archiveSavePlan = ArchiveSavePlan(allowedMissingPhotoIds, plan.photoIds)
-            saveRequests.prepare(HikeSaveRequest(requestId, HikeExportFormat.PHOTO_ARCHIVE, plan.fileName))
-        }.onFailure(::showDocumentSaveFailure)
-    }
-
-    fun onGpxLimitPromptChoice(confirmed: Boolean) {
-        val pending = pendingOversizedGpx.getAndUpdate { null } ?: return
-        if (confirmed) {
-            when (pending) {
-                is PendingOversizedGpx.Save -> saveRequests.prepare(pending.request)
-                is PendingOversizedGpx.Share -> shareState.value = HikeShareState(ready = pending.file)
-            }
-        } else {
-            applicationScope.launch {
-                when (pending) {
-                    is PendingOversizedGpx.Save -> hikeRepository.discardPreparedGpxSave(pending.request.id)
-                    is PendingOversizedGpx.Share -> hikeRepository.discardPreparedHikeShare(pending.file)
-                }
-            }
-        }
-    }
-
-    private sealed interface PendingOversizedGpx {
-        val target: HikeGpxLimitPrompt
-
-        data class Save(val request: HikeSaveRequest) : PendingOversizedGpx {
-            override val target: HikeGpxLimitPrompt get() = HikeGpxLimitPrompt.SAVE
-        }
-
-        data class Share(val file: PreparedShareFile) : PendingOversizedGpx {
-            override val target: HikeGpxLimitPrompt get() = HikeGpxLimitPrompt.SHARE
-        }
-    }
-
-    internal fun claimSaveDocumentLaunch(requestId: String): Boolean = saveRequests.claimLaunch(requestId)
-
-    internal fun onSaveDocumentLaunchFailed(requestId: String) {
-        onSaveDocumentResult(requestId, null)
-        showActionError(HikeDetailError.EXPORT_FAILED)
-    }
-
-    internal fun onSaveDocumentResult(requestId: String, uriString: String?) {
-        val request = saveRequests.consumeResult(requestId) ?: return
-        val archive = archiveSavePlan
-        archiveSavePlan = null
-        saveWrite = applicationScope.launch {
-            val result = when {
-                uriString == null -> {
-                    if (request.format == HikeExportFormat.GPX) hikeRepository.discardPreparedGpxSave(requestId)
-                    return@launch
-                }
-
-                request.format == HikeExportFormat.GPX -> hikeRepository.writePreparedGpxSave(requestId, uriString)
-
-                archive == null -> {
-                    hikeRepository.deleteEmptyExportDocument(uriString)
-                    Result.failure(HikeExportSnapshotExpiredException())
-                }
-
-                else -> hikeRepository.exportHikeArchiveToUri(
-                    hikeId = hikeId,
-                    uriString = uriString,
-                    allowedMissingPhotoIds = archive.allowedMissingPhotoIds,
-                    requiredPhotoIds = archive.requiredPhotoIds
-                )
-            }
-            result.onSuccess { exportSuccessState.value = true }.onFailure(::showDocumentSaveFailure)
-        }
-    }
-
-    private fun showDocumentSaveFailure(error: Throwable) {
-        if (error is HikeArchivePhotosUnavailableException) {
-            archivePhotosPromptState.value = HikeArchivePhotosPrompt(
-                target = HikeArchiveExportTarget.SAVE_TO_FILES,
-                availability = error.availability
-            )
-        } else {
-            showActionError(
-                when (error) {
-                    is HikeExportReadException -> HikeDetailError.EXPORT_UNREADABLE
-                    is HikeExportSnapshotExpiredException -> HikeDetailError.EXPORT_EXPIRED
-                    is HikeArchiveTooLargeException -> HikeDetailError.ARCHIVE_TOO_LARGE
-                    else -> HikeDetailError.EXPORT_FAILED
-                }
-            )
-        }
-    }
-
-    // Revalidate the originals the hiker agreed to carry once Files returns, even if a photo row
-    // vanished. A fresh process won't have that consent and refuses the ZIP with a retry message.
-    private data class ArchiveSavePlan(val allowedMissingPhotoIds: Set<String>, val requiredPhotoIds: Set<String>)
-
-    fun onArchivePromptAction(action: HikeArchivePromptAction) {
-        val prompt = archivePhotosPromptState.value ?: return
-        archivePhotosPromptState.value = null
-        if (action == HikeArchivePromptAction.Dismiss) return
-        if (prompt.isPartial) {
-            when (prompt.target) {
-                HikeArchiveExportTarget.SAVE_TO_FILES ->
-                    requestExportArchive(allowedMissingPhotoIds = prompt.availability.missingPhotoIds)
-                HikeArchiveExportTarget.SHARE ->
-                    requestShare(
-                        format = HikeExportFormat.PHOTO_ARCHIVE,
-                        allowedMissingPhotoIds = prompt.availability.missingPhotoIds
-                    )
-            }
-        } else {
-            when (prompt.target) {
-                HikeArchiveExportTarget.SAVE_TO_FILES -> requestExportGpx()
-                HikeArchiveExportTarget.SHARE -> requestShare(HikeExportFormat.GPX)
-            }
-        }
-    }
+    internal fun onSaveDocumentResult(requestId: String, uriString: String?) =
+        sharing.onSaveDocumentResult(requestId, uriString)
 
     private data class TrailBreakdownObservation(
         val revision: String,
@@ -1560,7 +1328,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     fun onDismissMessages() {
         clearActionError()
-        exportSuccessState.value = false
+        sharing.dismissSuccess()
         trailWalkController.dismissPermissionIssue()
     }
 
@@ -1610,16 +1378,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         val elevationRevision: String
     )
 
-    private data class ExportAndElevationTransient(
-        val archivePhotosPrompt: HikeArchivePhotosPrompt?,
-        val gpxLimitPrompt: HikeGpxLimitPrompt?,
-        val exportSuccess: Boolean,
-        val isPreparingDocument: Boolean,
-        val share: HikeShareState,
-        val isReadingElevation: Boolean,
-        val isSearchingCommonsPhotos: Boolean
-    )
-
     private class HikeCommonsLine(val revision: String, val route: List<RouteCoordinate>, val isOwed: Boolean)
 
     private data class ActionErrorState(val error: HikeDetailError? = null, val failureCount: Int = 0)
@@ -1631,11 +1389,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val failureCount: Int,
         val failedControlSaves: Map<HikeControl, Long>,
         val shownControlValues: Map<HikeControl, Boolean>,
-        val archivePhotosPrompt: HikeArchivePhotosPrompt?,
-        val gpxLimitPrompt: HikeGpxLimitPrompt?,
-        val exportSuccess: Boolean,
-        val isPreparingDocument: Boolean,
-        val share: HikeShareState,
+        val sharing: HikeDetailShareState,
         val isReadingElevation: Boolean,
         val isSearchingCommonsPhotos: Boolean
     )

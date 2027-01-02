@@ -26,7 +26,10 @@ data class WatchTrail(
     val junctions: List<TrailJunction>,
     val lengthMeters: Double,
     val toleranceMeters: Double,
-    /** When the phone packed it, on the phone's clock: what orders two copies of one trail. */
+    /**
+     * What orders two copies of one trail: when the phone packed it, on the phone's clock, or just
+     * after the copy before where that clock was put back since. Only ever compared, never shown.
+     */
     val sentAtEpochMillis: Long,
     /**
      * The unit the phone showed distances in when it packed this. A watch that has heard the unit from

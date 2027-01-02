@@ -16,10 +16,10 @@ import app.openhikes.core.model.DistanceFigure.Length
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionManeuver
-import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WordsLocale
 import app.openhikes.wear.R
 import java.text.NumberFormat
 import java.time.Instant
@@ -46,12 +46,7 @@ val Configuration.figureLocale: Locale
  * Words follow the watch's resources, falling back to English in the configured region.
  */
 private val Locale.wordsLocale: Locale
-    get() = if (language in MapNameLanguage.APP_LANGUAGES) {
-        this
-    } else {
-        runCatching { Locale.Builder().setLanguage(MapNameLanguage.DEFAULT).setRegion(country).build() }
-            .getOrDefault(Locale.ENGLISH)
-    }
+    get() = WordsLocale.of(this)
 
 /**
  * Locale-aware words and figures for the watch, in the unit the hiker chose on the phone. Follows
@@ -214,9 +209,14 @@ object WatchFigureFormatter {
             false -> "hm"
             null -> "jm"
         }
-        val skeleton = if (at.toLocalDate() == today) hourSkeleton else "yyMMdd$hourSkeleton"
-        val pattern = ClockPattern.keepDayPeriodTogether(DateFormat.getBestDateTimePattern(locale, skeleton))
-        return DateTimeFormatter.ofPattern(pattern, locale.wordsLocale)
+        // A pattern holds words of its own, such as Finnish `klo` before the time.
+        val words = locale.wordsLocale
+        // English has no date order for many regions and writes the American 06/07/26 there, so a
+        // watch in a language the app lacks gets the month's name instead of a date to misread.
+        val dateSkeleton = if (words == locale) "yyMMdd" else "yMMMd"
+        val skeleton = if (at.toLocalDate() == today) hourSkeleton else "$dateSkeleton$hourSkeleton"
+        val pattern = ClockPattern.keepDayPeriodTogether(DateFormat.getBestDateTimePattern(words, skeleton))
+        return DateTimeFormatter.ofPattern(pattern, words)
             .withDecimalStyle(DecimalStyle.of(locale))
             .format(at)
     }
@@ -293,6 +293,17 @@ object WatchFigureFormatter {
         return resources.getString(cueIn(maneuver), distance)
     }
 
+    /** [junctionCue] as TalkBack reads it: the same sentence and figure, `Turn left at the junction in 90 feet`. */
+    fun spokenJunctionCue(resources: Resources, cue: JunctionCue, unit: DistanceUnit): String {
+        val ahead = cue.roundedAheadValue(unit) ?: return resources.getString(cueAt(cue.maneuver))
+        val measure = when (unit) {
+            DistanceUnit.METRIC -> MeasureUnit.METER
+            DistanceUnit.IMPERIAL -> MeasureUnit.FOOT
+        }
+        val distance = measurement(resources, ahead, 0, measure, UnitWidth.FULL_NAME)
+        return resources.getString(cueIn(cue.maneuver), distance)
+    }
+
     /** The next turn ahead and how far, for the follow screen. */
     fun junctionAhead(
         resources: Resources,
@@ -300,6 +311,10 @@ object WatchFigureFormatter {
         unit: DistanceUnit,
         locale: Locale = resources.figureLocale
     ): String = resources.getString(cueIn(ahead.maneuver), distance(resources, ahead.metersAhead, unit, locale))
+
+    /** [junctionAhead] as TalkBack reads it. */
+    fun spokenJunctionAhead(resources: Resources, ahead: WatchJunctionAhead, unit: DistanceUnit): String =
+        resources.getString(cueIn(ahead.maneuver), spokenDistance(resources, ahead.metersAhead, unit))
 
     fun percent(fraction: Double, locale: Locale): String =
         NumberFormat.getPercentInstance(locale).format(fraction.coerceIn(0.0, 1.0))

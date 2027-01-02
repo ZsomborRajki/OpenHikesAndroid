@@ -178,6 +178,39 @@ class HttpMapStylePreviewProviderTest {
     }
 
     @Test
+    fun tilesTooLongDrawNoPreviewAndAreNotKeptInTheHttpCache() = runTest {
+        val limit = HttpMapStylePreviewProvider.MAX_TILE_BYTES.toInt()
+        val png = encodeSolidTilePng()
+        val cache = Cache(tempFolder.newFolder("preview-http-cache"), 64L * 1024L * 1024L)
+        MockWebServer().use { server ->
+            // A decoder stops at the end of the picture, so what follows it only makes the answer longer.
+            for (length in List(4) { limit + 1 } + List(4) { limit }) {
+                server.enqueue(
+                    MockResponse.Builder()
+                        .addHeader("Cache-Control", "public, max-age=604800")
+                        .body(Buffer().write(png.copyOf(length)))
+                        .build()
+                )
+            }
+            server.start()
+            val provider = HttpMapStylePreviewProvider(
+                okHttpClient = OkHttpClient.Builder().cache(cache).build(),
+                tileNetworkPolicy = stubPolicy(isOnline = true),
+                ioDispatcher = StandardTestDispatcher(testScheduler)
+            )
+            val style = testRasterStyle(tileTemplate(server))
+            val frame = TilePreviewFrame.around(null)
+
+            assertThat(provider.loadPreview(style, frame)).isNull()
+            assertThat(server.requestCount).isEqualTo(4)
+
+            assertThat(provider.loadPreview(style, frame)).isNotNull()
+            assertThat(server.requestCount).isEqualTo(8)
+        }
+        cache.close()
+    }
+
+    @Test
     fun persistentHttpCacheReusesFreshTilesAcrossProviderInstancesAndOverlappingFrames() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val pngBytes = encodeSolidTilePng()

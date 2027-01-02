@@ -105,8 +105,8 @@
     <string name="map_drop_pin_action">Поставить метку в центре карты</string>
     <string name="shortcut_record_hike_short">Записать поход</string>
     <string name="shortcut_record_hike_long">Записать поход</string>
-    <string name="shortcut_make_trail_short">Создать маршрут</string>
-    <string name="shortcut_make_trail_long">Создать маршрут</string>
+    <string name="shortcut_make_trail_short">Создать тропу</string>
+    <string name="shortcut_make_trail_long">Создать тропу</string>
     <string name="shortcut_hike_fallback_label">Поход</string>
     <string name="shortcut_hike_deleted">Этот поход удалён</string>
     <string name="trail_widget_config_save_error">Не удалось сохранить выбор, поэтому виджет не изменился. Попробуйте снова.</string>

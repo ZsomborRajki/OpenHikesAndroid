@@ -29,10 +29,6 @@ class ClosedNetworkLog {
     @Synchronized
     fun dropped(packet: String) = count(dropped, packet)
 
-    /** How many times [label] (one of [ServedPlan]'s) was served. */
-    @Synchronized
-    fun servedCount(label: String): Int = served[label] ?: 0
-
     /** Everything so far, ready to append to a failure message. */
     @Synchronized
     fun report(): String = buildString {

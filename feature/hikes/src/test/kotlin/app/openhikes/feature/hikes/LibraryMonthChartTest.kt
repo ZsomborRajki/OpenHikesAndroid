@@ -53,6 +53,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Choosing a month in the Totals chart: by tap, scrub, keys and TalkBack actions, what the
@@ -60,6 +61,7 @@ import org.robolectric.RobolectricTestRunner
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LibraryMonthChartTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -253,6 +255,13 @@ class LibraryMonthChartTest {
         val spoken = readout.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
         assertThat(spoken.substringBefore(':')).isEqualTo("Mayo")
         composeRule.onNodeWithText("Mayo", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun theScaleIsInTheLanguagesNumberFormat() {
+        assertThat(chartScaleLabel(2_000.0, DistanceUnit.METRIC, Locale.US)).isEqualTo("2,000 km")
+        assertThat(chartScaleLabel(2_000.0, DistanceUnit.METRIC, Locale.GERMANY)).isEqualTo("2.000 km")
+        assertThat(chartScaleLabel(20.0, DistanceUnit.IMPERIAL, Locale.US)).isEqualTo("20 mi")
     }
 
     @Test

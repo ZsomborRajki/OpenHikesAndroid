@@ -100,9 +100,6 @@ class RouteProfile private constructor(
         return (distanceMeters / total).coerceIn(0.0, 1.0)
     }
 
-    fun remainingDistanceMeters(distanceMeters: Double): Double =
-        (totalDistanceMeters - distanceMeters).coerceAtLeast(0.0)
-
     fun coordinateAt(distanceMeters: Double): GeoCoordinate? {
         val firstDistance = distances.firstOrNull()
         val lastDistance = distances.lastOrNull()

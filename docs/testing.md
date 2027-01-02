@@ -42,6 +42,12 @@ OpenHikes’s `OpenHikesUITests`:
      test on any other application fails with that line. Tests that name no
      application run on a plain `Application` (`robolectric.properties`), and
      only `OpenHikesApplicationTest` starts the real `OpenHikesApplication`.
+   - **Large text needs native graphics:** a test that sets a font scale and
+     looks at the layout carries `@GraphicsMode(GraphicsMode.Mode.NATIVE)`.
+     Robolectric’s default graphics make every character about one pixel wide,
+     so no word is ever too long for its place and the test passes whatever the
+     layout does. It is set for a class or a test, not for a whole module: it
+     makes `:app`’s unit tests about a tenth slower.
    - Paired with **AGP 9.5+ native Compose screenshot test suites**
      (`src/screenshotTest/kotlin`, suite `screenshotTest`, default target,
      `debug` variant) executed via `./gradlew testDebugScreenshotTestDefaultTestSuite`

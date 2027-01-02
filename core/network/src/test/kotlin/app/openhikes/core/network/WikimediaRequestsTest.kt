@@ -11,6 +11,7 @@ import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.WikidataFetchResult
+import app.openhikes.core.network.WikimediaRequests.Kind
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -35,6 +36,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Rule
 import org.junit.Test
@@ -299,6 +301,34 @@ class WikimediaRequestsTest {
         ).inOrder()
     }
 
+    @Test
+    fun anAnswerTooLongIsNoAnswerWhicheverWikimediaServerSentIt() = runTest {
+        val fixture = fixture()
+        val unanswered = CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.UNAVAILABLE)
+
+        fixture.pad(Endpoint.GEOSEARCH, Kind.COMMONS_API.maxBytes + 1)
+        assertThat(fixture.discover()).isEqualTo(unanswered)
+        fixture.pad(Endpoint.ENTITY, Kind.OTHER_JSON.maxBytes + 1)
+        assertThat(fixture.places().place("Q1")).isInstanceOf(WikidataFetchResult.Failed::class.java)
+        fixture.pad(Endpoint.ENTITY, Kind.OTHER_JSON.maxBytes)
+        fixture.pad(Endpoint.ARTICLE, Kind.OTHER_JSON.maxBytes + 1)
+        assertThat(fixture.places().place("Q1")).isInstanceOf(WikidataFetchResult.Failed::class.java)
+        fixture.pad(Endpoint.ARTICLE, Kind.OTHER_JSON.maxBytes)
+        fixture.pad(Endpoint.PLACE_INFO, Kind.COMMONS_API.maxBytes + 1)
+        val withoutPhoto = fixture.places().place("Q1") as WikidataFetchResult.Found
+        assertThat(withoutPhoto.place?.isComplete).isFalse()
+        fixture.pad(Endpoint.PLACE_INFO, Kind.COMMONS_API.maxBytes)
+        fixture.pad(Endpoint.IMAGE, Kind.COMMONS_IMAGE.maxBytes + 1)
+        assertThat(fixture.retryPhoto(withoutPhoto)).isInstanceOf(WikidataFetchResult.Failed::class.java)
+
+        // None of them is taken for a busy server, and each is read at its limit.
+        fixture.pad(Endpoint.GEOSEARCH, Kind.COMMONS_API.maxBytes)
+        assertThat(fixture.discover()).isEqualTo(CommonsAreaPhotoAnswer.Photos(emptyList()))
+        fixture.pad(Endpoint.IMAGE, Kind.COMMONS_IMAGE.maxBytes)
+        val photo = (fixture.retryPhoto(withoutPhoto) as WikidataFetchResult.Found).place?.photo
+        assertThat(photo?.imageBytes?.size?.toLong()).isEqualTo(Kind.COMMONS_IMAGE.maxBytes)
+    }
+
     private fun runTestWithIo(block: suspend TestScope.(CoroutineDispatcher) -> Unit) =
         StalledHttpServer.withTestIoDispatcher { ioDispatcher -> runTest { block(ioDispatcher) } }
 
@@ -345,6 +375,11 @@ class WikimediaRequestsTest {
             responses[endpoint] = Reply("", code = 429, retryAfter = retryAfter)
         }
 
+        /** Spaces after the usual answer, to [length] bytes. */
+        fun pad(endpoint: Endpoint, length: Long) {
+            responses[endpoint] = responses.getValue(endpoint).copy(paddedLength = length)
+        }
+
         fun hold(endpoint: Endpoint) = HeldReply().also { hold ->
             beforeReply = { requested ->
                 if (requested == endpoint) {
@@ -376,21 +411,36 @@ class WikimediaRequestsTest {
         val release = CompletableDeferred<Unit>()
     }
 
-    private data class Reply(val text: String, val code: Int = 200, val retryAfter: String? = null) {
+    private data class Reply(
+        val text: String,
+        val code: Int = 200,
+        val retryAfter: String? = null,
+        val paddedLength: Long = 0
+    ) {
         fun response(request: Request, endpoint: Endpoint): Response = Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)
             .code(code)
             .message("Test response")
             .body(
-                if (endpoint == Endpoint.IMAGE) {
-                    CommunityTestFixtures.TINY_JPEG_BYTES.toResponseBody()
-                } else {
-                    text.toResponseBody()
-                }
+                body(
+                    if (endpoint ==
+                        Endpoint.IMAGE
+                    ) {
+                        CommunityTestFixtures.TINY_JPEG_BYTES
+                    } else {
+                        text.encodeToByteArray()
+                    }
+                )
             )
             .apply { retryAfter?.let { header("Retry-After", it) } }
             .build()
+
+        private fun body(content: ByteArray): ResponseBody {
+            val padded = content.copyOf(maxOf(content.size, paddedLength.toInt()))
+            padded.fill(' '.code.toByte(), fromIndex = content.size)
+            return padded.toResponseBody()
+        }
     }
 
     private enum class Endpoint { ENTITY, ARTICLE, GEOSEARCH, PLACE_INFO, REPAIR_INFO, IMAGE }

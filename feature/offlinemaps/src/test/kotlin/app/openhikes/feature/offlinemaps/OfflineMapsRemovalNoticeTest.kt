@@ -40,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Offline Maps notice for a cancel or removal that did not happen: it names the area and what
@@ -47,6 +48,7 @@ import org.robolectric.annotation.Config
  * every failure it tells of.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineMapsRemovalNoticeTest {
     @get:Rule
     val composeRule = createComposeRule()

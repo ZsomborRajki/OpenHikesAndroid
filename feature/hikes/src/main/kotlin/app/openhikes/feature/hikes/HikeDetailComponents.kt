@@ -376,7 +376,9 @@ internal fun HikeStatisticsCard(statistics: HikeRouteStatistics, distanceUnit: D
                     HikeMetricsFormatter.formatSpeed(it, distanceUnit)
             )
         }
-        add(stringResource(R.string.hike_detail_stat_points) to statistics.pointCount.toString())
+        add(
+            stringResource(R.string.hike_detail_stat_points) to HikeMetricsFormatter.formatCount(statistics.pointCount)
+        )
     }
     if (rows.isEmpty()) return
 

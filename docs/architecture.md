@@ -768,8 +768,9 @@ decision diverges them:
   until a server's `Retry-After` has passed, and nothing is asked for while the
   tile is out of view, the hiker can see no map (the app is in the background, or
   a full-window screen or the full-screen search covers it), or Data Saver says
-  no (`TileBackoff`). The geometry sources, *Hiking Routes* and the contour
-  lines, answer a tile without what they could not read and invalidate it
+  no (`TileBackoff`). A tile whose answer was too long to read is not asked of
+  the server again for six hours, unless a newer archive has it. The geometry
+  sources, *Hiking Routes* and the contour lines, answer a tile without what they could not read and invalidate it
   (`MissingSquareTileRetries`): as soon as the square arrives, 61 seconds later
   each time (the contours once after 2 seconds first), or when a pause the source
   tells of is over, and only while the map is seen. A tile that has scrolled away
@@ -994,7 +995,7 @@ is in the KDoc of the types named here.
 - **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
   (`:core:wearable`), to nearby peers found by capability
   (`res/values/wear.xml` in each app). Without Play services the link has no
-  peers and the phone app is unaffected. `DataLayerListenerService`
+  peers and the phone app is unaffected; it works once they are back. `DataLayerListenerService`
   (`:core:wearable`) hands each app's `WearableLinkReceiver`s what must reach
   it while it is not running.
 - **Paths:** `WatchLinkPaths` says what each one carries and which start a phone

@@ -7,6 +7,7 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchTrailStampStore
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.common.watch.isNearbyWatch
@@ -26,6 +27,7 @@ import app.openhikes.core.model.WatchTrailPacking
 import app.openhikes.core.model.WatchTrailReceipt
 import app.openhikes.core.model.WatchTrailSendOutcome
 import app.openhikes.core.model.toTrailRuns
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,6 +41,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -56,6 +60,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * for one whose route, name, or junctions changed. A check or a receipt from a node that is not
  * nearby is not answered.
  *
+ * The watch keeps the copy with the later stamp, so no two copies get the same one and none gets an
+ * earlier one than the copy before, even when this phone's clock is put back ([nextStamp]).
+ *
  * Nor is anything on a launch whose library could not be opened ([LibraryStorage]): its empty
  * stand-in would answer every trail the watch keeps as gone, and the watch would delete them all. It
  * offers no sending either, as no watch reads as nearby: a trail sent from the stand-in is gone with
@@ -68,11 +75,14 @@ class WatchTrailLink @Inject constructor(
     private val junctionProvider: TrailJunctionProvider,
     private val userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock,
+    private val stampStore: WatchTrailStampStore,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
     private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : WatchTrailSender {
     private val started = AtomicBoolean(false)
+    private val stamping = Mutex()
+    private var lastStamp = 0L
     private val receipts = MutableStateFlow<Set<WatchTrailReceipt>>(emptySet())
 
     override val isWatchNearby: Flow<Boolean> = flow {
@@ -180,7 +190,7 @@ class WatchTrailLink @Inject constructor(
     private suspend fun packHike(hike: Hike, requireCompleteJunctions: Boolean): PackResult {
         val unit = runCatching { userSettingsRepository.userSettings.first().distanceUnit }
             .getOrDefault(DistanceUnit.METRIC)
-        val sentAt = clock.now().toEpochMilli()
+        val sentAt = nextStamp()
         return withContext(defaultDispatcher) {
             // A line with nothing walked is answered before any graph read, so a refresh reports it
             // gone even when the graph is missing.
@@ -205,6 +215,24 @@ class WatchTrailLink @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * The phone's clock, or the last stamp and a millisecond where the clock is not past it. A clock
+     * that was years ahead once leaves a stamp that far ahead, and the next ones count up from there.
+     * When the stamp cannot be kept, the trail still goes, later than every one since the app started.
+     */
+    private suspend fun nextStamp(): Long = stamping.withLock {
+        val now = clock.now().toEpochMilli()
+        // Past the largest Long the sum is negative, so the clock starts the count anew.
+        val next = { kept: Long -> maxOf(now, maxOf(kept, lastStamp) + 1L) }
+        val stamp = try {
+            stampStore.update(next)
+        } catch (_: IOException) {
+            next(lastStamp)
+        }
+        lastStamp = stamp
+        stamp
     }
 
     /**

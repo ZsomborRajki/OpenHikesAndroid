@@ -105,8 +105,8 @@
     <string name="map_drop_pin_action">Stecknadel in der Kartenmitte setzen</string>
     <string name="shortcut_record_hike_short">Wanderung aufzeichnen</string>
     <string name="shortcut_record_hike_long">Eine Wanderung aufzeichnen</string>
-    <string name="shortcut_make_trail_short">Route erstellen</string>
-    <string name="shortcut_make_trail_long">Eine Route erstellen</string>
+    <string name="shortcut_make_trail_short">Weg erstellen</string>
+    <string name="shortcut_make_trail_long">Weg erstellen</string>
     <string name="shortcut_hike_fallback_label">Wanderung</string>
     <string name="shortcut_hike_deleted">Diese Wanderung wurde gelöscht</string>
     <string name="trail_widget_config_save_error">Diese Auswahl konnte nicht gespeichert werden, daher hat sich das Widget nicht geändert. Versuche es erneut.</string>

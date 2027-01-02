@@ -73,7 +73,6 @@ internal data class ShellNavigationHostState(
     val settingsLeadsToMap: Boolean,
     val isHomeOnTop: Boolean,
     val isPlaceOnTop: Boolean,
-    val showAddPlaceButton: Boolean,
     val isSearchActive: Boolean,
     val homeScope: ShellHomeScope,
     val onDetentChange: (SheetDetent) -> Unit,
@@ -339,7 +338,7 @@ internal fun rememberShellNavigationHost(
         onBrowseTrailsAround = homeChipHooks.onBrowseTrailsAround,
         homeContent = homeContent
     )
-    return buildNavHostState(controllers, shellLayout, activeRecordingHikeId, actions, homeScope, navigationContent)
+    return buildNavHostState(controllers, shellLayout, actions, homeScope, navigationContent)
 }
 
 private fun ShellNavActions.toHomeScope(
@@ -371,14 +370,11 @@ private fun ShellNavActions.toHomeScope(
 private fun buildNavHostState(
     controllers: ShellNavControllers,
     shellLayout: ShellLayout,
-    activeRecordingHikeId: HikeId?,
     actions: ShellNavActions,
     homeScope: ShellHomeScope,
     navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
 ): ShellNavigationHostState {
     val topRoute = controllers.backStack.lastOrNull()
-    val showAddPlaceButton = topRoute is HikeDetailRoute ||
-        (topRoute == RecordingRoute && activeRecordingHikeId != null)
     return ShellNavigationHostState(
         sheetDetent = controllers.sheetDetent,
         isMapModesOpen = topRoute == MapModesRoute,
@@ -393,7 +389,6 @@ private fun buildNavHostState(
             !controllers.backStack.getOrNull(controllers.backStack.lastIndex - 1).isSettingsPage,
         isHomeOnTop = controllers.backStack.size <= 1,
         isPlaceOnTop = topRoute is SearchedPlaceRoute,
-        showAddPlaceButton = showAddPlaceButton,
         isSearchActive = controllers.isSearchActive,
         homeScope = homeScope,
         onDetentChange = actions.onDetentChange,

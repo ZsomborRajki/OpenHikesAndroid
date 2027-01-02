@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.HikeClockUse
+import app.openhikes.core.model.FailedRecordingStop
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LiveUpdateKind
@@ -115,6 +116,13 @@ internal class RecordingSessionRuntime(
     val recentAcceptedPoints: ArrayDeque<RecordingPoint> = ArrayDeque()
     var pendingPreparedSave: PendingPreparedSave? = null
     var lastOfferedTitle: String? = null
+
+    /**
+     * The Stop of this session that could not be written, until the recording goes on or ends. It
+     * outlives its [RecordingFailure.Storage], which the tile dismisses before it stops again and the
+     * hiker may dismiss before any other Stop, the watch's included.
+     */
+    var failedStop: FailedRecordingStop? = null
     var currentTrail: RecordingTrailContext? = null
     var isCurrentTrailStale: Boolean = false
     var dominantTrailName: String? = null
@@ -162,6 +170,20 @@ internal class RecordingSessionRuntime(
         carriedSeed = seed?.takeIf { it.points.isNotEmpty() }
         carriedSeedAskedAt = askedAt
         seedRetry.forget()
+    }
+
+    /**
+     * The typed and the offered name a Stop given [customName] and [offeredTitle] saves under: its own,
+     * or, when it has neither, those of the [failedStop] it follows.
+     */
+    fun namesForStop(customName: String?, offeredTitle: String?): Pair<String?, String?> {
+        val failed = failedStop
+        val hasName = !customName.isNullOrBlank() || !offeredTitle.isNullOrBlank()
+        return if (failed == null || hasName) {
+            customName to offeredTitle
+        } else {
+            failed.customName to failed.offeredTitle
+        }
     }
 
     fun recordRecentPoint(point: RecordingPoint) {
@@ -338,6 +360,7 @@ internal class RecordingSessionRuntime(
         synchronized(recentAcceptedPoints) { recentAcceptedPoints.clear() }
         pendingPreparedSave = null
         lastOfferedTitle = null
+        failedStop = null
         currentTrail = null
         isCurrentTrailStale = false
         dominantTrailName = null

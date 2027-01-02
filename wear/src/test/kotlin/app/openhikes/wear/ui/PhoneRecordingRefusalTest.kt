@@ -41,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The phone refuses a button pressed on a small round watch at the largest font, with the list
@@ -49,6 +50,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w192dp-h192dp-round-watch")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhoneRecordingRefusalTest {
     @get:Rule
     val composeRule = createComposeRule()

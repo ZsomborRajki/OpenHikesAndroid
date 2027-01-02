@@ -21,13 +21,18 @@ import androidx.compose.ui.unit.height
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.WeatherLaunchScenarios
+import app.openhikes.core.location.HikerPositionFeed
+import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.WeatherTestFixtures
+import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,6 +51,9 @@ class WeatherJourneyTest {
 
     @get:Rule(order = 1)
     val composeRule = createEmptyComposeRule()
+
+    @Inject
+    lateinit var hikerPositionFeed: HikerPositionFeed
 
     @Before
     fun setUp() {
@@ -168,6 +176,50 @@ class WeatherJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertIsDisplayed()
         }
     }
+
+    @Test
+    fun myLocationBringsTheHomeChipBackFromAFarHikeToTheHiker() {
+        val intent = weatherIntent(WeatherLaunchScenarios.SEEDED).apply {
+            putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
+            putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
+        }
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            awaitChip("Current weather")
+            (hikerPositionFeed as FakeHikerPositionFeed).emit(
+                HikerPosition(WeatherTestFixtures.VIENNA_COORDINATE, accuracyMeters = 8.0, headingDegrees = null)
+            )
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_LIST),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+
+            composeRule.onNodeWithText("Thumsee Loop", substring = true).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            awaitChip("Trail weather")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            awaitChip("Trail weather")
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
+
+            awaitChip("Current weather")
+        }
+    }
+
+    private fun awaitChip(label: String) = composeRule.waitUntilExactlyOneExists(
+        hasTestTag(OpenHikesTestTags.WEATHER_CHIP) and hasContentDescription(label),
+        timeoutMillis = JOURNEY_WAIT_MILLIS
+    )
 
     @Test
     fun alertsScenarioRendersActiveWeatherWarnings() {

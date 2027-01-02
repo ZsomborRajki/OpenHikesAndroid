@@ -9,7 +9,7 @@ import android.icu.text.DecimalFormatSymbols
 import android.icu.text.ListFormatter
 import android.icu.text.MeasureFormat
 import android.icu.util.MeasureUnit
-import app.openhikes.core.model.MapNameLanguage
+import app.openhikes.core.model.WordsLocale
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -23,8 +23,8 @@ import java.util.concurrent.ConcurrentHashMap
  * it and kept: the recording clock, GPS fixes and the widget format on every tick, and a tick only
  * formats a number. A change of language arrives as a new [Locale], which gets its own entry.
  *
- * Unit words follow the app's strings. When the resource language is unsupported, the words
- * fall back to English and figures keep the requested digits and separators.
+ * Unit words follow the app's strings ([WordsLocale]). When the resource language is unsupported,
+ * the words fall back to English and figures keep the requested digits and separators.
  */
 internal class LocaleUnits private constructor(locales: FormattingLocales) {
     private val locale = locales.words
@@ -164,31 +164,13 @@ internal class LocaleUnits private constructor(locales: FormattingLocales) {
         /** Far more than a hiker switches between in one run; past it the cache starts again. */
         private const val MAX_CACHED_LOCALES = 16
 
-        /**
-         * The languages the app's strings ship in, as `app/src/main/res/xml/locales_config.xml`
-         * declares them (`LocaleUnitsTest` holds the two together).
-         */
-        internal val SHIPPED_LANGUAGES = MapNameLanguage.APP_LANGUAGES
-
         private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr", "sv")
 
         private val byLocale = ConcurrentHashMap<Locale, LocaleUnits>()
 
         fun of(locale: Locale): LocaleUnits = byLocale[locale] ?: run {
             if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
-            byLocale.computeIfAbsent(locale) { LocaleUnits(FormattingLocales(appLanguage(it), it)) }
-        }
-
-        /**
-         * Android has already matched [locale] to the packaged translations. If it is still an
-         * unshipped language, its context uses the default English strings. Keep the region for
-         * English regional spelling. Figures keep the digits and separators of [locale].
-         */
-        internal fun appLanguage(locale: Locale): Locale = if (locale.language in SHIPPED_LANGUAGES) {
-            locale
-        } else {
-            runCatching { Locale.Builder().setLocale(Locale.ENGLISH).setRegion(locale.country).build() }
-                .getOrDefault(Locale.ENGLISH)
+            byLocale.computeIfAbsent(locale) { LocaleUnits(FormattingLocales(WordsLocale.of(it), it)) }
         }
     }
 
