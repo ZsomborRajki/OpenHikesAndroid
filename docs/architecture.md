@@ -325,12 +325,14 @@ in Settings → Backup.
     or a live version as the sole head that retired exactly that deletion or covers
     the saved checkpoint of it: another phone restored the hike too, or an edit the
     deletion never saw brought it back. If that version holds all that the restored
-    copy does, the phone takes it. Otherwise the copy is published over the deletion,
+    copy does, the phone takes it, unless only derived values keep that version alive
+    and it is about to be deleted again. Otherwise the copy is published over the deletion,
     beside the live version. A backup does not say when its values were chosen, so
     `restoredBeside` lets a name, style, Follow choice or route edit that only one
     side has win, whichever side it is, and keeps the walks and places of both. If
     both sides set the same thing differently, both copies stay and sync reports it
     until the hiker makes them agree. A newer deletion as the sole head still waits.
+    The same deletion, published again only to cover derived values, is not newer.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears
     the pending table. Recovery strips the revision token and file ID to force

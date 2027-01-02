@@ -1,6 +1,7 @@
 package app.openhikes.core.common.sync
 
 import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.ArchivedRoutePoint
 import app.openhikes.core.common.backup.ArchivedRouteStyle
 
 /**
@@ -73,4 +74,8 @@ private fun onlySet(restored: Boolean, live: Boolean) = when {
     else -> Choice.LIVE
 }
 
-private fun ArchivedHike.isRouteEditOf(whole: ArchivedHike) = originalRoute.isNotEmpty() && originalRoute == whole.route
+// Opening a hike can have filled the heights of one copy before or after its route was edited.
+private fun ArchivedHike.isRouteEditOf(whole: ArchivedHike) =
+    originalRoute.isNotEmpty() && originalRoute.withoutHeights() == whole.route.withoutHeights()
+
+private fun List<ArchivedRoutePoint>.withoutHeights() = map { it.copy(elevationMeters = null) }

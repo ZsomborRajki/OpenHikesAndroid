@@ -5,6 +5,8 @@ import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.HikePart
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import java.io.IOException
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,5 +112,63 @@ internal class RoomDriveDerivedDeletionTest : RoomDriveDerivedFixture() {
             deleting.sync()
             assertThat(remote().hike).isEqualTo(if (trim) write.hike else null)
         }
+    }
+
+    @Test
+    fun aRestoreOutlivesTheValuesAnOlderPhoneBroughtTheHikeBackWith() = runTest {
+        for (newPhone in listOf(false, true)) {
+            files.records.clear()
+            val (deleting, _) = deletedWhileMeasured()
+            val joined = DriveHike.merge(files.records.values.map { codec.decode("hill", it) })
+            val measured = checkNotNull(joined.hike)
+            files.records.clear()
+            files.records[DriveFile("joined", "hill")] = codec.encode(joined)
+            val restoring = if (newPhone) phone() else deleting
+            importBackup(restoring, archive = if (newPhone) measured else flat)
+            restoring.sync()
+            assertWithMessage("$newPhone").that(restoring.read()).isNotNull()
+            assertThat(remote().hike).isEqualTo(restoring.read())
+            restoring.hikes.deleteHikeById("hill")
+        }
+    }
+
+    @Test
+    fun aRestoreSucceedsTheSameDeletionPublishedAgainByAnotherPhone() = runTest {
+        for (failedBefore in listOf(false, true)) {
+            files.records.clear()
+            val (deleting, measuring) = deletedWhileMeasured()
+            importBackup(deleting, archive = flat)
+            if (failedBefore) {
+                val complete = files.records.toMap()
+                files.records.keys.retainAll { codec.decode("hill", complete.getValue(it)).hike == null }
+                files.beforeCreate = { throw IOException("No connection") }
+                deleting.expectRetry()
+                files.beforeCreate = {}
+                files.records.putAll(complete)
+            }
+            measuring.sync()
+            assertThat(remote().hike).isNull()
+            deleting.sync()
+            measuring.sync()
+            assertWithMessage("$failedBefore").that(remote().hike).isNotNull()
+            assertThat(deleting.read()).isEqualTo(remote().hike)
+            assertThat(measuring.read()).isEqualTo(remote().hike)
+            for (phone in listOf(deleting, measuring)) phone.hikes.deleteHikeById("hill")
+        }
+    }
+
+    /** One phone published the values it worked out between the listing and the upload of the other's deletion. */
+    private suspend fun TestScope.deletedWhileMeasured(): Pair<Phone, Phone> {
+        val (deleting, measuring) = pairedWithoutHeights()
+        val before = files.records.toMap()
+        measuring.storeBreakdowns(4, this)
+        measuring.sync()
+        val measured = files.records.toMap()
+        files.records.clear()
+        files.records.putAll(before)
+        deleting.hikes.deleteHikeById("hill")
+        deleting.sync()
+        files.records.putAll(measured)
+        return deleting to measuring
     }
 }

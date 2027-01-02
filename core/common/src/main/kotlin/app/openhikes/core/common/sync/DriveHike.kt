@@ -91,6 +91,10 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
                 ?: joined.deletedAgain(replica)
         }
 
+        /** Whether [settle] makes these files a deletion, even if one of them still shows the hike. */
+        fun isDeletion(remote: Collection<DriveHike>): Boolean =
+            merge(remote.toList()).let { it.hike == null || it.onlyDerivedValuesSurvive }
+
         // An older build can have published the same join as a live hike. Take a new tick, so that
         // this one succeeds it. Sharing the writer of derived values is safe: no edit ever uses it.
         private fun DriveHike.deletedAgain(replica: String): DriveHike {
@@ -226,6 +230,10 @@ data class DriveVersion(
     fun covers(other: DriveVersion): Boolean = succeeds(other) || fingerprint() == other.fingerprint()
 
     internal fun retiredWriters(): Set<String> = if (parts.isEmpty()) clock.keys else retired
+
+    /** Whether this is [other] with nothing but ticks for derived values added, as [DriveHike.settle] adds them. */
+    fun addsOnlyDerivedValuesTo(other: DriveVersion): Boolean = covers(other) &&
+        clock.all { (writer, tick) -> writer.startsWith(DERIVED) || other.clock[writer] == tick }
 
     fun encode(): String = Json.encodeToString(this)
 

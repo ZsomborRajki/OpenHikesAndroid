@@ -350,7 +350,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     history.verifyPull(hike, token, remote)
                     null
                 }
-                remote.any { it.hike == hike } -> null
+                remote.any { it.hike == hike } && !DriveHike.isDeletion(remote) -> null
                 // Without the older version, a fork would restamp every field and place.
                 // Keep both copies when a previous agreement proves this is an edit.
                 history.ambiguous(remote, hike) -> throw DriveHikeBusy()
@@ -724,7 +724,11 @@ internal class RoomDriveReconciler @Inject constructor(
             // A deletion joined with a live edit was sent as that join. Undo our part of it.
             val witness = restoreBases.orEmpty() + accountReceipt?.replayDeletions.orEmpty()
             val writers = listOf(replica) + live.version.clock.keys.filter { it.startsWith("$replica.") }
-            val rebuilt = listOfNotNull(live.version, accountReceipt?.replayBase).flatMap { base ->
+            val rebuilt = listOfNotNull(
+                live.version,
+                accountReceipt?.replayBase,
+                savedVersion(remote)
+            ).flatMap { base ->
                 writers.flatMap { writer ->
                     val deletion = base.clock.tick(writer)
                     listOf(deletion, deletion.tick(derivedWriter(replica)))
@@ -756,13 +760,15 @@ internal class RoomDriveReconciler @Inject constructor(
         /**
          * Another phone restored the same hike, or kept it, and its version has all that this copy
          * holds. Take that version instead of publishing the copy beside it. Once this copy was
-         * sent and then edited, a value it lacks was removed here, so it has to be published.
+         * sent and then edited, a value it lacks was removed here, so it has to be published. So has
+         * a copy whose only counterpart is about to be deleted again, or the restore would be undone.
          */
         fun restoredByPeer(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
             val hike = local.hike
             // Nobody has seen a deletion that never arrived, but a stale listing could still hide
             // a newer one. Publishing the restored copy over ours is safe either way.
             if (hike == null || unsent != null || agreed?.retained == true) return false
+            if (remote.isEmpty() || DriveHike.isDeletion(remote)) return false
             return agreed?.editedSinceRestore(hike) != true && undeleted(remote)?.live?.hike?.holds(hike) == true
         }
 
@@ -783,6 +789,10 @@ internal class RoomDriveReconciler @Inject constructor(
                     local,
                     savedVersion(remote),
                     remote,
+                    soleHead?.takeIf {
+                        val witness = setOf(agreed.retryBase)
+                        it.matchesDeletion(witness) || it.repeats(witness, remote)
+                    },
                     undeleted(remote),
                     fork
                 )
@@ -790,7 +800,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     verifyWitness(remote)
                     null
                 }
-                soleHead?.matchesDeletion(restoreBases) == true -> {
+                soleHead?.matchesDeletion(restoreBases) == true || soleHead?.repeats(restoreBases, remote) == true -> {
                     // Bind the restore retry to this one verified parent alone.
                     restoreParent = soleHead.version.fingerprint()
                     DriveHike.changed(local.id, local.hike, soleHead.version, fork())
@@ -802,6 +812,13 @@ internal class RoomDriveReconciler @Inject constructor(
                 else -> undeleted(remote)?.restore(checkNotNull(local.hike), fork()) ?: throw DriveHikeBusy()
             } ?: return null
             return agreed?.replay(restored, fork) { savedVersion(remote) } ?: restored
+        }
+
+        // Another phone published the deletion we saw again, only to cover values it had worked out.
+        // That is no newer deletion to wait for.
+        private fun DriveHike.repeats(witness: Set<String>, remote: Collection<DriveHike>): Boolean {
+            val seen = savedVersion(remote)?.retiredVersion()?.takeIf { it.fingerprint() in witness }
+            return hike == null && seen != null && version.addsOnlyDerivedValuesTo(seen)
         }
 
         fun attempt(
@@ -844,7 +861,7 @@ internal class RoomDriveReconciler @Inject constructor(
             // those encodings, but never combine independent writers to justify a recovery.
             val clock = remote.first().version.clock
             if (remote.any { it.version.clock != clock }) throw DriveHikeBusy()
-            val live = DriveHike.merge(remote.toList()).hike
+            val live = if (DriveHike.isDeletion(remote)) null else DriveHike.merge(remote.toList()).hike
             if (local == live) return
             // A missing value may be an offline deletion. Only a recovery marker matching
             // this revision proves the restored copy has not been edited since the import.
@@ -984,11 +1001,11 @@ internal class RoomDriveReconciler @Inject constructor(
             local: LocalDriveHike,
             saved: DriveVersion?,
             remote: Collection<DriveHike>,
+            parent: DriveHike?,
             undeleted: Receipts.Undeleted?,
             fork: () -> String
         ): DriveHike? {
             if (ancestor != null) return null
-            val parent = remote.singleOrNull()?.takeIf { it.matchesDeletion(setOf(checkNotNull(retryBase))) }
             val proposal = if (local.revision?.deleted == true && proposedDeletions != null) {
                 saved?.takeIf { it.parts.isEmpty() && it.fingerprint() in proposedDeletions }
                     ?.takeIf { deletion -> parent != null || remote.any { it.version.covers(deletion) } }

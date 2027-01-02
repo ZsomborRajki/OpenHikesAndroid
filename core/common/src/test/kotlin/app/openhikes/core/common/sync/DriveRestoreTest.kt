@@ -71,6 +71,14 @@ class DriveRestoreTest {
         assertThat(joined(brought(trail), measured.copy(customName = "Ridge"))?.customName).isEqualTo("Ridge")
     }
 
+    @Test
+    fun heightsFilledBeforeATrimAreNoDifference() {
+        val filled = trail.route.map { it.copy(elevationMeters = 5.0) }
+        val cut = trimmed.copy(route = filled.take(2), originalRoute = filled)
+        assertThat(joined(brought(cut), trail)).isEqualTo(cut)
+        assertThat(joined(brought(trail), cut)).isEqualTo(cut)
+    }
+
     /** An edit the deletion never saw, already joined with it. */
     private fun brought(hike: ArchivedHike): DriveHike {
         val edit = if (hike == trail) {

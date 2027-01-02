@@ -86,6 +86,19 @@ internal class RoomDriveUnsentDeletionTest : RoomDriveRestoreFixture() {
     }
 
     @Test
+    fun aDeletionInterruptedBeforeItsCheckpointDoesNotHoldBackTheRestore() = runTest {
+        val (phone, peer) = paired()
+        phone.hikes.deleteHikeById("hill")
+        phone.failCheckpoint(expected = null)
+        peer.hikes.updateCustomName("hill", "Ridge")
+        peer.sync()
+        importBackup(phone)
+        phone.sync()
+        phone.assertSettledWith(peer)
+        assertThat(phone.read()?.customName).isEqualTo("Ridge")
+    }
+
+    @Test
     fun aWalkAStaleListingHidesSurvivesTheRestore() = runTest {
         val (phone, peer) = paired()
         val original = files.records.toMap()
