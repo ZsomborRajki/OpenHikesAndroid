@@ -11,9 +11,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailWidgetHeaderChipsTest {
     /** Every character half as wide as the text is tall. */
     private val measure = TrailStatsTextMeasure { text, sizeDp, _ -> text.length * sizeDp / 2f }

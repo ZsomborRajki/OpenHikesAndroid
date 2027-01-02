@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -209,7 +208,7 @@ fun RecordingStopConfirmDiscardDialog(
     onKeepRecording: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onKeepRecording,
         title = { Text(stringResource(R.string.activity_stop_short_title)) },
         text = { Text(stringResource(R.string.activity_stop_short_body)) },
@@ -246,7 +245,7 @@ fun RecordingDiscardConfirmationDialog(
     onKeepRecording: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onKeepRecording,
         title = { Text(stringResource(R.string.activity_stop_discard_confirm_title)) },
         text = { Text(stringResource(R.string.activity_stop_discard_confirm_body)) },
@@ -290,7 +289,7 @@ fun WalkEndConfirmationDialog(
     val spokenShortest =
         HikeMetricsFormatter.formatSpokenDistance(TrailWalkPolicy.MINIMUM_COVERAGE_METERS, distanceUnit)
     val spokenBody = stringResource(R.string.activity_walk_end_dialog_body, spokenShortest)
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_END_DIALOG),
         title = { Text(text = stringResource(R.string.activity_walk_end_dialog_title)) },
@@ -326,7 +325,7 @@ fun WalkEndConfirmationDialog(
  */
 @Composable
 fun WalkEndRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_END_REFUSED_DIALOG),
         title = { Text(text = stringResource(R.string.activity_walk_end_refused_title)) },
@@ -348,7 +347,7 @@ fun WalkEndRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
  */
 @Composable
 fun WalkStartRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG),
         title = { Text(text = stringResource(R.string.activity_walk_start_refused_title)) },
@@ -378,7 +377,7 @@ fun WalkPhaseRefusedDialog(requestedPhase: TrailWalkPhase, onDismiss: () -> Unit
         TrailWalkPhase.PAUSED -> R.string.activity_walk_pause_refused_body
         TrailWalkPhase.FOLLOWING -> R.string.activity_walk_resume_refused_body
     }
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_PHASE_REFUSED_DIALOG),
         title = { Text(text = stringResource(titleRes)) },
@@ -400,7 +399,7 @@ fun WalkPhaseRefusedDialog(requestedPhase: TrailWalkPhase, onDismiss: () -> Unit
  */
 @Composable
 fun WalkLocationUnavailableDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_PERMISSION_DIALOG),
         title = { Text(text = stringResource(R.string.activity_walk_resume_refused_title)) },
@@ -432,7 +431,7 @@ fun WalkPermissionIssueDialog(requiresPrecise: Boolean, onDismiss: () -> Unit, m
     } else {
         R.string.activity_walk_permission_denied_body
     }
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.testTag(OpenHikesTestTags.WALK_PERMISSION_DIALOG),
         title = { Text(text = stringResource(titleRes)) },
