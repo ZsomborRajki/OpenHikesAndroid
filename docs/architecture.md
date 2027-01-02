@@ -466,6 +466,12 @@ in Settings → Backup.
     over the version it last agreed on. Otherwise the hike survives. Values stored
     after that agreement never make a phone wait for lost evidence, and opening a copy
     kept for its photos does not publish it again.
+    An edit of such a copy can meet a version that another phone restored or kept. It
+    joins that version, with a stamp above the live one for each edited field and the
+    lowest stamp for all others. Only the digest of the old values is left, so this takes
+    one combination of both sides that gives that digest. If both changed the same field,
+    there is none and the copy waits. It also waits if places or the line differ. A line
+    that differs only in values the app worked out counts as the same, and the live one stays.
     A live version lists retired writer ticks by writer ID in `retired`. A
     merged record keeps its surviving concurrent writes in `branches`, each
     relative to the displayed hike, within the same record limit. The first

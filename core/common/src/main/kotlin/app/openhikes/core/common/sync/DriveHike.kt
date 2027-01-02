@@ -457,6 +457,9 @@ private fun ArchivedHike.onlyDerivedFrom(base: String): Boolean =
 /** This hike without any value the app may have worked out for its line. */
 fun ArchivedHike.bare(): ArchivedHike = withoutDerivedValues().lastOrNull() ?: this
 
+/** Whether both have the same line, whatever the app has worked out for either. */
+fun ArchivedHike.sameLineAs(other: ArchivedHike): Boolean = bare().line() == other.bare().line()
+
 /** This hike as it may have been before the app worked out some or all of its values. */
 fun ArchivedHike.withoutDerivedValues(): List<ArchivedHike> {
     var hikes = listOf(this)

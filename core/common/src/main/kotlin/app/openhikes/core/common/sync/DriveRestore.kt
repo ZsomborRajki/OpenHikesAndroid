@@ -17,19 +17,21 @@ import app.openhikes.core.common.backup.ArchivedRouteStyle
 fun restoredBeside(hike: ArchivedHike, deletion: DriveVersion, live: DriveHike, writer: String): DriveHike? {
     val theirs = live.version.parts
     val wins = live.hike?.takeIf { hike.agreesOnPlaces(it) }?.let { hike.winsOver(it, theirs) } ?: return null
-    // A logical order is the sum of a clock, so outranking a later stamp takes a later tick.
-    val outranked = wins.maxOfOrNull { theirs.getValue(it).order } ?: 0L
-    val skipped = outranked - deletion.clock.values.sum()
-    val base = if (skipped <= 0L) {
-        deletion
-    } else {
-        deletion.copy(clock = deletion.clock + (writer to (deletion.clock[writer] ?: 0L) + skipped))
-    }
+    val base = deletion.raisedTo(wins.maxOfOrNull { theirs.getValue(it).order } ?: 0L, writer)
     val record = DriveHike.changed(hike.id, hike, base, writer)
     val parts = record.version.parts.mapValues { (part, stamp) ->
         if (part in wins) stamp else stamp.copy(order = LOWEST)
     }
     return record.copy(version = record.version.copy(parts = parts))
+}
+
+/**
+ * This version, moved on for [writer] so that its next change outranks [order]. A logical order is the
+ * sum of a clock, so outranking a later stamp takes a later tick.
+ */
+fun DriveVersion.raisedTo(order: Long, writer: String): DriveVersion {
+    val skipped = order - clock.values.sum()
+    return if (skipped <= 0L) this else copy(clock = clock + (writer to (clock[writer] ?: 0L) + skipped))
 }
 
 private fun ArchivedHike.agreesOnPlaces(live: ArchivedHike): Boolean {
@@ -61,7 +63,7 @@ private fun ArchivedHike.choose(part: HikePart, live: ArchivedHike): Choice = wh
     HikePart.STYLE -> onlySet(style != ArchivedRouteStyle(), live.style != ArchivedRouteStyle())
     HikePart.FOLLOW -> onlySet(!autoFollowEnabled, !live.autoFollowEnabled)
     else -> when {
-        bare().line() == live.bare().line() -> Choice.EITHER
+        sameLineAs(live) -> Choice.EITHER
         live.isRouteEditOf(this) -> Choice.LIVE
         isRouteEditOf(live) -> Choice.RESTORED
         else -> Choice.UNCLEAR

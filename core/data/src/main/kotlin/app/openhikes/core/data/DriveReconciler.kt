@@ -15,10 +15,13 @@ import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
+import app.openhikes.core.common.sync.PartVersion
 import app.openhikes.core.common.sync.bare
 import app.openhikes.core.common.sync.derivedWriter
 import app.openhikes.core.common.sync.driveContentDigest
+import app.openhikes.core.common.sync.raisedTo
 import app.openhikes.core.common.sync.restoredBeside
+import app.openhikes.core.common.sync.sameLineAs
 import app.openhikes.core.common.sync.succeeds
 import app.openhikes.core.common.sync.withoutDerivedValues
 import app.openhikes.core.database.OpenHikesDatabases
@@ -667,11 +670,7 @@ internal class RoomDriveReconciler @Inject constructor(
          * copy replaces it. A send that could have arrived and been deleted there has to be the very
          * one this would repeat.
          */
-        fun restoreOverDeletion(
-            local: LocalDriveHike,
-            remote: Collection<DriveHike>,
-            fork: () -> String
-        ): DriveHike? {
+        fun restoreOverDeletion(local: LocalDriveHike, remote: Collection<DriveHike>, fork: () -> String): DriveHike? {
             val agreement = agreed?.takeIf {
                 restoredHere && it.live && !it.observed && (restoreUnsent || it.sentRevision == local.token)
             }
@@ -939,8 +938,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     DriveHike.changed(local.id, local.hike, soleHead.version, fork())
                 }
                 agreed?.retained == true && live != null -> {
-                    val base = retainedBase(remote, live.version)
-                    agreed.concurrentEdit(DriveHike.changed(local.id, local.hike, base, fork()), live)
+                    agreed.concurrentEdit(checkNotNull(local.hike), retainedBase(remote, live.version), live, fork())
                 }
                 else -> undeleted(remote)?.restore(checkNotNull(local.hike), fork()) ?: throw DriveHikeBusy()
             } ?: return null
@@ -1253,41 +1251,53 @@ internal class RoomDriveReconciler @Inject constructor(
         // tick could undo a concurrent rename. Identify the old values by checking
         // only precomputed part digests against the retained receipt. If neither
         // side still has an old value, leave both edits untouched for retry.
-        fun concurrentEdit(edit: DriveHike, remote: DriveHike): DriveHike {
-            val local = edit.version.parts
+        fun concurrentEdit(hike: ArchivedHike, deletion: DriveVersion, remote: DriveHike, writer: String): DriveHike {
+            val live = checkNotNull(remote.hike)
+            val local = DriveHike.changed(hike.id, hike, deletion, writer).version.parts
             val other = remote.version.parts
             val differing = local.keys.filter { local.getValue(it).digest != other.getValue(it).digest }
-            require(HikePart.PLACES !in differing && HikePart.TRAIL !in differing)
-            // At most sixteen combinations of four fields, no route or walk scans.
-            val bases = differing.fold(listOf(local)) { options, part ->
-                options + options.map { it + (part to other.getValue(part)) }
-            }
-            val base = bases.singleOrNull {
-                edit.version.copy(parts = it).contentDigest() == state.substringAfter('-')
-            } ?: throw DriveHikeBusy()
+            require(HikePart.PLACES !in differing && (HikePart.TRAIL !in differing || hike.sameLineAs(live)))
+            val base = oldValues(hike, deletion, other.filterKeys { it in differing }, writer)
+                ?: throw DriveHikeBusy()
             if (HikePart.WALKS in differing) {
-                val before = checkNotNull(edit.hike).walks
-                val after = checkNotNull(remote.hike).walks
                 // The normal walk union is safe for additions, never removals.
                 if (base[HikePart.WALKS] == local[HikePart.WALKS]) {
-                    require(after.toHashSet().containsAll(before))
+                    require(live.walks.toHashSet().containsAll(hike.walks))
                 } else {
-                    require(before.toHashSet().containsAll(after))
+                    require(hike.walks.toHashSet().containsAll(live.walks))
                 }
             }
+            // The line is the same on both sides, and values worked out for it are no edit. The live one wins.
+            val edited = local.keys.filter { it != HikePart.TRAIL && local[it] != base[it] }
+            // The other phone has stamped its copy since the deletion, perhaps more than once.
+            val outranked = edited.filter { it in differing }.maxOfOrNull { other.getValue(it).order } ?: 0L
+            val edit = DriveHike.changed(hike.id, hike, deletion.raisedTo(outranked, writer), writer)
             // The retained receipt proves the value but not its old order. Give
             // unchanged fields the lowest priority, letting live edits win.
-            val parts = local.mapValues { (part, stamp) ->
-                if (stamp != base.getValue(part)) {
-                    require(part == HikePart.WALKS || stamp.order > other.getValue(part).order)
+            val parts = edit.version.parts.mapValues { (part, stamp) ->
+                if (part in edited) {
                     stamp
                 } else {
-                    require(part !in differing || other.getValue(part).order > 1L)
+                    require(part == HikePart.TRAIL || part !in differing || other.getValue(part).order > 1L)
                     stamp.copy(order = 1L)
                 }
             }
             return edit.copy(version = edit.version.copy(parts = parts))
         }
+
+        // At most 32 combinations of five fields for each of the eight ways the line can have looked
+        // before this phone opened its copy. Only those hash the route, and mostly the first one fits.
+        private fun oldValues(
+            hike: ArchivedHike,
+            deletion: DriveVersion,
+            other: Map<HikePart, PartVersion>,
+            writer: String
+        ): Map<HikePart, PartVersion>? = (sequenceOf(hike) + hike.withoutDerivedValues()).flatMap { before ->
+            val parts = DriveHike.changed(hike.id, before, deletion, writer).version.parts
+            other.entries.fold(listOf(parts)) { options, (part, stamp) ->
+                options + options.map { it + (part to stamp) }
+            }
+        }.firstOrNull { deletion.copy(parts = it).contentDigest() == state.substringAfter('-') }
 
         fun verifyLive(remote: Collection<DriveHike>) {
             if (deleted || state == "pending" || proposedDeletions != null) return

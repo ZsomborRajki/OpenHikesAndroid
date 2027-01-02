@@ -4,6 +4,7 @@ import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveHike
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.IOException
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -152,6 +153,103 @@ internal class RoomDriveRetainedPhotoTest : RoomDriveRestoreFixture() {
         val listing = files.records.toMap()
         repeat(2) { retained.expectRetry() }
         assertThat(files.records).isEqualTo(listing)
+    }
+
+    @Test
+    fun aRenamedCopyKeptForItsPhotosJoinsTheRestoredHike() = runTest {
+        for (openKept in listOf(false, true)) {
+            for (openRestored in listOf(false, true)) {
+                for (loseCheckpoint in listOf(false, true)) {
+                    files.wipe()
+                    val (deleting, keeping) = keptForItsPhotos()
+                    if (openKept) keeping.open("gravel")
+                    importBackup(deleting)
+                    if (openRestored) deleting.open("rock")
+                    deleting.sync()
+                    if (loseCheckpoint) keeping.loseCheckpoints()
+                    keeping.hikes.updateCustomName("hill", "Ridge")
+                    keeping.sync()
+                    deleting.sync()
+                    assertWithMessage("$openKept $openRestored $loseCheckpoint")
+                        .that(deleting.read()?.customName).isEqualTo("Ridge")
+                    assertSettled(deleting, keeping)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aRenamedCopyJoinsARestoreEditedSeveralTimes() = runTest {
+        for (landed in listOf(null, true, false)) {
+            files.wipe()
+            val (deleting, keeping) = keptForItsPhotos()
+            importBackup(deleting)
+            deleting.sync()
+            deleting.hikes.updateAutoFollowEnabled("hill", false)
+            deleting.sync()
+            deleting.walks.insert(walk("later-$landed"))
+            deleting.sync()
+            deleting.open("rock")
+            deleting.sync()
+            keeping.hikes.updateCustomName("hill", "Ridge")
+            if (landed != null) {
+                val fail: suspend () -> Unit = { throw IOException("No connection") }
+                if (landed) files.afterCreate = { fail() } else files.beforeCreate = fail
+                keeping.expectRetry()
+                files.beforeCreate = {}
+                files.afterCreate = {}
+            }
+            keeping.sync()
+            deleting.sync()
+            val joined = checkNotNull(deleting.read())
+            assertWithMessage("$landed").that(joined.customName).isEqualTo("Ridge")
+            assertThat(joined.autoFollowEnabled).isFalse()
+            assertThat(joined.walks).hasSize(2)
+            assertThat(joined.surfaceMetersByCategory).containsKey("rock")
+            assertSettled(deleting, keeping)
+        }
+    }
+
+    @Test
+    fun aKeptCopyWithADifferentRouteOrNameStaysSeparate() = runTest {
+        for (trim in listOf(true, false)) {
+            files.wipe()
+            val (deleting, keeping) = keptForItsPhotos()
+            importBackup(deleting, archive = if (trim) trimmed else trail)
+            if (!trim) deleting.hikes.updateCustomName("hill", "Summit")
+            deleting.sync()
+            keeping.open("gravel")
+            keeping.hikes.updateCustomName("hill", "Ridge")
+            val listing = files.records.toMap()
+            repeat(2) { keeping.expectRetry() }
+            assertThat(files.records).isEqualTo(listing)
+            assertThat(keeping.read()?.customName).isEqualTo("Ridge")
+        }
+    }
+
+    /** Store what opening the hike works out. */
+    private suspend fun Phone.open(surface: String) {
+        hikes.updateTrailBreakdowns("hill", encodeBreakdownMeters(mapOf(surface to 400.0)), null)
+    }
+
+    private suspend fun TestScope.keptForItsPhotos(): Pair<Phone, Phone> {
+        val (deleting, keeping) = paired()
+        keeping.photos.insert(photo())
+        deleting.hikes.deleteHikeById("hill")
+        deleting.sync()
+        keeping.sync()
+        assertThat(keeping.read()).isNotNull()
+        return deleting to keeping
+    }
+
+    private suspend fun assertSettled(deleting: Phone, keeping: Phone) {
+        val uploads = files.uploads
+        keeping.sync()
+        deleting.sync()
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(keeping.read()).isEqualTo(deleting.read())
+        assertThat(remote().hike).isEqualTo(deleting.read())
+        assertThat(keeping.photos.getById("picture")).isEqualTo(photo())
     }
 
     private suspend fun TestScope.retainedWithSibling(walk: Boolean = false): Phone {
