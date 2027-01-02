@@ -154,6 +154,29 @@ internal class RoomDriveStorageFullTest : RoomDriveRestoreFixture() {
         assertThat(peer.ids()).containsExactly("birch", "cedar")
     }
 
+    /** The refusal undoes the record of the send, never what the hiker did while it ran. */
+    @Test
+    fun aChangeMadeDuringARefusedUploadIsNotUndone() = runTest {
+        for (delete in listOf(true, false)) {
+            files.wipe()
+            val (phone, other) = paired()
+            phone.hikes.updateCustomName("hill", "Ridge")
+            files.room = 0
+            files.beforeCreate = {
+                files.beforeCreate = {}
+                if (delete) phone.hikes.deleteHikeById("hill") else phone.hikes.updateCustomName("hill", "Cairn")
+            }
+            phone.expectStorageFull()
+            files.room = Int.MAX_VALUE
+            phone.sync()
+            other.sync()
+            assertWithMessage("$delete").that(other.read()?.customName).isEqualTo(if (delete) null else "Cairn")
+            assertThat(other.read() == null).isEqualTo(delete)
+            assertThat(other.read()).isEqualTo(phone.read())
+            assertThat(files.records).hasSize(1)
+        }
+    }
+
     @Test
     fun manyRefusedPassesNeverLeaveAHikeStuck() = runTest {
         for (change in listOf("new", "edited", "deleted", "restored")) {

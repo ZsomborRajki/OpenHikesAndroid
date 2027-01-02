@@ -31,6 +31,8 @@ import okhttp3.Response
  * Drive v3 appDataFolder only. No account data, route or bearer token may follow a redirect,
  * enter a cache or go in a URL. Never return a partial listing as an empty Drive. A failed
  * create leaves the previous files intact, even if Drive committed it and the answer was lost.
+ * A file's content is sent once per create. OkHttp would repeat it after a lost answer, and a full
+ * Drive could then refuse the second copy although the first one had arrived.
  */
 class HttpDriveFiles internal constructor(
     http: OkHttpClient,
@@ -116,7 +118,7 @@ class HttpDriveFiles internal constructor(
                 .addPart(metadata)
                 .addPart(content)
                 .build()
-            ask(access, uploadUrl("multipart"), { post(body) }) { it.metadata<FileInfo>() }
+            ask(access, uploadUrl("multipart"), { post(OneShotRequestBody(body)) }) { it.metadata<FileInfo>() }
         } else {
             // Start a resumable upload and send the whole body in the next request.
             val location = ask(access, uploadUrl("resumable"), {
@@ -126,7 +128,7 @@ class HttpDriveFiles internal constructor(
             }) { it.header("Location") }
             val session = location?.let(base::resolve)?.takeIf(::sameOrigin)
                 ?: throw IOException("Invalid Drive upload destination")
-            ask(access, session, { put(content) }) { it.metadata<FileInfo>() }
+            ask(access, session, { put(OneShotRequestBody(content)) }) { it.metadata<FileInfo>() }
         }
         return result.entry().also { require(it.hikeId == hikeId && (id == null || it.id == id)) }
     }

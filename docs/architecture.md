@@ -400,7 +400,9 @@ in Settings → Backup.
     that never saw the restore loses, its edits still win, and a deletion made after
     seeing that version wins as always. If the checkpoint was lost and Drive
     lists only such a deletion, the copy is published over it, unless an earlier send might
-    have arrived and been deleted there. An agreement has a new revision, which ends
+    have arrived and been deleted there. If Drive then lists another phone’s live version
+    instead, an unchanged copy takes that one without a tick, and a deletion that never saw
+    the restore can still remove it. An agreement has a new revision, which ends
     the line’s meaning for that account. It is removed with the last of them. Builds up
     to 0.1.3 skip and keep it. Opening a hike, or importing a backup over one that is
     still there, adds no such line.
@@ -504,10 +506,10 @@ in Settings → Backup.
     also works after another phone has begun to fill the folder, or a pass was cut off. It would be
     harmless after a wrong guess too, because whatever replaced the file has seen that version
     and supersedes it. What goes back follows the rules for a full Drive like any other
-    upload. If
-    Drive refuses an upload because it is full, nothing arrived. So sync returns to the
-    receipts and the checkpoint from before that send, and a refused restore still has the
-    file ID of the deletion under it. A restore or its deletion that lost its
+    upload. If Drive refuses an upload because it is full, nothing arrived. `HttpDriveFiles`
+    keeps OkHttp from sending a file again by itself after a lost reply, or the refusal could
+    be about the second copy. So sync returns to the receipts and the checkpoint from before
+    that send, and a refused restore still has the file ID of the deletion under it. A restore or its deletion that lost its
     reply before the data went has no such file ID in the checkpoint. Its file could just as
     well have arrived and been replaced. It keeps waiting, as does a hike whose
     checkpoint was lost.

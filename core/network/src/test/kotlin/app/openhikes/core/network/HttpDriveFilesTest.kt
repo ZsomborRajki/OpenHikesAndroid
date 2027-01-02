@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
@@ -180,6 +181,28 @@ class HttpDriveFilesTest {
     }
 
     @Test
+    fun aLostReplyIsNeverFollowedByASecondUploadThatCouldBeRefused() = runTest {
+        // Unlike in the other tests, this is how the app's own client is set up.
+        val drive = client(OkHttpClient())
+        for (size in listOf(3, LARGE)) {
+            server.enqueue(MockResponse(body = """{"files":[]}"""))
+            if (size == LARGE) {
+                server.enqueue(MockResponse.Builder().addHeader("Location", server.url("/session")).build())
+            }
+            // The whole upload arrives. A second one would find the account full.
+            server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+            server.enqueue(MockResponse(code = 403, body = refusal("storageQuotaExceeded")))
+            drive.list(grant)
+            val lost = runCatching { drive.create(grant, "hill", ByteArray(size)) }.exceptionOrNull()
+            assertThat(lost).isInstanceOf(IOException::class.java)
+            assertThat(lost).isNotInstanceOf(DriveStorageFullException::class.java)
+            val unused = runCatching { drive.list(grant) }.exceptionOrNull()
+            assertThat(unused).isInstanceOf(DriveStorageFullException::class.java)
+        }
+        assertThat(server.requestCount).isEqualTo(7)
+    }
+
+    @Test
     fun rateLimitsAndUnreadableRefusalsAreNotAFullAccount() = runTest {
         val drive = client()
         val others = listOf(
@@ -226,8 +249,11 @@ class HttpDriveFilesTest {
     private fun refusal(reason: String) =
         """{"error":{"errors":[{"domain":"global","reason":"$reason","message":"No."}],"code":403,"message":"No."}}"""
 
-    private fun TestScope.client(requestAllowed: suspend () -> Boolean = { true }) = HttpDriveFiles(
-        OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
+    private fun TestScope.client(
+        http: OkHttpClient = OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
+        requestAllowed: suspend () -> Boolean = { true }
+    ) = HttpDriveFiles(
+        http,
         UnconfinedTestDispatcher(testScheduler),
         server.url("/"),
         requestAllowed
