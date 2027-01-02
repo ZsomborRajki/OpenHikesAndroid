@@ -343,7 +343,6 @@ private data class PreviewRibbon(val profile: TrailStatsProfile, val behind: Clo
 
 /** The trail's line with the [ribbon] under it, as the widget lays the one over the other. */
 @Composable
-@Suppress("LongParameterList")
 private fun rememberPreviewTrailBitmap(
     polyline: List<GeoCoordinate>,
     pauseIndices: List<Int>,

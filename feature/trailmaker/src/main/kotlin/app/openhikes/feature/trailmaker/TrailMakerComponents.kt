@@ -222,7 +222,6 @@ private fun TrailRetryRoutingButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun TrailStopListRow(
     row: TrailStopRowItem,
     totalRows: Int,
@@ -280,7 +279,6 @@ private fun TrailStopListRow(
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun TrailStopRowBody(
     row: TrailStopRowItem,
     headingText: String,
@@ -401,7 +399,6 @@ private fun stopRowReorderActions(
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun StopTrailingControls(
     pointNumber: Int,
     stopTitle: String,

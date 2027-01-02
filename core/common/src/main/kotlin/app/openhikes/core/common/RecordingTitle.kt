@@ -131,7 +131,6 @@ object RecordingTitle {
      * share what is left: a long town gives up its end only to leave the trail what it needs, or
      * half the room when the trail needs more.
      */
-    @Suppress("LongParameterList")
     fun title(
         city: String?,
         trail: String?,

@@ -78,7 +78,6 @@ internal class SuspendingPhotoLibraryMirror : PhotoLibraryMirror {
 }
 
 internal class ZeroRowLinkHikePhotoDao(private val delegate: HikePhotoDao) : HikePhotoDao by delegate {
-    @Suppress("LongParameterList")
     override suspend fun linkMirroredAsset(
         hikeId: String,
         photoId: String,
@@ -94,7 +93,6 @@ internal class ZeroRowLinkHikePhotoDao(private val delegate: HikePhotoDao) : Hik
 /** Runs [beforeLink] just before the mirrored-asset link statement, inside the link transaction. */
 internal class BeforeLinkHikePhotoDao(private val delegate: HikePhotoDao, private val beforeLink: () -> Unit) :
     HikePhotoDao by delegate {
-    @Suppress("LongParameterList")
     override suspend fun linkMirroredAsset(
         hikeId: String,
         photoId: String,
@@ -142,7 +140,6 @@ internal class PausingAssetLookupHikePhotoDao(
     }
 }
 
-@Suppress("LongParameterList")
 internal fun createTestHikeRepository(
     context: Context,
     portableDb: OpenHikesDatabase,
@@ -254,7 +251,6 @@ internal class DelayedMirrorRaceHarness(
         )
     }
 
-    @Suppress("LongParameterList")
     suspend fun runScenario(
         scope: CoroutineScope,
         placeIds: List<String> = emptyList(),

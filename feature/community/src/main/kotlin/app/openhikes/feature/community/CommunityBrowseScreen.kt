@@ -137,7 +137,6 @@ fun CommunityBrowseRoute(
  * ([CommunitySessionStore.handOrder]). The walk or recording under way stays pinned above the rows,
  * out of reach of a move.
  */
-@Suppress("LongParameterList")
 @Composable
 fun CommunityBrowseScreen(
     uiState: CommunityBrowseUiState,
@@ -428,7 +427,7 @@ private fun CommunitySectionHeader(
  * [onRequestReorder], when given, is offered on a long press.
  */
 @OptIn(ExperimentalFoundationApi::class)
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 fun CommunityHikeRow(
     listing: CommunityListing,

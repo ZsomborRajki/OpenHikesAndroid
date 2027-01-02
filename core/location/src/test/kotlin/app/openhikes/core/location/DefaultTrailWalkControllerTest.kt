@@ -827,7 +827,6 @@ class DefaultTrailWalkControllerTest {
         }
     }
 
-    @Suppress("TooManyFunctions")
     internal class WalkTestHikeRepository(initialHikes: List<Hike>) : app.openhikes.core.data.HikeRepository {
         private val hikesFlow = kotlinx.coroutines.flow.MutableStateFlow(initialHikes)
         private val walksFlow = kotlinx.coroutines.flow.MutableStateFlow<List<app.openhikes.core.model.HikeWalk>>(

@@ -85,7 +85,6 @@ data class LibraryHikeFacts(
          * which part of it the clock was the time of. A line with no stamps and no recording's walk
          * is nobody's walk.
          */
-        @Suppress("LongParameterList")
         fun of(
             hikeId: HikeId,
             title: String,

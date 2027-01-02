@@ -225,7 +225,7 @@ private fun PhotoViewerActions(
     }
 }
 
-@Suppress("InjectDispatcher", "LongParameterList")
+@Suppress("InjectDispatcher")
 @Composable
 private fun PhotoPageScope.PhotoViewerPage(
     photo: HikePhoto,

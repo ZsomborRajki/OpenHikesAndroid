@@ -35,7 +35,6 @@ internal object TrailMatcherLegs {
         val isCarried: Boolean
     )
 
-    @Suppress("LongParameterList")
     fun assemble(
         points: List<RecordingPoint>,
         selection: TrailMatcher.ViterbiSelection,

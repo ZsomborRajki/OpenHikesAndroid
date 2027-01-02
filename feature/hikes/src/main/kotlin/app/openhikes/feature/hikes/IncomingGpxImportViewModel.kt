@@ -141,7 +141,7 @@ data class IncomingGpxImportUiState(
  * ended the app under comes back when the hiker returns rather than being lost.
  */
 @HiltViewModel
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("TooManyFunctions")
 class IncomingGpxImportViewModel @Inject constructor(
     private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,

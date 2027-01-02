@@ -20,7 +20,6 @@ import kotlinx.coroutines.withContext
  * stale figure immediately when the line changes, never requests while legs are still routing, and
  * skips requests entirely on launches where [RouteElevationSource.isAvailable] is false.
  */
-@Suppress("LongParameterList")
 internal class TrailDraftElevationController(
     private val scope: CoroutineScope,
     private val engine: TrailDraftEngine,

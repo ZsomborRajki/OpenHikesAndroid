@@ -341,7 +341,6 @@ class LibraryMonthChartTest {
         assertThat(monthIndexAt(10f, 120f, 0, isRtl = false)).isNull()
     }
 
-    @Suppress("LongParameterList")
     private fun totals(
         year: Int = 2026,
         thisYearKm: (Int) -> Double = { month -> if (month == 5) 18.5 else 4.0 },

@@ -293,7 +293,6 @@ internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 internal fun TrailGlanceLiveSession(
     initialKey: TrailGlanceWidget.WidgetLoadKey,

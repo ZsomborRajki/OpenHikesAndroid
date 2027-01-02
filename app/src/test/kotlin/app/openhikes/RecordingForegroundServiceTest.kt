@@ -50,7 +50,6 @@ import org.robolectric.shadows.ShadowLooper
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = JourneyApplication_Application::class)
-@Suppress("TooManyFunctions")
 class RecordingForegroundServiceTest {
     @get:Rule
     val hiltRule = HiltAndroidRule(this)

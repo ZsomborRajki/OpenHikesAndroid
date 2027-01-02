@@ -21,7 +21,6 @@ class LibraryTotalsAsOfTest {
     /** Noon on March 10, 2026, the moment every library here is summed at unless a test says otherwise. */
     private val now = at(2026, 3, 10, 12)
 
-    @Suppress("LongParameterList")
     private fun hike(
         savedOn: Long,
         meters: Double,

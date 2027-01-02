@@ -538,7 +538,6 @@ class QuickSettingsRecordingCoordinatorTest {
         walkStartedAtEpochMillis = 1_750_000_000_000L
     )
 
-    @Suppress("TooManyFunctions")
     private class TileRecordingFake(phase: RecordingPhase = RecordingPhase.IDLE) : RecordingController {
         private val stateFlow = MutableStateFlow(RecordingSessionState(phase = phase))
         override val state: StateFlow<RecordingSessionState> = stateFlow.asStateFlow()
@@ -651,7 +650,6 @@ class QuickSettingsRecordingCoordinatorTest {
         override suspend fun flushJournal() = Unit
     }
 
-    @Suppress("TooManyFunctions")
     private class TileWalkFake(
         initial: TrailWalkSessionState = TrailWalkSessionState(),
         private val restoredAtLaunch: TrailWalkSessionState? = null,

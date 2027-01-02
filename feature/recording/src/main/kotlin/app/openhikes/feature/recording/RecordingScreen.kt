@@ -127,7 +127,6 @@ fun RecordingRoute(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun RecordingRouteEffects(
     uiState: RecordingUiState,
@@ -241,7 +240,6 @@ private fun RecordingMotionAccessEffect(
  * Stateless live recording screen shared across runtime, Compose UI tests, previews, and
  * screenshot tests. [stopNameDraft] reads the live text independently of [uiState].
  */
-@Suppress("LongParameterList")
 @Composable
 fun RecordingScreen(
     uiState: RecordingUiState,
@@ -296,7 +294,6 @@ fun RecordingScreen(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun RecordingSheetList(
     session: RecordingSessionState,

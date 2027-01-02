@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
  * claim only so Show on Map can frame the photo's spot; the pin it opens belongs to the screen it
  * closes onto (see [MapClaimCoordinator.claimBeneath] and [TrailPhotosOverlayState.openPhotoPin]).
  */
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("TooManyFunctions")
 @HiltViewModel(assistedFactory = HikePhotoViewerViewModel.Factory::class)
 class HikePhotoViewerViewModel @AssistedInject constructor(
     @Assisted("hikeId") rawHikeId: String,

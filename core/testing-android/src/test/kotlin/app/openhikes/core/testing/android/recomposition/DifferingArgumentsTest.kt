@@ -120,7 +120,6 @@ private fun Listed(title: String, names: List<String>) {
     BasicText(title + names.joinToString())
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun Twelve(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int) {
     BasicText("${a + b + c + d + e + f + g + h + i + j + k + l}")

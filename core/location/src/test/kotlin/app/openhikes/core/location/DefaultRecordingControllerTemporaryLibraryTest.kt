@@ -36,7 +36,6 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-@Suppress("TooManyFunctions")
 class DefaultRecordingControllerTemporaryLibraryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
