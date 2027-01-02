@@ -294,6 +294,7 @@ internal class RecordingLifecycleSupport(
     }
 
     private suspend fun activateResumedSession(resumedAtMillis: Long) {
+        runtime.failedStop = null
         val carriedElevation = runtime.lastAcceptedPoint?.elevationMeters
             ?: runtime.tracePoints.lastOrNull { it.elevationMeters != null }?.elevationMeters
         runtime.pendingResumeFlag = true
@@ -369,6 +370,10 @@ internal class RecordingLifecycleSupport(
         }
     }
 
+    /**
+     * Stops, as [RecordingController.stop] says. After a Stop that could not be written the hike still
+     * ended then ([RecordingSessionRuntime.failedStop]), and keeps that Stop's name if this one has none.
+     */
     suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String? = null): Result<Hike> {
         val current = runtime.stateFlow.value
         val matchesExpected = expectedSessionId == null || current.sessionId == expectedSessionId
@@ -379,7 +384,8 @@ internal class RecordingLifecycleSupport(
         return if (!canStop) {
             Result.failure(IllegalStateException("No matching active recording is ready to stop."))
         } else {
-            executeStop(current, customName, offeredTitle)
+            val (name, title) = runtime.namesForStop(customName, offeredTitle)
+            executeStop(current, name, title, runtime.failedStop?.endedAtEpochMillis)
         }
     }
 
@@ -422,9 +428,9 @@ internal class RecordingLifecycleSupport(
                 customName = resolvedCustomName
             )
         } catch (error: TrackJournalException) {
-            val failedStop = FailedRecordingStop(customName, offeredTitle, endedAtMillis)
-            val failure = error.toStorageFailure("Stop failed").copy(failedStop = failedStop)
-            runtime.fail(failure, endLocationUpdates = false)
+            val stop = FailedRecordingStop(customName, offeredTitle, endedAtMillis)
+            runtime.failedStop = stop
+            runtime.fail(error.toStorageFailure("Stop failed").copy(failedStop = stop), endLocationUpdates = false)
             Result.failure(error)
         }
     }
