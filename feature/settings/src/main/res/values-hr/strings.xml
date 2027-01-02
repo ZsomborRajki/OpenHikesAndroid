@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Prekini vezu</string>
     <string name="settings_drive_connecting">Povezivanje…</string>
     <string name="settings_drive_retry">Sinkronizacija nije dovršena. Pokušajte ponovno kasnije.</string>
+    <string name="settings_drive_storage_full">Vaša pohrana na Google disku je puna. Oslobodite prostor kako biste nastavili sinkronizirati ture.</string>
     <string name="settings_drive_reconnect">Dopustite pristup Google disku za nastavak sinkronizacije.</string>
     <string name="settings_drive_not_configured">Google disk nije postavljen za ovu verziju aplikacije OpenHikes.</string>
     <string name="settings_drive_unavailable">Za sinkronizaciju s Google diskom potrebne su usluge za Google Play.</string>

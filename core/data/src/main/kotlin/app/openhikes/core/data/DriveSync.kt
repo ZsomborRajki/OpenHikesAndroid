@@ -14,6 +14,7 @@ import app.openhikes.core.common.sync.DriveConfigurationException
 import app.openhikes.core.common.sync.DriveConnectionStore
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.common.sync.DriveUnavailableException
 import app.openhikes.core.model.DriveConnection
 import app.openhikes.core.model.DriveSyncState
@@ -100,6 +101,8 @@ internal class DefaultDriveSync @Inject constructor(
                 show(DriveSyncStatus.NOT_CONFIGURED)
             } catch (_: DriveAccessDeniedException) {
                 show(DriveSyncStatus.RECONNECT)
+            } catch (_: DriveStorageFullException) {
+                show(DriveSyncStatus.STORAGE_FULL)
             } catch (_: IOException) {
                 show(DriveSyncStatus.RETRY)
             } catch (_: RuntimeException) {

@@ -12,6 +12,7 @@ import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
 import app.openhikes.core.common.sync.bare
@@ -84,6 +85,9 @@ internal fun interface DriveReconciler {
  * meanwhile, its new file is outside this listing and survives. If this process ends between
  * the two operations the next pass joins the files. A write whose response went missing may
  * have landed, so remember the local version before sending it, with no confirmed file ID.
+ *
+ * A full Drive refuses uploads but still answers reads, so hikes that need only a download still
+ * arrive. What has to be uploaded, a merge included, waits for a later pass.
  */
 internal class RoomDriveReconciler @Inject constructor(
     databases: OpenHikesDatabases,
@@ -103,6 +107,7 @@ internal class RoomDriveReconciler @Inject constructor(
         val first = round(pass)
         // Another phone replaced these files after the listing. Look once more, never in a loop.
         val last = if (first.replaced.isEmpty()) first else round(pass, first.replaced)
+        if (pass.storageFull) throw DriveStorageFullException()
         if (first.waiting || last.waiting || last.replaced.isNotEmpty()) throw IOException("Some hikes still need sync")
     }
 
@@ -129,6 +134,8 @@ internal class RoomDriveReconciler @Inject constructor(
                 pass.sync(entry)
             } catch (_: DriveFileMissingException) {
                 replaced += entry.id
+            } catch (_: DriveStorageFullException) {
+                waiting = true
             } catch (_: DriveHikeBusy) {
                 waiting = true
             } catch (_: InvalidDriveHike) {
@@ -161,6 +168,9 @@ internal class RoomDriveReconciler @Inject constructor(
     ) {
         val deleted get() = local?.deleted == true
 
+        /** A hike Drive has no file of, so there is nothing to download. */
+        val uploadOnly get() = !deleted && remote.isEmpty()
+
         fun needsSync(witnessed: Set<String>, connection: DriveConnection): Boolean = when {
             saved == null -> remote.isNotEmpty() ||
                 local?.deleted == false ||
@@ -190,6 +200,13 @@ internal class RoomDriveReconciler @Inject constructor(
         var deletions = 0
         private val newIds = ArrayDeque<String>()
 
+        /** Drive refused an upload for lack of room. Sending it every other hike would only repeat that. */
+        var storageFull = false
+            private set
+
+        // A deletion is far smaller than a hike, so it can still fit, and it makes room.
+        private var deletionRefused = false
+
         // One request covers every deletion of the pass, unless hikes are deleted while it runs.
         private suspend fun newId(): String {
             if (newIds.isEmpty()) newIds += files.newIds(access, deletions.coerceIn(1, MAX_NEW_IDS))
@@ -197,6 +214,8 @@ internal class RoomDriveReconciler @Inject constructor(
         }
 
         suspend fun sync(entry: Entry) {
+            // No need to read the hike just to hold it back.
+            if (storageFull && entry.uploadOnly) throw DriveStorageFullException()
             val before = library.read(entry.id)
             val history = Receipts(before.revision?.appliedRevision, connection, entry, live = before.hike != null)
             val recovering = history.requiresRecovery(entry, before)
@@ -505,6 +524,9 @@ internal class RoomDriveReconciler @Inject constructor(
             result: DriveHike,
             history: Receipts
         ): DriveFile {
+            val deletion = result.hike == null
+            // Before anything records an attempt: this upload is not even tried.
+            if (if (deletion) deletionRefused else storageFull) throw DriveStorageFullException()
             val bytes = convert { codec.encode(result) }
             // Only the outcome of a deletion matters later, if the hike is restored meanwhile.
             val fileId = if (here != null && here.hike == null) newId() else null
@@ -518,7 +540,13 @@ internal class RoomDriveReconciler @Inject constructor(
                 }
                 save(here, before.token, "")
             }
-            return files.create(access, result.id, bytes, fileId)
+            return try {
+                files.create(access, result.id, bytes, fileId)
+            } catch (refused: DriveStorageFullException) {
+                storageFull = true
+                if (deletion) deletionRefused = true
+                throw refused
+            }
         }
 
         private suspend fun save(hike: DriveHike, revision: String, fileId: String) {

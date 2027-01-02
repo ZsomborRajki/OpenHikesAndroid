@@ -17,10 +17,16 @@ interface DriveFiles {
     /** IDs that no file has yet, to know where a file will be even if the reply to its upload is lost. */
     suspend fun newIds(access: DriveGrant.Access, count: Int): List<String>
 
-    /** [id] is one of [newIds], for a single attempt. Without one Drive chooses. */
+    /**
+     * [id] is one of [newIds], for a single attempt. Without one Drive chooses. Throws
+     * [DriveStorageFullException] only if Drive answered that the account has no room for the file.
+     */
     suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray, id: String? = null): DriveFile
     suspend fun remove(access: DriveGrant.Access, file: DriveFile)
 }
 
 /** Another phone can replace a file between its listing and its read. The connection is fine. */
 class DriveFileMissingException : IOException()
+
+/** The hiker's Google account has no storage left. Reads still work, and waiting alone never helps. */
+class DriveStorageFullException : IOException()

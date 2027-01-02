@@ -142,6 +142,7 @@ internal val DriveSyncStatus.message: Int?
         DriveSyncStatus.CONNECTING -> R.string.settings_drive_connecting
         DriveSyncStatus.SYNCING -> R.string.settings_drive_syncing
         DriveSyncStatus.RETRY -> R.string.settings_drive_retry
+        DriveSyncStatus.STORAGE_FULL -> R.string.settings_drive_storage_full
         DriveSyncStatus.RECONNECT -> R.string.settings_drive_reconnect
         DriveSyncStatus.LIBRARY_UNAVAILABLE -> R.string.settings_library_unavailable_error
         DriveSyncStatus.UNAVAILABLE -> R.string.settings_drive_unavailable

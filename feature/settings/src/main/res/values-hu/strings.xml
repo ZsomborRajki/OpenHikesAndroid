@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Leválasztás</string>
     <string name="settings_drive_connecting">Csatlakozás…</string>
     <string name="settings_drive_retry">A szinkronizálás nem fejeződött be. Próbálja újra később.</string>
+    <string name="settings_drive_storage_full">A Google Drive-tárhelye megtelt. Szabadítson fel helyet, hogy a túrái továbbra is szinkronizálódjanak.</string>
     <string name="settings_drive_reconnect">A szinkronizálás folytatásához engedélyezze a hozzáférést a Google Drive-hoz.</string>
     <string name="settings_drive_not_configured">A Google Drive nincs beállítva az OpenHikes ezen verziójához.</string>
     <string name="settings_drive_unavailable">A Google Drive-val való szinkronizáláshoz Google Play-szolgáltatások szükségesek.</string>
