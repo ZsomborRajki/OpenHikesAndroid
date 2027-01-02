@@ -124,6 +124,15 @@ class JunctionAnnouncer(junctions: List<TrailJunction>, initialDirection: TrailW
         if (isOnTrail && distanceMeters.isFinite()) updateDirection(distanceMeters)
     }
 
+    /**
+     * The hiker walked past the trail's [ends], where they meet. The step along the line between the two
+     * says nothing of the way they walk, which leads away from the end they came in by.
+     */
+    fun walkedPast(ends: PassedEnds) {
+        direction = if (ends.enteredAtMeters > 0.0) TrailWalkDirection.TOWARDS_START else TrailWalkDirection.TOWARDS_END
+        forgetPosition()
+    }
+
     fun forgetPosition() {
         anchorMeters = null
         reversalRun = 0

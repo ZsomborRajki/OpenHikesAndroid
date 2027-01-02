@@ -65,10 +65,10 @@ class TrailWalkModelsTest {
             .withRecordedMatch(1_300.0)
             .withRecordedMatch(reached)
 
-        val fromTheTip = home(reached = 1_490.0).withFollowed(1_550.0, leftLegAtMeters = 1_450.0, 5.0)
+        val fromTheTip = home(reached = 1_490.0).withFollowed(onAnotherLeg(1_550.0, leftLegAtMeters = 1_450.0), 5.0)
         assertThat(fromTheTip.ranges).containsExactly(0.0..1_550.0)
 
-        val turnedEarly = home(reached = 1_400.0).withFollowed(1_620.0, leftLegAtMeters = 1_380.0, 5.0)
+        val turnedEarly = home(reached = 1_400.0).withFollowed(onAnotherLeg(1_620.0, leftLegAtMeters = 1_380.0), 5.0)
         assertThat(turnedEarly.ranges).containsExactly(0.0..1_400.0, 1_600.0..1_620.0).inOrder()
         assertThat(turnedEarly.lastMatchedDistance).isEqualTo(1_620.0)
         assertThat(turnedEarly.withRecordedMatch(1_700.0).ranges)
@@ -84,7 +84,7 @@ class TrailWalkModelsTest {
             .withBrokenContinuity()
             .withRecordedMatch(1_310.0)
             .withRecordedMatch(1_300.0)
-            .withFollowed(1_710.0, leftLegAtMeters = 1_290.0, 5.0)
+            .withFollowed(onAnotherLeg(1_710.0, leftLegAtMeters = 1_290.0), 5.0)
 
         assertThat(coverage.ranges).containsExactly(1_200.0..1_490.0, 1_690.0..1_710.0).inOrder()
     }
@@ -95,9 +95,31 @@ class TrailWalkModelsTest {
             .withRecordedMatch(1_200.0)
             .withRecordedMatch(1_490.0)
             .withBrokenContinuity()
-            .withFollowed(1_550.0, leftLegAtMeters = 1_450.0, 5.0)
+            .withFollowed(onAnotherLeg(1_550.0, leftLegAtMeters = 1_450.0), 5.0)
 
         assertThat(coverage.ranges).containsExactly(1_200.0..1_490.0)
+    }
+
+    /** Round a loop of 1 km against the way it is stored: matched at its start, then 90 m before its end. */
+    @Test
+    fun aMatchPastTheEndsCoversTheGroundFromTheTrailhead() {
+        val coverage = TrailWalkCoverage()
+            .withRecordedMatch(10.0)
+            .withMatchPastTheEnds(910.0, PassedEnds(leftAtMeters = 0.0, enteredAtMeters = 1_000.0))
+
+        assertThat(coverage.ranges).containsExactly(0.0..10.0, 910.0..1_000.0).inOrder()
+        assertThat(coverage.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
+    }
+
+    @Test
+    fun aMatchPastTheEndsCoversNothingOverABreak() {
+        val coverage = TrailWalkCoverage()
+            .withRecordedMatch(10.0)
+            .withBrokenContinuity()
+            .withMatchPastTheEnds(910.0, PassedEnds(leftAtMeters = 0.0, enteredAtMeters = 1_000.0))
+
+        assertThat(coverage.ranges).isEmpty()
+        assertThat(coverage.lastMatchedDistance).isEqualTo(910.0)
     }
 
     @Test
@@ -253,4 +275,10 @@ class TrailWalkModelsTest {
         assertThat(TrailWalkRecord.routeRevision(base)).isNotEqualTo(TrailWalkRecord.routeRevision(withPause))
         assertThat(TrailWalkRecord.routeRevision(base)).isNotEqualTo(TrailWalkRecord.routeRevision(reversed))
     }
+
+    private fun onAnotherLeg(distanceMeters: Double, leftLegAtMeters: Double) = FollowStep(
+        anchor = null,
+        match = RouteProjection(distanceMeters, offRouteMeters = 0.0, GeoCoordinate(47.0, 12.0)),
+        leftLegAtMeters = leftLegAtMeters
+    )
 }
