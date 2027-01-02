@@ -1256,7 +1256,8 @@ internal class DefaultTrailWalkController @Inject constructor(
                 current.routeRevision == runtime.foregroundRevision
             }
         }
-        runtime.evaluateOffTrailAndJunctions(projection, follow.passedEnds, now)
+        follow.passedEnds?.let { runtime.junctionAnnouncer?.walkedPast(it) }
+        runtime.evaluateOffTrailAndJunctions(projection.distanceAlongRouteMeters, projection.offRouteMeters, now)
         if (!onTrail) {
             runtime.handleOffRouteForActiveWalk(current, now)
         } else {
