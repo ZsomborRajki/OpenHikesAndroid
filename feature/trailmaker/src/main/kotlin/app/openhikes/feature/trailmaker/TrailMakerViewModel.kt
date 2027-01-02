@@ -19,7 +19,6 @@ import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.LocationFeed
-import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -59,9 +58,7 @@ import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
-import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
-import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
@@ -77,15 +74,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -110,7 +104,7 @@ class TrailMakerViewModel @Inject constructor(
     private val stopPlaceSearchSource: StopPlaceSearchSource,
     trailStopGround: TrailStopGround,
     private val stopWords: TrailStopWords,
-    private val locationFeed: LocationFeed,
+    locationFeed: LocationFeed,
     private val clock: OpenHikesClock,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val trailDraftOverlayState: TrailDraftOverlayState,
@@ -132,8 +126,8 @@ class TrailMakerViewModel @Inject constructor(
     val nameDraft: StateFlow<String> = nameDraftFlow.asStateFlow()
 
     /** The stop search while it is open, with what is typed in it and what that found. */
-    private val stopSearchFlow = MutableStateFlow<TrailStopSearchUiState?>(null)
-    val stopSearch: StateFlow<TrailStopSearchUiState?> = stopSearchFlow.asStateFlow()
+    val stopSearch: StateFlow<TrailStopSearchUiState?>
+        get() = stopSearchController.state
 
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var routeColoring: RouteColoring = RouteColoring.Default
@@ -141,7 +135,6 @@ class TrailMakerViewModel @Inject constructor(
     private var routeColoringWrite: Long = 0L
     private var hasColoringSaveError: Boolean = false
     private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
-    private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
 
     /**
@@ -189,9 +182,6 @@ class TrailMakerViewModel @Inject constructor(
      * again, but not when a finished download gives one of them a path: nobody has to be told of that.
      */
     private var toldLegs: List<TrailLeg> = emptyList()
-    private var searchJob: Job? = null
-    private var myLocationCoordinate: GeoCoordinate? = null
-    private var myLocationJob: Job? = null
     private var hasFramedDrawing: Boolean = false
     private var shownLanguageTags: String? = null
 
@@ -257,6 +247,18 @@ class TrailMakerViewModel @Inject constructor(
 
     private val canMutateDraft: Boolean
         get() = !isRestoring && restoreFailure == null && !isSaving && !isClosing
+
+    private val stopSearchController = TrailStopSearchController(
+        scope = viewModelScope,
+        engine = engine,
+        searchSource = stopPlaceSearchSource,
+        draftRepository = trailDraftRepository,
+        locationFeed = locationFeed,
+        cameraTracker = placeSources.cameraTracker,
+        haptics = feedback,
+        canMutateDraft = { canMutateDraft },
+        onPicked = ::onStopPicked
+    )
 
     private val shadingController = TrailDraftShadingController(
         scope = viewModelScope,
@@ -439,8 +441,7 @@ class TrailMakerViewModel @Inject constructor(
         cancelRouting()
         cancelNaming()
         cancelShading()
-        cancelMyLocationLookup()
-        searchJob?.cancel()
+        stopSearchController.cancel()
         placeCardAddressJob?.cancel()
         engine.cancelDrag()
         placeFinder.cancel()
@@ -458,20 +459,20 @@ class TrailMakerViewModel @Inject constructor(
             is TrailMakerAction.SelectRouteColoring -> selectRouteColoring(action.coloring)
             TrailMakerAction.RetryRefusedLegs -> retryRefusedLegs()
             is TrailMakerAction.OpenStopSearch -> openStopSearch(action.target)
-            TrailMakerAction.CloseStopSearch -> closeStopSearch()
-            is TrailMakerAction.UpdateSearchQuery -> updateSearchQuery(action.query)
-            is TrailMakerAction.PickSearchResult -> applySearchPick(
+            TrailMakerAction.CloseStopSearch -> stopSearchController.close()
+            is TrailMakerAction.UpdateSearchQuery -> stopSearchController.updateQuery(action.query)
+            is TrailMakerAction.PickSearchResult -> stopSearchController.pick(
                 coordinate = action.result.coordinate,
                 name = action.result.name,
                 subtitle = action.result.subtitle
             )
-            is TrailMakerAction.PickRecentStop -> applySearchPick(
+            is TrailMakerAction.PickRecentStop -> stopSearchController.pick(
                 coordinate = action.recent.coordinate,
                 name = action.recent.name,
                 subtitle = action.recent.subtitle
             )
-            TrailMakerAction.PickMyLocation -> pickMyLocation()
-            is TrailMakerAction.RemoveRecentStop -> removeRecentStop(action.id)
+            TrailMakerAction.PickMyLocation -> stopSearchController.pickMyLocation()
+            is TrailMakerAction.RemoveRecentStop -> stopSearchController.removeRecent(action.id)
             is TrailMakerAction.Loop -> onLoopAction(action)
             is TrailMakerAction.Places -> onPlacesAction(action)
             else -> onEditingOrDialogAction(action)
@@ -842,15 +843,12 @@ class TrailMakerViewModel @Inject constructor(
         isSaving = true
         cancelRouting()
         cancelShading()
-        cancelMyLocationLookup()
+        stopSearchController.close()
         placeFinder.cancel()
         photoFinder.cancel()
-        searchJob?.cancel()
-        searchJob = null
         placeCardAddressJob?.cancel()
         placeCardAddressJob = null
         engine.cancelDrag()
-        stopSearchFlow.value = null
         selection = null
         showCloseDialog = false
         publishAll()
@@ -900,12 +898,7 @@ class TrailMakerViewModel @Inject constructor(
                 publishUiState()
             }
         }
-        viewModelScope.launch {
-            trailDraftRepository.recentStops.collect { list ->
-                recentStops = list
-                stopSearchFlow.value = stopSearchFlow.value?.copy(recents = list)
-            }
-        }
+        stopSearchController.observeRecents()
         viewModelScope.launch {
             firstRunTipsRepository.state
                 .map { it.currentMakerTip }
@@ -1078,159 +1071,10 @@ class TrailMakerViewModel @Inject constructor(
     private fun openStopSearch(target: TrailStopSearchTarget) {
         if (!canMutateDraft) return
         selectPlace(null)
-        cancelMyLocationLookup()
-        locationFeed.refreshPermissionStatus()
-        val prefill = when (target) {
-            is TrailStopSearchTarget.Existing ->
-                engine.waypoints
-                    .firstOrNull { it.id == target.waypointId }
-                    ?.name
-                    .orEmpty()
-            is TrailStopSearchTarget.Open, TrailStopSearchTarget.NewStop -> ""
-        }
-        val permission = locationFeed.permissionStatus.value
-        val denied = permission == LocationPermissionStatus.DENIED
-        val cached = if (denied) null else locationFeed.lastKnownCoordinate()
-        myLocationCoordinate = cached
-        stopSearchFlow.value = TrailStopSearchUiState(
-            target = target,
-            query = prefill,
-            prefill = prefill,
-            recents = recentStops,
-            myLocationAvailable = cached != null,
-            myLocationDenied = denied
-        )
-        if (!denied) {
-            startMyLocationLookup(needsOneShot = cached == null)
-        }
+        stopSearchController.open(target)
     }
 
-    private fun startMyLocationLookup(needsOneShot: Boolean) {
-        myLocationJob = viewModelScope.launch {
-            launch {
-                // The search can stay open while the app is closed and an arrival is confirmed on this
-                // feed: those fixes stay on the phone, and a picked place does not.
-                locationFeed.fixes.filter { locationFeed.mayLeavePhone(it) }.collect { fix ->
-                    val coord = runCatching { GeoCoordinate(fix.latitude, fix.longitude) }.getOrNull() ?: return@collect
-                    publishResolvedMyLocation(coord)
-                }
-            }
-            if (needsOneShot) {
-                lookUpMyLocation()
-                // Leaving the app ends a lookup, so a search still without a position looks again once
-                // its screen, which listens only while it shows, is back.
-                stopSearchFlow.subscriptionCount
-                    .map { it > 0 }
-                    .distinctUntilChanged()
-                    .dropWhile { isShown -> isShown }
-                    .filter { isShown -> isShown }
-                    .collect { if (myLocationCoordinate == null) lookUpMyLocation() }
-            }
-        }
-    }
-
-    private suspend fun lookUpMyLocation() {
-        val fresh = locationFeed.requestCurrentCoordinate()
-        if (fresh != null) {
-            publishResolvedMyLocation(fresh)
-        } else if (locationFeed.permissionStatus.value == LocationPermissionStatus.DENIED) {
-            val active = stopSearchFlow.value ?: return
-            stopSearchFlow.value = active.copy(myLocationAvailable = false, myLocationDenied = true)
-        }
-    }
-
-    private fun publishResolvedMyLocation(coordinate: GeoCoordinate) {
-        myLocationCoordinate = coordinate
-        val active = stopSearchFlow.value ?: return
-        if (!active.myLocationAvailable || active.myLocationDenied) {
-            stopSearchFlow.value = active.copy(myLocationAvailable = true, myLocationDenied = false)
-        }
-    }
-
-    private fun cancelMyLocationLookup() {
-        myLocationJob?.cancel()
-        myLocationJob = null
-    }
-
-    private fun closeStopSearch() {
-        searchJob?.cancel()
-        searchJob = null
-        cancelMyLocationLookup()
-        stopSearchFlow.value = null
-    }
-
-    private fun updateSearchQuery(query: String) {
-        val current = stopSearchFlow.value.takeIf { canMutateDraft } ?: return
-        searchJob?.cancel()
-        val trimmed = query.trim()
-        if (trimmed.isEmpty() || query == current.prefill) {
-            stopSearchFlow.value = current.copy(
-                query = query,
-                results = emptyList(),
-                isSearching = false,
-                failure = null
-            )
-            return
-        }
-        stopSearchFlow.value = current.copy(query = query, isSearching = true, failure = null)
-        searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MILLIS)
-            // Read once, as the search goes out: the area moves with every camera frame, so nothing collects it.
-            val showing = placeSources.cameraTracker.currentCommunityRegionOrNull()
-            val answer = stopPlaceSearchSource.search(trimmed, showing)
-            val active = stopSearchFlow.value
-            if (active != null && active.query == query) {
-                stopSearchFlow.value = when (answer) {
-                    is TrailStopSearchAnswer.Found ->
-                        active.copy(results = answer.results, isSearching = false, failure = null)
-                    is TrailStopSearchAnswer.Failed ->
-                        active.copy(results = emptyList(), isSearching = false, failure = answer.reason)
-                }
-            }
-        }
-    }
-
-    private fun pickMyLocation() {
-        if (!canMutateDraft) return
-        val here = myLocationCoordinate ?: locationFeed.lastKnownCoordinate() ?: return
-        applySearchPick(coordinate = here, name = "", subtitle = "", recordRecent = false)
-    }
-
-    private fun applySearchPick(
-        coordinate: GeoCoordinate,
-        name: String,
-        subtitle: String,
-        recordRecent: Boolean = true
-    ) {
-        if (!canMutateDraft) return
-        val target = stopSearchFlow.value?.target ?: return
-        val boundedName = HikeTitle.bounded(name).orEmpty()
-        val previous = engine.waypoints
-        when (target) {
-            is TrailStopSearchTarget.Open -> engine.fill(target.role, coordinate, boundedName)
-            is TrailStopSearchTarget.Existing -> engine.place(target.waypointId, coordinate, boundedName)
-            TrailStopSearchTarget.NewStop -> {
-                if (!engine.fillOpenField(coordinate, boundedName)) {
-                    engine.append(coordinate, boundedName)
-                }
-            }
-        }
-        if (engine.waypoints != previous) feedback.signal(InteractionHaptic.TARGET_HIT)
-        if (recordRecent && boundedName.isNotEmpty()) {
-            viewModelScope.launch {
-                trailDraftRepository.recordRecentStop(
-                    TrailStopRecent(
-                        name = boundedName,
-                        subtitle = subtitle,
-                        latitude = coordinate.latitude,
-                        longitude = coordinate.longitude
-                    )
-                )
-            }
-        }
-        stopSearchFlow.value = null
-        searchJob?.cancel()
-        cancelMyLocationLookup()
+    private fun onStopPicked(target: TrailStopSearchTarget, coordinate: GeoCoordinate) {
         commitLineAndRoute()
         if (target.landsOnAnEnd && engine.coordinates.size > 1) {
             frameCoordinates(engine.coordinates)
@@ -1243,13 +1087,6 @@ class TrailMakerViewModel @Inject constructor(
                     zoom = PICKED_STOP_ZOOM
                 )
             )
-        }
-    }
-
-    private fun removeRecentStop(id: String) {
-        if (!canMutateDraft) return
-        viewModelScope.launch {
-            trailDraftRepository.removeRecentStop(id)
         }
     }
 
@@ -1676,11 +1513,10 @@ class TrailMakerViewModel @Inject constructor(
         cancelNaming()
         shadingController.reset()
         elevationController.reset()
-        cancelMyLocationLookup()
+        stopSearchController.close()
         droppedPin = null
         selection = null
         placeCardAddress = null
-        stopSearchFlow.value = null
         followsPathsFromOfflineMaps = false
         placeFinder.cancel()
         photoFinder.clear()
@@ -1990,7 +1826,6 @@ class TrailMakerViewModel @Inject constructor(
         /** How long a save waits for paths still being asked for before it stops; see [saveOnceRouted]. */
         const val PATHS_WAIT_LIMIT_MILLIS = 15_000L
         private const val INITIAL_CLAIM_DEPTH = 1
-        private const val SEARCH_DEBOUNCE_MILLIS = 250L
         private const val PICKED_STOP_ZOOM = 14.0
     }
 }
