@@ -24,6 +24,7 @@ class MyLocationCoordinatorTest {
     private val locationFeed = FakeLocationFeed()
     private val positionFeed = FakeHikerPositionFeed()
     private val cameraCommands = MutableStateFlow<MapCameraCommand?>(null)
+    private val asked = mutableListOf<GeoCoordinate>()
 
     @Test
     fun firstTapFollowsAndLaterTapsToggleHeadingUpOnceAHeadingIsKnown() = runTest {
@@ -210,11 +211,102 @@ class MyLocationCoordinatorTest {
         assertThat(coordinator.hikerPosition.value).isNull()
     }
 
+    @Test
+    fun turningFollowingOnAsksAboutTheHikerOnceWhereTheDotIs() = runTest {
+        val coordinator = coordinator()
+        observe(coordinator)
+        positionFeed.emit(hiker(headingDegrees = 90.0))
+        runCurrent()
+        assertThat(asked).isEmpty()
+
+        coordinator.onButtonTap()
+        assertThat(asked).containsExactly(HERE)
+
+        // Heading-up, north-up again, the compass, and walking on are still the same follow.
+        repeat(3) {
+            coordinator.onButtonTap()
+            runCurrent()
+        }
+        cameraCommands.value = MapCameraCommand.ResetNorth(id = 1L)
+        positionFeed.emit(hiker(headingDegrees = 90.0, coordinate = FARTHER_ON))
+        runCurrent()
+        assertThat(asked).containsExactly(HERE)
+
+        coordinator.onUserCameraGesture()
+        coordinator.onButtonTap()
+        assertThat(asked).containsExactly(HERE, FARTHER_ON).inOrder()
+    }
+
+    @Test
+    fun aTapBeforeTheFirstPositionAsksOnceItComes() = runTest {
+        val coordinator = coordinator()
+        observe(coordinator)
+        coordinator.onButtonTap()
+        runCurrent()
+        assertThat(asked).isEmpty()
+
+        positionFeed.emit(hiker(headingDegrees = null))
+        runCurrent()
+        positionFeed.emit(hiker(headingDegrees = null, coordinate = FARTHER_ON))
+        runCurrent()
+
+        assertThat(asked).containsExactly(HERE)
+    }
+
+    @Test
+    fun grantingTheAccessATapAskedForAsksAboutTheHiker() = runTest {
+        locationFeed.setPermission(LocationPermissionStatus.DENIED)
+        val coordinator = coordinator()
+        observe(coordinator)
+        coordinator.onButtonTap()
+
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+        coordinator.onPermissionResult(granted = true)
+        positionFeed.emit(hiker(headingDegrees = null))
+        runCurrent()
+
+        assertThat(asked).containsExactly(HERE)
+    }
+
+    @Test
+    fun movingTheMapByHandBeforeTheFirstPositionAsksNothing() = runTest {
+        assertNothingAskedAfter { onUserCameraGesture() }
+    }
+
+    @Test
+    fun framingAnotherPlaceBeforeTheFirstPositionAsksNothing() = runTest {
+        assertNothingAskedAfter {
+            cameraCommands.value = MapCameraCommand.MoveTo(id = 1L, center = FARTHER_ON)
+        }
+    }
+
+    @Test
+    fun choosingAnotherSubjectBeforeTheFirstPositionAsksNothingAndKeepsFollowing() = runTest {
+        val coordinator = assertNothingAskedAfter { onAnotherSubjectChosen() }
+        assertThat(coordinator.trackingMode.value).isEqualTo(HikerTrackingMode.FOLLOW)
+    }
+
+    private fun TestScope.assertNothingAskedAfter(change: MyLocationCoordinator.() -> Unit): MyLocationCoordinator {
+        val coordinator = coordinator()
+        observe(coordinator)
+        coordinator.onButtonTap()
+        runCurrent()
+
+        coordinator.change()
+        runCurrent()
+        positionFeed.emit(hiker(headingDegrees = null))
+        runCurrent()
+
+        assertThat(asked).isEmpty()
+        return coordinator
+    }
+
     private fun TestScope.coordinator(): MyLocationCoordinator = MyLocationCoordinator(
         hikerPositionFeed = positionFeed,
         locationFeed = locationFeed,
         pendingCameraCommand = cameraCommands,
-        scope = backgroundScope
+        scope = backgroundScope,
+        onHikerAsked = asked::add
     ).also { runCurrent() }
 
     /** Subscribes the way the map renderer and the button do while the app is in the foreground. */
@@ -227,13 +319,15 @@ class MyLocationCoordinatorTest {
         return job
     }
 
-    private fun hiker(headingDegrees: Double?): HikerPosition = HikerPosition(
-        coordinate = GeoCoordinate(latitude = 47.7215, longitude = 12.825),
+    private fun hiker(headingDegrees: Double?, coordinate: GeoCoordinate = HERE): HikerPosition = HikerPosition(
+        coordinate = coordinate,
         accuracyMeters = 8.0,
         headingDegrees = headingDegrees
     )
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+        val HERE = GeoCoordinate(latitude = 47.7215, longitude = 12.825)
+        val FARTHER_ON = GeoCoordinate(latitude = 47.7315, longitude = 12.825)
     }
 }

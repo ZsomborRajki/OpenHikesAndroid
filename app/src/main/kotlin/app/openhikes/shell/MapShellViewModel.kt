@@ -358,7 +358,8 @@ class MapShellViewModel internal constructor(
         hikerPositionFeed = hikerPositionFeed,
         locationFeed = locationFeed,
         pendingCameraCommand = mapClaimCoordinator.pendingCameraCommand,
-        scope = viewModelScope
+        scope = viewModelScope,
+        onHikerAsked = { coordinate -> focusWeatherOnHiker(coordinate) }
     )
     private val usesHikerPosition = launchConfigHolder.current.value.let {
         !it.isUiTesting || it.enableSimulatedLocation
@@ -744,6 +745,17 @@ class MapShellViewModel internal constructor(
         }
     }
 
+    /**
+     * My Location brings the weather back from a far trail or a place. Only the map's dot says where:
+     * it is never drawn at a position that has to stay on the phone
+     * ([app.openhikes.core.location.LocationsKeptOnPhone]). A recording already has the weather, and
+     * moves it with its own fixes.
+     */
+    private fun focusWeatherOnHiker(coordinate: GeoCoordinate) {
+        if (!launchConfigHolder.current.value.runsWeather || recordingSession.value.isStoppable) return
+        weatherRepository.focusOnHiker(coordinate)
+    }
+
     private fun observeWeatherFocus() {
         viewModelScope.launch {
             combine(
@@ -753,6 +765,7 @@ class MapShellViewModel internal constructor(
                 .distinctUntilChanged()
                 .collect { hikeId ->
                     if (hikeId != null) {
+                        myLocationCoordinator.onAnotherSubjectChosen()
                         val hike = hikeRepository.observeHike(hikeId).first()
                         val coords = hike?.route?.map { it.coordinate }.orEmpty()
                         if (hike != null && coords.isNotEmpty()) {
@@ -767,6 +780,7 @@ class MapShellViewModel internal constructor(
                 .distinctUntilChanged()
                 .collect { place ->
                     if (place != null && place.name.isNotBlank()) {
+                        myLocationCoordinator.onAnotherSubjectChosen()
                         weatherRepository.focusOnPlace(place.coordinate, place.name)
                     }
                 }

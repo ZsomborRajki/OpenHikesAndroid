@@ -37,12 +37,18 @@ import kotlinx.coroutines.launch
  * screen's moves onto each new point follow the hiker too, so they keep tracking. Turning the
  * map north-up with the compass leaves heading-up for the same reason: the next compass update
  * would turn it back.
+ *
+ * [onHikerAsked] hears where the hiker is once each time the map turns from free to following them,
+ * with the position the dot is drawn at: turning heading-up on and off asks nothing again. With no
+ * dot yet, it hears the first one, unless by then the hiker has moved the map or chosen something
+ * else to look at ([onAnotherSubjectChosen]).
  */
 internal class MyLocationCoordinator(
     hikerPositionFeed: HikerPositionFeed,
     private val locationFeed: LocationFeed,
     pendingCameraCommand: StateFlow<MapCameraCommand?>,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    private val onHikerAsked: (GeoCoordinate) -> Unit
 ) {
     private val requestedModeState = MutableStateFlow(HikerTrackingMode.FREE)
     private val permissionRequestState = MutableStateFlow<Long?>(null)
@@ -50,8 +56,11 @@ internal class MyLocationCoordinator(
     private var lastPermissionToken = 0L
     private val firstShown = CompletableDeferred<GeoCoordinate>()
 
+    /** Following began before the map knew where the hiker is: [onHikerAsked] is owed the first position. */
+    private var awaitsPosition = false
+
     val hikerPosition: StateFlow<HikerPosition?> = hikerPositionFeed.position
-        .onEach { position -> position?.let { firstShown.complete(it.coordinate) } }
+        .onEach { position -> position?.let { onShown(it.coordinate) } }
         .stateIn(
             scope = scope,
             // Forget the last position once the feed stops, so returning to the app never draws or
@@ -86,8 +95,8 @@ internal class MyLocationCoordinator(
             pendingCameraCommand.collect { command ->
                 when (command) {
                     is MapCameraCommand.MoveTo ->
-                        if (!command.followsHiker) requestedModeState.value = HikerTrackingMode.FREE
-                    is MapCameraCommand.FitBounds -> requestedModeState.value = HikerTrackingMode.FREE
+                        if (!command.followsHiker) track(HikerTrackingMode.FREE)
+                    is MapCameraCommand.FitBounds -> track(HikerTrackingMode.FREE)
                     is MapCameraCommand.ResetNorth -> requestedModeState.update(MyLocationPolicy::onResetNorth)
                     is MapCameraCommand.ZoomIn, is MapCameraCommand.ZoomOut, null -> Unit
                 }
@@ -114,8 +123,31 @@ internal class MyLocationCoordinator(
                 lastPermissionToken += 1
                 permissionRequestState.value = lastPermissionToken
             }
-            is MyLocationTapOutcome.Track -> requestedModeState.value = outcome.mode
+            is MyLocationTapOutcome.Track -> track(outcome.mode)
         }
+    }
+
+    private fun track(mode: HikerTrackingMode) {
+        val wasFollowing = isFollowing
+        requestedModeState.value = mode
+        if (!isFollowing) {
+            awaitsPosition = false
+        } else if (!wasFollowing) {
+            val shown = hikerPosition.value
+            if (shown == null) awaitsPosition = true else onHikerAsked(shown.coordinate)
+        }
+    }
+
+    private fun onShown(coordinate: GeoCoordinate) {
+        firstShown.complete(coordinate)
+        if (!awaitsPosition) return
+        awaitsPosition = false
+        onHikerAsked(coordinate)
+    }
+
+    /** The hiker turned to a hike or a place: a position still awaited no longer answers what they look at. */
+    fun onAnotherSubjectChosen() {
+        awaitsPosition = false
     }
 
     fun onPermissionPromptShown(token: Long) {
@@ -124,7 +156,7 @@ internal class MyLocationCoordinator(
 
     fun onPermissionResult(granted: Boolean) {
         locationFeed.refreshPermissionStatus()
-        requestedModeState.value = MyLocationPolicy.onPermissionResult(granted)
+        track(MyLocationPolicy.onPermissionResult(granted))
         showDeniedNoticeState.value = !granted
     }
 
@@ -133,7 +165,7 @@ internal class MyLocationCoordinator(
     }
 
     fun onUserCameraGesture() {
-        requestedModeState.value = MyLocationPolicy.onMapGesture()
+        track(MyLocationPolicy.onMapGesture())
     }
 
     private companion object {
