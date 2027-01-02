@@ -372,11 +372,6 @@ data class CuratedListing(
 )
 
 /**
- * Result of resolving full member-way geometry for a batch of [CuratedListing] candidates.
- */
-data class CuratedCompletion(val trails: List<CuratedTrail>, val failedIds: Set<Long> = emptySet())
-
-/**
  * Reason a [CommunitySearchArea] is refused before issuing any query.
  */
 enum class CuratedTrailSearchRefusal {

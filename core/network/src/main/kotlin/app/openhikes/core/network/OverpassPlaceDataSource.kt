@@ -170,7 +170,6 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
     }
 
     companion object {
-        const val DEFAULT_ENDPOINT = OverpassClient.DEFAULT_ENDPOINT
         const val CACHE_DIR_NAME = "overpass_places_cache"
         private const val CACHE_EXT = ".json"
         private const val MAX_CACHED_PLACES = 500

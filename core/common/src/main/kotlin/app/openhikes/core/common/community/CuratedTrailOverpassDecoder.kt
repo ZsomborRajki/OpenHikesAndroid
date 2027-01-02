@@ -1,7 +1,6 @@
 package app.openhikes.core.common.community
 
-import app.openhikes.core.common.OverpassRemarkKind
-import app.openhikes.core.model.CuratedCompletion
+import app.openhikes.core.common.OverpassRemarkException
 import app.openhikes.core.model.CuratedListing
 import app.openhikes.core.model.CuratedTrail
 import app.openhikes.core.model.CuratedTrailAssembler
@@ -18,16 +17,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
-
-/**
- * Raised when Overpass returns HTTP 200 with a JSON `remark` indicating a quota refusal,
- * aborted/busy query, or other server-side failure rather than a complete result set.
- */
-class OverpassRemarkException(val remark: String, val kind: OverpassRemarkKind = OverpassRemarkKind.classify(remark)) :
-    Exception("Overpass remark: $remark") {
-    val isBusy: Boolean
-        get() = kind != OverpassRemarkKind.OTHER
-}
 
 /**
  * Pure-JVM JSON decoder for Overpass `out tags bb` and `out geom` responses for curated
@@ -54,13 +43,6 @@ object CuratedTrailOverpassDecoder {
         return trails
     }
 
-    fun fromGeometry(bytes: ByteArray, requestedIds: Set<Long>): CuratedCompletion {
-        val trails = fromListingWithLines(bytes)
-        val resolvedIds = trails.mapTo(HashSet()) { it.relationId }
-        val failedIds = requestedIds.filterTo(HashSet()) { it !in resolvedIds }
-        return CuratedCompletion(trails = trails, failedIds = failedIds)
-    }
-
     /**
      * Converts a listing candidate whose geometry pass was temporarily refused into a listed-only
      * [CuratedTrail] preserving known identity, signpost facts, notes, and bounding box without
@@ -82,7 +64,7 @@ object CuratedTrailOverpassDecoder {
         val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
         val remark = root["remark"]?.asStringOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         if (remark != null) {
-            throw OverpassRemarkException(remark = remark)
+            throw OverpassRemarkException(remark)
         }
         return (root["elements"] as? JsonArray) ?: JsonArray(emptyList())
     }

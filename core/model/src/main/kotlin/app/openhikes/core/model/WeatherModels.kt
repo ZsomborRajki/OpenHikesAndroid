@@ -200,8 +200,6 @@ data class WeatherDaySummary(
             lowTemperatureCelsius = lowTemperatureCelsius
         )
 
-    fun isInProgress(asOfEpochMillis: Long): Boolean = epochMillis <= asOfEpochMillis
-
     companion object {
         fun upcoming(week: List<WeatherDaySummary>, asOfEpochMillis: Long, zoneId: ZoneId): List<WeatherDaySummary> {
             val starts = week.map { it.epochMillis }
