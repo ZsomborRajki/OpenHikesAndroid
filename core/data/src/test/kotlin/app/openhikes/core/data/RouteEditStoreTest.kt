@@ -641,6 +641,27 @@ class RouteEditStoreTest {
         assertThat(repo.loadRouteEditSources(hikeId)!!.current).isEqualTo(route)
     }
 
+    @Test
+    fun anEditedLineWithoutHeightsKeepsNoClimbOfTheOldOneThoughTheCacheCannotBeRead() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val hikeId = HikeId("unread-cache")
+        val route = sampleWalkThenDriveRoute(1_780_000_000_000L).map { it.copy(elevationMeters = null) }
+        val length = RouteGeometry.routeLengthMeters(route)
+        seedRecordedHikeWithExtraWalk(createRepository(LaunchConfig(), dispatcher), hikeId, route, length, dispatcher)
+        localDb.hikeLocalStateDao().upsertElevationMetrics(hikeId.value, 120.0, 80.0, "old line")
+        val unreadable = object : HikeLocalStateDao by localDb.hikeLocalStateDao() {
+            override suspend fun getByHikeId(hikeId: String): HikeLocalStateEntity? = throw SQLiteDiskIOException()
+        }
+        val repo = createRepository(LaunchConfig(), dispatcher, hikeLocalStateDao = unreadable)
+
+        val outcome = repo.applyRouteEdit(hikeId, route, trimmed(route, 0.0..length * 0.5))
+
+        assertThat(outcome).isInstanceOf(RouteEditOutcome.Saved::class.java)
+        val cached = localDb.hikeLocalStateDao().getByHikeId(hikeId.value)!!
+        assertThat(cached.climbMeters).isNull()
+        assertThat(cached.descentMeters).isNull()
+    }
+
     private fun trimmed(
         whole: List<RouteCoordinate>,
         range: ClosedFloatingPointRange<Double>,

@@ -44,8 +44,8 @@ import kotlinx.coroutines.yield
  * - The stored routes of a large library can take more memory than the app is given, so they are
  *   read [maxBatchBytes] at a time, or one hike at a time when its route alone is longer, and only
  *   the thinned lines stay. A query for each hike would hold less, but takes a library of many short
- *   hikes three times as long. A hike that changes between two of these reads is settled by the next reading,
- *   which its change asks for.
+ *   hikes three times as long. A hike that changes between two of these reads is settled by the next
+ *   reading, which its change asks for.
  * - A hike whose encoded route did not change keeps its line, so a new color or name thins nothing,
  *   and [keptLines] hands the lines on to the next launch. The collectors are given them first; they
  *   are written afterwards, one at a time, whether or not anyone is still there to draw them.

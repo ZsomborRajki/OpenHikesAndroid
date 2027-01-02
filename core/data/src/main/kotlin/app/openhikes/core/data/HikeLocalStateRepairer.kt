@@ -102,7 +102,7 @@ internal class HikeLocalStateRepairer(
         getLocalStateBestEffort(hikeId) ?: repaired
     }
 
-    suspend fun getLocalStateBestEffort(hikeId: String): HikeLocalStateEntity? = try {
+    private suspend fun getLocalStateBestEffort(hikeId: String): HikeLocalStateEntity? = try {
         withContext(ioDispatcher) { hikeLocalStateDao.getByHikeId(hikeId) }
     } catch (cancelled: CancellationException) {
         throw cancelled
