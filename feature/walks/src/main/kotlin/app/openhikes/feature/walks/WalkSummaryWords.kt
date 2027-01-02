@@ -62,7 +62,11 @@ internal object WalkSummaryWords {
         val start = Instant.ofEpochMilli(startedAtEpochMillis).atZone(zoneId)
         val end = Instant.ofEpochMilli(endedAtEpochMillis).atZone(zoneId)
         val timeOnly = compact && start.toLocalDate() == end.toLocalDate()
-        val offsetFormat = if (start.offset != end.offset) DateTimeFormatter.ofPattern("OOOO", locale) else null
+        val offsetFormat = if (start.offset != end.offset) {
+            DateTimeFormatter.ofPattern("OOOO", WordsLocale.of(locale))
+        } else {
+            null
+        }
 
         fun label(epochMillis: Long, offset: ZoneOffset): String {
             val text = if (timeOnly) {
