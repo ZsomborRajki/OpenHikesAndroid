@@ -307,7 +307,9 @@ internal class RoomDriveReconciler @Inject constructor(
             // Once per pass. Drive may not list the new file yet.
             if (entry.id in returned || exists(DriveFile(file, entry.id))) return
             returned += entry.id
-            files.create(access, entry.id, convert { codec.encode(agreed) })
+            val bytes = convert { codec.encode(agreed) }
+            requireRoom(bytes)
+            upload(entry.id, bytes)
             throw DriveFileMissingException()
         }
 
@@ -560,7 +562,7 @@ internal class RoomDriveReconciler @Inject constructor(
         ): DriveFile {
             val bytes = convert { codec.encode(result) }
             // Before anything records an attempt: this upload is not even tried.
-            if (refusedSize?.let { bytes.size >= it } == true) throw DriveStorageFullException()
+            requireRoom(bytes)
             // Only the outcome of a deletion matters later, if the hike is restored meanwhile.
             val fileId = if (here != null && here.hike == null) newId() else null
             if (here != null) {
@@ -573,12 +575,18 @@ internal class RoomDriveReconciler @Inject constructor(
                 }
                 save(here, before.token, "")
             }
-            return try {
-                files.create(access, result.id, bytes, fileId)
-            } catch (refused: DriveStorageFullException) {
-                refusedSize = bytes.size
-                throw refused
-            }
+            return upload(result.id, bytes, fileId)
+        }
+
+        private fun requireRoom(bytes: ByteArray) {
+            if (refusedSize?.let { bytes.size >= it } == true) throw DriveStorageFullException()
+        }
+
+        private suspend fun upload(hikeId: String, bytes: ByteArray, fileId: String? = null): DriveFile = try {
+            files.create(access, hikeId, bytes, fileId)
+        } catch (refused: DriveStorageFullException) {
+            refusedSize = bytes.size
+            throw refused
         }
 
         private suspend fun save(hike: DriveHike, revision: String, fileId: String) {

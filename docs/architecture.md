@@ -482,9 +482,10 @@ in Settings → Backup.
     still waits. This judges each hike by itself and never the folder as a whole. So it
     also works after another phone has begun to fill the folder, or a pass was cut off. It would be
     harmless after a wrong guess too, because whatever replaced the file has seen that version
-    and supersedes it. A restore or its deletion that Drive had not confirmed
-    before the data went has no such file ID in the checkpoint. It keeps waiting, as does a hike
-    whose checkpoint was lost.
+    and supersedes it. What goes back follows the rules for a full Drive like any other
+    upload. A restore or its deletion that Drive had not confirmed before the data went,
+    because the connection broke or Drive was full, has no such file ID in the checkpoint. It
+    keeps waiting, as does a hike whose checkpoint was lost.
   - A commit rechecks the local revision after network I/O. Open editors, active
     walks and recording drafts are left alone. A downloaded Follow change uses
     the walk controller’s lock and updates its remembered choice before the next

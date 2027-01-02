@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.model.DriveConnection
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -228,6 +229,42 @@ internal class RoomDriveWipedFolderTest : RoomDriveRestoreFixture() {
     }
 
     @Test
+    fun aFullDriveHoldsTheMergedHikeBackUntilThereIsRoom() = runTest {
+        val (first, second) = merged()
+        val joined = first.read()
+        files.wipe()
+        files.room = 0
+        repeat(2) { first.expectStorageFull() }
+        assertThat(files.refusals).isEqualTo(2)
+        assertThat(first.read()).isEqualTo(joined)
+        files.room = Int.MAX_VALUE
+        first.sync()
+        second.sync()
+        assertSettled(first, second)
+        assertThat(second.read()).isEqualTo(joined)
+    }
+
+    /** What goes back is an upload like any other: once one is refused, none as large is tried. */
+    @Test
+    fun aFullDriveIsNotAskedForEveryHikeThatGoesBack() = runTest {
+        val phone = phone()
+        val hikes = List(MANY) { trail.copy(id = "hike-$it", places = emptyList(), walks = emptyList()) }
+        for (hike in hikes) phone.seed(hike)
+        phone.sync()
+        for (hike in hikes) phone.hikes.deleteHikeById(hike.id)
+        phone.sync()
+        for (hike in hikes) importBackup(phone, archive = hike)
+        files.wipe()
+        files.room = 0
+        phone.expectStorageFull()
+        assertThat(files.refusals).isLessThan(MANY / 2)
+        files.room = Int.MAX_VALUE
+        phone.sync()
+        assertThat(files.records.map { (file, bytes) -> codec.decode(file.hikeId, bytes).hike?.id })
+            .containsExactlyElementsIn(hikes.map { it.id })
+    }
+
+    @Test
     fun theOtherAccountKeepsItsHistory() = runTest {
         val (first, _) = merged()
         val checkpoints = first.db.local.driveCheckpointDao()
@@ -275,6 +312,10 @@ internal class RoomDriveWipedFolderTest : RoomDriveRestoreFixture() {
         files.beforeCreate = {}
     }
 
+    private suspend fun Phone.expectStorageFull() {
+        assertThat(runCatching { sync() }.exceptionOrNull()).isInstanceOf(DriveStorageFullException::class.java)
+    }
+
     private suspend fun Phone.trySync(): Boolean = try {
         sync()
         true
@@ -282,18 +323,24 @@ internal class RoomDriveWipedFolderTest : RoomDriveRestoreFixture() {
         false
     }
 
-    /** Another pass on each phone has nothing left to send, and one file holds the hike. */
+    /** Another pass on each phone has nothing left to send or read, and one file holds the hike. */
     private suspend fun assertSettled(first: Phone, second: Phone) {
         repeat(2) {
             first.sync()
             second.sync()
         }
         val uploads = files.uploads
+        val reads = files.reads.size
         first.sync()
         second.sync()
         assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(files.reads).hasSize(reads)
         assertThat(files.records).hasSize(1)
         assertThat(first.read()).isEqualTo(second.read())
         assertThat(remote().hike).isEqualTo(first.read())
+    }
+
+    private companion object {
+        const val MANY = 20
     }
 }
