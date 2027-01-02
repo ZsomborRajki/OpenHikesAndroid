@@ -57,8 +57,7 @@ internal class RoomDriveDamagedReceiptTest : RoomDriveFixture() {
         assertThat(writer.receipts().lines().last()).isEqualTo(damaged.first())
     }
 
-    private suspend fun Phone.receipts() =
-        checkNotNull(db.portable.hikeRevisionDao().get("hill")?.appliedRevision)
+    private suspend fun Phone.receipts() = checkNotNull(db.portable.hikeRevisionDao().get("hill")?.appliedRevision)
 
     private suspend fun Phone.remember(history: String) = db.portable.hikeRevisionDao().rememberSync("hill", history)
 

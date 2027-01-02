@@ -24,7 +24,7 @@ internal class ReceiptLineTest {
     @Test
     fun aReceiptWithoutItsAccountIsDamaged() {
         val damaged = listOf("t%w=1", "t~d+l@w=1^f", "t%w=1:x")
-        val others = listOf("", "receipt", "recovered:r", "back:t,r", "t:o:deleted", "t:o:live2-c|w=1:v.a!s&r#k%w=2~d+l@w=2")
+        val others = listOf("", "receipt", "recovered:r", "back:t,r", "t:o:deleted:v~d+l@w=2", "t:o:pending:v!s%w=1")
         assertThat((damaged + others).filter { ReceiptLine(it).isDamaged }).isEqualTo(damaged)
     }
 
