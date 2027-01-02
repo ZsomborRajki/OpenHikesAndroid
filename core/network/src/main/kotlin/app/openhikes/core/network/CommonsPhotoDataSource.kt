@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.places.CommonsDate
 import app.openhikes.core.common.places.CommonsImageInfoResult
 import app.openhikes.core.common.places.CommonsPhotoQuery
 import app.openhikes.core.model.CommonsAreaPhotoAnswer
@@ -26,6 +27,7 @@ import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
@@ -329,7 +331,7 @@ class HttpCommonsPhotoSource internal constructor(
             if (fetched != null) {
                 val byId = fetched.files.associateBy { it.pageId }
                 resolved.putAll(byId)
-                withContext(ioDispatcher) { writeMetaCache(fetched, byId, zone) }
+                withContext(ioDispatcher) { writeMetaCache(fetched, byId) }
             }
             if (fetched == null || !fetched.answeredPageIds.containsAll(batch)) isComplete = false
         }
@@ -446,19 +448,19 @@ class HttpCommonsPhotoSource internal constructor(
                 it.isFile &&
                     (now - it.lastModified()) in 0L..META_CACHE_LIFETIME_MILLIS
             }
-            val record = file?.let {
-                runCatching { json.decodeFromString<CachedMetaRecord>(it.readText()) }.getOrNull()
+            val entry = file?.let {
+                runCatching { json.decodeFromString<CachedMetaRecord>(it.readText()).toEntry(id, zone) }.getOrNull()
             }
-            record?.toEntry(id, zone)?.let { found[id] = it }
+            entry?.let { found[id] = it }
         }
         return found
     }
 
-    private fun writeMetaCache(result: CommonsImageInfoResult, byId: Map<Int, CommonsPhotoFile>, zone: ZoneId) {
+    private fun writeMetaCache(result: CommonsImageInfoResult, byId: Map<Int, CommonsPhotoFile>) {
         if (result.answeredPageIds.isEmpty()) return
         for (pageId in result.answeredPageIds) {
             val name = metaName(pageId) ?: continue
-            val record = runCatching { json.encodeToString(CachedMetaRecord.from(byId[pageId], zone)) }.getOrNull()
+            val record = runCatching { json.encodeToString(CachedMetaRecord.from(byId[pageId])) }.getOrNull()
             if (record != null) metaCache.write(name, record.encodeToByteArray())
         }
         metaCache.trim(MAX_META_CACHE_FILES)
@@ -503,32 +505,40 @@ class HttpCommonsPhotoSource internal constructor(
         val thumbnailUrl: String? = null,
         val capturedAtEpochMillis: Long = 0L,
         val credit: CommonsPhotoCredit? = null,
-        /** The zone [capturedAtEpochMillis] was read in; `null` in a record from before it was kept. */
-        val zoneId: String? = null
+        /** The file's own time when it names no zone, so that it can be read in whichever the phone is in. */
+        val writtenCaptureTime: String? = null,
+        val format: Int = 0
     ) {
         /**
-         * What this record says about its page, or `null` when it was written in another zone than
-         * [zone], where its time could be another day: Commons is asked about that page again.
+         * What this record says about its page with the phone in [zone], or `null` when it was kept
+         * before [FORMAT], which read a time without a zone as UTC: Commons is asked about it again.
          */
         fun toEntry(pageId: Int, zone: ZoneId): CachedMetaEntry? {
             val url = thumbnailUrl
             val resolvedCredit = credit
             return when {
                 rejected || url == null || resolvedCredit == null -> CachedMetaEntry.Rejected
-                zoneId != zone.id -> null
-                else -> CachedMetaEntry.Valid(
-                    CommonsPhotoFile(
-                        pageId = pageId,
-                        thumbnailUrl = url,
-                        capturedAtEpochMillis = capturedAtEpochMillis,
-                        credit = resolvedCredit
+                format != FORMAT -> null
+                else -> {
+                    val written = writtenCaptureTime?.let(LocalDateTime::parse)
+                    CachedMetaEntry.Valid(
+                        CommonsPhotoFile(
+                            pageId = pageId,
+                            thumbnailUrl = url,
+                            capturedAtEpochMillis = written?.let { CommonsDate.epochMillis(it, zone) }
+                                ?: capturedAtEpochMillis,
+                            credit = resolvedCredit,
+                            writtenCaptureTime = written
+                        )
                     )
-                )
+                }
             }
         }
 
         companion object {
-            fun from(file: CommonsPhotoFile?, zone: ZoneId): CachedMetaRecord = if (file == null) {
+            private const val FORMAT = 1
+
+            fun from(file: CommonsPhotoFile?): CachedMetaRecord = if (file == null) {
                 CachedMetaRecord(rejected = true)
             } else {
                 CachedMetaRecord(
@@ -536,7 +546,8 @@ class HttpCommonsPhotoSource internal constructor(
                     thumbnailUrl = file.thumbnailUrl,
                     capturedAtEpochMillis = file.capturedAtEpochMillis,
                     credit = file.credit,
-                    zoneId = zone.id
+                    writtenCaptureTime = file.writtenCaptureTime?.toString(),
+                    format = FORMAT
                 )
             }
         }

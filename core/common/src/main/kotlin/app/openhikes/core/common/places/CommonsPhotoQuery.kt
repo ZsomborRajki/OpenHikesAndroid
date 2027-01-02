@@ -81,13 +81,26 @@ object CommonsDate {
     fun parseEpochMillis(dateTimeOriginal: String?, uploadTimestamp: String?, zone: ZoneId): Long =
         parseOriginal(dateTimeOriginal, zone) ?: parseIsoInstant(uploadTimestamp) ?: 0L
 
-    fun parseOriginal(raw: String?, zone: ZoneId): Long? {
-        if (raw.isNullOrBlank()) return null
-        val attrMatch = TIME_TAG_DATETIME.find(raw)?.groupValues?.getOrNull(1)
-        val candidates = listOfNotNull(attrMatch, CommonsText.plain(raw))
-        return candidates.firstNotNullOfOrNull { candidate ->
-            parseIsoInstant(candidate) ?: parseDateTimeMatch(candidate, zone)
+    fun parseOriginal(raw: String?, zone: ZoneId): Long? = candidates(raw).firstNotNullOfOrNull { candidate ->
+        parseIsoInstant(candidate) ?: parseDateTimeMatch(candidate)?.let { epochMillis(it, zone) }
+    }
+
+    /** The time [parseOriginal] reads in the zone it is given, or `null` when [raw] names its own or gives none. */
+    fun parseWithoutZone(raw: String?): LocalDateTime? {
+        for (candidate in candidates(raw)) {
+            if (parseIsoInstant(candidate) != null) return null
+            parseDateTimeMatch(candidate)?.let { return it }
         }
+        return null
+    }
+
+    /** When [written], a time that names no zone, was in [zone]. */
+    fun epochMillis(written: LocalDateTime, zone: ZoneId): Long = written.atZone(zone).toInstant().toEpochMilli()
+
+    private fun candidates(raw: String?): List<String> = if (raw.isNullOrBlank()) {
+        emptyList()
+    } else {
+        listOfNotNull(TIME_TAG_DATETIME.find(raw)?.groupValues?.getOrNull(1), CommonsText.plain(raw))
     }
 
     private fun parseIsoInstant(raw: String?): Long? {
@@ -104,7 +117,7 @@ object CommonsDate {
         }
     }
 
-    private fun parseDateTimeMatch(raw: String, zone: ZoneId): Long? {
+    private fun parseDateTimeMatch(raw: String): LocalDateTime? {
         val match = DATE_TIME_PATTERN.find(raw)
         val year = match?.groupValues?.get(1)?.toIntOrNull()
         val month = match?.groupValues?.get(2)?.toIntOrNull()
@@ -121,12 +134,7 @@ object CommonsDate {
             minute in 0..MAX_MINUTE &&
             second in 0..MAX_SECOND
         val date = if (valid) runCatching { LocalDate.of(year, month, day) }.getOrNull() else null
-        return date?.let {
-            LocalDateTime.of(it, LocalTime.of(hour, minute, second))
-                .atZone(zone)
-                .toInstant()
-                .toEpochMilli()
-        }
+        return date?.let { LocalDateTime.of(it, LocalTime.of(hour, minute, second)) }
     }
 }
 
@@ -410,8 +418,9 @@ object CommonsPhotoQuery {
             sourceUrl != null &&
             licenseName != null
         return if (valid) {
+            val original = ext.metadataValue("DateTimeOriginal")
             val capturedAt = CommonsDate.parseEpochMillis(
-                dateTimeOriginal = ext.metadataValue("DateTimeOriginal"),
+                dateTimeOriginal = original,
                 uploadTimestamp = info["timestamp"]?.asStringOrNull(),
                 zone = zone
             )
@@ -427,7 +436,8 @@ object CommonsPhotoQuery {
                         sourceUrl = sourceUrl,
                         fileSha1 = info["sha1"]?.asStringOrNull()
                     )
-                )
+                ),
+                writtenCaptureTime = CommonsDate.parseWithoutZone(original)
             )
         } else {
             null

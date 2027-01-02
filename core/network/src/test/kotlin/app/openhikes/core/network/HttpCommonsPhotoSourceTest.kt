@@ -38,6 +38,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -443,7 +446,7 @@ class HttpCommonsPhotoSourceTest {
     }
 
     @Test
-    fun aKeptCaptureTimeIsReadAgainOnceThePhoneIsInAnotherZone() = runTest {
+    fun aKeptCaptureTimeIsReadInTheZoneThePhoneIsInWithoutAskingAgain() = runTest {
         val imageInfoCalls = AtomicInteger(0)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
@@ -473,6 +476,19 @@ class HttpCommonsPhotoSourceTest {
         assertThat(imageInfoCalls.get()).isEqualTo(1)
 
         assertThat(capturedIn(tokyo)).isEqualTo(onTheCamera.atZone(tokyo).toInstant().toEpochMilli())
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(1)
+
+        // As an earlier version kept it: the same time read as UTC, and nothing that says so.
+        val kept = File(tempDir, "commons_meta/page_9001.json")
+        val changedAt = kept.lastModified()
+        val fields = Json.parseToJsonElement(kept.readText()).jsonObject
+        kept.writeText(JsonObject(fields - setOf("writtenCaptureTime", "format")).toString())
+        kept.setLastModified(changedAt)
+
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(2)
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
         assertThat(imageInfoCalls.get()).isEqualTo(2)
     }
 

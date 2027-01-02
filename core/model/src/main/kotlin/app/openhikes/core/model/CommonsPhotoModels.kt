@@ -1,5 +1,6 @@
 package app.openhikes.core.model
 
+import java.time.LocalDateTime
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -15,12 +16,16 @@ data class CommonsPhotoCandidate(val pageId: Int, val coordinate: GeoCoordinate,
 
 /**
  * Validated Wikimedia Commons photograph metadata returned by `prop=imageinfo`.
+ *
+ * [writtenCaptureTime] is the capture time as the file gives it when it names no zone;
+ * [capturedAtEpochMillis] is then that time in the phone's zone. `null` when the time is an instant.
  */
 data class CommonsPhotoFile(
     val pageId: Int,
     val thumbnailUrl: String,
     val capturedAtEpochMillis: Long,
-    val credit: CommonsPhotoCredit
+    val credit: CommonsPhotoCredit,
+    val writtenCaptureTime: LocalDateTime? = null
 )
 
 /**

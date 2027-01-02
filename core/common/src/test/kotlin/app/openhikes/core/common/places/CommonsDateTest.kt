@@ -60,10 +60,33 @@ class CommonsDateTest {
         assertThat(CommonsDate.parseEpochMillis("not a date", null, ZONES.first())).isEqualTo(0L)
     }
 
+    @Test
+    fun onlyATimeThatNamesNoZoneIsKeptAsWritten() {
+        assertThat(CommonsDate.parseWithoutZone("2019:06:01 18:30:05"))
+            .isEqualTo(LocalDateTime.of(2019, 6, 1, 18, 30, 5))
+        assertThat(CommonsDate.parseWithoutZone("2019-01-01")).isEqualTo(LocalDateTime.of(2019, 1, 1, 0, 0))
+        for (raw in listOf(
+            null,
+            "2019",
+            "2019-06-01T18:30:00Z",
+            """<time datetime="2019-06-01T18:30:00+02:00">2019-06-01 18:30</time>"""
+        )) {
+            assertThat(CommonsDate.parseWithoutZone(raw)).isNull()
+        }
+    }
+
     private fun shown(raw: String, zone: ZoneId): LocalDateTime? = CommonsDate.parseOriginal(raw, zone)
         ?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() }
 
     private companion object {
-        val ZONES = listOf("America/Denver", "UTC", "Asia/Tokyo", "Pacific/Kiritimati").map(ZoneId::of)
+        val ZONES = listOf(
+            "Pacific/Honolulu",
+            "America/Denver",
+            "UTC",
+            "Europe/Budapest",
+            "Asia/Tokyo",
+            "Pacific/Auckland",
+            "Pacific/Kiritimati"
+        ).map(ZoneId::of)
     }
 }
