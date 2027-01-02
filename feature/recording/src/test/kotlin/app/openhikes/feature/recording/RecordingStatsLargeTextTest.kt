@@ -46,6 +46,11 @@ class RecordingStatsLargeTextTest {
     @Config(qualifiers = "uk-w360dp-h800dp-port", fontScale = 2f)
     fun theFiguresAreWholeInUkrainian() = assertFiguresAreWhole()
 
+    /** Android does not end a line after the hyphen of *GPS-nauwkeurigheid*. */
+    @Test
+    @Config(qualifiers = "nl-w360dp-h800dp-port", fontScale = 2f)
+    fun theFiguresAreWholeInDutch() = assertFiguresAreWhole()
+
     private fun assertFiguresAreWhole() {
         val stats = RecordingStatsSnapshot(
             distanceMeters = 5_200.0,

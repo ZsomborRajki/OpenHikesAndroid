@@ -240,7 +240,7 @@ private fun MetricCell(label: String, value: String, spokenValue: String?, modif
     }
 }
 
-/** The figure goes under its label where the label’s longest word leaves it no room, as at large text. */
+/** The figure goes under its label where the two do not fit on one line, as at large text. */
 @Composable
 private fun DetailStatRow(label: String, value: String, spokenValue: String?, testTag: String) {
     val a11yText = stringResource(CoreUiR.string.label_value, label, spokenValue ?: value)
@@ -251,13 +251,13 @@ private fun DetailStatRow(label: String, value: String, spokenValue: String?, te
             .semantics(mergeDescendants = true) { contentDescription = a11yText }
             .testTag(testTag),
         itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.padding(end = 8.dp)
         )
         Text(
             text = value,

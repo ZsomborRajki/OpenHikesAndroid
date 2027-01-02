@@ -23,7 +23,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Two Settings rows with words at both ends keep both readable at large text. */
+/** Settings rows with words at both ends keep both readable at large text. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real text widths: the words have to fill the row.
 class SettingsRowsLargeTextTest {
@@ -45,6 +45,18 @@ class SettingsRowsLargeTextTest {
     @Test
     @Config(qualifiers = "de-w360dp-h800dp-port", fontScale = 2f)
     fun offlineMapsKeepsItsTitleInGerman() = assertOfflineMapsIsWhole()
+
+    @Test
+    @Config(qualifiers = "uk-w360dp-h800dp-port")
+    fun offlineMapsKeepsItsTitleInUkrainianAtNormalTextToo() = assertOfflineMapsIsWhole()
+
+    @Test
+    @Config(qualifiers = "uk-w360dp-h800dp-port", fontScale = 2f)
+    fun theAmountsLeaveTheirTitlesWholeInUkrainian() = assertAmountsLeaveTitlesWhole()
+
+    @Test
+    @Config(qualifiers = "hu-w360dp-h800dp-port", fontScale = 2f)
+    fun theAmountsLeaveTheirTitlesWholeInHungarian() = assertAmountsLeaveTitlesWhole()
 
     @Test
     @Config(qualifiers = "el-w360dp-h800dp-port", fontScale = 2f)
@@ -73,6 +85,24 @@ class SettingsRowsLargeTextTest {
         composeRule.onNodeWithTag(row).performScrollTo().assertHasClickAction().assertHeightIsAtLeast(48.dp)
         assertWhole(row, R.string.settings_offline_maps_title)
         assertWhole(row, R.string.settings_offline_maps_empty)
+    }
+
+    private fun assertAmountsLeaveTitlesWhole() {
+        show(
+            SettingsCategory.STORAGE,
+            SettingsUiState(
+                isLoaded = true,
+                offlineInstalledBytes = 1_234_567_890L,
+                photoStorageBytes = 345_678_901L,
+                mapCacheBytes = 45_678_901L,
+                keptTileBytes = 234_567_890L
+            )
+        )
+
+        assertWhole(OpenHikesTestTags.SETTINGS_STORAGE_OFFLINE_MAPS, R.string.settings_offline_maps_title)
+        assertWhole(OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW, R.string.settings_hike_maps_title)
+        assertWhole(OpenHikesTestTags.SETTINGS_PHOTOS_STORAGE_ROW, R.string.settings_photos_storage_title)
+        assertWhole(OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW, R.string.settings_map_cache_title)
     }
 
     private fun assertWhole(row: String, text: Int) {
