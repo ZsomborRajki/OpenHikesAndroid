@@ -27,6 +27,7 @@ import app.openhikes.core.model.WatchTrailMessage
 import app.openhikes.core.model.WatchTrailReceipt
 import app.openhikes.core.model.WatchTrailSendOutcome
 import app.openhikes.core.model.WatchTrailShelf
+import app.openhikes.core.testing.FakeWatchTrailStampStore
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -59,6 +60,10 @@ internal class WatchTrailLinkFixture {
     var junctionRead: suspend (RouteProfile) -> TrailJunctionRead = {
         TrailJunctionRead(listOf(TrailJunction(400.0, JunctionManeuver.KEEP_RIGHT, JunctionManeuver.KEEP_LEFT)))
     }
+    val stamps = FakeWatchTrailStampStore()
+
+    /** How far the phone's clock is from the true time. */
+    var clockErrorMillis = 0L
     private lateinit var scope: TestScope
 
     fun start(scope: TestScope, libraryStorage: LibraryStorage = LibraryStorage.Durable): WatchTrailLink {
@@ -76,8 +81,10 @@ internal class WatchTrailLinkFixture {
                 UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL))
             ),
             clock = object : OpenHikesClock {
-                override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + scope.testScheduler.currentTime)
+                override fun now(): Instant =
+                    Instant.ofEpochMilli(BASE_EPOCH_MILLIS + scope.testScheduler.currentTime + clockErrorMillis)
             },
+            stampStore = stamps,
             defaultDispatcher = StandardTestDispatcher(scope.testScheduler),
             applicationScope = scope.backgroundScope,
             libraryStorage = libraryStorage

@@ -24,7 +24,7 @@ class WearableMessage(val sourceNodeId: String, val path: String, val payload: B
  * A device without Play services, or without a paired watch, simply has no peers.
  */
 interface WearableMessageLink {
-    /** Messages delivered to this process while it runs. */
+    /** Messages delivered to this process while it runs; without Play services it waits for them and never ends. */
     val messages: Flow<WearableMessage>
 
     /** Node ids of nearby peers that installed OpenHikes and declare [capability]. */

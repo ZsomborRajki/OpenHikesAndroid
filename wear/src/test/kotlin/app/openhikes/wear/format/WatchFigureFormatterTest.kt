@@ -11,6 +11,9 @@ import android.os.LocaleList
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionManeuver
+import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import com.google.common.truth.Truth.assertThat
@@ -218,6 +221,38 @@ class WatchFigureFormatterTest {
             assertWithMessage("“$minutes” in $tag").that(minutes).contains(wide.format(Measure(1, MeasureUnit.HOUR)))
             assertWithMessage("“$minutes” in $tag").that(minutes).contains(wide.format(Measure(5, MeasureUnit.MINUTE)))
         }
+    }
+
+    /** The same turn and figure, with the unit's name for its symbol; at the junction there is no figure. */
+    @Test
+    fun everyLanguageSpeaksTheJunctionItDraws() {
+        val cue = JunctionCue(0, JunctionManeuver.TURN_LEFT, metersAhead = 40.0)
+        val ahead = WatchJunctionAhead(JunctionManeuver.TURN_LEFT, 5_449.0)
+        for (tag in declaredAppLocaleTags()) {
+            val resources = resources(Locale.forLanguageTag(tag))
+            for ((unit, figure) in listOf(DistanceUnit.METRIC to "40", DistanceUnit.IMPERIAL to "150")) {
+                assertSameTurn(
+                    drawn = WatchFigureFormatter.junctionCue(resources, cue, unit),
+                    spoken = WatchFigureFormatter.spokenJunctionCue(resources, cue, unit),
+                    figure = figure
+                )
+                assertSameTurn(
+                    drawn = WatchFigureFormatter.junctionAhead(resources, ahead, unit),
+                    spoken = WatchFigureFormatter.spokenJunctionAhead(resources, ahead, unit),
+                    figure = WatchFigureFormatter.distance(resources, ahead.metersAhead, unit).substringBefore('\u00A0')
+                )
+                val here = cue.copy(metersAhead = null)
+                assertThat(WatchFigureFormatter.spokenJunctionCue(resources, here, unit))
+                    .isEqualTo(WatchFigureFormatter.junctionCue(resources, here, unit))
+            }
+        }
+    }
+
+    private fun assertSameTurn(drawn: String, spoken: String, figure: String) {
+        assertThat(drawn).contains(figure)
+        assertThat(spoken).contains(figure)
+        assertThat(spoken).isNotEqualTo(drawn)
+        assertThat(spoken).startsWith(drawn.substringBefore(figure))
     }
 
     /**

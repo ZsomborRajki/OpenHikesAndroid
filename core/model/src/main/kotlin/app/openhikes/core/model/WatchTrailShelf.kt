@@ -1,8 +1,8 @@
 package app.openhikes.core.model
 
 /**
- * A hike the hiker took off the watch, remembered only by its id and the phone clock of the copy
- * removed, so a copy of it already on its way cannot bring it back. Holds nothing of the trail.
+ * A hike the hiker took off the watch, remembered only by its id and the stamp of the copy removed,
+ * so a copy of it already on its way cannot bring it back. Holds nothing of the trail.
  */
 data class RemovedWatchTrail(val hikeId: String, val sentAtEpochMillis: Long, val removedAtEpochMillis: Long)
 
@@ -27,13 +27,18 @@ enum class WatchTrailArrival {
 /**
  * The trails sent from the phone that the watch keeps, newest first, at most [CAPACITY].
  *
- * Messages can arrive twice, late, or out of order, so a trail is ordered by the phone clock it
- * was packed at ([WatchTrail.sentAtEpochMillis]): an older copy never replaces a newer one, and a
- * copy sent before the hiker removed the trail never brings it back ([RemovedWatchTrail], kept for
- * [REMOVAL_MEMORY_MILLIS] of the watch's clock and at most [CAPACITY] of them). Sending it again
- * from the phone is a newer copy and is kept.
+ * Messages can arrive twice, late, or out of order, so a trail is ordered by the stamp the phone
+ * packed it with ([WatchTrail.sentAtEpochMillis]), which only ever rises, even when the phone's
+ * clock is put back: an older copy never replaces a newer one, and a copy sent before the hiker
+ * removed the trail never brings it back ([RemovedWatchTrail], kept for [REMOVAL_MEMORY_MILLIS] of
+ * the watch's clock and at most [CAPACITY] of them). Sending it again from the phone is a newer copy
+ * and is kept.
  *
  * A refresh ([WatchTrailMessage.isRefresh]) only updates a trail still kept.
+ *
+ * A phone app from before stamps only rose, or one whose data was cleared, can have left a copy here
+ * stamped while its clock was ahead. The hiker's own send with a stamp from about now replaces that
+ * copy; a refresh does not, nor does this bring back a trail the hiker removed.
  *
  * A trail beyond [CAPACITY] drops the one sent longest ago, never the one being followed.
  */
@@ -55,6 +60,7 @@ data class WatchTrailShelf(
         val arrival = when {
             !trail.isFollowable -> WatchTrailArrival.NOT_FOLLOWABLE
             isRefresh && held == null -> WatchTrailArrival.NOT_HELD
+            !isRefresh && trail.replacesCopyFromAhead(held, nowEpochMillis) -> WatchTrailArrival.KEPT
             held != null && held.sentAtEpochMillis >= trail.sentAtEpochMillis -> WatchTrailArrival.ALREADY_HELD
             removal != null && removal.sentAtEpochMillis >= trail.sentAtEpochMillis -> WatchTrailArrival.REMOVED
             else -> WatchTrailArrival.KEPT
@@ -80,6 +86,12 @@ data class WatchTrailShelf(
         return shelf to arrival
     }
 
+    /** Whether [held] was stamped by a clock that was ahead, and this copy by one that is right. */
+    private fun WatchTrail.replacesCopyFromAhead(held: WatchTrail?, nowEpochMillis: Long): Boolean {
+        val latestTrueStamp = nowEpochMillis + CLOCK_DIFFERENCE_MILLIS
+        return held != null && held.sentAtEpochMillis > latestTrueStamp && sentAtEpochMillis <= latestTrueStamp
+    }
+
     /** The hiker removed [hikeId] from the watch, or the phone no longer has it. */
     fun remove(hikeId: String, nowEpochMillis: Long): WatchTrailShelf {
         val held = trail(hikeId) ?: return copy(removed = removedAt(nowEpochMillis))
@@ -97,5 +109,8 @@ data class WatchTrailShelf(
     companion object {
         const val CAPACITY = 10
         const val REMOVAL_MEMORY_MILLIS = 24L * 60L * 60L * 1_000L
+
+        /** How far a stamp may be past the watch's clock before the phone's was wrong, not just a little off. */
+        private const val CLOCK_DIFFERENCE_MILLIS = 60_000L
     }
 }

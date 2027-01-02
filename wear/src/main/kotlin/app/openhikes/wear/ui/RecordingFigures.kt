@@ -9,7 +9,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import app.openhikes.core.model.DistanceUnit
@@ -40,6 +42,25 @@ internal fun AverageSpeedFigure(metersPerSecond: Double?, unit: DistanceUnit) {
         figure = metersPerSecond?.let { WatchFigureFormatter.speed(resources, it, unit) },
         spokenFigure = metersPerSecond?.let { WatchFigureFormatter.spokenSpeed(resources, it, unit) },
         tag = WatchTestTags.RECORD_AVERAGE_SPEED
+    )
+}
+
+/** Has TalkBack read [spoken], a drawn figure's unit in full, instead of the text and its abbreviation. */
+internal fun Modifier.readAs(spoken: String): Modifier = semantics { contentDescription = spoken }
+
+/** A distance as it is drawn, which TalkBack reads in words. */
+@Composable
+internal fun DistanceText(
+    meters: Double,
+    unit: DistanceUnit,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current
+) {
+    val resources = LocalResources.current
+    Text(
+        text = WatchFigureFormatter.distance(resources, meters, unit),
+        style = style,
+        modifier = modifier.readAs(WatchFigureFormatter.spokenDistance(resources, meters, unit))
     )
 }
 
