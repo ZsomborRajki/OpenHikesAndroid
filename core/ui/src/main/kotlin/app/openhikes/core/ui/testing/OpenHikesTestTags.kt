@@ -283,6 +283,7 @@ object OpenHikesTestTags {
     const val OFFLINE_COUNTRY_DIALOG_MORE_BELOW = "offline-country-dialog-more-below"
     const val OFFLINE_COUNTRY_STATUS = "offline-country-status"
     const val WALK_TOGGLE = "walk-toggle"
+    const val WALK_TOGGLE_LOWERED = "walk-toggle-lowered"
     const val WALK_PHASE = "walk-phase"
     const val WALK_CONTROLS = "walk-controls"
     const val WALK_NOTICE = "walk-notice"
