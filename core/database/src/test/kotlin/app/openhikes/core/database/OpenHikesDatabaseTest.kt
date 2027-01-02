@@ -136,8 +136,8 @@ class OpenHikesDatabaseTest {
             watched.hikeDao().observeMapRouteLooks().first()
             val looks = asked.single { "route_bytes" in it }
             val plan = watched.openHelper.readableDatabase.query("EXPLAIN QUERY PLAN $looks").use { steps ->
-                generateSequence { if (steps.moveToNext()) steps.getString(steps.getColumnIndexOrThrow("detail")) else null }
-                    .toList()
+                val detail = steps.getColumnIndexOrThrow("detail")
+                buildList { while (steps.moveToNext()) add(steps.getString(detail)) }
             }
             assertThat(plan).isNotEmpty()
             assertThat(plan).doesNotContain("USE TEMP B-TREE FOR GROUP BY")
