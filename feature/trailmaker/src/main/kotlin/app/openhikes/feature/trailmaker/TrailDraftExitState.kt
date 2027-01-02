@@ -16,7 +16,7 @@ internal sealed interface TrailDraftExitState {
     /** As [Editing], with a [way] out that did not happen, for Try Again to finish. */
     data class Refused(val way: TrailDraftWayOut) : TrailDraftExitState
 
-    /** A save was asked for while paths were still out: the line is not final until they are in. */
+    /** Save was tapped while paths were still out: the line is not final until they are in. */
     data object WaitingForPaths : TrailDraftExitState
 
     /** The hike is being written, and the stored drawing cleared after it. */

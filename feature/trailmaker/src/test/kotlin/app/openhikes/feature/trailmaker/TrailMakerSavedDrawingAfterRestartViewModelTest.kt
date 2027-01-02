@@ -8,6 +8,8 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailLegRoute
+import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -29,7 +31,9 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -64,6 +68,7 @@ class TrailMakerSavedDrawingAfterRestartViewModelTest {
     )
     private val drafts = FakeTrailDraftRepository(drawn)
     private val hikes = FakeHikeRepository()
+    private val router = FakeTrailLegRouter()
     private var stopName: String? = null
     private lateinit var overlayState: TrailDraftOverlayState
 
@@ -141,6 +146,74 @@ class TrailMakerSavedDrawingAfterRestartViewModelTest {
         assertThat(drafts.currentStoredDraft).isEqualTo(StoredTrailDraft.Empty)
     }
 
+    @Test
+    fun saveTappedBeforeThePathsAreBackWaitsForThemAndFindsTheHike() = runTest(testDispatcher) {
+        saveWithoutClearing()
+        val paths = CompletableDeferred<Unit>()
+        router.handler = { ends, _ ->
+            paths.await()
+            TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+        }
+        val reopened = openMakerAfterRestart()
+
+        reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        // A second tap meanwhile asks nothing more.
+        reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
+        assertThat(reopened.uiState.value.showNameDialog).isFalse()
+        assertThat(reopened.uiState.value.holdsBack).isTrue()
+        paths.complete(Unit)
+        runCurrent()
+
+        assertThat(reopened.uiState.value.showNameDialog).isFalse()
+        assertThat(reopened.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+        assertThat(reopened.uiState.value.holdsBack).isFalse()
+    }
+
+    @Test
+    fun pathsThatNeverArriveStillLeadToTheNameQuestion() = runTest(testDispatcher) {
+        saveWithoutClearing()
+        router.handler = { _, _ -> awaitCancellation() }
+        val reopened = openMakerAfterRestart()
+
+        reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        advanceUntilIdle()
+
+        assertThat(reopened.uiState.value.showNameDialog).isTrue()
+        assertThat(reopened.uiState.value.holdsBack).isFalse()
+    }
+
+    @Test
+    fun aDrawingWhoseHikeIsGoneIsNamedWithoutWaitingForPaths() = runTest(testDispatcher) {
+        hikes.deleteHike(saveWithoutClearing())
+        router.handler = { _, _ -> awaitCancellation() }
+        val reopened = openMakerAfterRestart()
+
+        reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
+
+        assertThat(reopened.uiState.value.showNameDialog).isTrue()
+    }
+
+    @Test
+    fun theAppClosedBetweenTheHikeAndTheClearLeavesADrawingKnownToBeSaved() = runTest(testDispatcher) {
+        val process = SupervisorJob()
+        val writingHike = CompletableDeferred<Unit>()
+        hikes.drawnTrailSaveGate = writingHike
+        save(openMakerAfterRestart(process))
+        // The fake writes the hike before its gate, so this ends the app with the clear still to come.
+        process.cancel()
+        advanceUntilIdle()
+        hikes.drawnTrailSaveGate = null
+        assertThat(drafts.currentStoredDraft.savedAs).isEqualTo(hikes.hikes.first().single().id)
+
+        val reopened = openMakerAfterRestart()
+        reopened.onAction(TrailMakerAction.OpenSaveDialog)
+        runCurrent()
+
+        assertThat(reopened.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+    }
+
     /** The hike is written, and the phone is too full by the time its drawing is to be cleared. */
     private suspend fun TestScope.saveWithoutClearing(): HikeId {
         val writingHike = CompletableDeferred<Unit>()
@@ -163,14 +236,14 @@ class TrailMakerSavedDrawingAfterRestartViewModelTest {
     }
 
     /** An editor of a new process: of the one before, only the stored drawing and the hikes are left. */
-    private fun TestScope.openMakerAfterRestart(): TrailMakerViewModel {
+    private fun TestScope.openMakerAfterRestart(process: Job = SupervisorJob()): TrailMakerViewModel {
         overlayState = TrailDraftOverlayState()
         val maker = TrailMakerViewModel(
             trailDraftRepository = drafts,
             hikeRepository = hikes,
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            trailLegRouter = FakeTrailLegRouter(),
+            trailLegRouter = router,
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             trailGraphCoverage = FakeTrailGraphCoverage(),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
@@ -181,7 +254,7 @@ class TrailMakerSavedDrawingAfterRestartViewModelTest {
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailDraftOverlayState = overlayState,
-            draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(process + testDispatcher)),
             placeSources = TrailMakerPlaceSources(
                 trailPointSource = FakeTrailPointSource(),
                 overlayState = TrailPlacesOverlayState(),
