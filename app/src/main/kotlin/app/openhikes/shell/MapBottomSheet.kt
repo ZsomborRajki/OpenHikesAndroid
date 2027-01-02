@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +56,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -70,7 +73,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-private val SheetPeekContentHeight = 112.dp
+/** What the lowered sheet shows whatever the text size: its handle, and the padding around a header. */
+private val SheetPeekFixedHeight = 64.dp
+
+/** The room a header's two lines take at the normal text size, and its 48dp buttons at any smaller one. */
+private val SheetPeekMinTextHeight = 48.dp
 
 /** Distance from the window's top edge to the fully expanded sheet when nothing sits above it. */
 internal val SheetTopSafeMargin = 16.dp
@@ -80,6 +87,31 @@ private val TouchTargetMinSize = 48.dp
 internal const val SHEET_HALF_SCREEN_TOP_FRACTION = 0.48f
 private const val DETENT_GAP_DP = 40
 private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
+
+/**
+ * How much of the lowered sheet shows above the system bar: its handle and a header of two lines, the
+ * title and the line under it, so neither is cut at any text size. 112dp at the normal one.
+ *
+ * Worked out from the text styles and not measured from the header on screen, so that the sheet, and
+ * the map chrome and camera that stand clear of it, never move when a screen opens or its header
+ * loads. A title that wraps, or buttons that large text moves under it, still wait below the edge.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun sheetPeekContentHeight(): Dp {
+    val density = LocalDensity.current
+    val typography = MaterialTheme.typography
+    val textHeight = density.lineHeight(typography.titleLarge) + density.lineHeight(typography.labelLarge)
+    return SheetPeekFixedHeight + textHeight.coerceAtLeast(SheetPeekMinTextHeight)
+}
+
+/**
+ * The height a line of [style] is drawn at. Android enlarges large text by less than small text, and
+ * Compose keeps a line's proportion to its letters, so the line grows as the font size does:
+ * converting the line height itself would come out too low.
+ */
+private fun Density.lineHeight(style: TextStyle): Dp =
+    style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value)
 
 /**
  * Persistent Material 3 Expressive 3-detent bottom sheet (`PEEK`, `HALF`, `EXPANDED`)
@@ -175,7 +207,8 @@ private fun rememberSheetAnchors(
     expandedTopPx: Float
 ): DraggableAnchors<SheetDetent> {
     val density = LocalDensity.current
-    val peekHeightPx = with(density) { SheetPeekContentHeight.toPx() } + bottomInsetPx
+    val peekContentHeight = sheetPeekContentHeight()
+    val peekHeightPx = with(density) { peekContentHeight.toPx() } + bottomInsetPx
     val minGapPx = with(density) { DETENT_GAP_DP.dp.toPx() }
     return remember(fullHeightPx, peekHeightPx, expandedTopPx, minGapPx) {
         val peekTopPx = (fullHeightPx - peekHeightPx).coerceAtLeast(expandedTopPx + minGapPx * 2f)

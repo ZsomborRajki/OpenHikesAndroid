@@ -64,7 +64,6 @@ import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
 
-private val SheetPeekViewportInset = 112.dp
 private val SheetBelowSearchGap = 8.dp
 
 /**
@@ -592,7 +591,7 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
         sheetCameraInsets(
             sheetDetent = navHostState.sheetDetent,
             isCenterPlacementActive = navHostState.isCenterPlacementActive,
-            peekBottom = SheetPeekViewportInset + safeBottom,
+            peekBottom = sheetPeekContentHeight() + safeBottom,
             halfBottom = availableHeight * (1f - SHEET_HALF_SCREEN_TOP_FRACTION)
         )
     }
