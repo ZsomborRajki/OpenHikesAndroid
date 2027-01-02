@@ -695,7 +695,7 @@ class MapShellViewModel internal constructor(
         }
     }
 
-    fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
+    private fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
 
     fun currentEpochMillis(): Long = clock.nowEpochMillis()
 
@@ -1669,12 +1669,6 @@ class MapShellViewModel internal constructor(
         clockMillisProvider = ::currentEpochMillis,
         clockOffsetMillisProvider = { clock.nowEpochMillis() - clock.monotonicMillis() }
     )
-
-    fun onAppBackgrounded() {
-        viewModelScope.launch {
-            recordingController.flushJournal()
-        }
-    }
 
     private fun RecordingTraceSnapshot.toLiveOverlayOrNull(): MapRouteOverlay? {
         if (hikeId == null || pointCount < MINIMUM_OVERLAY_POINTS) return null

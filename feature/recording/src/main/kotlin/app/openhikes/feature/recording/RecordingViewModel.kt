@@ -194,7 +194,6 @@ class RecordingViewModel @Inject constructor(
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
-            isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
             stopDialogStep = dialog.stopDialogStep.takeIf { askedHere && session.isStoppable },
             offeredTitle = dialog.offeredTitle,
             showDiscardDialog = askedHere && dialog.showDiscardDialog,
@@ -222,7 +221,6 @@ class RecordingViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = RecordingUiState(
             session = recordingController.state.value,
-            isSimulatedLocationEnabled = launchConfigHolder.current.value.enableSimulatedLocation,
             showAddPlaceTip = recordingController.state.value.offersAddPlace() &&
                 firstRunTipsRepository.state.value.currentRecordingTip == FirstRunTip.ADD_PLACE
         )

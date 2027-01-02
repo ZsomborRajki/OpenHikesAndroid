@@ -29,16 +29,4 @@ class WalkOverlayStateTest {
         state.clear(shownAt = null)
         assertThat(state.coverageOverlay.value).isEqualTo(second)
     }
-
-    @Test
-    fun clearIfHikeLeavesAnotherHikesStretches() {
-        val state = WalkOverlayState()
-        state.show(second)
-
-        state.clearIfHike(HikeId("h1"))
-        assertThat(state.coverageOverlay.value).isEqualTo(second)
-
-        state.clearIfHike(HikeId("h2"))
-        assertThat(state.coverageOverlay.value).isNull()
-    }
 }

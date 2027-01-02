@@ -56,13 +56,4 @@ class WalkOverlayState @Inject constructor() {
             }
         }
     }
-
-    fun clearIfHike(hikeId: HikeId) {
-        synchronized(lock) {
-            if (coverageOverlayFlow.value?.hikeId == hikeId) {
-                revision += 1
-                coverageOverlayFlow.value = null
-            }
-        }
-    }
 }
