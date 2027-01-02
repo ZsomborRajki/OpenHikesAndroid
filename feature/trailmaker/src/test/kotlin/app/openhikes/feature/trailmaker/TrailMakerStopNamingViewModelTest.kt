@@ -1,14 +1,22 @@
 package app.openhikes.feature.trailmaker
 
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailDraftRefusal
+import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopTrail
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -25,13 +33,16 @@ import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -273,6 +284,164 @@ class TrailMakerStopNamingViewModelTest {
         assertThat(overlayState.overlay.value?.pins?.single()?.label).isEqualTo("Startpunkt, 912 meters")
     }
 
+    @Test
+    fun aNameThatArrivesWhileASaveWaitsIsOnTheStopOnceTheSaveStopped() = runTest(testDispatcher) {
+        val answers = LateAnswers()
+        val path = CompletableDeferred<Unit>()
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                path.await()
+                TrailLegRoute.straight(ends, TrailLegSnap.Refused(TrailLegOutage.OFFLINE))
+            }
+        )
+        val vm = openTwoStops(answers.ground, router)
+        save(vm)
+        assertThat(vm.uiState.value.isSaving).isTrue()
+
+        answers.give()
+        runCurrent()
+        path.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.savePathWarning).isNotNull()
+        assertHutIsNamedAndAskedAboutOnce(vm, answers.ground)
+    }
+
+    @Test
+    fun aNameThatArrivesDuringASaveThatIsRefusedIsOnTheStopAfterIt() = runTest(testDispatcher) {
+        val answers = LateAnswers()
+        val written = CompletableDeferred<Unit>()
+        val refusing = object : HikeRepository by FakeHikeRepository() {
+            override suspend fun saveDrawnTrail(
+                title: String,
+                distanceMeters: Double,
+                route: List<RouteCoordinate>,
+                madeOnEpochMillis: Long,
+                places: List<TrailPoint>,
+                commonsPhotos: List<CommonsTrailPhoto>
+            ): Result<Hike> {
+                written.await()
+                return Result.failure(IOException("Disk full"))
+            }
+        }
+        val vm = openTwoStops(answers.ground, hikes = refusing)
+        save(vm)
+        assertThat(vm.uiState.value.isSaving).isTrue()
+
+        answers.give()
+        runCurrent()
+        written.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.refusal).isEqualTo(TrailDraftRefusal.NOT_SAVED)
+        assertHutIsNamedAndAskedAboutOnce(vm, answers.ground)
+    }
+
+    @Test
+    fun aRefusedSaveAsksNothingAgainAndTheLookupItFoundUnderWayStillNamesItsStop() = runTest(testDispatcher) {
+        val answers = LateAnswers()
+        val hikes = FakeHikeRepository().apply { nextDrawnTrailSaveFailure = IOException("Disk full") }
+        val vm = openTwoStops(answers.ground, hikes = hikes)
+        save(vm)
+        assertThat(vm.uiState.value.refusal).isEqualTo(TrailDraftRefusal.NOT_SAVED)
+
+        answers.give()
+        advanceUntilIdle()
+
+        assertHutIsNamedAndAskedAboutOnce(vm, answers.ground)
+        hikes.nextDrawnTrailSaveFailure = IOException("Disk full")
+        save(vm)
+        advanceUntilIdle()
+        assertHutIsNamedAndAskedAboutOnce(vm, answers.ground)
+        assertThat(geocoder.reverseNamesAsked).containsExactly(shore)
+    }
+
+    @Test
+    fun aNameThatArrivesDuringACloseThatIsRefusedIsOnTheStopAfterIt() = runTest(testDispatcher) {
+        val answers = LateAnswers()
+        val written = CompletableDeferred<Unit>()
+        val refusing = object : TrailDraftRepository by draftRepository {
+            override suspend fun clearDraft(): Result<Unit> {
+                written.await()
+                return Result.failure(IOException("Disk full"))
+            }
+        }
+        val vm = openTwoStops(answers.ground, drafts = refusing)
+        vm.onCloseRequested()
+        vm.onDiscardTrail()
+        runCurrent()
+        assertThat(vm.uiState.value.isClosing).isTrue()
+
+        answers.give()
+        runCurrent()
+        written.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.DISCARD)
+        assertHutIsNamedAndAskedAboutOnce(vm, answers.ground)
+    }
+
+    @Test
+    fun nothingIsLookedUpOnceTheTrailIsSaved() = runTest(testDispatcher) {
+        val answers = LateAnswers()
+        val vm = openTwoStops(answers.ground)
+        save(vm)
+        assertThat(vm.uiState.value.savedHikeId).isNotNull()
+
+        answers.give()
+        advanceUntilIdle()
+
+        assertThat(answers.ground.placeNamesAsked).containsExactly(hut)
+        assertThat(geocoder.reverseNamesAsked).isEmpty()
+        assertThat(draftRepository.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    /** Knows the hut, and says so only once asked to. */
+    private inner class LateAnswers {
+        private val answer = CompletableDeferred<Unit>()
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            placeNameProvider = {
+                answer.await()
+                if (it == hut) "Lakeshore Hut" else null
+            },
+            heightProvider = { heightOf(it) }
+        )
+
+        fun give() {
+            answer.complete(Unit)
+        }
+    }
+
+    private fun TestScope.openTwoStops(
+        ground: FakeTrailStopGround,
+        router: FakeTrailLegRouter = FakeTrailLegRouter(),
+        hikes: HikeRepository = FakeHikeRepository(),
+        drafts: TrailDraftRepository = draftRepository
+    ): TrailMakerViewModel {
+        val vm = createViewModel(ground, router, hikes = hikes, drafts = drafts)
+        advanceUntilIdle()
+        dropStop(hut)
+        dropStop(shore)
+        runCurrent()
+        return vm
+    }
+
+    private fun TestScope.save(vm: TrailMakerViewModel) {
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+        vm.onConfirmSave()
+        runCurrent()
+    }
+
+    private fun assertHutIsNamedAndAskedAboutOnce(vm: TrailMakerViewModel, ground: FakeTrailStopGround) {
+        val rows = vm.uiState.value.rows
+        assertThat(rows.map { it.name }).containsExactly("Lakeshore Hut", "").inOrder()
+        assertThat(rows.map { it.heightMeters }).containsExactly(880.0, 700.0).inOrder()
+        assertThat(overlayState.overlay.value?.pins?.first()?.label).isEqualTo("Lakeshore Hut, Start, 880 meters")
+        assertThat(ground.placeNamesAsked).containsExactly(hut, shore).inOrder()
+        assertThat(ground.heightsAsked).containsExactly(hut, shore).inOrder()
+    }
+
     /** English, or a German role word, as the application's resources would say after a change. */
     private class SwitchableWords : TrailStopWords {
         var german = false
@@ -309,12 +478,14 @@ class TrailMakerStopNamingViewModelTest {
     private fun createViewModel(
         ground: FakeTrailStopGround,
         router: FakeTrailLegRouter = FakeTrailLegRouter(),
-        words: TrailStopWords = EnglishTrailStopWords
+        words: TrailStopWords = EnglishTrailStopWords,
+        hikes: HikeRepository = FakeHikeRepository(),
+        drafts: TrailDraftRepository = draftRepository
     ): TrailMakerViewModel {
         val appScope = CoroutineScope(SupervisorJob() + testDispatcher)
         return TrailMakerViewModel(
-            trailDraftRepository = draftRepository,
-            hikeRepository = FakeHikeRepository(),
+            trailDraftRepository = drafts,
+            hikeRepository = hikes,
             userSettingsRepository = settings,
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = router,
