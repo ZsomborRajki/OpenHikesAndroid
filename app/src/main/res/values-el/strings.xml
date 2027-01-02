@@ -105,8 +105,8 @@
     <string name="map_drop_pin_action">Τοποθέτηση καρφίτσας στο κέντρο του χάρτη</string>
     <string name="shortcut_record_hike_short">Καταγραφή πεζοπορίας</string>
     <string name="shortcut_record_hike_long">Καταγραφή μιας πεζοπορίας</string>
-    <string name="shortcut_make_trail_short">Δημιουργία διαδρομής</string>
-    <string name="shortcut_make_trail_long">Δημιουργία διαδρομής</string>
+    <string name="shortcut_make_trail_short">Δημιουργία μονοπατιού</string>
+    <string name="shortcut_make_trail_long">Δημιουργία μονοπατιού</string>
     <string name="shortcut_hike_fallback_label">Πεζοπορία</string>
     <string name="shortcut_hike_deleted">Αυτή η πεζοπορία διαγράφηκε</string>
     <string name="trail_widget_config_save_error">Δεν ήταν δυνατή η αποθήκευση αυτής της επιλογής, οπότε το widget δεν άλλαξε. Δοκιμάστε ξανά.</string>

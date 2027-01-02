@@ -135,6 +135,38 @@ class TranslationCatalogTest {
         assertWithMessage(problems.joinToString("\n")).that(problems).isEmpty()
     }
 
+    @Test
+    fun theMakeATrailShortcutSaysWhatTheHomeChipSays() {
+        val app = modules.single { it.path == "app" }
+        for ((locale, entries) in app.translations) {
+            val chip = entries.text("action_make_trail")
+            assertWithMessage("$locale long label").that(entries.text("shortcut_make_trail_long")).isEqualTo(chip)
+            // Launchers cut a long label, so the short one may leave out the article.
+            assertWithMessage("$locale short label").that(chip.split(" "))
+                .containsAtLeastElementsIn(entries.text("shortcut_make_trail_short").split(" "))
+        }
+    }
+
+    @Test
+    fun theTrackChooserCancelsInTheWordTheOtherHikeScreensUse() {
+        val hikes = modules.single { it.path == "feature/hikes" }
+        for ((locale, entries) in hikes.translations) {
+            assertWithMessage(locale).that(entries.text("hikes_track_choice_cancel"))
+                .isEqualTo(entries.text("hikes_delete_cancel"))
+        }
+    }
+
+    @Test
+    fun romanianKeepsToTheFormalAddressAndOneWordForPhotos() {
+        val problems = translatedEntries().filter { it.locale == "ro" }.flatMap { entry ->
+            entry.translation.forms.values.filter(INFORMAL_OR_STRAY_ROMANIAN::containsMatchIn)
+                .map { "${entry.where}: “$it”" }
+        }
+        assertWithMessage(problems.joinToString("\n")).that(problems).isEmpty()
+    }
+
+    private fun Map<String, StringEntry>.text(name: String): String = getValue(name).forms.getValue(STRING_FORM)
+
     private fun translatedEntries(): List<TranslatedEntry> = modules.flatMap { module ->
         module.translations.flatMap { (locale, entries) ->
             entries.values.mapNotNull { translation ->
@@ -159,6 +191,15 @@ class TranslationCatalogTest {
 
 private const val STRING_FORM = ""
 private val PLACEHOLDER = Regex("""%(?:(\d+)\$)?[-#+ 0,(]*\d*(?:\.\d+)?([a-zA-Z%])""")
+
+/**
+ * Words only the informal *tu* takes, commands that open a sentence with it (*Încearcă*, which the
+ * app says as *Încercați*), and *fotografie* where the app says *poză*.
+ */
+private val INFORMAL_OR_STRAY_ROMANIAN = Regex(
+    "(?<!\\p{L})(tu|te|îți|ta|tău|tăi|tale|ești|poți|Încearcă|Verifică|Alege|Actualizează|Eliberează|" +
+        "Conectează|Renunță|[Ff]otografi(e|i|a|ile|ilor|ei))(?!\\p{L})"
+)
 private val ESCAPE = Regex("""\\(.)""")
 
 private data class StringEntry(

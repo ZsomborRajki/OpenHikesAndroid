@@ -191,7 +191,7 @@
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Nyomvonalak importálása</string>
     <string name="hikes_track_choice_body">Minden megtartott nyomvonalból külön túra lesz.</string>
-    <string name="hikes_track_choice_cancel">Mégse</string>
+    <string name="hikes_track_choice_cancel">Mégsem</string>
     <plurals name="hikes_track_choice_import">
         <item quantity="one">%1$d túra importálása</item>
         <item quantity="other">%1$d túra importálása</item>

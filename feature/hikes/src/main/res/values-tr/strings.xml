@@ -191,7 +191,7 @@
     <string name="hikes_open_gpx_failed_dismiss">Tamam</string>
     <string name="hikes_track_choice_title">İzleri içe aktar</string>
     <string name="hikes_track_choice_body">Tuttuğunuz her iz ayrı bir yürüyüş olur.</string>
-    <string name="hikes_track_choice_cancel">İptal</string>
+    <string name="hikes_track_choice_cancel">Vazgeç</string>
     <plurals name="hikes_track_choice_import">
         <item quantity="one">%1$d yürüyüşü içe aktar</item>
         <item quantity="other">%1$d yürüyüşü içe aktar</item>

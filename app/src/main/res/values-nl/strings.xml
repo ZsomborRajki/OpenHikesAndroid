@@ -105,8 +105,8 @@
     <string name="map_drop_pin_action">Speld in het midden van de kaart plaatsen</string>
     <string name="shortcut_record_hike_short">Wandeling opnemen</string>
     <string name="shortcut_record_hike_long">Een wandeling opnemen</string>
-    <string name="shortcut_make_trail_short">Route maken</string>
-    <string name="shortcut_make_trail_long">Een route maken</string>
+    <string name="shortcut_make_trail_short">Maak een pad</string>
+    <string name="shortcut_make_trail_long">Maak een pad</string>
     <string name="shortcut_hike_fallback_label">Wandeling</string>
     <string name="shortcut_hike_deleted">Deze wandeling is verwijderd</string>
     <string name="trail_widget_config_save_error">Deze keuze kon niet worden bewaard, dus de widget is niet veranderd. Probeer het opnieuw.</string>
