@@ -2,7 +2,6 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.database.SQLException
-import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitleEdit
 import app.openhikes.core.common.IoDispatcher
@@ -11,15 +10,12 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
-import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.LibraryHikeKeyRow
 import app.openhikes.core.database.dao.TrailPointDao
-import app.openhikes.core.database.entity.HikeEntity
-import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
@@ -32,14 +28,12 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeCommonsPhotos
-import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeMapRoute
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
-import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.HikeWalk
@@ -52,7 +46,6 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditSources
-import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.SharedHike
@@ -71,8 +64,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -89,7 +80,7 @@ import kotlinx.coroutines.withContext
 @Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 internal class OfflineFirstHikeRepository @Inject constructor(
     @ApplicationContext context: Context,
-    private val database: OpenHikesDatabase,
+    database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikePhotoDao: HikePhotoDao,
@@ -198,6 +189,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         database = database,
         hikeDao = hikeDao,
         hikeWalkDao = hikeWalkDao,
+        localStateRepairer = localStateRepairer,
+        shouldFailFirstSave = shouldFailFirstSave,
+        ioDispatcher = ioDispatcher,
+        defaultDispatcher = defaultDispatcher
+    )
+    private val elevationFillStore = HikeElevationFillStore(
+        database = database,
+        hikeDao = hikeDao,
         localStateRepairer = localStateRepairer,
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
@@ -451,121 +450,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeId: HikeId,
         expectedRouteRevision: String,
         breakdowns: HikeTrailBreakdowns
-    ): Result<Boolean> = withContext(ioDispatcher) {
-        if (breakdowns.isEmpty) return@withContext Result.success(false)
-        runCatching {
-            database.withTransaction {
-                val existing = hikeDao.getHikeById(hikeId.value) ?: return@withTransaction false
-                val chunks = hikeDao.getRouteChunks(hikeId.value)
-                val currentRoute = RouteBlobCodec.decodeChunksOrEmpty(
-                    chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob }
-                )
-                if (TrailWalkRecord.routeRevision(currentRoute) != expectedRouteRevision) {
-                    return@withTransaction false
-                }
-                val nextSurface = breakdowns.surface?.toStoredMeters()?.let(::encodeBreakdownMeters)
-                    ?: existing.surfaceMetersJson
-                val nextDifficulty = breakdowns.difficulty?.toStoredMeters()?.let(::encodeBreakdownMeters)
-                    ?: existing.difficultyMetersJson
-                hikeDao.updateTrailBreakdowns(hikeId.value, nextSurface, nextDifficulty) > 0
-            }
-        }
-    }
+    ): Result<Boolean> = elevationFillStore.saveTrailBreakdowns(hikeId, expectedRouteRevision, breakdowns)
 
     override suspend fun fillHikeElevation(hikeId: HikeId, samples: RouteHeightSamples): Result<Boolean> =
-        withContext(ioDispatcher) {
-            val failSave = shouldFailFirstSave()
-            if (failSave) {
-                return@withContext Result.failure(IOException("Simulated elevation fill save failure"))
-            }
-            runCatching {
-                val existing = hikeDao.getHikeById(hikeId.value) ?: return@runCatching false
-                if (existing.isRecording) return@runCatching false
-                val prepared = prepareElevationFill(existing, hikeDao.getRouteChunks(existing.id), samples)
-                    ?: return@runCatching false
-                currentCoroutineContext().ensureActive()
-                commitElevationFill(hikeId, samples, prepared)
-            }
-        }
-
-    private suspend fun prepareElevationFill(
-        existing: HikeEntity,
-        chunks: List<HikeRouteChunkEntity>,
-        samples: RouteHeightSamples
-    ): PreparedElevationFill? = withContext(defaultDispatcher) {
-        val route = RouteBlobCodec.decodeChunksOrEmpty(chunks.map { it.chunkBlob })
-        if (!HikeElevationFill.needsHeights(route)) return@withContext null
-        // Interpolation leaves the line untouched if any coordinate or pause boundary changed.
-        val filledRoute = samples.interpolating(route)
-        if (HikeElevationFill.needsHeights(filledRoute)) return@withContext null
-        PreparedElevationFill(
-            sourceChunks = chunks,
-            stats = HikeRouteStatistics.from(existing.distanceMeters, filledRoute),
-            filledElevationRevision = RouteElevationRevision.of(filledRoute),
-            newChunks = RouteBlobCodec.encodeChunked(filledRoute).mapIndexed { index, blob ->
-                HikeRouteChunkEntity(hikeId = existing.id, chunkIndex = index, chunkBlob = blob)
-            }
-        )
-    }
-
-    private suspend fun commitElevationFill(
-        hikeId: HikeId,
-        samples: RouteHeightSamples,
-        prepared: PreparedElevationFill
-    ): Boolean = withContext(NonCancellable + ioDispatcher) {
-        val committed = database.withTransaction {
-            val existing = hikeDao.getHikeById(hikeId.value) ?: return@withTransaction null
-            if (existing.isRecording) return@withTransaction null
-            val chunks = hikeDao.getRouteChunks(existing.id)
-            // A symmetric reversal can change times and provenance without changing the geometry revision.
-            // Rebuild from the edited points under the write lock only when the original chunks changed.
-            val fill = if (sameRouteChunks(prepared.sourceChunks, chunks)) {
-                prepared
-            } else {
-                prepareElevationFill(existing, chunks, samples) ?: return@withTransaction null
-            }
-            if (hikeDao.updateExistingHikeWithRoute(existing, fill.newChunks)) fill else null
-        } ?: return@withContext false
-        syncFilledElevationCacheIfUnchanged(hikeId, committed)
-        true
-    }
-
-    private suspend fun syncFilledElevationCacheIfUnchanged(hikeId: HikeId, prepared: PreparedElevationFill) {
-        val latest = hikeDao.getHikeById(hikeId.value) ?: return
-        val latestChunks = hikeDao.getRouteChunks(latest.id)
-        val latestElevationRevision = withContext(NonCancellable + defaultDispatcher) {
-            val latestRoute = RouteBlobCodec.decodeChunksOrEmpty(
-                latestChunks.sortedBy { it.chunkIndex }.map { it.chunkBlob }
-            )
-            RouteElevationRevision.of(latestRoute)
-        }
-        val currentChunks = hikeDao.getRouteChunks(latest.id)
-        val stillMatches = latestElevationRevision == prepared.filledElevationRevision &&
-            hikeDao.getHikeById(latest.id) != null &&
-            sameRouteChunks(latestChunks, currentChunks)
-        if (stillMatches) {
-            localStateRepairer.upsertElevationMetricsBestEffort(
-                hikeId = hikeId.value,
-                climbMeters = prepared.stats.elevationGainMeters,
-                descentMeters = prepared.stats.elevationLossMeters,
-                elevationRouteRevision = prepared.filledElevationRevision
-            )
-        }
-    }
-
-    private fun sameRouteChunks(first: List<HikeRouteChunkEntity>, second: List<HikeRouteChunkEntity>): Boolean =
-        first.size == second.size &&
-            first.indices.all { index ->
-                first[index].chunkIndex == second[index].chunkIndex &&
-                    first[index].chunkBlob.contentEquals(second[index].chunkBlob)
-            }
-
-    private data class PreparedElevationFill(
-        val sourceChunks: List<HikeRouteChunkEntity>,
-        val stats: HikeRouteStatistics,
-        val filledElevationRevision: String,
-        val newChunks: List<HikeRouteChunkEntity>
-    )
+        elevationFillStore.fillHikeElevation(hikeId, samples)
 
     override suspend fun loadRouteEditSources(hikeId: HikeId): RouteEditSources? =
         routeEditStore.loadRouteEditSources(hikeId)
