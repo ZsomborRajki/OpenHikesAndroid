@@ -122,6 +122,13 @@ class VectorTileNetworkClient @Inject constructor(
     /** On the monotonic clock: a wall clock set back would leave an archive alone for hours. */
     private val pausedUntilByArchive = ConcurrentHashMap<String, Long>()
 
+    /**
+     * Tiles whose answer was too long, by URL, on the same clock. The live map asks again for a tile
+     * it lacks every few minutes for as long as it is open, and each such answer is read up to
+     * [MAX_TILE_BYTES] before it is given up. The URL names the archive, so a newer one is asked at once.
+     */
+    private val tooLongUntilByUrl = ConcurrentHashMap<String, Long>()
+
     suspend fun fetchBasemapTile(address: TileAddress, onDeviceOnly: () -> Boolean = { false }): VectorTileFetchResult =
         fetchTile(address = address, onDeviceOnly = onDeviceOnly, isExtras = false)
 
@@ -270,6 +277,7 @@ class VectorTileNetworkClient @Inject constructor(
                 }
                 val pausedFor = pauseRemainingMillis(archiveUrl)
                 if (pausedFor > 0L) return@withContext FetchOutcome.Paused(pausedFor)
+                if (wasTooLong(request.url)) return@withContext FetchOutcome.Refused
                 try {
                     if (request.onDeviceOnly()) return@withContext FetchOutcome.Offline
                     return@withContext executeOnce(url = request.url, archiveUrl = archiveUrl)
@@ -295,7 +303,10 @@ class VectorTileNetworkClient @Inject constructor(
             when {
                 code == HttpURLConnection.HTTP_OK -> {
                     // Not an IOException, which would have the same tile asked for again at once.
-                    response.body.boundedBytes(MAX_TILE_BYTES)?.let(::outcomeOf) ?: FetchOutcome.Refused
+                    response.body.boundedBytes(MAX_TILE_BYTES)?.let(::outcomeOf) ?: run {
+                        tooLongUntilByUrl[url] = clock.monotonicMillis() + TOO_LONG_PAUSE_MILLIS
+                        FetchOutcome.Refused
+                    }
                 }
 
                 code == HttpURLConnection.HTTP_NO_CONTENT || code == HttpURLConnection.HTTP_NOT_FOUND ->
@@ -313,6 +324,11 @@ class VectorTileNetworkClient @Inject constructor(
                 else -> FetchOutcome.Refused
             }
         }
+    }
+
+    private fun wasTooLong(url: String): Boolean {
+        val until = tooLongUntilByUrl[url] ?: return false
+        return (clock.monotonicMillis() < until).also { if (!it) tooLongUntilByUrl.remove(url, until) }
     }
 
     private fun pauseArchive(archiveUrl: String, delayMillis: Long) {
@@ -349,6 +365,9 @@ class VectorTileNetworkClient @Inject constructor(
 
         /** A tile is at most a few MB unpacked, and this is also the most a map square may be. */
         const val MAX_TILE_BYTES = 16L * 1024 * 1024
+
+        /** How long a tile whose answer was too long is not asked for again. */
+        const val TOO_LONG_PAUSE_MILLIS = 6 * 3_600_000L
         private val EMPTY_TILE = ByteArray(0)
         private val HTTP_SERVER_ERROR_RANGE = 500..599
     }

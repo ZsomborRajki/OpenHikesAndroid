@@ -198,8 +198,8 @@ internal class OverpassClient @Inject constructor(
         const val OVERPASS_RETRY_AFTER_HEADER = "X-OpenHikes-Overpass-Retry-After"
 
         /**
-         * The trails with their lines over the largest area asked for at once took 4.2 MB in the Giant
-         * Mountains, among the most densely marked ground there is.
+         * The trails with their lines over the largest area asked for at once took 12 MB where the
+         * Moselle meets the Rhine: a long-distance path that crosses the area comes with its whole line.
          */
         const val MAX_ANSWER_BYTES = 32L * 1024 * 1024
         private const val RETRY_AFTER_HEADER = "Retry-After"
