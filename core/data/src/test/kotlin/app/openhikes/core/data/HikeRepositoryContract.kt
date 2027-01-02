@@ -80,6 +80,19 @@ abstract class HikeRepositoryContract {
     }
 
     @Test
+    fun aDrawnTrailNeverReplacesAHikeWithItsId() = onLibrary { library ->
+        library.finishRecording()
+        val before = library.hike()
+        val line = prepared.route.map { it.copy(timestampEpochMillis = null) }
+
+        val refused = library.saveDrawnTrail("Ridge", 100.0, line, STARTED_AT, hikeId = hikeId)
+
+        assertThat(refused.isFailure).isTrue()
+        assertThat(library.hike()).isEqualTo(before)
+        assertIsTheRecordedWalk(library.walks().single())
+    }
+
+    @Test
     fun walkSnapshotIncludesItsOwnTrailAndDisappearsWithIt() = onLibrary { library ->
         library.finishRecording()
         val walk = library.walks().single()

@@ -1164,6 +1164,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
+            hikesState.value.any { it.id == hikeId } ->
+                Result.failure(IllegalStateException("A drawn trail never replaces a hike"))
             else -> Result.success(
                 commitFakeDrawnTrail(hikeId, title, distanceMeters, route, madeOnEpochMillis, places)
             )

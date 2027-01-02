@@ -280,8 +280,8 @@ interface HikeRepository {
      * curated trail's: credited, licensed, never mirrored to the device's photo library and never
      * offered for publishing. A photo that cannot be copied is left out; the hike is saved either way.
      *
-     * [hikeId] is a new UUID, never the id of a hike in the library. A caller that chooses it can tell
-     * later whether the hike was written.
+     * [hikeId] is a new UUID, and the save fails if a hike in the library has it already. A caller
+     * that chooses it can tell later whether the hike was written.
      */
     suspend fun saveDrawnTrail(
         title: String,

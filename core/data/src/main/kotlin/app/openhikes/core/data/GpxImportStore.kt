@@ -188,7 +188,8 @@ internal class GpxImportStore(
     /**
      * Writes each drawn trail with the places kept along it in one transaction, so a refused write
      * leaves neither the hike nor its places, and a save tried again makes one hike with each place
-     * once rather than adding to a hike half written.
+     * once rather than adding to a hike half written. A trail whose id is already in the library is
+     * refused too: an insert would replace that hike and cascade away its walks, photos and places.
      */
     suspend fun persistDrawnTrails(trails: List<DrawnTrailDraft>): List<Hike> = withContext(ioDispatcher) {
         if (trails.isEmpty()) return@withContext emptyList()
@@ -198,6 +199,7 @@ internal class GpxImportStore(
         }
         database.withTransaction {
             for (record in prepared) {
+                check(hikeDao.getHikeById(record.hike.id) == null) { "A drawn trail never replaces a hike" }
                 hikeDao.insertHikeWithRoute(record.hike, record.routeChunks)
                 if (record.places.isNotEmpty()) trailPointDao.insertAll(record.places)
             }
