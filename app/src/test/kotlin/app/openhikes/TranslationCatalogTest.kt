@@ -193,12 +193,12 @@ private const val STRING_FORM = ""
 private val PLACEHOLDER = Regex("""%(?:(\d+)\$)?[-#+ 0,(]*\d*(?:\.\d+)?([a-zA-Z%])""")
 
 /**
- * Words only the informal *tu* takes, commands that open a sentence with it (*Încearcă*, which the
- * app says as *Încercați*), and *fotografie* where the app says *poză*.
+ * Words only the informal *tu* takes, and the noun *fotografie* where the app says *poză*. Commands
+ * are left out: *Salvează* is also what a setting's summary rightly says the app does, and
+ * *fotografia* is also the verb.
  */
 private val INFORMAL_OR_STRAY_ROMANIAN = Regex(
-    "(?<!\\p{L})(tu|te|îți|ta|tău|tăi|tale|ești|poți|Încearcă|Verifică|Alege|Actualizează|Eliberează|" +
-        "Conectează|Renunță|[Ff]otografi(e|i|a|ile|ilor|ei))(?!\\p{L})"
+    "(?<!\\p{L})(tu|te|îți|ta|tău|tăi|tale|ești|poți|[Ff]otografi(e|i|ile|ilor|ei))(?!\\p{L})"
 )
 private val ESCAPE = Regex("""\\(.)""")
 

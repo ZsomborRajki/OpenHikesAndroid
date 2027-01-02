@@ -337,7 +337,7 @@
         <item quantity="other">%1$d de poze nu au putut fi salvate în această drumeție.</item>
     </plurals>
     <string name="hike_detail_commons_searching">Se caută poze de-a lungul traseului…</string>
-    <string name="hike_detail_commons_attribution">Poze din Wikimedia Commons, fiecare sub propria licență. Deschideți o poză ca să vedeți cine a făcut-o.</string>
+    <string name="hike_detail_commons_attribution">Poze de pe Wikimedia Commons, fiecare cu propria licență. Deschideți una pentru a vedea cine a făcut-o.</string>
     <string name="hike_detail_send_to_watch">Trimiteți pe ceas</string>
     <string name="hike_detail_send_to_watch_sending">Se trimite pe ceas…</string>
     <string name="hike_detail_send_to_watch_sent">Trimisă pe ceas. Urmați-o acolo, chiar și fără telefon. Harta urmează cât timp telefonul este în apropiere.</string>
