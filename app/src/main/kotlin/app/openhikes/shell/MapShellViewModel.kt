@@ -10,7 +10,6 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
-import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.DarkModeAtLaunch
 import app.openhikes.core.data.DriveLibraryChanges
@@ -19,7 +18,6 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
-import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.PhotoStagingManager
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.UserSettingsRepository
@@ -314,7 +312,6 @@ class MapShellViewModel internal constructor(
     private val temporaryLibraryNotice = MutableStateFlow(false)
     private val fullPhoneNotice = MutableStateFlow<Boolean?>(null)
     private val recoverableLibrary = MutableStateFlow(false)
-    private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
     private val junctionWarnings = MapJunctionWarnings(
@@ -345,6 +342,15 @@ class MapShellViewModel internal constructor(
         entryCoordinator = recordingEntryCoordinator,
         locationFeed = locationFeed,
         launchConfigHolder = launchConfigHolder,
+        scope = viewModelScope
+    )
+    private val photoCapture = MapPhotoCapture(
+        controller = photoCaptureController,
+        hikeRepository = hikeRepository,
+        userSettingsRepository = userSettingsRepository,
+        recordingController = recordingController,
+        clock = clock,
+        defaultDispatcher = defaultDispatcher,
         scope = viewModelScope
     )
     private val walkSwitchCoordinator = WalkSwitchRecordingCoordinator(
@@ -696,11 +702,6 @@ class MapShellViewModel internal constructor(
     }
 
     fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
-
-    fun currentEpochMillis(): Long = clock.nowEpochMillis()
-
-    internal val cameraCaptureTempStore: CameraCaptureTempStore?
-        get() = photoCaptureController.tempStore
 
     /**
      * The weather of what the hiker looks at. Where they are, and the hike they are on, reach it
@@ -1329,124 +1330,6 @@ class MapShellViewModel internal constructor(
         addPlaceRequestRelay.consume(token)
     }
 
-    fun onConsumePhotoRequest(token: Long) {
-        photoCaptureController.consumeRequest(token)
-    }
-
-    fun onDismissPhotoAlert() {
-        photoCaptureController.dismissAlert()
-    }
-
-    fun onCameraCaptureFailed(alert: PhotoCaptureAlert) {
-        photoCaptureController.showAlert(alert)
-    }
-
-    fun onCameraCaptureBusyChanged(busy: Boolean) {
-        if (busy) {
-            if (cameraReadBusyToken == null) {
-                cameraReadBusyToken = photoCaptureController.acquireBusyToken()
-            }
-        } else {
-            cameraReadBusyToken?.let { token ->
-                cameraReadBusyToken = null
-                photoCaptureController.releaseBusyToken(token)
-            }
-        }
-    }
-
-    fun onCameraPhotoCaptured(
-        hikeId: HikeId,
-        placeId: String?,
-        bytes: ByteArray,
-        fallbackCapturedAtMillis: Long,
-        clockChanged: Boolean = false
-    ) {
-        val busyToken = photoCaptureController.acquireBusyToken()
-        viewModelScope.launch {
-            try {
-                val saveToLibrary = try {
-                    userSettingsRepository.userSettings.first().savePhotosToLibrary
-                } catch (_: IOException) {
-                    false
-                }
-                val exifCapturedAt = withContext(defaultDispatcher) {
-                    PhotoMetadataCodec.readMetadata(bytes).capturedAtEpochMillis
-                }
-                val resolvedShutterMillis = exifCapturedAt ?: fallbackCapturedAtMillis
-                // A recording places a photo by its shutter time. With the clock changed while the
-                // camera was open, that time may be on either clock: no position beats a wrong one.
-                val coordinate = if (clockChanged && placeId == null && isRecordingInto(hikeId)) {
-                    null
-                } else {
-                    resolveCapturedPhotoCoordinate(hikeId, placeId, resolvedShutterMillis)
-                }
-                val result = hikeRepository.addCameraPhoto(
-                    hikeId = hikeId,
-                    rawBytes = bytes,
-                    capturedAtEpochMillis = resolvedShutterMillis,
-                    coordinate = coordinate,
-                    placeId = placeId,
-                    saveToSystemLibrary = saveToLibrary
-                )
-                if (result.isFailure) {
-                    photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
-                }
-            } finally {
-                photoCaptureController.releaseBusyToken(busyToken)
-            }
-        }
-    }
-
-    fun onLibraryPhotosPicked(hikeId: HikeId, placeId: String?, uriStrings: List<String>) {
-        if (uriStrings.isEmpty()) return
-        val startEpoch = photoCaptureController.importCancellationEpoch.value
-        val busyToken = photoCaptureController.acquireBusyToken()
-        viewModelScope.launch {
-            try {
-                val results = hikeRepository.addPickedPhotoUris(
-                    hikeId = hikeId,
-                    uriStrings = uriStrings,
-                    placeId = placeId,
-                    fallbackCoordinate = {
-                        resolveCapturedPhotoCoordinate(hikeId, placeId, shutterEpochMillis = null)
-                    },
-                    shouldContinue = {
-                        photoCaptureController.importCancellationEpoch.value == startEpoch
-                    }
-                )
-                if (results.any { it.isFailure } &&
-                    photoCaptureController.importCancellationEpoch.value == startEpoch
-                ) {
-                    photoCaptureController.showAlert(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
-                }
-            } finally {
-                photoCaptureController.releaseBusyToken(busyToken)
-            }
-        }
-    }
-
-    private suspend fun resolveCapturedPhotoCoordinate(
-        hikeId: HikeId,
-        placeId: String?,
-        shutterEpochMillis: Long?
-    ): GeoCoordinate? {
-        val registered = photoCaptureController.subjectFor(hikeId, placeId)
-        if (registered != null) {
-            return registered.anchorProvider(shutterEpochMillis)
-        }
-        return when {
-            placeId != null -> hikeRepository.observeHike(hikeId).first()
-                ?.places
-                ?.firstOrNull { it.id == placeId }
-                ?.coordinate
-            isRecordingInto(hikeId) -> recordingController.photoCoordinateAt(shutterEpochMillis)
-            else -> null
-        }
-    }
-
-    private fun isRecordingInto(hikeId: HikeId): Boolean =
-        recordingController.state.value.let { it.isActive && it.sessionId == hikeId.value }
-
     fun onRecoverySourcePicked(uriString: String?) {
         if (recoverableLibrary.value && uriString != null) libraryBackupRepository?.startRecovery(uriString)
     }
@@ -1658,17 +1541,7 @@ class MapShellViewModel internal constructor(
         basemapCoordinator?.dismissNotice(notice)
     }
 
-    internal fun createPhotoCaptureCallbacks(): PhotoCaptureHostCallbacks = PhotoCaptureHostCallbacks(
-        onConsumeRequest = ::onConsumePhotoRequest,
-        onCameraPhotoCaptured = ::onCameraPhotoCaptured,
-        onCameraCaptureFailed = ::onCameraCaptureFailed,
-        onLibraryPhotosPicked = ::onLibraryPhotosPicked,
-        onDismissAlert = ::onDismissPhotoAlert,
-        onCameraCaptureBusyChanged = ::onCameraCaptureBusyChanged,
-        tempStore = cameraCaptureTempStore,
-        clockMillisProvider = ::currentEpochMillis,
-        clockOffsetMillisProvider = { clock.nowEpochMillis() - clock.monotonicMillis() }
-    )
+    internal fun createPhotoCaptureCallbacks(): PhotoCaptureHostCallbacks = photoCapture.hostCallbacks()
 
     fun onAppBackgrounded() {
         viewModelScope.launch {

@@ -1,45 +1,27 @@
 package app.openhikes.shell
 
-import app.openhikes.core.common.LaunchConfig
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.SeededPhotoGenerator
-import app.openhikes.core.map.AddPlaceRequestRelay
-import app.openhikes.core.map.MapCameraTracker
-import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
-import app.openhikes.core.map.RouteEditOverlayState
-import app.openhikes.core.map.RouteHighlightState
-import app.openhikes.core.map.TrailDraftOverlayState
-import app.openhikes.core.map.TrailPhotosOverlayState
-import app.openhikes.core.map.TrailPlacesOverlayState
-import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
-import app.openhikes.core.testing.FakeAppReviewPrompt
-import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
-import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
-import app.openhikes.core.testing.android.FakeHikerPositionFeed
-import app.openhikes.core.testing.android.FakeLocationFeed
-import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
-import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
-import app.openhikes.core.testing.android.FakeWeatherRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -51,7 +33,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class MapShellPhotoCaptureTest {
+class MapPhotoCaptureTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
@@ -72,9 +54,9 @@ class MapShellPhotoCaptureTest {
             }
         }
         val repo = FakeHikeRepository(listOf(recordingDraftHike(recordingHikeId)))
-        val viewModel = createShellViewModel(repo, recordingController)
+        val photoCapture = createPhotoCapture(repo, recordingController)
 
-        viewModel.onCameraPhotoCaptured(
+        photoCapture.onCameraPhotoCaptured(
             hikeId = recordingHikeId,
             placeId = null,
             bytes = createExifStampedJpeg(exifShutterMillis),
@@ -88,7 +70,7 @@ class MapShellPhotoCaptureTest {
         assertThat(firstPhoto.coordinate).isEqualTo(exifPoint)
 
         // When EXIF omits capture time, callback fallback timestamp is used for anchor and saved time.
-        viewModel.onCameraPhotoCaptured(
+        photoCapture.onCameraPhotoCaptured(
             hikeId = recordingHikeId,
             placeId = null,
             bytes = SeededPhotoGenerator.generateJpeg(2),
@@ -111,9 +93,9 @@ class MapShellPhotoCaptureTest {
         val hikeId = HikeId(requireNotNull(recordingController.state.value.sessionId))
         recordingController.photoCoordinateLookup = { GeoCoordinate(47.7185, 12.8318) }
         val repo = FakeHikeRepository(listOf(recordingDraftHike(hikeId)))
-        val viewModel = createShellViewModel(repo, recordingController)
+        val photoCapture = createPhotoCapture(repo, recordingController)
 
-        viewModel.onCameraPhotoCaptured(
+        photoCapture.onCameraPhotoCaptured(
             hikeId = hikeId,
             placeId = null,
             bytes = createExifStampedJpeg(1_781_510_460_000L),
@@ -151,25 +133,25 @@ class MapShellPhotoCaptureTest {
         )
         val settings = FakeUserSettingsRepository(UserSettings(savePhotosToLibrary = true))
         val photoController = PhotoCaptureController()
-        val viewModel = createShellViewModel(repo, FakeRecordingController(), settings, photoController)
+        val photoCapture = createPhotoCapture(repo, FakeRecordingController(), settings, photoController)
         val fallbackMillis = 1_781_520_000_000L
 
         // Simulate hiker opening Hike B before Hike A's capture is handed off and saved.
-        viewModel.syncBackStack(listOf("home", "hike-b"))
+        photoController.syncBackStack(listOf("home", "hike-b"))
         photoController.registerSubject(
             PhotoCaptureSubject(routeKey = "hike-b", depth = 1, hikeId = hikeB, placeId = placeB.id)
         )
 
-        viewModel.onCameraCaptureBusyChanged(true)
+        photoCapture.onCameraCaptureBusyChanged(true)
         assertThat(photoController.isBusy.value).isTrue()
 
-        viewModel.onCameraPhotoCaptured(
+        photoCapture.onCameraPhotoCaptured(
             hikeId = hikeA,
             placeId = placeA.id,
             bytes = SeededPhotoGenerator.generateJpeg(3),
             fallbackCapturedAtMillis = fallbackMillis
         )
-        viewModel.onCameraCaptureBusyChanged(false)
+        photoCapture.onCameraCaptureBusyChanged(false)
         assertThat(photoController.isBusy.value).isTrue()
 
         advanceUntilIdle()
@@ -221,13 +203,13 @@ class MapShellPhotoCaptureTest {
                 )
             }
         }
-        val viewModel = createShellViewModel(
+        val photoCapture = createPhotoCapture(
             repo = spyRepo,
             recordingController = FakeRecordingController(),
             photoCaptureController = photoController
         )
 
-        viewModel.onLibraryPhotosPicked(hikeId = hikeId, placeId = null, uriStrings = uris)
+        photoCapture.onLibraryPhotosPicked(hikeId = hikeId, placeId = null, uriStrings = uris)
         advanceUntilIdle()
 
         assertThat(batchCalls).isEqualTo(1)
@@ -261,36 +243,18 @@ class MapShellPhotoCaptureTest {
         isRecording = true
     )
 
-    private fun createShellViewModel(
+    private fun TestScope.createPhotoCapture(
         repo: HikeRepository,
         recordingController: FakeRecordingController,
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         photoCaptureController: PhotoCaptureController = PhotoCaptureController()
-    ): MapShellViewModel = MapShellViewModel(
-        userSettingsRepository = userSettingsRepository,
+    ): MapPhotoCapture = MapPhotoCapture(
+        controller = photoCaptureController,
         hikeRepository = repo,
-        offlineCountryRepository = FakeOfflineCountryRepository(),
-        firstRunTipsRepository = FakeFirstRunTipsRepository(),
-        mapClaimCoordinator = MapClaimCoordinator(),
+        userSettingsRepository = userSettingsRepository,
         recordingController = recordingController,
-        trailWalkController = FakeTrailWalkController(),
-        routeHighlightState = RouteHighlightState(),
-        walkOverlayState = WalkOverlayState(),
-        routeEditOverlayState = RouteEditOverlayState(),
-        trailDraftOverlayState = TrailDraftOverlayState(),
-        mapCameraTracker = MapCameraTracker(),
-        trailPlacesOverlayState = TrailPlacesOverlayState(),
-        trailPhotosOverlayState = TrailPhotosOverlayState(),
-        communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
-        photoCaptureController = photoCaptureController,
-        addPlaceRequestRelay = AddPlaceRequestRelay(),
-        trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        weatherRepository = FakeWeatherRepository(),
-        locationFeed = FakeLocationFeed(),
-        hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
-        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
-        appReviewPrompt = FakeAppReviewPrompt()
+        scope = this
     )
 }
