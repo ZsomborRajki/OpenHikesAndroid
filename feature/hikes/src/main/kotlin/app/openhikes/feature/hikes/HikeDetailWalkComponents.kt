@@ -87,7 +87,8 @@ private const val WALK_CLOCK_TICK_MILLIS = 1_000L
 
 /**
  * Top bar walk toggle button (`Start Hike` -> `Pause Hike` -> `Resume Hike`).
- * This is the sole pause/resume control on the hike detail screen.
+ * This is the sole pause/resume control on the hike detail screen, with [WalkToggleIconButton] for it on
+ * a sheet too low to show it.
  *
  * The button keeps the width of its widest label whichever one it shows, so a tap that changes the
  * label never resizes it or moves it out from under the finger: the sheet header decides from the
@@ -101,11 +102,7 @@ internal fun WalkToggleTopBarButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (labelRes, iconRes) = when (phase) {
-        null -> R.string.walk_action_start to OpenHikesIcons.PlayArrow
-        TrailWalkPhase.FOLLOWING -> R.string.walk_action_pause to OpenHikesIcons.Pause
-        TrailWalkPhase.PAUSED -> R.string.walk_action_resume to OpenHikesIcons.PlayArrow
-    }
+    val (labelRes, iconRes) = walkToggleLabelAndIcon(phase)
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,

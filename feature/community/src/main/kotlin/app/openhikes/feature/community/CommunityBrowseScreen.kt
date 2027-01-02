@@ -172,6 +172,7 @@ fun CommunityBrowseScreen(
         item(key = "community-section-header") {
             CommunitySectionHeader(
                 areaName = uiState.areaName,
+                maxLines = headingMaxLines(reorderList.listState),
                 isLoading = uiState.phase == CommunityBrowsePhase.LOADING ||
                     uiState.phase == CommunityBrowsePhase.REFRESHING,
                 reorderControl = HeaderReorderControl.of(isReordering = isReordering, canReorder = canReorder),
@@ -374,6 +375,7 @@ private fun CommunityRowIconBadge(iconRes: Int, tint: Color, backgroundAlpha: Fl
 @Composable
 private fun CommunitySectionHeader(
     areaName: String?,
+    maxLines: Int,
     isLoading: Boolean,
     reorderControl: HeaderReorderControl,
     onEnterReorderMode: () -> Unit,
@@ -401,6 +403,8 @@ private fun CommunitySectionHeader(
                 text = headingText,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .semantics { heading() }
