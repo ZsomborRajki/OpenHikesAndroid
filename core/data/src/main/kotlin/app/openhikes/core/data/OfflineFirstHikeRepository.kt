@@ -60,6 +60,7 @@ import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailVersion
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -301,6 +302,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             .map { rows -> rows.map { row -> row.copy(title = "", customName = null) } }
             .distinctUntilChanged()
     )
+
+    override val trailVersions: Flow<Map<HikeId, TrailVersion>> = hikeDao.observeTrailVersions()
+        .map { rows ->
+            rows.associate { row ->
+                HikeId(row.id) to TrailVersion(row.title, row.distanceMeters, row.routePointCount, row.lineRevision)
+            }
+        }
+        .distinctUntilChanged()
+        .flowOn(defaultDispatcher)
 
     private fun libraryInvalidation(hikeKeys: Flow<List<LibraryHikeKeyRow>>): Flow<Long> = combine(
         hikeKeys,

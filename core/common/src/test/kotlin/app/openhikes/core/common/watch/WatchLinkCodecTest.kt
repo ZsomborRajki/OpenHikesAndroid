@@ -66,6 +66,13 @@ class WatchLinkCodecTest {
     }
 
     @Test
+    fun anAskForATrailCheckIsRecognizedAndNothingElseIs() {
+        assertThat(WatchLinkCodec.isTrailCheckRequest(WatchLinkCodec.encodeTrailCheckRequest())).isTrue()
+        assertThat(WatchLinkCodec.isTrailCheckRequest("""{"schemaVersion":2}""".encodeToByteArray())).isFalse()
+        assertThat(WatchLinkCodec.isTrailCheckRequest("nope".encodeToByteArray())).isFalse()
+    }
+
+    @Test
     fun aRecordingRequestIsRecognizedAndNothingElseIs() {
         assertThat(WatchLinkCodec.isRecordingRequest(WatchLinkCodec.encodeRecordingRequest())).isTrue()
         assertThat(WatchLinkCodec.isRecordingRequest("""{"schemaVersion":2}""".encodeToByteArray())).isFalse()

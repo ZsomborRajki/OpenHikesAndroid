@@ -880,6 +880,9 @@ class DefaultTrailWalkControllerTest {
         override val libraryOutingsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
+        override val trailVersions: kotlinx.coroutines.flow.Flow<Map<HikeId, app.openhikes.core.model.TrailVersion>> =
+            kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+
         override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> = hikesFlow.map { hikes ->
             hikeReads++
             // A read already underway can return its snapshot even after a screen has closed.
