@@ -8,6 +8,8 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.util.Locale
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
 
@@ -69,6 +71,7 @@ private data class PendingPoint(
     var name: String? = null,
     var symbol: String? = null,
     var note: String? = null,
+    var comment: String? = null,
     var linkHref: String? = null,
     var firstHttpsLinkHref: String? = null,
     var firstRelativeLinkHref: String? = null
@@ -229,6 +232,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
             ELEM_NAME -> if (point.kind == PointKind.WAYPOINT) point.name = value
             ELEM_SYMBOL -> if (point.kind == PointKind.WAYPOINT) point.symbol = value
             ELEM_DESCRIPTION -> if (point.kind == PointKind.WAYPOINT) point.note = value
+            ELEM_COMMENT -> if (point.kind == PointKind.WAYPOINT) point.comment = value
         }
     }
 
@@ -289,6 +293,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
             name = point.name,
             symbol = point.symbol,
             note = point.note,
+            comment = point.comment,
             linkHref = point.linkHref,
             firstHttpsLinkHref = point.firstHttpsLinkHref,
             firstRelativeLinkHref = point.firstRelativeLinkHref
@@ -370,11 +375,20 @@ internal class GpxSaxHandler(private val maximumPointCount: Int, private val now
         private const val ELEM_TIME = "time"
         private const val ELEM_SYMBOL = "sym"
 
+        /** `+0200`, as PHP's `DATE_ISO8601` and `strftime`'s `%z` write it; `java.time`'s own formats want a colon. */
+        private val OFFSET_WITHOUT_COLON: DateTimeFormatter = DateTimeFormatterBuilder()
+            .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+            .appendOffset("+HHMM", "Z")
+            .toFormatter(Locale.ROOT)
+
         internal fun parseIsoTimestamp(raw: String): Long? {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) return null
             return runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrNull()
                 ?: runCatching { OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }.getOrNull()
+                ?: runCatching {
+                    OffsetDateTime.parse(trimmed, OFFSET_WITHOUT_COLON).toInstant().toEpochMilli()
+                }.getOrNull()
                 ?: runCatching {
                     LocalDateTime.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
                         .atZone(ZoneId.systemDefault())

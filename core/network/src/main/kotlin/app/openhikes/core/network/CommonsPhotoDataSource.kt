@@ -50,19 +50,20 @@ import kotlinx.serialization.json.Json
 @Singleton
 class CommonsRequestGate @Inject constructor(private val clock: OpenHikesClock) {
     private val apiSemaphore = Semaphore(1)
-    private val blockedUntilEpochMillis = AtomicLong(0L)
 
-    fun isCoolingDown(): Boolean = clock.nowEpochMillis() < blockedUntilEpochMillis.get()
+    /** By [OpenHikesClock.monotonicMillis], so a clock set back never prolongs the wait. */
+    private val blockedUntilMillis = AtomicLong(Long.MIN_VALUE)
+
+    fun isCoolingDown(): Boolean = clock.monotonicMillis() < blockedUntilMillis.get()
 
     fun recordRateLimit(retryAfterHeader: String? = null) {
-        val now = clock.nowEpochMillis()
         val parsed = RetryAfterParser.parseDelayMillis(
             statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
             headerValue = retryAfterHeader,
-            nowEpochMillis = now
+            nowEpochMillis = clock.nowEpochMillis()
         )
-        val deadline = now + (parsed ?: DEFAULT_COOLDOWN_MILLIS)
-        blockedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
+        val deadline = clock.monotonicMillis() + (parsed ?: DEFAULT_COOLDOWN_MILLIS)
+        blockedUntilMillis.accumulateAndGet(deadline, ::maxOf)
     }
 
     suspend fun <T> withApiPermit(block: suspend () -> T): T = apiSemaphore.withPermit { block() }

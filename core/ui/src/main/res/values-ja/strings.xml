@@ -118,7 +118,7 @@
     <string name="activity_stop_discard_confirm_body">記録中のルートの下書きをこのデバイスから完全に削除します。</string>
     <string name="activity_stop_discard_confirm_action">記録を破棄</string>
     <string name="activity_walk_end_dialog_title">このハイキングを終了しますか?</string>
-    <string name="activity_walk_end_dialog_body">歩いた区間と歩行時間が履歴に保存されます。100 m未満のハイキングは保存されません。</string>
+    <string name="activity_walk_end_dialog_body">歩いた区間と歩行時間が履歴に保存されます。%1$s未満のハイキングは保存されません。</string>
     <string name="activity_walk_end_dialog_confirm">ハイキングを終了して保存</string>
     <string name="activity_walk_end_dialog_cancel">キャンセル</string>
     <string name="activity_walk_end_refused_title">ハイキングを保存できませんでした</string>

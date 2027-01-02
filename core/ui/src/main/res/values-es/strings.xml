@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Se eliminará para siempre el borrador del track actual de este dispositivo.</string>
     <string name="activity_stop_discard_confirm_action">Descartar grabación</string>
     <string name="activity_walk_end_dialog_title">¿Terminar esta excursión?</string>
-    <string name="activity_walk_end_dialog_body">Los trechos recorridos y el tiempo activo se guardarán en el historial. Las excursiones de menos de 100 m no se guardan.</string>
+    <string name="activity_walk_end_dialog_body">Los trechos recorridos y el tiempo activo se guardarán en el historial. Las excursiones de menos de %1$s no se guardan.</string>
     <string name="activity_walk_end_dialog_confirm">Terminar y guardar la excursión</string>
     <string name="activity_walk_end_dialog_cancel">Cancelar</string>
     <string name="activity_walk_end_refused_title">No se ha podido guardar la excursión</string>

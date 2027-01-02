@@ -552,7 +552,8 @@ decision diverges them:
     and 11), each a tile at its own row and column, listed under `routes` in
     the tile server’s `manifest.json`. Never part of an offline country.
   - Standard GPX 1.1 import/export (one hike per track, places as waypoints,
-    `<trkseg>` preserved as `RouteBoundary`). GPX 1.0 files are imported too.
+    `<trkseg>` preserved as `RouteBoundary`). GPX 1.0 files are imported too,
+    and so is either in another encoding than UTF-8 (`GpxEncoding`).
   - Single-hike `<stem>.zip` archive shared with photos (iOS `HikeArchive`):
     `<stem>/<stem>.gpx`, `<stem>/Photos/photo-N.<ext>` originals linked from
     photo waypoints by relative `<link href>`, and `Credits.txt` for Commons
@@ -979,12 +980,15 @@ is in the KDoc of the types named here.
 - **Following a trail:** `TrailFollowController` feeds the watch's own fixes to
   `WatchTrailFollower`, which goes by the phone's rules, while
   `TrailFollowService` keeps them coming. `TrailMapScreen` shows the hiker on
-  the trail's map.
+  the trail's map. Nothing of a follow is stored, so one whose process Android
+  ends is only told of.
 - **Recording on the watch:** `WatchRecorder` owns the walk from Start to Stop,
   with `WatchRecordingService` in the foreground. `WatchRecordingSession`
   applies the phone's recording rules and `WatchAutoPause` its auto-pause.
   `FileWatchJournalStore` is the crash-safe journal, and a stopped walk waits in
-  `FileWatchWalkOutbox`.
+  `FileWatchWalkOutbox`. After Android ends the process, the sticky service has
+  the walk go on by the phone's rule (`RecordingRecoveryPolicy`), or the hiker is
+  told (`WatchRecordingService`'s KDoc).
 - **Hand-over:** `WatchWalkSender` decides when the waiting walks go and sends
   them in chunks (`WatchWalkTransfer`); `WatchWalkReceiver` (`:app`) makes each
   one hike, however often it arrives. The phone writes a receipt in

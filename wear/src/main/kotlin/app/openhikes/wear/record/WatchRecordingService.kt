@@ -21,6 +21,7 @@ import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
+import app.openhikes.wear.surfaces.WatchSurfacesSync
 import app.openhikes.wear.ui.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,19 +37,37 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The `location` foreground service that keeps a hike recorded on the watch going with the screen
- * off: fixes keep coming, and the process is not reclaimed mid-walk.
+ * off: fixes keep coming, and the process is among the last that Android reclaims.
  *
  * Not exported; started only by [WatchRecorder] on a tap in the app on screen (Start and Continue
- * start it before they wait to hear from the phone, and Resume again), and stopping itself once
- * nothing records or waits to ([needsService]). Every start tells the recorder whether it entered
- * the foreground ([WatchRecorder.onServiceRunning]) or could not ([WatchRecorder.onServiceRefused]),
- * so that it never leaves a walk shown recording without it, nor confirms one on the wrist before.
- * Its notification carries the walk's ongoing activity on the watch face: the watch's own recording
- * outranks the phone's and a followed trail's there, because the watch is the only place to stop it.
+ * start it before they wait to hear from the phone, and Resume again), or by Android after it ended
+ * the process, and stopping itself once nothing records or waits to ([needsService]). A tap's start
+ * tells the recorder whether it entered the foreground ([WatchRecorder.onServiceRunning]) or could
+ * not ([WatchRecorder.onServiceRefused]), so that it never leaves a walk shown recording without
+ * it, nor confirms one on the wrist before. Its notification carries the walk's ongoing activity on
+ * the watch face: the watch's own recording outranks the phone's and a followed trail's there,
+ * because the watch is the only place to stop it.
  * It is local to the watch, never bridged to the phone.
+ *
+ * ## When Android ends the process
+ *
+ * As on the phone, a hike must not end unnoticed because memory ran out, the app crashed, or location
+ * was taken away. While it holds a walk in the foreground the service is [Service.START_STICKY]:
+ * Android starts it again within seconds, later under memory pressure or when the process ends over and
+ * over (over a minute by the fourth time), with no intent, and it has the
+ * walk carried on or told of ([WatchRecorder.carryOnAfterRestart]). Nothing makes such a restart enter
+ * the foreground in time, so it does so only for a walk that goes on.
+ *
+ * Android's documentation promises no foreground to a `location` service started in the background,
+ * and names no exception for watches. Its sources give a service started again the leave it got from
+ * the app on screen; what is known of that is in the KDoc of the phone's `RecordingForegroundService`.
+ * So a refusal is always expected, and the walk then waits for the hiker. After a restart of the watch
+ * or an update of the app no service is started again:
+ * [app.openhikes.wear.surfaces.InterruptedHikeCheckReceiver] has the hiker told.
  */
 @AndroidEntryPoint
 class WatchRecordingService : Service() {
@@ -62,10 +81,15 @@ class WatchRecordingService : Service() {
     lateinit var clock: HikeClock
 
     @Inject
+    lateinit var surfacesSync: WatchSurfacesSync
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
     private var serviceScope: CoroutineScope? = null
+    private val scope: CoroutineScope
+        get() = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
     private var notificationJob: Job? = null
     private var lastStartId = 0
 
@@ -75,28 +99,63 @@ class WatchRecordingService : Service() {
     }
 
     /**
-     * Every start enters the foreground before anything else, even when the walk already stopped:
-     * a service started with `startForegroundService` that stops before `startForeground` takes
-     * the app down. It then stops itself once nothing records, with the id of its latest start.
+     * Every start from the app enters the foreground before anything else, even when the walk already
+     * stopped: a service started with `startForegroundService` that stops before `startForeground`
+     * takes the app down. It then stops itself once nothing records, with the id of its latest start.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        val asksForRestart = if (intent == null) {
+            carryOnAfterRestart()
+            true
+        } else {
+            holdWalk(startId)
+        }
+        return if (asksForRestart) START_STICKY else START_NOT_STICKY
+    }
+
+    /** `false` when there is no walk for a start from the app to hold, or Android refuses the foreground. */
+    private fun holdWalk(startId: Int): Boolean {
         val current = recorder.state.value
+        val holdsWalk = current.needsService
         if (!enterForeground(current as? WatchRecordingState.Active)) {
             // Android refused (location permission taken back, or not started from the app on
             // screen). The recorder pauses a walk recording, and says why; its journal is kept.
             recorder.onServiceRefused()
             stopSelf(startId)
-        } else if (!current.needsService) {
-            stopRecordingService()
-        } else {
+            return false
+        }
+        if (holdsWalk) {
             recorder.onServiceRunning()
-            if (notificationJob?.isActive != true) {
-                val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
-                notificationJob = scope.launch { keepNotificationCurrent() }
+            startNotificationJob()
+        } else {
+            stopRecordingService()
+        }
+        return holdsWalk
+    }
+
+    /**
+     * Has the walk of the process that ended go on here, or the notification of an interrupted hike say
+     * that it does not, before the service and what keeps the process with it go. A Start or Continue
+     * tapped meanwhile brings a start of its own, which keeps the service.
+     */
+    private fun carryOnAfterRestart() {
+        scope.launch {
+            var isInForeground = false
+            recorder.carryOnAfterRestart {
+                withContext(mainDispatcher) { enterForeground(active = null).also { isInForeground = it } }
+            }.join()
+            if (recorder.state.value.needsService) {
+                if (isInForeground) startNotificationJob()
+            } else {
+                surfacesSync.awaitJournalShown()
+                if (!recorder.state.value.needsService) stopRecordingService()
             }
         }
-        return START_NOT_STICKY
+    }
+
+    private fun startNotificationJob() {
+        if (notificationJob?.isActive != true) notificationJob = scope.launch { keepNotificationCurrent() }
     }
 
     private fun enterForeground(active: WatchRecordingState.Active?): Boolean = try {
@@ -157,7 +216,7 @@ class WatchRecordingService : Service() {
     private fun distance(active: WatchRecordingState.Active, unit: DistanceUnit): String =
         WatchFigureFormatter.distance(resources, active.distanceMeters, unit)
 
-    /** Shown while a Start waits to hear from the phone, or the moment a late start takes to stop. */
+    /** Shown while a Start or a restart waits to hear from the phone, or the moment a late start takes to stop. */
     private fun endingNotification(): Notification {
         ensureChannel(this)
         return NotificationCompat.Builder(this, CHANNEL_ID)

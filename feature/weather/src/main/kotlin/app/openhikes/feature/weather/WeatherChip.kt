@@ -189,21 +189,21 @@ private fun rememberWeatherStaleness(
     policy: WeatherPollingPolicy,
     nowEpochMillisProvider: () -> Long
 ): Boolean {
-    val capturedAt = state.snapshot?.capturedAtEpochMillis
-    var isStale by remember(capturedAt, policy) {
+    val agedFrom = state.snapshot?.agedFromEpochMillis
+    var isStale by remember(agedFrom, policy) {
         mutableStateOf(
             state.snapshot?.isStale(nowEpochMillisProvider(), policy) == true
         )
     }
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, capturedAt, policy) {
+    LaunchedEffect(owner, agedFrom, policy) {
         val snapshot = state.snapshot ?: return@LaunchedEffect
         // A delay counts awake time. Check wall time again after the phone has slept.
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val now = nowEpochMillisProvider()
             isStale = snapshot.isStale(now, policy)
             if (!isStale) {
-                delay((snapshot.stalenessEpochMillis(policy) - now).coerceAtLeast(0L))
+                delay(snapshot.millisUntilStale(now, policy))
                 isStale = true
             }
         }

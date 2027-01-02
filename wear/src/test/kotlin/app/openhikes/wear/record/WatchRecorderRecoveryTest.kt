@@ -620,8 +620,58 @@ class WatchRecorderRecoveryTest {
 
         outbox.failListing = false
         recorder.retryRead()
+        advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS)
         runCurrent()
         assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+    }
+
+    @Test
+    fun anInterruptedWalkThatStopWouldRefuseAsTooShortIsNotOffered() = runTest {
+        val paused = WatchJournalEntry.Paused(START_MILLIS + 6_000L)
+        val resumed = WatchJournalEntry.Resumed(START_MILLIS + 9_000L)
+        val journals = listOf(
+            journalBytes(emptyList()),
+            journalBytes(listOf(5_000L to 0.0)),
+            // One position on each side of a pause: no line between them.
+            journalBytes(listOf(5_000L to 0.0)) + WatchJournalCodec.encodeLine(paused) +
+                WatchJournalCodec.encodeLine(resumed) + pointLine(10_000L, 30.0)
+        )
+        for (bytes in journals) {
+            journal.bytes = bytes
+            clock.set(Instant.ofEpochMilli(START_MILLIS + LONG_AGO_MILLIS))
+            val notification = FakeInterruptedHikeSurface()
+
+            val recorder = startedProcess(notification)
+
+            assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle())
+            assertThat(notification.shown).isEmpty()
+            assertThat(journal.bytes).isNull()
+        }
+    }
+
+    @Test
+    fun anInterruptedWalkOfTwoPositionsIsOfferedAndSoIsAShorterOneThatLostRecords() = runTest {
+        clock.set(Instant.ofEpochMilli(START_MILLIS + LONG_AGO_MILLIS))
+        journal.bytes = journalBytes(listOf(5_000L to 0.0, 10_000L to 10.0))
+        assertThat(recorder().state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+
+        journal.bytes = journalBytes(listOf(5_000L to 0.0, 10_000L to 10.0), damaged = 1)
+        assertThat(recorder().state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+        assertThat(journal.bytes).isNotNull()
+    }
+
+    @Test
+    fun aShortInterruptedWalkWhoseJournalCanNeitherGoNorBeEmptiedIsStillOffered() = runTest {
+        clock.set(Instant.ofEpochMilli(START_MILLIS + LONG_AGO_MILLIS))
+        journal.bytes = journalBytes(listOf(5_000L to 0.0))
+        journal.failRemove = true
+        journal.failWrites = true
+        assertThat(recorder().state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+
+        // One that can at least be emptied is done with.
+        journal.failWrites = false
+        assertThat(recorder().state.value).isEqualTo(WatchRecordingState.Idle())
+        assertThat(journal.bytes).isEmpty()
     }
 
     /** A start of the app's process, as the app makes it: the surfaces first, then the journal. */
@@ -646,6 +696,8 @@ class WatchRecorderRecoveryTest {
             backgroundScope
         ).start()
         recorder.load()
+        // No service asks for the walk.
+        advanceTimeBy(WatchSurfacesSync.CARRY_ON_GRACE_MILLIS)
         runCurrent()
         return recorder
     }
@@ -726,6 +778,13 @@ class WatchRecorderRecoveryTest {
         clock.set(Instant.ofEpochMilli(START_MILLIS + 20_000L))
     }
 
+    /** The journal line of a position kept [at] after the start, [north] meters on, as the first after a pause. */
+    private fun pointLine(at: Long, north: Double): ByteArray {
+        val session = WatchRecordingSession.begin(WatchJournalEntry.Began("walk-1", START_MILLIS, null))
+        val point = checkNotNull(session.admit(fixAt(START_MILLIS + at, north), START_MILLIS + at))
+        return WatchJournalCodec.encodeLine(WatchJournalEntry.Point(WatchWalk.breakAt(point)))
+    }
+
     /** A journal of walk-1 with a fix at each of [fixes], whose line [damaged] (if any) no longer reads. */
     private fun journalBytes(fixes: List<Pair<Long, Double>>, damaged: Int? = null): ByteArray {
         val began = WatchJournalEntry.Began("walk-1", START_MILLIS, null)
@@ -739,5 +798,10 @@ class WatchRecorderRecoveryTest {
             bytes += if (index == damaged) "{\"e\":\"point\",\"p\":{\n".encodeToByteArray() else encodeLine(entry)
         }
         return bytes
+    }
+
+    private companion object {
+        /** Later than any walk goes on by itself. */
+        const val LONG_AGO_MILLIS = 3_600_000L
     }
 }

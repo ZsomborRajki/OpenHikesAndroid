@@ -9,6 +9,7 @@ import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.FailedRecordingStop
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
@@ -382,10 +383,15 @@ internal class RecordingLifecycleSupport(
         }
     }
 
+    /** The Stop that could not be written, once more: the hike ended then, not when this one succeeds. */
+    suspend fun stopAgain(failed: FailedRecordingStop): Result<Hike> =
+        executeStop(runtime.stateFlow.value, failed.customName, failed.offeredTitle, failed.endedAtEpochMillis)
+
     private suspend fun executeStop(
         current: RecordingSessionState,
         customName: String?,
-        offeredTitle: String?
+        offeredTitle: String?,
+        endedAtEpochMillis: Long? = null
     ): Result<Hike> {
         runtime.lastOfferedTitle = offeredTitle
         runtime.stateFlow.value = current.movedTo(RecordingPhase.SAVING)
@@ -399,7 +405,7 @@ internal class RecordingLifecycleSupport(
         motionFeed.stop()
         barometerFeed.stop()
 
-        val endedAtMillis = clock.now().toEpochMilli()
+        val endedAtMillis = endedAtEpochMillis ?: clock.now().toEpochMilli()
         val resolvedTitle = offeredTitle?.takeIf(String::isNotBlank) ?: current.draftTitle
         val resolvedCustomName = RecordingStopName.typed(customName.orEmpty(), offeredTitle)
         return try {
@@ -409,23 +415,18 @@ internal class RecordingLifecycleSupport(
                 title = resolvedTitle,
                 customName = resolvedCustomName
             )
-            val session = readStoppedSession()?.takeUnless { it.metadata.isSettled }
+            val session = journal.readStoppedSession()?.takeUnless { it.metadata.isSettled }
                 ?: throw TrackJournalException.Io("Missing track journal at Stop")
             finishPreparedSession(
                 session = session,
                 customName = resolvedCustomName
             )
         } catch (error: TrackJournalException) {
-            runtime.fail(error.toStorageFailure("Stop failed"), endLocationUpdates = false)
+            val failedStop = FailedRecordingStop(customName, offeredTitle, endedAtMillis)
+            val failure = error.toStorageFailure("Stop failed").copy(failedStop = failedStop)
+            runtime.fail(failure, endLocationUpdates = false)
             Result.failure(error)
         }
-    }
-
-    /** The Stop is on disk. A transient read error needs another read, never another Stop. */
-    private suspend fun readStoppedSession(): TrackJournalSession? = try {
-        journal.loadSession()
-    } catch (_: TrackJournalException.Io) {
-        journal.loadSession()
     }
 
     suspend fun retrySave(): Result<Hike> {
@@ -845,6 +846,13 @@ private class RecordingRegistrationGuard(
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
         liveTrailMatcher.cancelPrefetches()
     }
+}
+
+/** The Stop is on disk. A transient read error needs another read, never another Stop. */
+private suspend fun TrackJournal.readStoppedSession(): TrackJournalSession? = try {
+    loadSession()
+} catch (_: TrackJournalException.Io) {
+    loadSession()
 }
 
 private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long) {

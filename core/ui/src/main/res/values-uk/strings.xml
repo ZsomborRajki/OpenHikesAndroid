@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Поточну чернетку треку буде остаточно видалено з цього пристрою.</string>
     <string name="activity_stop_discard_confirm_action">Видалити запис</string>
     <string name="activity_walk_end_dialog_title">Завершити цей похід?</string>
-    <string name="activity_walk_end_dialog_body">Пройдені відтинки й активний час збережуться в історії. Походи коротші за 100 м не зберігаються.</string>
+    <string name="activity_walk_end_dialog_body">Пройдені відтинки й активний час збережуться в історії. Походи коротші за %1$s не зберігаються.</string>
     <string name="activity_walk_end_dialog_confirm">Завершити й зберегти похід</string>
     <string name="activity_walk_end_dialog_cancel">Скасувати</string>
     <string name="activity_walk_end_refused_title">Не вдалося зберегти похід</string>

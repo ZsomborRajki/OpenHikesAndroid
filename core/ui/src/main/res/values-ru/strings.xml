@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Текущий черновик трека будет безвозвратно удален с этого устройства.</string>
     <string name="activity_stop_discard_confirm_action">Удалить запись</string>
     <string name="activity_walk_end_dialog_title">Завершить этот поход?</string>
-    <string name="activity_walk_end_dialog_body">Пройденные отрезки и время в движении сохранятся в истории. Походы короче 100 м не сохраняются.</string>
+    <string name="activity_walk_end_dialog_body">Пройденные отрезки и время в движении сохранятся в истории. Походы короче %1$s не сохраняются.</string>
     <string name="activity_walk_end_dialog_confirm">Завершить и сохранить поход</string>
     <string name="activity_walk_end_dialog_cancel">Отменить</string>
     <string name="activity_walk_end_refused_title">Не удалось сохранить поход</string>

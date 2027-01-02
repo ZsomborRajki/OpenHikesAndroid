@@ -73,6 +73,8 @@
     <string name="follow_permission_needed">Permiteți locația exactă pentru a urma un traseu cu ceasul.</string>
     <string name="follow_permission_allow">Permiteți</string>
     <string name="follow_refusal_service">Acest ceas nu a putut porni urmărirea acestui traseu. Încearcă din nou.</string>
+    <string name="follow_stopped_title">Urmărirea traseului s-a oprit</string>
+    <string name="follow_stopped_body">OpenHikes a fost închis. Deschideți-l pentru a urma din nou traseul.</string>
     <string name="map_action">Hartă</string>
     <string name="map_description">Harta traseului %1$s</string>
     <string name="map_follow_location">Urmăriți poziția</string>

@@ -71,13 +71,31 @@ class OpenedWeatherWarningTest {
     }
 
     @Test
-    fun aWarningWithNoEndAfterItsCheckCountsForADay() {
+    fun aWarningWithNoEndCountsForADay() {
         val day = 86_400_000L
-        listOf(null, checkedAt - 1).forEach { end ->
-            val undated = warning.copy(alert = storm.copy(endsAtEpochMillis = end))
-            assertThat(undated.standsAt(checkedAt + day - 1)).isTrue()
-            assertThat(undated.standsAt(checkedAt + day)).isFalse()
-        }
+        val undated = warning.copy(alert = storm.copy(endsAtEpochMillis = null))
+        assertThat(undated.standsAt(checkedAt + day - 1)).isTrue()
+        assertThat(undated.standsAt(checkedAt + day)).isFalse()
+    }
+
+    @Test
+    fun aWarningListedPastItsEndStandsOnlyWhileItsCheckIsFresh() {
+        val halfHour = 1_800_000L
+        val over = warning.copy(alert = storm.copy(endsAtEpochMillis = checkedAt - 1))
+        assertThat(over.standsAt(checkedAt + halfHour - 1)).isTrue()
+        assertThat(over.standsAt(checkedAt + halfHour)).isFalse()
+    }
+
+    @Test
+    fun aWarningCheckedByAFastClockStandsUntilItsEndByThatClockAndByOnePutRight() {
+        val ahead = 7_200_000L
+        val end = checkNotNull(storm.endsAtEpochMillis)
+        val fast = warning.copy(origin = WeatherAlertOrigin(here, checkedAt + ahead, clockAheadMillis = ahead))
+
+        assertThat(fast.standsAt(end + ahead - 1)).isTrue()
+        assertThat(fast.standsAt(end + ahead)).isFalse()
+        assertThat(fast.standsAt(end - 1)).isTrue()
+        assertThat(fast.standsAt(end)).isFalse()
     }
 
     @Test

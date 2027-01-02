@@ -72,6 +72,8 @@
     <string name="follow_permission_needed">ウォッチでトレイルをたどるには、正確な位置情報へのアクセスを許可してください。</string>
     <string name="follow_permission_allow">許可</string>
     <string name="follow_refusal_service">このウォッチでトレイルの追跡を開始できませんでした。もう一度お試しください。</string>
+    <string name="follow_stopped_title">トレイルの追跡が停止しました</string>
+    <string name="follow_stopped_body">OpenHikesが終了しました。もう一度トレイルをたどるには、アプリを開いてください。</string>
     <string name="map_action">マップ</string>
     <string name="map_description">%1$sのマップ</string>
     <string name="map_follow_location">現在地に追従</string>

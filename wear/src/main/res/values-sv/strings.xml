@@ -72,6 +72,8 @@
     <string name="follow_permission_needed">Tillåt åtkomst till exakt plats för att följa en led med klockan.</string>
     <string name="follow_permission_allow">Tillåt</string>
     <string name="follow_refusal_service">Det gick inte att börja följa leden på klockan. Försök igen.</string>
+    <string name="follow_stopped_title">Ledföljningen stoppades</string>
+    <string name="follow_stopped_body">OpenHikes stängdes. Öppna appen för att följa leden igen.</string>
     <string name="map_action">Karta</string>
     <string name="map_description">Karta över %1$s</string>
     <string name="map_follow_location">Följ din plats</string>

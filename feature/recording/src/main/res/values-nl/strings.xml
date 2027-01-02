@@ -21,6 +21,7 @@
     <string name="recording_action_retry_save">Probeer opnieuw te bewaren</string>
     <string name="recording_action_try_again">Probeer opnieuw</string>
     <string name="recording_action_dismiss">Sluit</string>
+    <string name="recording_action_open_settings">Open Instellingen</string>
     <string name="recording_waiting_hint">Nauwkeurige GPS-positie bepalen voordat je pad wordt vastgelegd…</string>
     <string name="recording_stat_distance">Afstand</string>
     <string name="recording_stat_duration">Duur</string>

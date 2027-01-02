@@ -45,7 +45,7 @@ internal open class WeatherWarningFixture {
 
     protected fun repository(scope: CoroutineScope, alertNotifier: WeatherAlertNotifier = notifier) =
         DefaultWeatherRepository(
-            readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
+            readingSource = AlertingWeatherReadingSource(forecast, warnings, clock),
             placeNameSource = FakeWeatherPlaceNameSource(),
             readingStore = store,
             alertNotifier = alertNotifier,

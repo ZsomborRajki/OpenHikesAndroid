@@ -132,6 +132,9 @@ internal class TappedCountryServer(vararg offered: OfflineCountry) : OfflineCoun
         private set
     var transferCount = 0
         private set
+
+    /** Runs as a transfer begins, with its partial and its finished file, and can hold it back. */
+    var onTransfer: suspend (partial: File, staged: File) -> Unit = { _, _ -> }
     private var listGate: CompletableDeferred<Unit>? = null
 
     /** Keeps the next read of the list waiting until the returned gate opens. */
@@ -159,6 +162,7 @@ internal class TappedCountryServer(vararg offered: OfflineCountry) : OfflineCoun
     ): OfflineFileTransferStatus {
         transferCount++
         destinationFile.parentFile?.mkdirs()
+        onTransfer(partialFile, destinationFile)
         destinationFile.writeBytes(payload ?: ByteArray(file.byteCount.toInt()))
         onProgress(file.byteCount)
         return OfflineFileTransferStatus.COMPLETE

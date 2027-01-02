@@ -22,6 +22,7 @@
     <string name="recording_action_retry_save">Reîncercați salvarea</string>
     <string name="recording_action_try_again">Reîncercați</string>
     <string name="recording_action_dismiss">Închideți</string>
+    <string name="recording_action_open_settings">Deschideți setările</string>
     <string name="recording_waiting_hint">Se obține o poziție GPS exactă înainte de a înregistra traseul…</string>
     <string name="recording_stat_distance">Distanță</string>
     <string name="recording_stat_duration">Durată</string>

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -355,6 +356,8 @@ class MapActivityCapsuleJourneyTest {
                 hasTestTag(OpenHikesTestTags.WALK_END_DIALOG),
                 WAIT_TIMEOUT_MILLIS
             )
+            // In feet, the unit of the American region this runs in.
+            composeRule.onNodeWithText("Hikes shorter than 328 ft", substring = true).assertExists()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_END_CONFIRM_BUTTON).performClick()
 
             composeRule.waitUntilExactlyOneExists(

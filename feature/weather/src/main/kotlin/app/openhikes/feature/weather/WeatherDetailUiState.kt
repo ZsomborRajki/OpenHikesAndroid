@@ -47,8 +47,8 @@ data class WeatherDetailUiState(
 
     val staleWarningCheckAgeSeconds: Long?
         get() {
-            val checkedAt = snapshot?.alertsCheckedAtEpochMillis
-                ?: warningWithoutForecast?.origin?.checkedAtEpochMillis
+            val checkedAt = snapshot?.alertsCheckedAt(nowEpochMillis)
+                ?: warningWithoutForecast?.origin?.madeAt(nowEpochMillis)
                 ?: return null
             val ageMillis = nowEpochMillis - checkedAt
             if (ageMillis < WeatherPollingPolicy.Standard.stalenessMillis) return null

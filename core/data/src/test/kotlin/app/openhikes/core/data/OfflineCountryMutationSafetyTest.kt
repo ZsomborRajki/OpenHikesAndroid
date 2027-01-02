@@ -726,7 +726,10 @@ class OfflineCountryMutationSafetyTest {
         }
     }
 
-    private class GatedDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
+    /** Meddles with the disk work alone: as in the app, the application's scope runs on another dispatcher. */
+    private abstract class DiskDispatcher(val delegate: CoroutineDispatcher) : CoroutineDispatcher()
+
+    private class GatedDispatcher(delegate: CoroutineDispatcher) : DiskDispatcher(delegate) {
         var holdNextDispatch = false
         var holdAll = false
         private val held = ArrayDeque<Pair<CoroutineContext, Runnable>>()
@@ -755,7 +758,7 @@ class OfflineCountryMutationSafetyTest {
         }
     }
 
-    private class InterceptingDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
+    private class InterceptingDispatcher(delegate: CoroutineDispatcher) : DiskDispatcher(delegate) {
         var onAfterNextDispatch: (() -> Unit)? = null
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
@@ -796,7 +799,7 @@ class OfflineCountryMutationSafetyTest {
                 launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
                 ioDispatcher = dispatcher
             ),
-            applicationScope = CoroutineScope(dispatcher),
+            applicationScope = CoroutineScope((dispatcher as? DiskDispatcher)?.delegate ?: dispatcher),
             ioDispatcher = dispatcher
         )
 

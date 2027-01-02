@@ -42,7 +42,8 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
 ) : WeatherReadingSource {
     private val productionSource = AlertingWeatherReadingSource(
         forecastSource = httpSource,
-        alertSource = alertSource
+        alertSource = alertSource,
+        clock = clock
     )
 
     override suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot = fetchReading(coordinate) {}
@@ -58,6 +59,12 @@ internal class LaunchAwareWeatherReadingSource @Inject constructor(
             config.isUiTesting -> throw IOException("Weather network disabled during UI tests")
             else -> productionSource.fetchReading(coordinate, onForecast)
         }
+    }
+
+    override suspend fun recheckWarnings(reading: WeatherSnapshot, coordinate: GeoCoordinate): WeatherSnapshot {
+        val config = launchConfigHolder.current.value
+        val asksNobody = config.weatherScenarioName != null || config.isUiTesting
+        return if (asksNobody) reading else productionSource.recheckWarnings(reading, coordinate)
     }
 
     companion object {

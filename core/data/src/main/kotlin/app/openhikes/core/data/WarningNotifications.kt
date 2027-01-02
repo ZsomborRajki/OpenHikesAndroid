@@ -4,6 +4,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.OpenedWeatherWarning
 import app.openhikes.core.model.PostedWeatherWarning
 import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertPolicy
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlertWatch
@@ -62,19 +63,22 @@ internal class WarningNotifications(
         readings: Collection<StoredWeatherReading>
     ): OpenedWeatherWarning? {
         // A saved tap can outlive both its original end and the forecast that extended it.
-        val last = refreshStanding(clock.nowEpochMillis())
+        val now = clock.nowEpochMillis()
+        val last = refreshStanding(now)
         val matching = last?.forTap(warning)
         // A newer check can withdraw the opened branch before the end printed on the tap.
-        if (cleared?.supersedes(warning) == true || (matching == null && last?.hasSuperseded(warning) == true)) {
+        if (cleared?.supersedes(warning, now) == true ||
+            (matching == null && last?.hasSuperseded(warning, now) == true)
+        ) {
             return null
         }
-        val current = matching?.takeIf { it.origin.checkedAtEpochMillis >= warning.origin.checkedAtEpochMillis }
+        val current = matching?.takeIf { it.origin.recencyAt(now) >= warning.origin.recencyAt(now) }
             ?: warning
         // An old tap on a branch must not undo a later downgrade.
         val revised = last?.history?.firstOrNull { it.id == warning.id }
         if (revised == null || revised == warning.grade) remember(warning.grade, watches)
         if (current.id != warning.id) remember(current.grade, watches)
-        val standing = current.takeIf { it.standsAt(clock.nowEpochMillis(), readings) }
+        val standing = current.takeIf { it.standsAt(now, readings) }
         if (last == null || (!last.isRead && matching != null)) {
             keep(standing?.let { it.openedFrom(warning) })
         }
@@ -137,8 +141,7 @@ internal class WarningNotifications(
             if (interrupts) standing.add(part)
         }
         if (standing.isEmpty()) return false
-        val checkedAt = checkNotNull(reading.effectiveAlertOrigin).checkedAtEpochMillis
-        keep(last.following(standing, checkedAt, history, parents))
+        keep(last.following(standing, checkNotNull(reading.effectiveAlertOrigin), history, parents))
         return true
     }
 
@@ -227,5 +230,6 @@ private fun OpenedWeatherWarning.openedFrom(tap: OpenedWeatherWarning): PostedWe
 // A saved activity can replay a tap after this process deleted the warning. Keep just the
 // last cleared issue and its check time in memory, never its place, summary or history.
 private data class ClearedIssue(val id: String, val checkedAt: Long) {
-    fun supersedes(tap: OpenedWeatherWarning) = id == tap.id && checkedAt > tap.origin.checkedAtEpochMillis
+    fun supersedes(tap: OpenedWeatherWarning, now: Long) =
+        id == tap.id && WeatherAlertOrigin.recency(checkedAt, now) > tap.origin.recencyAt(now)
 }
