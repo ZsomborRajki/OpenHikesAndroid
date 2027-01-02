@@ -139,19 +139,19 @@ class HttpCommonsPhotoSource internal constructor(
         return landed
     }
 
-    private suspend fun planRoutePhotos(route: List<RouteCoordinate>): RoutePlan {
+    private suspend fun planRoutePhotos(route: List<RouteCoordinate>): PhotoPlan {
         val profile = route.takeIf { it.size >= 2 }
             ?.let(RouteProfile::from)
             ?.takeIf { it.totalDistanceMeters > 0.0 }
         return when {
             // A route with no length has nothing along it: that is an answer.
-            profile == null -> RoutePlan(photos = emptyList(), isAnswered = true)
-            !canIssueNetworkRequest() -> RoutePlan(photos = emptyList(), isAnswered = false)
+            profile == null -> PhotoPlan(photos = emptyList(), isAnswered = true)
+            !canIssueNetworkRequest() -> PhotoPlan.UNANSWERED
             else -> askAlongRoute(route, profile)
         }
     }
 
-    private suspend fun askAlongRoute(route: List<RouteCoordinate>, profile: RouteProfile): RoutePlan {
+    private suspend fun askAlongRoute(route: List<RouteCoordinate>, profile: RouteProfile): PhotoPlan {
         val search = collectRouteCandidates(route)
         val placed = search.candidates
             .takeIf { it.isNotEmpty() }
@@ -180,7 +180,7 @@ class HttpCommonsPhotoSource internal constructor(
                 )
             }
         }
-        return RoutePlan(photos = photos, isAnswered = search.everyStretchAnswered && described.isComplete)
+        return PhotoPlan(photos = photos, isAnswered = search.everyStretchAnswered && described.isComplete)
     }
 
     override suspend fun photosInArea(
@@ -194,19 +194,20 @@ class HttpCommonsPhotoSource internal constructor(
     /**
      * Like [photosInArea], but a question that could not be asked says why: the network policy's own
      * reason (offline, or Data Saver on a metered network), rate limited during a cooldown after
-     * Commons asked us to wait, and unavailable for an area search that went unanswered. Only an
-     * answered search that found nothing is an answer of none.
+     * Commons asked us to wait, and unavailable for an area search that went unanswered, or whose
+     * photos could not be described or downloaded. Only an answered search that found nothing to
+     * show is an answer of none.
      */
     override suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer {
         areaRefusal()?.let { refusal -> return CommonsAreaPhotoAnswer.Unanswered(refusal) }
         val asked = CommonsAreaPhotos.asked(area)
         val search = fetchGeosearch(asked)
-        return if (search.answered) {
-            val planned = chooseAreaPhotos(asked, search.candidates)
-            val landed = downloadOrdered(planned, File(stagingDirectoryPath))
-            CommonsAreaPhotoAnswer.Photos(landed)
-        } else {
+        val plan = if (search.answered) chooseAreaPhotos(asked, search.candidates) else PhotoPlan.UNANSWERED
+        val landed = downloadOrdered(plan.photos, File(stagingDirectoryPath))
+        return if (landed.isEmpty() && (plan.photos.isNotEmpty() || !plan.isAnswered)) {
             CommonsAreaPhotoAnswer.Unanswered(areaRefusal() ?: PlaceSearchOutage.UNAVAILABLE)
+        } else {
+            CommonsAreaPhotoAnswer.Photos(landed)
         }
     }
 
@@ -222,19 +223,20 @@ class HttpCommonsPhotoSource internal constructor(
     private suspend fun planAreaPhotos(area: CommunitySearchArea): List<CommonsTrailPhoto> {
         if (!canIssueNetworkRequest()) return emptyList()
         val asked = CommonsAreaPhotos.asked(area)
-        return chooseAreaPhotos(asked, fetchGeosearch(asked).candidates)
+        return chooseAreaPhotos(asked, fetchGeosearch(asked).candidates).photos
     }
 
     private suspend fun chooseAreaPhotos(
         asked: CommunitySearchArea,
         candidates: List<CommonsPhotoCandidate>
-    ): List<CommonsTrailPhoto> {
+    ): PhotoPlan {
         val preSpread = CommonsAreaPhotos.spread(
             candidates = candidates,
             area = asked,
             limit = AREA_CANDIDATE_PREFILTER_LIMIT
         )
-        val metadata = if (preSpread.isEmpty()) emptyMap() else resolveImageInfo(preSpread.map { it.pageId }).files
+        val described = if (preSpread.isEmpty()) DescribedFiles.NONE else resolveImageInfo(preSpread.map { it.pageId })
+        val metadata = described.files
         val qualified = preSpread.filter { it.pageId in metadata }
         val authors = metadata.mapNotNull { (id, file) -> file.credit.author?.let { id to it } }.toMap()
         val chosen = CommonsAreaPhotos.chosen(
@@ -243,7 +245,7 @@ class HttpCommonsPhotoSource internal constructor(
             area = asked,
             limit = CommonsAreaPhotos.PHOTO_LIMIT
         )
-        return chosen.mapNotNull { spot ->
+        val photos = chosen.mapNotNull { spot ->
             metadata[spot.pageId]?.let { file ->
                 CommonsTrailPhoto(
                     id = CommonsTrailPhoto.idForPage(spot.pageId),
@@ -255,6 +257,7 @@ class HttpCommonsPhotoSource internal constructor(
                 )
             }
         }
+        return PhotoPlan(photos = photos, isAnswered = described.isComplete)
     }
 
     override suspend fun downloadPhoto(photo: CommonsTrailPhoto, stagingDirectoryPath: String): CommonsTrailPhoto? {
@@ -481,8 +484,12 @@ class HttpCommonsPhotoSource internal constructor(
         }
     }
 
-    /** The photos picked along a route, and whether Commons answered about all of it. */
-    private class RoutePlan(val photos: List<CommonsTrailPhoto>, val isAnswered: Boolean)
+    /** The photos picked along a route or in an area, and whether Commons answered about all of it. */
+    private class PhotoPlan(val photos: List<CommonsTrailPhoto>, val isAnswered: Boolean) {
+        companion object {
+            val UNANSWERED = PhotoPlan(emptyList(), isAnswered = false)
+        }
+    }
 
     private sealed interface CachedMetaEntry {
         data class Valid(val file: CommonsPhotoFile) : CachedMetaEntry

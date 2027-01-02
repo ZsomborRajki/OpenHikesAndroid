@@ -358,6 +358,61 @@ class HttpCommonsPhotoSourceTest {
     }
 
     @Test
+    fun anAreaWhosePhotosCannotBeDescribedOrDownloadedIsNotAnAnswerOfNone() = runTest {
+        var info = MockResponse(code = 503)
+        var gorge = 503
+        var falls = 503
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+                request.target.contains("prop=imageinfo") -> info
+                else -> MockResponse.Builder()
+                    .code(if (request.target.contains("Gorge.jpg")) gorge else falls)
+                    .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+                    .build()
+            }
+        }
+        val area = CommunitySearchArea(center = GeoCoordinate(47.6740, 13.0190), radiusMeters = 2_000.0)
+        val staging = File(tempDir, "staging_failures").absolutePath
+        val source = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val unavailable = CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.UNAVAILABLE)
+
+        // Photos are there, but what they are never came.
+        assertThat(source.areaPhotos(area, staging)).isEqualTo(unavailable)
+
+        // Described, and no picture arrives.
+        info = MockResponse(body = IMAGEINFO_ROUTE_JSON)
+        assertThat(source.areaPhotos(area, staging)).isEqualTo(unavailable)
+
+        // One of the two arrives: that is what was found.
+        falls = 200
+        val partial = source.areaPhotos(area, staging) as CommonsAreaPhotoAnswer.Photos
+        assertThat(partial.photos.map { it.pageId }).containsExactly(9002)
+
+        // Asked to wait while the pictures load, the answer says that instead.
+        gorge = 429
+        falls = 429
+        assertThat(source.areaPhotos(area, staging))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
+    }
+
+    @Test
+    fun anAreaWhosePhotosMayNotBeShownIsAnAnswerOfNone() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+                else -> MockResponse(body = IMAGEINFO_ROUTE_JSON.replace("CC BY", "CC BY-NC"))
+            }
+        }
+        val area = CommunitySearchArea(center = GeoCoordinate(47.6740, 13.0190), radiusMeters = 2_000.0)
+
+        assertThat(
+            createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+                .areaPhotos(area, File(tempDir, "staging_refused").absolutePath)
+        ).isEqualTo(CommonsAreaPhotoAnswer.Photos(emptyList()))
+    }
+
+    @Test
     fun aTemporaryFileAKilledProcessLeftAmongThePhotoDescriptionsIsGoneOnceTheyAreRead() = runTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
