@@ -86,13 +86,10 @@ object CommonsDate {
     }
 
     /** The time [parseOriginal] reads in the zone it is given, or `null` when [raw] names its own or gives none. */
-    fun parseWithoutZone(raw: String?): LocalDateTime? {
-        for (candidate in candidates(raw)) {
-            if (parseIsoInstant(candidate) != null) return null
-            parseDateTimeMatch(candidate)?.let { return it }
-        }
-        return null
-    }
+    fun parseWithoutZone(raw: String?): LocalDateTime? = candidates(raw)
+        .firstOrNull { parseIsoInstant(it) != null || parseDateTimeMatch(it) != null }
+        ?.takeIf { parseIsoInstant(it) == null }
+        ?.let(::parseDateTimeMatch)
 
     /** When [written], a time that names no zone, was in [zone]. */
     fun epochMillis(written: LocalDateTime, zone: ZoneId): Long = written.atZone(zone).toInstant().toEpochMilli()

@@ -82,8 +82,7 @@ object WikidataQuery {
     fun siteFor(language: String): String = "${language.replace('-', '_')}wiki"
 
     /** The BCP 47 tag of the language Wikipedia [code] is written in, for a voice to read it with. */
-    fun languageTag(code: String): String =
-        renamedLanguages.entries.firstOrNull { it.value == code }?.key ?: code
+    fun languageTag(code: String): String = renamedLanguages.entries.firstOrNull { it.value == code }?.key ?: code
 
     fun isWikipediaLanguage(code: String): Boolean = code in renamedLanguages.values ||
         (code.length in MIN_CODE_LENGTH..MAX_CODE_LENGTH && code.all { it in 'a'..'z' })
