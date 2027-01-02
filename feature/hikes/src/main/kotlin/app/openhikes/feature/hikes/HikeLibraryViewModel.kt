@@ -29,6 +29,7 @@ import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,6 +93,8 @@ class HikeLibraryViewModel @Inject constructor(
     private val pendingDeleteHikeState = MutableStateFlow<HikeSummary?>(null)
     private val isReorderingState = MutableStateFlow(false)
     private val orderActions = Channel<OrderAction>(Channel.UNLIMITED)
+    private var moveRun = MoveRun()
+    private val localeState = MutableStateFlow(Locale.getDefault())
 
     private val settingsFlow = userSettingsRepository.userSettings.catch { exception ->
         if (exception is IOException) {
@@ -149,27 +152,45 @@ class HikeLibraryViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<HikeLibraryUiState> = combine(
+    /**
+     * The hikes in their order, with what they were arranged from, so the order and the sort named
+     * above it always reach the screen together. Sorting a long library stays off the main thread,
+     * and apart from the rest of the state, which a tap changes at once.
+     */
+    private val arrangedLibrary = combine(
         hikeRepository.hikes,
         settingsFlow,
         activityState,
+        localeState
+    ) { rawHikes, settings, activity, locale ->
+        ArrangedLibrary(
+            hikes = HikeListOrder.arrange(
+                hikes = rawHikes,
+                activeHikeId = activity.activeHikeId,
+                sort = settings.hikeListSort,
+                locale = locale
+            ),
+            isCustomOrder = HikeListOrder.isCustom(rawHikes),
+            settings = settings,
+            activity = activity
+        )
+    }.flowOn(defaultDispatcher)
+
+    val uiState: StateFlow<HikeLibraryUiState> = combine(
+        arrangedLibrary,
         dialogAndModeState,
         libraryStorage.unavailability()
-    ) { rawHikes, settings, activity, transient, isLibraryUnavailable ->
-        val activeHikeId = activity.recordingHikeId ?: activity.walkedHikeId
-        val isCustomOrder = HikeListOrder.isCustom(rawHikes)
-        val arranged = HikeListOrder.arrange(
-            hikes = rawHikes,
-            activeHikeId = activeHikeId,
-            sort = settings.hikeListSort
-        )
-        val effectiveReordering = transient.isReordering && movableHikeCount(arranged, activeHikeId) > 1
+    ) { arranged, transient, isLibraryUnavailable ->
+        val settings = arranged.settings
+        val activity = arranged.activity
+        val activeHikeId = activity.activeHikeId
+        val effectiveReordering = transient.isReordering && movableHikeCount(arranged.hikes, activeHikeId) > 1
         HikeLibraryUiState(
-            hikes = arranged,
+            hikes = arranged.hikes,
             distanceUnit = settings.distanceUnit,
             driveSyncEnabled = settings.driveSyncEnabled,
             sort = settings.hikeListSort,
-            isCustomOrder = isCustomOrder,
+            isCustomOrder = arranged.isCustomOrder,
             isReordering = effectiveReordering,
             activeHikeId = activeHikeId,
             recordingHikeId = activity.recordingHikeId,
@@ -221,43 +242,47 @@ class HikeLibraryViewModel @Inject constructor(
 
     private fun observeOrderActions() {
         viewModelScope.launch {
-            var hasSavedCustomOrder = false
+            // The last order saved here, which the library read a moment later may not show yet.
+            var savedOrder: List<HikeId>? = null
             for (action in orderActions) {
                 when (action) {
-                    is OrderAction.Move -> {
+                    is OrderAction.Move -> if (!action.run.hasFailed) {
                         val result = hikeRepository.saveCustomHikeOrder(action.orderedIds)
                         if (result.isSuccess) {
-                            hasSavedCustomOrder = true
+                            savedOrder = action.orderedIds
                             moveFeedback.signal(InteractionHaptic.MOVED)
                             actionErrorState.value = null
                         } else {
+                            action.run.hasFailed = true
+                            if (moveRun === action.run) moveRun = MoveRun(savedOrder)
                             actionErrorState.value = SORT_ERROR_KEY
                         }
                     }
                     is OrderAction.SelectSort -> {
-                        hasSavedCustomOrder = applyBuiltInSort(action.sort, hasSavedCustomOrder)
+                        if (applyBuiltInSort(action.sort, hasSavedCustomOrder = savedOrder != null)) savedOrder = null
                     }
                 }
             }
         }
     }
 
+    /** Returns whether the hiker's own order is gone, so that [sort] is what arranges the list. */
     private suspend fun applyBuiltInSort(sort: HikeListSort, hasSavedCustomOrder: Boolean): Boolean {
         val needsClear = hasSavedCustomOrder || HikeListOrder.isCustom(hikeRepository.hikes.first())
         if (needsClear) {
             val clearResult = hikeRepository.clearCustomHikeOrder()
             if (clearResult.isFailure) {
                 actionErrorState.value = SORT_ERROR_KEY
-                return hasSavedCustomOrder
+                return false
             }
         }
         return try {
             userSettingsRepository.setHikeListSort(sort)
             actionErrorState.value = null
-            false
+            true
         } catch (_: IOException) {
             actionErrorState.value = SORT_ERROR_KEY
-            false
+            true
         }
     }
 
@@ -280,8 +305,14 @@ class HikeLibraryViewModel @Inject constructor(
         }
     }
 
+    /** The language on screen, which names are sorted by: this outlives the activity a new one restarts. */
+    fun onLocaleShown(locale: Locale) {
+        localeState.value = locale
+    }
+
     fun onSelectSort(sort: HikeListSort) {
         isReorderingState.value = false
+        moveRun = MoveRun()
         orderActions.trySend(OrderAction.SelectSort(sort))
     }
 
@@ -299,15 +330,23 @@ class HikeLibraryViewModel @Inject constructor(
         isReorderingState.value = false
     }
 
-    fun onMoveHike(fromIndex: Int, toIndex: Int) {
+    /**
+     * Moves [hikeId] by [offset] places in the newest order asked for, which the list only shows
+     * once it has been saved and read back.
+     */
+    fun onMoveHike(hikeId: HikeId, offset: Int) {
         val current = uiState.value
+        val newest = moveRun.order?.let { HikeListOrder.placed(current.hikes, it, current.activeHikeId) }
+            ?: current.hikes
+        val fromIndex = newest.indexOfFirst { it.id == hikeId }
         val nextIds = HikeListOrder.move(
-            displayed = current.hikes,
+            displayed = newest,
             fromIndex = fromIndex,
-            toIndex = toIndex,
+            toIndex = fromIndex + offset,
             activeHikeId = current.activeHikeId
         ) ?: return
-        orderActions.trySend(OrderAction.Move(nextIds))
+        moveRun.order = nextIds
+        orderActions.trySend(OrderAction.Move(nextIds, moveRun))
     }
 
     /**
@@ -424,17 +463,35 @@ class HikeLibraryViewModel @Inject constructor(
     }
 
     private sealed interface OrderAction {
-        data class Move(val orderedIds: List<HikeId>) : OrderAction
+        class Move(val orderedIds: List<HikeId>, val run: MoveRun) : OrderAction
 
         data class SelectSort(val sort: HikeListSort) : OrderAction
     }
+
+    /**
+     * Moves made one on top of another. [order] is the newest of them, saved or not, and null while
+     * the list on screen is what the next one starts from. Each holds those before it, so when one
+     * cannot be saved the rest are not either.
+     */
+    private class MoveRun(var order: List<HikeId>? = null) {
+        var hasFailed = false
+    }
+
+    private class ArrangedLibrary(
+        val hikes: List<HikeSummary>,
+        val isCustomOrder: Boolean,
+        val settings: UserSettings,
+        val activity: ActivityProjection
+    )
 
     private data class ActivityProjection(
         val recordingHikeId: HikeId?,
         val walkedHikeId: HikeId?,
         val walkedPhase: TrailWalkPhase?,
         val selectedHikeId: HikeId?
-    )
+    ) {
+        val activeHikeId: HikeId? get() = recordingHikeId ?: walkedHikeId
+    }
 
     private data class ImportStatus(
         val isImporting: Boolean = false,

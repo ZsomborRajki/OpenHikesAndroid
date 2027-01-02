@@ -43,6 +43,18 @@ class HikeNameMatchTest {
     }
 
     @Test
+    fun ordersEquallyRankedNamesByTheAlphabetOfTheHikersLanguage() {
+        val inOrder = listOf("Lubań szlak", "Łysica szlak", "Morskie Oko szlak")
+        val names = listOf("Szlak Łysica", "Szlak Lubań") + inOrder.reversed()
+
+        assertThat(HikeNameMatch.rankedIndices(names, "szlak", Locale.forLanguageTag("pl")).map { names[it] })
+            .containsExactlyElementsIn(listOf("Szlak Lubań", "Szlak Łysica") + inOrder).inOrder()
+        // An accent still never keeps a name from being found.
+        assertThat(HikeNameMatch.rankedIndices(listOf("Åre", "Abisko"), "a", Locale.forLanguageTag("sv")))
+            .containsExactly(1, 0).inOrder()
+    }
+
+    @Test
     fun ordersNumbersInEquallyRankedNamesByValue() {
         val names = listOf("Stage 10", "Last Stage 3", "Stage 2", "Stage 02", "Stage 1")
         val indices = HikeNameMatch.rankedIndices(names, "stage", Locale.US)
