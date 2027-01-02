@@ -84,6 +84,8 @@ internal fun WalkStartedPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
+                    // The name gives way, never Close.
+                    .weight(1f, fill = false)
                     .defaultMinSize(minHeight = WalkChromeTouchMin)
                     .clickable(role = Role.Button) { onOpenHike(notice.hikeId) }
                     .semantics(mergeDescendants = true) {}
