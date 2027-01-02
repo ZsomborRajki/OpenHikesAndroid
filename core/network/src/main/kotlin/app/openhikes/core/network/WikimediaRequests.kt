@@ -15,11 +15,15 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * Dispatches discovery, place cards, and photo repair through the same Commons cooldown. Only
  * Commons Action API requests take the permit. Decode their replies before releasing it so that
  * an API-level busy answer also stops the next caller already waiting its turn.
+ *
+ * Callers are handed a successful answer already read whole. One longer than its [Kind] allows is
+ * no answer, as one that never came.
  */
 @Singleton
 class WikimediaRequests @Inject constructor(
@@ -77,25 +81,40 @@ class WikimediaRequests @Inject constructor(
             }
         }
         return try {
-            onResponse(response)
+            val answer = if (response.isSuccessful) response.readWhole(kind.maxBytes) else response
+            answer?.let(onResponse)
         } catch (apiError: CommonsApiException) {
             if (apiError.isBusy && kind.isCommons) gate.recordRateLimit(retryAfter)
             null
         }
     }
 
+    private fun Response.readWhole(maxBytes: Long): Response? =
+        body.boundedBytes(maxBytes)?.let { newBuilder().body(it.toResponseBody(body.contentType())).build() }
+
     private fun canSend(kind: Kind): Boolean = networkDecision().isAllowed &&
         (!kind.isCommons || !isCommonsCoolingDown())
 
-    private enum class Kind(val isCommons: Boolean) {
-        COMMONS_API(true),
-        COMMONS_IMAGE(true),
-        OTHER_JSON(false);
+    internal enum class Kind(val isCommons: Boolean, val maxBytes: Long) {
+        COMMONS_API(true, MAX_API_BYTES),
+        COMMONS_IMAGE(true, MAX_IMAGE_BYTES),
+        OTHER_JSON(false, MAX_ITEM_BYTES);
 
         fun acceptsRedirect(url: HttpUrl): Boolean = when (this) {
             COMMONS_API -> url.isHttps && url.host == "commons.wikimedia.org"
             COMMONS_IMAGE -> url.isHttps && url.host in CommonsPhotoQuery.IMAGE_HOSTS
             OTHER_JSON -> true
         }
+    }
+
+    private companion object {
+        /** The longest answers, 50 files described, take a few hundred KB. */
+        const val MAX_API_BYTES = 8L * 1024 * 1024
+
+        /** Far above any 960 px thumbnail. */
+        const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
+
+        /** Wikidata's item for the United States, among its largest, takes 1.7 MB; an article's summary a few KB. */
+        const val MAX_ITEM_BYTES = 16L * 1024 * 1024
     }
 }

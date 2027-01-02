@@ -42,7 +42,8 @@ class HttpOpenMeteoWeatherDataSource @Inject constructor(
             if (!response.isSuccessful) {
                 throw IOException("Open-Meteo forecast HTTP ${response.code}")
             }
-            val body = response.body.string()
+            val body = response.body.boundedBytes(MAX_ANSWER_BYTES)?.decodeToString()
+                ?: throw IOException("Open-Meteo forecast payload too long")
             if (body.isBlank()) {
                 throw IOException("Open-Meteo returned an empty forecast body")
             }
@@ -75,6 +76,9 @@ class HttpOpenMeteoWeatherDataSource @Inject constructor(
 
     companion object {
         const val DEFAULT_ENDPOINT = "https://api.open-meteo.com/v1/forecast"
+
+        /** Seven days of hourly figures take 9 KB. */
+        internal const val MAX_ANSWER_BYTES = 1L * 1024 * 1024
 
         private const val CURRENT_FIELDS =
             "temperature_2m,relative_humidity_2m,apparent_temperature,is_day," +

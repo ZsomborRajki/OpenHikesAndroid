@@ -155,6 +155,20 @@ class OverpassClientTransportTest {
     }
 
     @Test
+    fun anAnswerTooLongIsNoAnswerAndHoldsNothingBack() {
+        val limit = OverpassClient.MAX_ANSWER_BYTES
+        server.enqueue(paddedAnswer("{}", limit + 1).build())
+        server.enqueue(paddedAnswer("{}", limit).build())
+        fun lengthRead() = runBlocking { client().execute(QUERY, SERVER_TIMEOUT_SECONDS) { it.size.toLong() } }
+
+        assertThat(lengthRead()).isEqualTo(OverpassOutcome.Failed(OverpassFailure.UNAVAILABLE))
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(deadline.isCoolingDown()).isFalse()
+
+        assertThat(lengthRead()).isEqualTo(OverpassOutcome.Success(limit))
+    }
+
+    @Test
     fun aSearchLeftBeforeTheAnswerCancelsItsRequest() = StalledHttpServer.stallBeforeHeaders().use { stalled ->
         assertLeavingCancels(stalled)
     }

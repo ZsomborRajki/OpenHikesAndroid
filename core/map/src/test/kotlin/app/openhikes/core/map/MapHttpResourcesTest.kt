@@ -47,6 +47,8 @@ import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import okio.Buffer
+import okio.GzipSink
+import okio.buffer
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -332,6 +334,23 @@ class MapHttpResourcesTest {
 
         assertThat(tile).isInstanceOf(MapHttpLoad.NoContent::class.java)
         assertThat((style as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.NOT_FOUND)
+    }
+
+    @Test
+    fun anAnswerTooLongIsAFailureThatIsNotAskedAgain() = runTest {
+        responses += spaces(MapHttpResponse.MAX_BODY_BYTES + 1)
+        responses += spaces(MapHttpResponse.MAX_BODY_BYTES + 1)
+        responses += spaces(MapHttpResponse.MAX_BODY_BYTES)
+
+        val tile = resources().load(MapHttpRequest(OPENFREEMAP_TILE))
+        val style = resources().load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style))
+
+        assertThat((tile as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
+        assertThat((style as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
+        assertThat(server.requestCount).isEqualTo(2)
+
+        val atTheLimit = resources().load(MapHttpRequest(OPENFREEMAP_TILE)) as MapHttpLoad.Bytes
+        assertThat(atTheLimit.bytes.size.toLong()).isEqualTo(MapHttpResponse.MAX_BODY_BYTES)
     }
 
     @Test
@@ -777,6 +796,17 @@ class MapHttpResourcesTest {
             .addHeader("Cache-Control", cacheControl)
             .body(Buffer().write(BODY))
             .build()
+
+    /** [count] spaces, a few KB until OkHttp unpacks them: the limit counts what it is given then. */
+    private fun spaces(count: Long): MockResponse {
+        val packed = Buffer()
+        val block = ByteArray(1024) { ' '.code.toByte() }
+        GzipSink(packed).buffer().use { sink ->
+            repeat((count / block.size).toInt()) { sink.write(block) }
+            sink.write(block, 0, (count % block.size).toInt())
+        }
+        return MockResponse.Builder().addHeader("Content-Encoding", "gzip").body(packed).build()
+    }
 
     private fun now(): Instant = Instant.fromEpochMilliseconds(clock.nowEpochMillis())
 

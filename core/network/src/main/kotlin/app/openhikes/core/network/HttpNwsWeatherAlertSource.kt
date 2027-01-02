@@ -16,6 +16,7 @@ import kotlinx.serialization.SerializationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * Asks the U.S. National Weather Service (`api.weather.gov`, public domain, no key or account) which
@@ -45,13 +46,14 @@ class HttpNwsWeatherAlertSource @Inject constructor(
             .header("Accept", "application/geo+json")
             .build()
         httpClient.executeCancellably(request) { response ->
-            if (response.code == HTTP_BAD_REQUEST && OUT_OF_BOUNDS in response.body.string()) {
+            if (response.code == HTTP_BAD_REQUEST && response.saysOutOfBounds()) {
                 return@executeCancellably WeatherAlerts.Unavailable
             }
             if (!response.isSuccessful) {
                 throw IOException("NWS alerts HTTP ${response.code}")
             }
-            val body = response.body.string()
+            val body = response.body.boundedBytes(MAX_ANSWER_BYTES)?.decodeToString()
+                ?: throw IOException("NWS alerts payload too long")
             try {
                 NwsAlertsDecoder.decode(rawJson = body, coordinate = coordinate)
             } catch (error: SerializationException) {
@@ -61,6 +63,9 @@ class HttpNwsWeatherAlertSource @Inject constructor(
             }
         }
     }
+
+    private fun Response.saysOutOfBounds(): Boolean =
+        body.boundedBytes(MAX_ANSWER_BYTES)?.decodeToString().orEmpty().contains(OUT_OF_BOUNDS)
 
     internal fun buildRequestUrl(coordinate: GeoCoordinate): String = endpointUrl.toHttpUrl()
         .newBuilder()
@@ -74,6 +79,9 @@ class HttpNwsWeatherAlertSource @Inject constructor(
 
     companion object {
         const val DEFAULT_ENDPOINT = "https://api.weather.gov/alerts/active"
+
+        /** Every alert over the whole United States at once took 3.2 MB, and one place has a handful. */
+        internal const val MAX_ANSWER_BYTES = 8L * 1024 * 1024
         private const val HTTP_BAD_REQUEST = 400
         private const val OUT_OF_BOUNDS = "out of bounds"
     }
