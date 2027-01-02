@@ -99,11 +99,12 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
          * What Drive should hold, given the files read from it and this phone's version of the hike.
          * [merge] brings a hike back for any write the deletion never saw, also one that only worked
          * out values. Every version of the app merges that way, so the deletion is published again,
-         * having seen those values, rather than merged differently.
+         * having seen those values, rather than merged differently. For the same reason a place that the
+         * merge lost is put back on top of the join, see [withPlacesNobodyRemoved].
          */
         fun settle(remote: List<DriveHike>, here: DriveHike?, replica: String): DriveHike {
             val joined = merge((remote + listOfNotNull(here)).distinctBy { it.version })
-            if (!joined.onlyDerivedValuesSurvive) return joined
+            if (!joined.onlyDerivedValuesSurvive) return joined.withPlacesNobodyRemoved()
             // Values that never left this phone need no second deletion.
             return remote.takeIf { it.isNotEmpty() }?.let(::merge)?.takeIf { it.hike == null }
                 ?: joined.deletedAgain(replica)
@@ -205,7 +206,7 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
                 customName = newest(HikePart.NAME).customName,
                 style = newest(HikePart.STYLE).style,
                 autoFollowEnabled = newest(HikePart.FOLLOW).autoFollowEnabled,
-                places = orderedPlaces(newest(HikePart.PLACES).places, places),
+                places = orderedPlaces(newest(HikePart.PLACES).places, places.values.map { it.place }),
                 walks = mergeWalks(live, trail)
             )
         }
@@ -361,7 +362,7 @@ data class PlaceAlternative(val place: ArchivedPlace, val writes: Map<String, Lo
 private data class PlaceEdit(val place: ArchivedPlace, val digest: String, val mark: PlaceMark)
 
 /** Keep the alternatives behind the displayed value until a write has observed them. */
-private fun DriveHike.placeValues(): Map<String, PlaceAlternative> = buildMap {
+internal fun DriveHike.placeValues(): Map<String, PlaceAlternative> = buildMap {
     for (place in checkNotNull(hike).places) {
         val digest = place.digest()
         val mark = version.places.getValue(digest)
@@ -400,9 +401,9 @@ private fun mergePlaces(live: List<DriveHike>): Map<String, PlaceEdit> {
     }
 }
 
-private fun orderedPlaces(preferred: List<ArchivedPlace>, edits: Map<String, PlaceEdit>): List<ArchivedPlace> {
+internal fun orderedPlaces(preferred: List<ArchivedPlace>, places: List<ArchivedPlace>): List<ArchivedPlace> {
     val positions = preferred.mapIndexed { index, place -> place.id to index }.toMap()
-    return edits.values.map { it.place }.sortedWith(
+    return places.sortedWith(
         compareBy<ArchivedPlace> { positions[it.id] ?: Int.MAX_VALUE }.thenBy { it.id }
     )
 }

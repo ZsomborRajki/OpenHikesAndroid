@@ -446,6 +446,19 @@ in Settings → Backup.
     keeps concurrent alternatives for the same ID until a later edit or removal
     observes them. They pass the same place checks and the entire checkpoint
     version is bounded to 1,800,000 UTF-8 bytes.
+    A restore gives a place new marks, and undoing the deletion under it can bring the
+    old ones back. Two versions can then hold the same place under different marks and
+    each have seen the other’s, which the merge takes for a removal. All builds have to
+    merge alike, so sync puts such a place back in a write of its own on top of the
+    join (`withPlacesNobodyRemoved`). A mark counts as removed only if a merged version
+    has seen it and lacks the place. The place returns under its old marks, so a removal
+    on another phone that had seen them still wins. If the versions disagree on what it says,
+    the one that last changed its places decides. The write follows from the join alone,
+    so every phone and every retry sends the same file, under a `derived.` writer named
+    after the join. A deletion that saw the join therefore wins over it. Each repair takes one of
+    the 256 writers a version can have, and a full version stays as it was merged. If an
+    older build published the join, it can be repaired until somebody edits the hike, which drops
+    the versions it was made from.
     Readers keep two full records’ worth of concurrent data and examine the
     entire bounded listing before enforcing that limit. Only a discarded record
     still needed after the last file is read needs another download. Concurrent
