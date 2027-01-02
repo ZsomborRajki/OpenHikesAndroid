@@ -25,8 +25,15 @@ class FakeDriveFiles : DriveFiles {
     var idRequests = 0
     var beforeCreate: suspend () -> Unit = {}
     var afterCreate: suspend (DriveFile) -> Unit = {}
+    var beforeRead: suspend (DriveFile) -> Unit = {}
     var afterRead: suspend (DriveFile) -> Unit = {}
     var beforeList: suspend () -> Unit = {}
+
+    /** The hiker deleted the app's hidden data in Google Drive. No read finds a file any more. */
+    fun wipe() {
+        records.clear()
+        stored.clear()
+    }
 
     override suspend fun account(access: DriveGrant.Access) = account
 
@@ -38,6 +45,7 @@ class FakeDriveFiles : DriveFiles {
 
     override suspend fun read(access: DriveGrant.Access, file: DriveFile): ByteArray {
         reads += file
+        beforeRead(file)
         val kept = (records[file] ?: stored[file]).takeUnless { file in gone }
         val copy = kept?.copyOf() ?: throw DriveFileMissingException()
         afterRead(file)

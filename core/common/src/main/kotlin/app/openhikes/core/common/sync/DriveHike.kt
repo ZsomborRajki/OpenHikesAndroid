@@ -55,6 +55,12 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             hike?.onlyDerivedFrom(before.digest) == true
     }
 
+    /**
+     * The same version as builds that did not store the competing writes published it. That is all
+     * a phone can still say of a join whose file is gone. If the file does turn up, a merge takes that.
+     */
+    fun withoutBranches(): DriveHike = copy(version = version.withoutBranches())
+
     internal fun sources(): List<DriveHike> = when {
         hike == null -> emptyList()
         version.branches.isEmpty() -> listOf(this)
@@ -119,7 +125,7 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             val first = records.first()
             if (records.all { it == first }) return first
             val join = requireNotNull(records.firstOrNull { it.version.branches.isNotEmpty() })
-            val opaque = join.copy(version = join.version.copy(branchDigest = null, branches = emptyList()))
+            val opaque = join.withoutBranches()
             val legacy = opaque.copy(version = opaque.version.copy(retired = emptySet()))
             require(records.all { it == join || it == opaque || it == legacy })
             return join
@@ -228,6 +234,11 @@ data class DriveVersion(
     val needsBranches: Boolean get() = branchDigest != null && branches.isEmpty()
 
     fun covers(other: DriveVersion): Boolean = succeeds(other) || fingerprint() == other.fingerprint()
+
+    /** [covers], also if this is [other] without its competing writes. */
+    fun coversJoin(other: DriveVersion): Boolean = covers(other) || covers(other.withoutBranches())
+
+    internal fun withoutBranches() = copy(branchDigest = null, branches = emptyList())
 
     internal fun retiredWriters(): Set<String> = if (parts.isEmpty()) clock.keys else retired
 

@@ -1,0 +1,299 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.model.DriveConnection
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.IOException
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The hiker deleted OpenHikes's hidden data in Google Drive and then syncs again. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+internal class RoomDriveWipedFolderTest : RoomDriveRestoreFixture() {
+    @Test
+    fun aHikeTwoPhonesChangedAtOnceReturnsInOnePass() = runTest {
+        for (reconnect in listOf(false, true)) {
+            val (first, second) = merged()
+            val joined = checkNotNull(first.read())
+            files.wipe()
+            if (reconnect) first.sync(DriveConnection(files.account, "new-connection")) else first.sync()
+            assertThat(remote().hike).isEqualTo(joined)
+            second.sync()
+            assertSettled(first, second)
+            assertThat(second.read()).isEqualTo(joined)
+        }
+    }
+
+    @Test
+    fun phonesThatBothSawTheEmptyFolderAgreeOnTheMergedHike() = runTest {
+        val (first, second) = merged()
+        files.wipe()
+        files.beforeCreate = {
+            files.beforeCreate = {}
+            second.sync()
+        }
+        first.sync()
+        assertSettled(first, second)
+        assertThat(remote().hike?.customName).isEqualTo("Ridge")
+        assertThat(remote().hike?.walks).hasSize(2)
+    }
+
+    @Test
+    fun anEditOfTheMergedHikeReachesBothPhonesInEitherOrder() = runTest {
+        for (editorFirst in listOf(true, false)) {
+            val (first, second) = merged()
+            files.wipe()
+            second.places.deleteById("hill", "spring")
+            if (editorFirst) second.sync()
+            first.sync()
+            second.sync()
+            assertSettled(first, second)
+            assertThat(first.read()?.places).isEmpty()
+            assertThat(first.read()?.customName).isEqualTo("Ridge")
+        }
+    }
+
+    @Test
+    fun theMergedHikeStaysDeletedWhicheverPhoneSyncsFirst() = runTest {
+        for (seenByDrive in listOf(true, false)) {
+            for (deleterFirst in listOf(true, false)) {
+                val (first, second) = merged()
+                first.hikes.deleteHikeById("hill")
+                if (seenByDrive) first.sync()
+                files.wipe()
+                if (deleterFirst) first.sync()
+                second.sync()
+                first.sync()
+                assertSettled(first, second)
+                assertWithMessage("$seenByDrive $deleterFirst").that(second.read()).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun aRestoredHikeReturnsInOnePass() = runTest {
+        for (restoreFirst in listOf(true, false)) {
+            files.wipe()
+            val (first, second) = paired()
+            first.hikes.deleteHikeById("hill")
+            first.sync()
+            if (restoreFirst) importBackup(first)
+            files.wipe()
+            if (!restoreFirst) importBackup(first)
+            first.sync()
+            assertThat(remote().hike).isEqualTo(first.read())
+            second.sync()
+            assertSettled(first, second)
+            assertThat(second.read()).isNotNull()
+        }
+    }
+
+    @Test
+    fun aHikeRestoredWhileAnotherPhoneStillHeldItReturns() = runTest {
+        for (rename in listOf(false, true)) {
+            files.wipe()
+            val (first, second) = paired()
+            first.hikes.deleteHikeById("hill")
+            first.sync()
+            files.wipe()
+            importBackup(first)
+            first.walks.insert(walk("evening-$rename"))
+            if (rename) second.hikes.updateCustomName("hill", "Ridge")
+            second.sync()
+            first.trySync()
+            second.trySync()
+            first.sync()
+            second.sync()
+            assertSettled(first, second)
+            assertThat(first.read()?.walks).hasSize(2)
+            if (rename) assertThat(first.read()?.customName).isEqualTo("Ridge")
+        }
+    }
+
+    @Test
+    fun aPhoneThatNeverHeldADeletedHikeStillRemembersItsDeletion() = runTest {
+        for (witnessFirst in listOf(true, false)) {
+            val (witness, holder) = witnessAndHolder()
+            files.wipe()
+            if (witnessFirst) witness.sync()
+            holder.sync()
+            witness.sync()
+            assertSettled(witness, holder)
+            assertWithMessage("$witnessFirst").that(holder.read()).isNull()
+        }
+    }
+
+    @Test
+    fun aCopyKeptForItsPhotosStaysOnThisPhoneAlone() = runTest {
+        val (first, second) = paired()
+        second.photos.insert(photo())
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        second.sync()
+        files.wipe()
+        second.sync()
+        first.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(second.read()).isNotNull()
+        assertThat(first.read()).isNull()
+    }
+
+    @Test
+    fun anEmptyListingAloneChangesNothing() = runTest {
+        val (first, _) = merged()
+        files.records.clear()
+        assertThat(first.trySync()).isFalse()
+        assertThat(files.records).isEmpty()
+
+        files.wipe()
+        val (restored, _) = paired()
+        restored.hikes.deleteHikeById("hill")
+        restored.sync()
+        importBackup(restored)
+        files.records.clear()
+        assertThat(restored.trySync()).isFalse()
+        assertThat(files.records).isEmpty()
+
+        val (witness, _) = witnessAndHolder()
+        files.records.clear()
+        witness.sync()
+        assertThat(files.records).isEmpty()
+    }
+
+    @Test
+    fun aFailedReadOfTheOldFileChangesNothing() = runTest {
+        val (first, _) = merged()
+        files.wipe()
+        files.beforeRead = { throw IOException("Drive request failed (403)") }
+        assertThat(first.trySync()).isFalse()
+        assertThat(files.records).isEmpty()
+        files.beforeRead = {}
+        first.sync()
+        assertThat(remote().hike).isEqualTo(first.read())
+    }
+
+    /** The old file is gone because of a newer deletion, which the first listing did not show yet. */
+    @Test
+    fun aNewerDeletionThatTurnsUpAfterwardsStillHoldsTheRestoreBack() = runTest {
+        val (first, second) = paired()
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        second.sync()
+        importBackup(first)
+        importBackup(second)
+        second.sync()
+        second.hikes.deleteHikeById("hill")
+        second.sync()
+        val newer = files.records.toMap()
+        files.records.clear()
+        files.afterCreate = {
+            files.afterCreate = {}
+            files.records.putAll(newer)
+        }
+        assertThat(first.trySync()).isFalse()
+        second.sync()
+        assertThat(remote().hike).isNull()
+        assertThat(second.read()).isNull()
+    }
+
+    @Test
+    fun aLostReplyOrAFailedUploadIsMadeUpForByTheNextPass() = runTest {
+        for (landed in listOf(true, false)) {
+            for (upload in 1..2) {
+                files.wipe()
+                val (first, second) = paired()
+                first.hikes.deleteHikeById("hill")
+                first.sync()
+                importBackup(first)
+                files.wipe()
+                first.loseUpload(landed, upload)
+                first.sync()
+                second.sync()
+                assertSettled(first, second)
+                assertWithMessage("$landed $upload").that(second.read()).isNotNull()
+            }
+            val (first, second) = merged()
+            files.wipe()
+            first.loseUpload(landed)
+            second.sync()
+            first.sync()
+            assertSettled(first, second)
+            assertThat(first.read()?.walks).hasSize(2)
+        }
+    }
+
+    @Test
+    fun theOtherAccountKeepsItsHistory() = runTest {
+        val (first, _) = merged()
+        val checkpoints = first.db.local.driveCheckpointDao()
+        val kept = checkpoints.forAccount(files.account.id)
+        val other = DriveConnection(files.account.copy(id = "other"), "other-writer")
+        files.wipe()
+        first.sync(other)
+        files.wipe()
+        first.sync(other)
+        assertThat(files.records).hasSize(1)
+        assertThat(checkpoints.forAccount(files.account.id)).isEqualTo(kept)
+    }
+
+    /** A rename on one phone and a walk on the other, joined on Drive and seen by both. */
+    private suspend fun TestScope.merged(): Pair<Phone, Phone> {
+        files.wipe()
+        val (first, second) = paired()
+        first.hikes.updateCustomName("hill", "Ridge")
+        second.walks.insert(walk("evening-${files.uploads}"))
+        files.beforeCreate = {
+            files.beforeCreate = {}
+            second.sync()
+        }
+        first.sync()
+        first.sync()
+        second.sync()
+        assertThat(remote().version.branches).hasSize(2)
+        return first to second
+    }
+
+    private suspend fun TestScope.witnessAndHolder(): Pair<Phone, Phone> {
+        files.wipe()
+        val (first, holder) = paired()
+        first.hikes.deleteHikeById("hill")
+        first.sync()
+        return phone().also { it.sync() } to holder
+    }
+
+    private suspend fun Phone.loseUpload(landed: Boolean, upload: Int = 1) {
+        var left = upload
+        val fail = { if (--left == 0) throw IOException("No connection") }
+        if (landed) files.afterCreate = { fail() } else files.beforeCreate = { fail() }
+        assertThat(trySync()).isFalse()
+        files.afterCreate = {}
+        files.beforeCreate = {}
+    }
+
+    private suspend fun Phone.trySync(): Boolean = try {
+        sync()
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    /** Another pass on each phone has nothing left to send, and one file holds the hike. */
+    private suspend fun assertSettled(first: Phone, second: Phone) {
+        repeat(2) {
+            first.sync()
+            second.sync()
+        }
+        val uploads = files.uploads
+        first.sync()
+        second.sync()
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(files.records).hasSize(1)
+        assertThat(first.read()).isEqualTo(second.read())
+        assertThat(remote().hike).isEqualTo(first.read())
+    }
+}

@@ -16,6 +16,9 @@ import org.robolectric.annotation.Config
  * fail before or after Drive has them. Every walk has an ID of its own, which tells what was lost.
  * A phone may be left waiting over names that differ, a deletion its restore never saw, or a restore
  * after its deletion was sent joined with another phone's edit.
+ *
+ * In half the games the hiker also deletes the app's hidden data in Drive at any moment. Then a phone
+ * may also be left waiting if Drive had not answered its restore, or the deletion before it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -27,12 +30,50 @@ internal class RoomDrivePhonesTest : RoomDriveDerivedFixture() {
     private val log = mutableListOf<String>()
 
     @Test
-    fun noWalkIsLostAndPhonesWaitOnlyWhereTheyMust() = runTest {
+    fun noWalkIsLostAndPhonesWaitOnlyWhereTheyMust() = play(wipes = false)
+
+    @Test
+    fun noWalkIsLostIfTheHiddenDataIsDeletedAtAnyMoment() = play(wipes = true)
+
+    /** Whoever is first to sync after a wipe, the others follow. */
+    @Test
+    fun aDeletionOutlivesTheHiddenDataInAnyOrderOfSyncs() = runTest {
         for (seed in 1..RUNS) {
             val phones = start()
             val random = Random(seed)
-            repeat(STEPS) { act(random, phones, it) }
-            val settled = (1..SETTLING).map { phones.map { phone -> phone.trySync() } }.last().all { it }
+            repeat(STEPS) {
+                mayWipe(random)
+                act(random, phones, it)
+            }
+            if (!settle(phones) || phones.first().read() == null) continue
+            val agreed = phones.first().read()
+            files.wipe()
+            assertWithMessage("seed $seed: $log").that(settle(phones.shuffled(random))).isTrue()
+            assertWithMessage("seed $seed: $log").that(phones.map { it.read() }.toSet()).containsExactly(agreed)
+
+            val (deleter, other, last) = phones.shuffled(random)
+            deleter.hikes.deleteHikeById("hill")
+            deleter.sync()
+            if (random.nextBoolean()) other.sync()
+            files.wipe()
+            val order = listOf(last) + listOf(deleter, other).shuffled(random)
+            assertWithMessage("seed $seed: $log").that(settle(order)).isTrue()
+            assertWithMessage("seed $seed: $log").that(phones.map { it.read() }.toSet()).containsExactly(null)
+        }
+    }
+
+    private suspend fun settle(phones: List<Phone>) =
+        (1..SETTLING).map { phones.map { phone -> phone.trySync() } }.last().all { it }
+
+    private fun play(wipes: Boolean) = runTest {
+        for (seed in 1..RUNS) {
+            val phones = start()
+            val random = Random(seed)
+            repeat(STEPS) {
+                if (wipes) mayWipe(random)
+                act(random, phones, it)
+            }
+            val settled = settle(phones)
             val hikes = phones.map { it.read() }
             val game = "seed $seed: $log"
             for (walk in added - deleted) {
@@ -40,17 +81,23 @@ internal class RoomDrivePhonesTest : RoomDriveDerivedFixture() {
             }
             if (settled) {
                 assertWithMessage(game).that(hikes.toSet()).hasSize(1)
-            } else if (remote().hike != null && phones.none { it.sentJoin() }) {
+            } else if (phones.none { it.mayWait(wipes) } && remote().hike != null) {
                 assertWithMessage(game).that(hikes.mapNotNull { it?.customName }.toSet().size).isGreaterThan(1)
             }
         }
     }
 
     private suspend fun TestScope.start(): List<Phone> {
-        files.records.clear()
+        files.wipe()
         for (record in listOf(added, deleted, log)) record.clear()
         val (first, second) = pairedWithoutHeights()
         return listOf(first, second, phone().also { it.sync() })
+    }
+
+    private fun mayWipe(random: Random) {
+        if (random.nextInt(STEPS) >= WIPES) return
+        files.wipe()
+        log += "wiped"
     }
 
     private suspend fun TestScope.act(random: Random, phones: List<Phone>, step: Int) {
@@ -107,12 +154,21 @@ internal class RoomDrivePhonesTest : RoomDriveDerivedFixture() {
         return '@' in receipt.substringAfter('~', "")
     }
 
+    private suspend fun Phone.mayWait(wipes: Boolean) = sentJoin() || (wipes && unanswered())
+
+    /** Before the wipe, Drive had not answered the restore, or the deletion that it undoes. */
+    private suspend fun Phone.unanswered(): Boolean {
+        val checkpoint = db.local.driveCheckpointDao().forAccount(files.account.id).singleOrNull()
+        return read() != null && checkpoint?.fileId == ""
+    }
+
     private fun ArchivedHike?.has(walk: String) = this?.walks.orEmpty().any { it.id == walk }
 
     private companion object {
         const val RUNS = 100
         const val STEPS = 20
         const val ACTIONS = 9
+        const val WIPES = 2
         const val SETTLING = 4
     }
 }

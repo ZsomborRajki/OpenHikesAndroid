@@ -101,7 +101,8 @@ internal class RoomDriveReconciler @Inject constructor(
         recoverPulls()
         val pass = Pass(connection, access)
         val first = round(pass)
-        // Another phone replaced these files after the listing. Look once more, never in a loop.
+        // Another phone replaced these files after the listing, or this one put back what was
+        // missing. Look once more, never in a loop.
         val last = if (first.replaced.isEmpty()) first else round(pass, first.replaced)
         if (first.waiting || last.waiting || last.replaced.isNotEmpty()) throw IOException("Some hikes still need sync")
     }
@@ -179,16 +180,19 @@ internal class RoomDriveReconciler @Inject constructor(
 
     // A required checkpoint needs its file or a successor before accepting a pull.
     // Once the local revision has moved, only an exact match can settle a walk mismatch.
+    // If the file of the required version is gone, [lost] is what this phone can still say it held.
     private class LocalVersion(
         val here: DriveHike?,
         val required: DriveVersion? = null,
-        val mustMatch: ArchivedHike? = null
+        val mustMatch: ArchivedHike? = null,
+        val lost: DriveHike? = null
     )
 
     private inner class Pass(val connection: DriveConnection, val access: DriveGrant.Access) {
         /** At most this many hikes deleted here still have to reach Drive. */
         var deletions = 0
         private val newIds = ArrayDeque<String>()
+        private val returned = mutableSetOf<String>()
 
         // One request covers every deletion of the pass, unless hikes are deleted while it runs.
         private suspend fun newId(): String {
@@ -202,6 +206,7 @@ internal class RoomDriveReconciler @Inject constructor(
             val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.accountReceipt.takeIf { recovering })
+            requireAgreed(entry, known, history, there.values)
             if (recovering && before.hike != null) lookForDeletion(entry.id, history, there.values)
             val mine = if (recovering) {
                 convert { before.recover(history, there.values, entry.saved != null) }
@@ -254,6 +259,43 @@ internal class RoomDriveReconciler @Inject constructor(
         private suspend fun lookForDeletion(id: String, history: Receipts, remote: Collection<DriveHike>) {
             val sent = history.unconfirmedDeletion(remote) ?: return
             if (sent.none { it.isNotEmpty() && exists(DriveFile(it, id)) }) history.confirmUnsent(sent)
+        }
+
+        // [known] is null while recovering. Only a deletion can be made out from the checkpoint then.
+        private suspend fun requireAgreed(
+            entry: Entry,
+            known: LocalVersion?,
+            history: Receipts,
+            remote: Collection<DriveHike>
+        ) {
+            val required = known?.required
+            val missing = required != null && remote.none { it.version.coversJoin(required) }
+            val lost = when {
+                known == null -> history.lastDeletion(remote)
+                missing -> known.lost
+                else -> null
+            }
+            if (lost != null) putBack(entry, lost, remote)
+            if (missing) throw DriveHikeBusy()
+        }
+
+        /**
+         * Drive keeps a file of a hike until its successor is there. If the file that held [agreed]
+         * is gone and no listed one has seen that version, the hiker probably deleted the app's
+         * hidden data. Send the version again, and leave the rest to the second look at Drive.
+         *
+         * This concludes nothing about other hikes and forgets nothing, so that it is safe even
+         * if it is wrong: whatever replaced the file has seen this version and supersedes it. It
+         * is no news of this phone either, so if the reply is lost the next pass just looks again.
+         */
+        private suspend fun putBack(entry: Entry, agreed: DriveHike, remote: Collection<DriveHike>) {
+            val file = entry.saved?.fileId.orEmpty()
+            if (file.isEmpty() || remote.any { it.version.covers(agreed.version) }) return
+            // Once per pass. Drive may not list the new file yet.
+            if (entry.id in returned || exists(DriveFile(file, entry.id))) return
+            returned += entry.id
+            files.create(access, entry.id, convert { codec.encode(agreed) })
+            throw DriveFileMissingException()
         }
 
         private suspend fun exists(file: DriveFile): Boolean = try {
@@ -432,11 +474,13 @@ internal class RoomDriveReconciler @Inject constructor(
             return localVersion(candidate, base)
         }
 
-        private fun localVersion(candidate: DriveHike?, base: DriveVersion?) = when {
+        private fun LocalDriveHike.localVersion(candidate: DriveHike?, base: DriveVersion?) = when {
             // A phone that only saw the deletion has no local write to merge.
             // Its checkpoint still rules out a listing of the original alone.
-            candidate == null && base?.parts?.isEmpty() == true -> LocalVersion(null, base)
-            candidate?.version?.needsBranches == true -> LocalVersion(null, candidate.version)
+            candidate == null && base?.parts?.isEmpty() == true ->
+                LocalVersion(null, base, lost = DriveHike(DriveHike.FORMAT, id, base, null))
+            candidate?.version?.needsBranches == true ->
+                LocalVersion(null, candidate.version, lost = candidate.withoutBranches())
             else -> LocalVersion(candidate)
         }
 
@@ -482,10 +526,6 @@ internal class RoomDriveReconciler @Inject constructor(
             }
             versions.putAll(reader.records())
             known?.mustMatch?.let { it.requireSameHead(versions.values) }
-            val required = known?.required
-            if (required != null && versions.values.none { it.version.covers(required) }) {
-                throw DriveHikeBusy()
-            }
             return versions
         }
 
@@ -613,6 +653,13 @@ internal class RoomDriveReconciler @Inject constructor(
             // Recovery preserves unreadable checkpoints until a verified pull.
             if (remote.isEmpty()) throw DriveHikeBusy()
             null
+        }
+
+        /** What the last file this phone saw of the hike said, if that was a deletion. */
+        fun lastDeletion(remote: Collection<DriveHike>): DriveHike? {
+            val saved = checkpoint?.takeIf { it.fileId.isNotEmpty() } ?: return null
+            val version = savedVersion(remote)?.takeIf { it.parts.isEmpty() }
+            return version?.let { DriveHike(DriveHike.FORMAT, saved.hikeId, it, null) }
         }
 
         // A missing reply can hide a successful create and a peer's subsequent deletion.
