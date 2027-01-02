@@ -74,12 +74,24 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
         const val FORMAT = 1
         internal const val MAX_WRITERS = 256
 
-        /** Only an actual local deletion of a previously synced hike, or [settle], may mint a tombstone. */
-        fun changed(id: String, hike: ArchivedHike?, base: DriveVersion?, replica: String): DriveHike {
+        /**
+         * Only an actual local deletion of a previously synced hike, or [settle], may mint a tombstone.
+         *
+         * A hike put [back] after such a deletion takes a tick of [replica] even if nothing in it
+         * changed. So a deletion that never saw it return cannot win. Its values keep their
+         * stamps, so that putting them back does not outrank another phone's edit.
+         */
+        fun changed(
+            id: String,
+            hike: ArchivedHike?,
+            base: DriveVersion?,
+            replica: String,
+            back: Boolean = false
+        ): DriveHike {
             require(hike?.id == id || (hike == null && base != null))
             val known = base ?: DriveVersion(emptyMap(), emptyMap())
             val parts = hike?.fingerprints().orEmpty()
-            val next = known.changed(parts, replica, hike)
+            val next = known.changed(parts, replica, hike, back)
             return DriveHike(FORMAT, id, next, hike)
         }
 
@@ -270,14 +282,19 @@ data class DriveVersion(
 
     internal fun succeeds(other: DriveVersion): Boolean = clock.succeeds(other.clock)
 
-    internal fun changed(digests: Map<HikePart, String>, replica: String, saved: ArchivedHike?): DriveVersion {
-        if (digests == parts.mapValues { it.value.digest }) return this
+    internal fun changed(
+        digests: Map<HikePart, String>,
+        replica: String,
+        saved: ArchivedHike?,
+        back: Boolean
+    ): DriveVersion {
+        if (!back && digests == parts.mapValues { it.value.digest }) return this
         // Keep the line's own order for derived values, so that any unseen edit of it outranks them.
         val line = parts[HikePart.TRAIL]?.takeIf { before ->
             before.digest != digests[HikePart.TRAIL] && saved?.onlyDerivedFrom(before.digest) == true
         }
         val changed = digests.count { (part, digest) -> parts[part]?.digest != digest }
-        val writer = if (line != null && changed == 1) derivedWriter(replica) else replica
+        val writer = if (!back && line != null && changed == 1) derivedWriter(replica) else replica
         val next = clock + (writer to ((clock[writer] ?: 0L) + 1L))
         val order = next.values.sum()
         return DriveVersion(

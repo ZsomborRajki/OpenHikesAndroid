@@ -40,6 +40,28 @@ class DriveHikeDeletionTest {
     }
 
     @Test
+    fun aHikePutBackUnchangedOutlivesADeletionButNoEdit() {
+        val back = DriveHike.changed(trail.id, trail, initial.version, "a", back = true)
+        assertThat(back.hike).isEqualTo(trail)
+        assertThat(back.version.parts).isEqualTo(initial.version.parts)
+        codec.encode(back)
+        val unseen = change(initial, "b", null)
+        assertThat(DriveHike.merge(listOf(back, unseen)).hike).isEqualTo(trail)
+        assertThat(DriveHike.merge(listOf(back, renamed)).hike).isEqualTo(renamed.hike)
+        assertThat(DriveHike.merge(listOf(back, change(back, "b", null))).hike).isNull()
+    }
+
+    @Test
+    fun valuesWorkedOutSinceDoNotHideThatAHikeIsBack() {
+        val opened = trail.copy(surfaceMetersByCategory = mapOf("gravel" to 72.0))
+        val back = DriveHike.changed(trail.id, opened, initial.version, "a", back = true)
+        val deletion = change(initial, "b", null)
+        assertThat(DriveHike.settle(listOf(deletion), back, "a").hike).isEqualTo(opened)
+        assertThat(back.version.parts.mapValues { it.value.order })
+            .isEqualTo(initial.version.parts.mapValues { it.value.order })
+    }
+
+    @Test
     fun compactedConcurrentEditsRequireADeletionForEach() {
         val other = change(initial, "c", "Forest")
         val both = DriveHike.merge(listOf(mixed, other))

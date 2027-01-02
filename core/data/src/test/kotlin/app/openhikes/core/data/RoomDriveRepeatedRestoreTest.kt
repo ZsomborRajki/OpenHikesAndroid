@@ -1,6 +1,8 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.common.backup.ArchivedPlace
+import app.openhikes.core.model.DriveAccount
+import app.openhikes.core.model.DriveConnection
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.IOException
@@ -150,7 +152,170 @@ internal class RoomDriveRepeatedRestoreTest : RoomDriveDerivedFixture() {
         assertSettled(restored, renamed, name = "Ridge")
     }
 
-    private suspend fun assertSettled(first: Phone, second: Phone, name: String) {
+    @Test
+    fun aRestoreBetweenTwoSyncsOutlivesAnotherPhonesDeletion() = runTest {
+        for (peerFirst in listOf(true, false)) {
+            for (loseCheckpoint in listOf(false, true)) {
+                for (open in listOf(false, true)) {
+                    files.wipe()
+                    val (phone, peer) = paired()
+                    val backup = checkNotNull(phone.read())
+                    if (peerFirst) peer.deleteAndSync()
+                    phone.hikes.deleteHikeById("hill")
+                    importBackup(phone, archive = backup)
+                    if (!peerFirst) peer.deleteAndSync()
+                    if (open) phone.storeBreakdowns(1, this)
+                    if (loseCheckpoint) phone.loseCheckpoints()
+                    val restored = phone.read()
+                    phone.sync()
+                    assertWithMessage("$peerFirst $loseCheckpoint $open").that(phone.read()).isEqualTo(restored)
+                    assertThat(remote().hike).isEqualTo(restored)
+                    peer.sync()
+                    assertSettled(phone, peer, name = null)
+                }
+            }
+        }
+    }
+
+    /** The other phone deletes the hike offline and only syncs after the restore was sent. */
+    @Test
+    fun aDeletionThatNeverSawTheSentRestoreLosesToo() = runTest {
+        val (phone, peer) = paired()
+        deleteAndRestore(phone)
+        phone.sync()
+        peer.hikes.deleteHikeById("hill")
+        peer.sync()
+        phone.sync()
+        assertSettled(phone, peer, name = null)
+    }
+
+    @Test
+    fun aRestoreWhoseUploadFailedStillOutlivesTheDeletion() = runTest {
+        for (landed in listOf(false, true)) {
+            for (loseCheckpoint in listOf(false, true)) {
+                for (deletedBefore in listOf(false, true)) {
+                    files.wipe()
+                    val (phone, peer) = paired()
+                    if (deletedBefore) peer.deleteAndSync()
+                    deleteAndRestore(phone)
+                    phone.failUpload(landed)
+                    if (!deletedBefore && !landed) peer.deleteAndSync()
+                    if (loseCheckpoint) phone.loseCheckpoints()
+                    phone.sync()
+                    peer.sync()
+                    assertWithMessage("$landed $loseCheckpoint $deletedBefore").that(phone.read()).isNotNull()
+                    assertSettled(phone, peer, name = null)
+                }
+            }
+        }
+    }
+
+    /** Whatever the restore left behind must not outlive its sync, or no phone could delete the hike again. */
+    @Test
+    fun aDeletionThatSawTheRestoreWins() = runTest {
+        for (landed in listOf(true, false)) {
+            for (open in listOf(true, false)) {
+                files.wipe()
+                val (phone, peer) = paired()
+                deleteAndRestore(phone)
+                if (landed) phone.failUpload(landed = true) else phone.sync()
+                peer.sync()
+                if (open) phone.storeBreakdowns(1, this)
+                peer.deleteAndSync()
+                phone.sync()
+                peer.sync()
+                assertWithMessage("$landed $open").that(phone.read()).isNull()
+                assertThat(remote().hike).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun onlyPuttingADeletedHikeBackCountsAsARestore() = runTest {
+        for (open in listOf(true, false)) {
+            files.wipe()
+            val (phone, peer) = paired()
+            peer.deleteAndSync()
+            if (open) phone.storeBreakdowns(1, this)
+            assertThat(importBackup(phone).restoredHikeCount).isEqualTo(0)
+            phone.sync()
+            assertThat(phone.read()).isNull()
+            assertThat(remote().hike).isNull()
+        }
+    }
+
+    @Test
+    fun aRenameSurvivesARestoreBetweenTwoSyncs() = runTest {
+        for (loseCheckpoint in listOf(false, true)) {
+            files.wipe()
+            val (phone, peer) = paired()
+            peer.hikes.updateCustomName("hill", "Ridge")
+            peer.sync()
+            deleteAndRestore(phone)
+            if (loseCheckpoint) phone.loseCheckpoints()
+            phone.sync()
+            peer.sync()
+            assertSettled(phone, peer, name = "Ridge")
+        }
+    }
+
+    @Test
+    fun aRestoreCountsForEachAccountUntilThatAccountSynced() = runTest {
+        val other = DriveConnection(DriveAccount("other", "other@example.org"), "other-writer")
+        val (phone, peer) = paired()
+        val records = files.records.toMap()
+        files.records.clear()
+        phone.sync(other)
+        deleteAndRestore(phone)
+        phone.sync(other)
+        assertThat(remote().version.clock.values).containsExactly(2L)
+        assertThat(phone.receipts()).hasSize(3)
+        files.records.clear()
+        files.records.putAll(records)
+        peer.deleteAndSync()
+        phone.sync()
+        peer.sync()
+        assertSettled(phone, peer, name = null)
+        assertThat(phone.receipts()).hasSize(2)
+    }
+
+    /** What 0.1.3 reads: its first line names the latest receipt, and it skips any line without four fields. */
+    @Test
+    fun theReceiptsOfARestoreStayReadableForOlderBuilds() = runTest {
+        val (phone, _) = paired()
+        val before = phone.receipts()
+        repeat(2) { deleteAndRestore(phone) }
+        val after = phone.receipts()
+        assertThat(after.dropLast(1)).isEqualTo(before)
+        assertThat(after.last().split(':')).hasSize(2)
+        assertThat(after.last()).doesNotContainMatch("[~%.!#^]")
+        phone.sync()
+        assertThat(phone.receipts()).hasSize(1)
+    }
+
+    private suspend fun Phone.receipts() =
+        checkNotNull(db.portable.hikeRevisionDao().get("hill")?.appliedRevision).lines()
+
+    private suspend fun Phone.deleteAndSync() {
+        hikes.deleteHikeById("hill")
+        sync()
+    }
+
+    private suspend fun TestScope.deleteAndRestore(phone: Phone) {
+        val backup = checkNotNull(phone.read())
+        phone.hikes.deleteHikeById("hill")
+        assertThat(importBackup(phone, archive = backup).restoredHikeCount).isEqualTo(1)
+    }
+
+    private suspend fun Phone.failUpload(landed: Boolean) {
+        val fail: suspend () -> Unit = { throw IOException("No connection") }
+        if (landed) files.afterCreate = { fail() } else files.beforeCreate = fail
+        expectRetry()
+        files.beforeCreate = {}
+        files.afterCreate = {}
+    }
+
+    private suspend fun assertSettled(first: Phone, second: Phone, name: String?) {
         val uploads = files.uploads
         first.sync()
         second.sync()
