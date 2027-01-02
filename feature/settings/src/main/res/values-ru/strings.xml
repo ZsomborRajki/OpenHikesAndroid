@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Отключить</string>
     <string name="settings_drive_connecting">Подключение…</string>
     <string name="settings_drive_retry">Не удалось завершить синхронизацию. Повторите попытку позже.</string>
+    <string name="settings_drive_storage_full">Хранилище Google Диска заполнено. Освободите место, чтобы продолжить синхронизацию походов.</string>
     <string name="settings_drive_reconnect">Разрешите доступ к Google Диску, чтобы возобновить синхронизацию.</string>
     <string name="settings_drive_not_configured">Google Диск не настроен для этой версии OpenHikes.</string>
     <string name="settings_drive_unavailable">Для синхронизации с Google Диском нужны сервисы Google Play.</string>

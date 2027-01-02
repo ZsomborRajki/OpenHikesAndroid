@@ -12,6 +12,7 @@ import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
 import app.openhikes.core.common.sync.bare
@@ -84,6 +85,10 @@ internal fun interface DriveReconciler {
  * meanwhile, its new file is outside this listing and survives. If this process ends between
  * the two operations the next pass joins the files. A write whose response went missing may
  * have landed, so remember the local version before sending it, with no confirmed file ID.
+ *
+ * A full Drive refuses uploads but still answers reads, so hikes that need only a download still
+ * arrive, and so do uploads smaller than any it refused. The rest, a merge included, waits for a
+ * later pass.
  */
 internal class RoomDriveReconciler @Inject constructor(
     databases: OpenHikesDatabases,
@@ -103,6 +108,7 @@ internal class RoomDriveReconciler @Inject constructor(
         val first = round(pass)
         // Another phone replaced these files after the listing. Look once more, never in a loop.
         val last = if (first.replaced.isEmpty()) first else round(pass, first.replaced)
+        if (pass.storageFull) throw DriveStorageFullException()
         if (first.waiting || last.waiting || last.replaced.isNotEmpty()) throw IOException("Some hikes still need sync")
     }
 
@@ -129,6 +135,8 @@ internal class RoomDriveReconciler @Inject constructor(
                 pass.sync(entry)
             } catch (_: DriveFileMissingException) {
                 replaced += entry.id
+            } catch (_: DriveStorageFullException) {
+                waiting = true
             } catch (_: DriveHikeBusy) {
                 waiting = true
             } catch (_: InvalidDriveHike) {
@@ -189,6 +197,11 @@ internal class RoomDriveReconciler @Inject constructor(
         /** At most this many hikes deleted here still have to reach Drive. */
         var deletions = 0
         private val newIds = ArrayDeque<String>()
+
+        // The smallest upload Drive refused for lack of room. Anything as large would only be refused
+        // again. Anything smaller may fit, or one long hike would hold back all others in every pass.
+        private var refusedSize: Int? = null
+        val storageFull get() = refusedSize != null
 
         // One request covers every deletion of the pass, unless hikes are deleted while it runs.
         private suspend fun newId(): String {
@@ -506,6 +519,8 @@ internal class RoomDriveReconciler @Inject constructor(
             history: Receipts
         ): DriveFile {
             val bytes = convert { codec.encode(result) }
+            // Before anything records an attempt: this upload is not even tried.
+            if (refusedSize?.let { bytes.size >= it } == true) throw DriveStorageFullException()
             // Only the outcome of a deletion matters later, if the hike is restored meanwhile.
             val fileId = if (here != null && here.hike == null) newId() else null
             if (here != null) {
@@ -518,7 +533,12 @@ internal class RoomDriveReconciler @Inject constructor(
                 }
                 save(here, before.token, "")
             }
-            return files.create(access, result.id, bytes, fileId)
+            return try {
+                files.create(access, result.id, bytes, fileId)
+            } catch (refused: DriveStorageFullException) {
+                refusedSize = bytes.size
+                throw refused
+            }
         }
 
         private suspend fun save(hike: DriveHike, revision: String, fileId: String) {

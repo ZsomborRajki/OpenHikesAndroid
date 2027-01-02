@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Ontkoppelen</string>
     <string name="settings_drive_connecting">Verbinding maken…</string>
     <string name="settings_drive_retry">De synchronisatie is niet voltooid. Probeer het later opnieuw.</string>
+    <string name="settings_drive_storage_full">Je Google Drive-opslag is vol. Maak ruimte vrij om je wandelingen te blijven synchroniseren.</string>
     <string name="settings_drive_reconnect">Geef toegang tot Google Drive om verder te synchroniseren.</string>
     <string name="settings_drive_not_configured">Google Drive is niet ingesteld voor deze versie van OpenHikes.</string>
     <string name="settings_drive_unavailable">Google Play-services zijn vereist voor synchronisatie met Google Drive.</string>
