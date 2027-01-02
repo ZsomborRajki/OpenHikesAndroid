@@ -102,6 +102,7 @@ class DefaultWeatherRepository internal constructor(
     private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
     private val warningNotifications = WarningNotifications(alertNotifier, readingStore, clock)
     private val inFlightSubjects = HashMap<String, WeatherSubject>()
+    private val warningRechecks = WarningRechecks(readingSource, requestState, clock, policy)
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
     private val walkerForecast = WalkerForecast()
 
@@ -224,16 +225,8 @@ class DefaultWeatherRepository internal constructor(
         null
     }
 
-    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? = cacheSnapshot
-        .filter { it.snapshot.daylight != null && it.subject.isAboutWalk(hikeId, coordinate) }
-        .maxByOrNull { it.snapshot.capturedAtEpochMillis }
-        ?.let { reading ->
-            val daylight = reading.snapshot.daylight ?: return@let null
-            WalkDaylight(
-                daylight = daylight,
-                timeZoneId = reading.snapshot.forecastTimeZoneId
-            )
-        }
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
+        cacheSnapshot.daylightForWalk(hikeId, coordinate)
 
     private fun handleCommand(command: WeatherCommand, loopScope: CoroutineScope) {
         when (command) {
@@ -312,7 +305,7 @@ class DefaultWeatherRepository internal constructor(
             }
             WeatherCommand.RefreshNow -> handleRefreshNow(loopScope)
             WeatherCommand.ExpiryDue -> evaluateCurrentSubject(WeatherRequestReason.EXPIRY, loopScope)
-            is WeatherCommand.Answered -> handleAnswered(command.subject, command.result, loopScope)
+            is WeatherCommand.Answered -> handleAnswered(command, loopScope)
             is WeatherCommand.WarningsFollowed -> handleWarningsFollowed(command.subject, command.reading, loopScope)
             is WeatherCommand.OpenWarning -> command.answer.complete(
                 warningNotifications.onOpened(command.warning, alertWatches.values, cache.values)
@@ -369,9 +362,7 @@ class DefaultWeatherRepository internal constructor(
         }
         val willRequest = shouldAsk(subject, reason)
         publishForFocus(subject, willRequest = willRequest || subject.key in inFlightSubjects || !mayAsk())
-        if (willRequest) {
-            launchFetch(subject, loopScope)
-        }
+        if (willRequest) launchFetch(subject, loopScope) else recheckWarnings(subject, loopScope)
         askBeside(WeatherRequestReason.FOCUS, loopScope)
         syncRefreshStatus()
         announceStandingAlerts(loopScope)
@@ -383,7 +374,7 @@ class DefaultWeatherRepository internal constructor(
         return requestState.shouldRequest(
             key = subject.key,
             reason = reason.effectiveFor(subject, anchor = inFlight ?: cache[subject.key]?.subject),
-            nowEpochMillis = clock.nowEpochMillis(),
+            nowMillis = clock.monotonicMillis(),
             policy = policy,
             // One held back stays owed, and goes out with [resumeRequests] or the next change.
             isAsking = inFlight != null || !mayAsk()
@@ -399,7 +390,14 @@ class DefaultWeatherRepository internal constructor(
         val hiker = besideSubject() ?: return
         // Counts as used, so the places looked at meanwhile never push it out.
         cache[hiker.key]?.let { rememberReading(it.snapshot, it.subject, keepingInFront = focusState.subject?.key) }
-        if (shouldAsk(hiker, reason)) launchFetch(hiker, loopScope)
+        if (shouldAsk(hiker, reason)) launchFetch(hiker, loopScope) else recheckWarnings(hiker, loopScope)
+    }
+
+    private fun recheckWarnings(subject: WeatherSubject, loopScope: CoroutineScope) {
+        if (subject.key in inFlightSubjects || !mayAsk()) return
+        warningRechecks.askIfDue(subject, cache[subject.key], loopScope) { asked, answered ->
+            commands.trySend(WeatherCommand.WarningsFollowed(asked, answered))
+        }
     }
 
     private fun publishForFocus(subject: WeatherSubject, willRequest: Boolean) {
@@ -416,6 +414,7 @@ class DefaultWeatherRepository internal constructor(
 
     private fun launchFetch(subject: WeatherSubject, loopScope: CoroutineScope) {
         inFlightSubjects[subject.key] = subject
+        warningRechecks.cancel(subject.key)
         loopScope.launch {
             var forecastFirst = false
             val result = try {
@@ -423,7 +422,9 @@ class DefaultWeatherRepository internal constructor(
                     readingSource.fetchReading(subject.coordinate) { forecast ->
                         // The badge and sheet show the forecast now; its warnings follow.
                         forecastFirst = true
-                        commands.trySend(WeatherCommand.Answered(subject, Result.success(forecast)))
+                        commands.trySend(
+                            WeatherCommand.Answered(subject, Result.success(forecast), WarningCheck.UNDER_WAY)
+                        )
                     }
                 )
             } catch (cancelled: CancellationException) {
@@ -435,12 +436,13 @@ class DefaultWeatherRepository internal constructor(
             if (forecastFirst && answered != null) {
                 commands.trySend(WeatherCommand.WarningsFollowed(subject, answered))
             } else {
-                commands.trySend(WeatherCommand.Answered(subject, result))
+                commands.trySend(WeatherCommand.Answered(subject, result, WarningCheck.of(answered)))
             }
         }
     }
 
-    private fun handleAnswered(subject: WeatherSubject, result: Result<WeatherSnapshot>, loopScope: CoroutineScope) {
+    private fun handleAnswered(command: WeatherCommand.Answered, loopScope: CoroutineScope) {
+        val (subject, result) = command
         val key = subject.key
         inFlightSubjects.remove(key, subject)
         val now = clock.nowEpochMillis()
@@ -453,7 +455,10 @@ class DefaultWeatherRepository internal constructor(
                 asOfEpochMillis = now
             )
             val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
-            requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
+            requestState.recordSuccess(key = key, nowMillis = clock.monotonicMillis(), keepingInFront = inFront?.key)
+            if (command.warningCheck != WarningCheck.UNDER_WAY) {
+                warningRechecks.onChecked(key, isAnswered = command.warningCheck == WarningCheck.ANSWERED)
+            }
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
                 publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
@@ -462,7 +467,7 @@ class DefaultWeatherRepository internal constructor(
                 }
             }
         }.onFailure {
-            requestState.recordFailure(key = key, nowEpochMillis = now, policy = policy, keepingInFront = inFront?.key)
+            requestState.recordFailure(key, clock.monotonicMillis(), policy, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
                 val cached = cache[key]
                 if (cached != null) {
@@ -480,18 +485,19 @@ class DefaultWeatherRepository internal constructor(
     /**
      * Fills in the warnings of a forecast already shown without them, if that forecast is still the
      * one cached for its subject; a newer reading has already replaced it otherwise. A warning check
-     * that failed changes nothing: the forecast shown keeps the warnings still standing for that
-     * location, or reads as not checked.
+     * that failed is owed again (see [WarningRechecks]) and changes nothing shown: the forecast keeps
+     * the warnings still standing for that location, or reads as not checked.
      */
     private fun handleWarningsFollowed(subject: WeatherSubject, reading: WeatherSnapshot, loopScope: CoroutineScope) {
-        val alerts = reading.alerts ?: return
         val key = subject.key
-        val cached = cache[key]?.takeIf {
-            it.subject == subject && it.snapshot.capturedAtEpochMillis == reading.capturedAtEpochMillis
-        } ?: return
+        val cached = cache[key]?.takeIf { it.subject == subject && it.snapshot.isSameForecastAs(reading) } ?: return
+        val alerts = reading.alerts
+        warningRechecks.onChecked(key, isAnswered = alerts != null)
+        rearmDueTimer(loopScope)
+        if (alerts == null) return
         val origin = reading.alertOrigin ?: WeatherAlertOrigin(
             coordinate = subject.coordinate,
-            checkedAtEpochMillis = reading.capturedAtEpochMillis
+            checkedAtEpochMillis = reading.agedFromEpochMillis
         )
         val snapshot = cached.snapshot.copy(alerts = alerts, alertOrigin = origin)
         val inFront = focusState.subject
@@ -658,9 +664,14 @@ class DefaultWeatherRepository internal constructor(
         if (!mayAsk()) return
         val dueAt = listOfNotNull(focusState.subject, besideSubject())
             .filter { it.key !in inFlightSubjects }
-            .mapNotNull { requestState.nextEligibleEpochMillis(it.key, policy) }
+            .flatMap { subject ->
+                listOfNotNull(
+                    requestState.nextEligibleMillis(subject.key, policy),
+                    warningRechecks.nextMillis(subject, cache[subject.key])
+                )
+            }
             .minOrNull() ?: return
-        val delayMillis = (dueAt - clock.nowEpochMillis()).coerceAtLeast(0L)
+        val delayMillis = (dueAt - clock.monotonicMillis()).coerceAtLeast(0L)
         dueJob = loopScope.launch {
             delay(delayMillis)
             commands.trySend(WeatherCommand.ExpiryDue)
@@ -713,7 +724,34 @@ class DefaultWeatherRepository internal constructor(
     }
 }
 
+private fun List<StoredWeatherReading>.daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
+    filter { it.snapshot.daylight != null && it.subject.isAboutWalk(hikeId, coordinate) }
+        .maxByOrNull { it.snapshot.capturedAtEpochMillis }
+        ?.let { reading ->
+            val daylight = reading.snapshot.daylight ?: return@let null
+            WalkDaylight(
+                daylight = daylight,
+                timeZoneId = reading.snapshot.forecastTimeZoneId
+            )
+        }
+
+/** Whether [other] is this forecast with its warnings filled in, and not one fetched before or after. */
+private fun WeatherSnapshot.isSameForecastAs(other: WeatherSnapshot): Boolean =
+    capturedAtEpochMillis == other.capturedAtEpochMillis && receivedAtEpochMillis == other.receivedAtEpochMillis
+
 private data class KnownPlace(val source: WeatherSubject, val description: WeatherPlaceDescription)
+
+/** What became of the warning check of a forecast that arrived. */
+private enum class WarningCheck {
+    UNDER_WAY,
+    ANSWERED,
+    FAILED;
+
+    companion object {
+        /** By the [reading] as its source gave it, before warnings known earlier are carried over. */
+        fun of(reading: WeatherSnapshot?): WarningCheck = if (reading?.alerts == null) FAILED else ANSWERED
+    }
+}
 
 private sealed interface WeatherCommand {
     data class PinToHiker(val coordinate: GeoCoordinate?) : WeatherCommand
@@ -725,7 +763,11 @@ private sealed interface WeatherCommand {
     data class UpdateSession(val session: WeatherAlertSession) : WeatherCommand
     data object RefreshNow : WeatherCommand
     data object ExpiryDue : WeatherCommand
-    data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
+    data class Answered(
+        val subject: WeatherSubject,
+        val result: Result<WeatherSnapshot>,
+        val warningCheck: WarningCheck
+    ) : WeatherCommand
     data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
     data class OpenWarning(val warning: OpenedWeatherWarning, val answer: CompletableDeferred<OpenedWeatherWarning?>) :
         WeatherCommand
@@ -844,7 +886,7 @@ private fun placeForecastFlow(
                 // Shown at once; its warnings follow (see WeatherReadingSource.fetchReading).
                 forecastFirst = true
                 val early = forecast.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
-                send(WeatherCommand.Answered(place, Result.success(early)))
+                send(WeatherCommand.Answered(place, Result.success(early), WarningCheck.UNDER_WAY))
                 try {
                     emit(
                         PlaceForecastState(
@@ -873,7 +915,7 @@ private fun placeForecastFlow(
     if (forecastFirst && rawAnswered != null) {
         send(WeatherCommand.WarningsFollowed(place, rawAnswered))
     } else {
-        send(WeatherCommand.Answered(place, finalResult))
+        send(WeatherCommand.Answered(place, finalResult, WarningCheck.of(rawAnswered)))
     }
     emit(finalPlaceForecastState(place, cached, finalResult))
 }

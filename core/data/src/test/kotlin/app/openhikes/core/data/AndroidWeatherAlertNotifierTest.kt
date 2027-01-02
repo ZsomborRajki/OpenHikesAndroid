@@ -138,7 +138,7 @@ class AndroidWeatherAlertNotifierTest {
             WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), alerts = WeatherAlerts.Unavailable)
         }
         return DefaultWeatherRepository(
-            readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
+            readingSource = AlertingWeatherReadingSource(forecast, warnings, clock),
             placeNameSource = FakeWeatherPlaceNameSource(),
             readingStore = InMemoryReadingStore(),
             alertNotifier = alertNotifier,
@@ -240,11 +240,14 @@ class AndroidWeatherAlertNotifierTest {
     }
 
     @Test
-    fun aWarningWithNoEndAfterItsCheckTimesOutADayAfterIt() = runTest {
-        listOf(null, clock.nowEpochMillis(), millisIn(Duration.ofHours(-1))).forEach { end ->
+    fun aWarningWithNoEndTimesOutADayAfterItsCheckAndOneListedPastItsEndWithin30Minutes() = runTest {
+        notifier().notifySevereAlert(warning(storm().copy(endsAtEpochMillis = null)))
+        assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofDays(1).toMillis())
+
+        listOf(clock.nowEpochMillis(), millisIn(Duration.ofHours(-1))).forEach { end ->
             notifier().notifySevereAlert(warning(storm().copy(endsAtEpochMillis = end)))
 
-            assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofDays(1).toMillis())
+            assertThat(postedAlert().timeoutAfter).isEqualTo(Duration.ofMinutes(30).toMillis())
         }
     }
 

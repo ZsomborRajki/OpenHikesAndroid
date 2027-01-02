@@ -649,7 +649,7 @@ private fun rememberBoxAccessibility(
             true
         },
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_center)) {
-            onAction(WalkShareAction.CenterWidget(widget, boxSizeProvider()))
+            onAction(WalkShareAction.CenterWidget(widget))
             true
         },
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_larger)) {

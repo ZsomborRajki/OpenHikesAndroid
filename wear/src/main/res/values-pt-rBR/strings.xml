@@ -73,6 +73,8 @@
     <string name="follow_permission_needed">Permita a localização precisa para seguir uma trilha com o relógio.</string>
     <string name="follow_permission_allow">Permitir</string>
     <string name="follow_refusal_service">Este relógio não conseguiu começar a seguir esta trilha. Tente novamente.</string>
+    <string name="follow_stopped_title">A trilha deixou de ser seguida</string>
+    <string name="follow_stopped_body">O OpenHikes foi fechado. Abra-o para voltar a seguir a trilha.</string>
     <string name="map_action">Mapa</string>
     <string name="map_description">Mapa de %1$s</string>
     <string name="map_follow_location">Seguir sua localização</string>

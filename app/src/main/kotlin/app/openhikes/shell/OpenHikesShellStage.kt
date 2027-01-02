@@ -112,7 +112,7 @@ internal fun OpenHikesShellStage(
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
     capsuleDialogs: ShellActivityCapsuleDialogsState,
-    activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks,
+    capsuleCallbacks: ShellActivityCapsuleDialogCallbacks,
     cameraActions: ShellMapCameraActions,
     attributionActions: ShellAttributionActions,
     topSearch: ShellTopSearch,
@@ -176,7 +176,7 @@ internal fun OpenHikesShellStage(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-        ShellActivityCapsuleDialogs(capsuleDialogs, activityCapsuleDialogCallbacks, navHostState.isRecordingOnTop)
+        ShellActivityCapsuleDialogs(capsuleDialogs, capsuleCallbacks, navHostState.isRecordingOnTop, chromeUiState)
     }
 }
 

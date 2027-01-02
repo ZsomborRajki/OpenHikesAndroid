@@ -131,7 +131,7 @@
     <string name="activity_stop_discard_confirm_action">Discard recording</string>
 
     <string name="activity_walk_end_dialog_title">End this hike?</string>
-    <string name="activity_walk_end_dialog_body">Your covered stretches and active time will be saved in History. Hikes shorter than 100 m aren’t saved.</string>
+    <string name="activity_walk_end_dialog_body">Your covered stretches and active time will be saved in History. Hikes shorter than %1$s aren’t saved.</string>
     <string name="activity_walk_end_dialog_confirm">End and Save Hike</string>
     <string name="activity_walk_end_dialog_cancel">Cancel</string>
     <string name="activity_walk_end_refused_title">Couldn’t save hike</string>

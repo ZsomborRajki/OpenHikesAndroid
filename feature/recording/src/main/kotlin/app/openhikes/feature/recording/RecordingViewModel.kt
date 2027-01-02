@@ -31,6 +31,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MotionSensorsDisclosure
@@ -52,6 +53,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -111,7 +113,10 @@ class RecordingViewModel @Inject constructor(
     /** The session whose save the hiker's Save in the name question began, until it asks once. */
     private var namedSaveSessionId: String? = null
 
-    /** The start that waits for Android's answer about location. */
+    /** The failed Stop being done again. A second one beside it would fail, and give up on the first one's save. */
+    private var stoppingAgain: Job? = null
+
+    /** The start, or the resume of one recording, that waits for Android's answer about location. */
     internal val locationRequests = PreciseLocationRequests(savedState) {
         mapFocusGate.claim(underWay = null).let { token -> { mapFocusGate.holds(token, underWay = null) } }
     }
@@ -189,7 +194,6 @@ class RecordingViewModel @Inject constructor(
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
-            keepScreenAwake = settings.keepScreenAwake,
             isSimulatedLocationEnabled = launchConfig.enableSimulatedLocation,
             stopDialogStep = dialog.stopDialogStep.takeIf { askedHere && session.isStoppable },
             offeredTitle = dialog.offeredTitle,
@@ -325,10 +329,7 @@ class RecordingViewModel @Inject constructor(
                 val sessionId = recordingController.state.value.sessionId
                 viewModelScope.launch { recordingController.pause(sessionId) }
             }
-            RecordingAction.Resume -> {
-                val sessionId = recordingController.state.value.sessionId
-                viewModelScope.launch { recordingController.resume(sessionId) }
-            }
+            RecordingAction.Resume -> recordingController.state.value.sessionId?.let(::dispatchResume)
             RecordingAction.Stop -> handleStopRequested()
             is RecordingAction.StopNameChanged -> stopName.value = action.value
             RecordingAction.ConfirmStopSave -> confirmStopSave()
@@ -482,11 +483,36 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    /** As a start does, a resume asks for location where it is missing: Android may have taken it back meanwhile. */
+    private fun dispatchResume(sessionId: String) {
+        if (launchConfigHolder.current.value.enableSimulatedLocation) {
+            viewModelScope.launch { recordingController.resume(sessionId) }
+        } else {
+            locationRequests.ask(RESUME_ACTION_PREFIX + sessionId)
+        }
+    }
+
     private fun handlePermissionResult(grantedFine: Boolean) {
-        if (locationRequests.takeAnswered() == null) return
+        val answered = locationRequests.takeAnswered() ?: return
+        if (answered != START_ACTION) {
+            resumeAnswered(sessionId = answered.removePrefix(RESUME_ACTION_PREFIX))
+            return
+        }
         val carrying = pendingStartSeed
         pendingStartSeed = null
         viewModelScope.launch { recordingController.onPermissionResult(grantedFine, carrying) }
+    }
+
+    /**
+     * Goes on with the recording the question was asked for, and with no other. After a refusal too:
+     * the recorder looks at the access itself, leaves the recording paused and says what is missing.
+     * An answer that outlived the process can be here before the recording it is about.
+     */
+    private fun resumeAnswered(sessionId: String) {
+        viewModelScope.launch {
+            settleLaunchRecovery()
+            recordingController.resume(sessionId)
+        }
     }
 
     /**
@@ -568,7 +594,7 @@ class RecordingViewModel @Inject constructor(
      * of the moments the store's rating prompt follows, whatever put the question up: the screen's
      * own Stop, the tile's prompt, or an exported link's ask-stop. It is the hiker's Save here that
      * asks, never the request that raised the question. A failed save never asks, and nor does its
-     * *Retry Save* ([retrySave]).
+     * *Retry Save* ([retrySave]) or *Try again* ([tryAgain]).
      *
      * The ask goes out when the controller publishes the completed save, before this screen hands
      * over to the saved hike's: that hand-over clears this ViewModel, and with it a `stop` still
@@ -580,15 +606,21 @@ class RecordingViewModel @Inject constructor(
         val expectedSessionId = current.askedStopSessionId
         dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
-        pendingSaveSessionId = expectedSessionId
         namedSaveSessionId = expectedSessionId
         val name = stopName.value
-        viewModelScope.launch {
+        save(expectedSessionId) {
             recordingController.stop(
                 customName = name,
                 offeredTitle = current.offeredTitle,
                 expectedSessionId = expectedSessionId
-            ).onSuccess {
+            )
+        }
+    }
+
+    private fun save(expectedSessionId: String, stop: suspend () -> Result<Hike>): Job {
+        pendingSaveSessionId = expectedSessionId
+        return viewModelScope.launch {
+            stop().onSuccess {
                 askForRatingIfNamed(expectedSessionId)
             }.onFailure {
                 if (namedSaveSessionId == expectedSessionId) namedSaveSessionId = null
@@ -629,8 +661,10 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    /** Does again what failed, once for two quick taps: the second must not resume what the first one stops. */
     private fun tryAgain() {
         val current = recordingController.state.value
+        val failure = current.failure ?: return
         val sessionId = current.sessionId
         when {
             sessionId == null -> {
@@ -638,10 +672,15 @@ class RecordingViewModel @Inject constructor(
                 dispatchStart(recordingController.unclaimedSeed)
             }
             // The hiker already confirmed this discard; finish it rather than resume the recording.
-            current.failure is RecordingFailure.Discard -> discardSession(sessionId)
+            failure is RecordingFailure.Discard -> discardSession(sessionId)
+            // Theirs or the tile's or the watch's: the hike was over, so finish that.
+            (failure as? RecordingFailure.Storage)?.failedStop != null ->
+                if (stoppingAgain?.isActive != true) {
+                    stoppingAgain = save(sessionId) { recordingController.stopAgain(sessionId) }
+                }
             else -> {
                 recordingController.dismissFailure()
-                viewModelScope.launch { recordingController.resume() }
+                dispatchResume(sessionId)
             }
         }
     }
@@ -712,5 +751,6 @@ class RecordingViewModel @Inject constructor(
         const val DEFAULT_CLAIM_DEPTH = 1
         const val FOLLOW_ZOOM = 15.5
         const val START_ACTION = "START"
+        const val RESUME_ACTION_PREFIX = "RESUME:"
     }
 }

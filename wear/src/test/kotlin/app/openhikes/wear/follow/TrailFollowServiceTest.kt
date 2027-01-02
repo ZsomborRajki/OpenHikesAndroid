@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.Service
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
@@ -266,6 +267,81 @@ class TrailFollowServiceTest {
         val redrawn = shadowOf(manager).getNotification(shadowOf(service).lastForegroundNotificationId)
         assertThat(redrawn.words()).isEqualTo("1.2\u00A0mi left")
         service.onDestroy()
+    }
+
+    private fun TestScope.controllerOver(trails: WatchTrailRepository, starts: RefusingStartContext) =
+        TrailFollowController(
+            trails = trails,
+            location = location,
+            tapper = { taps += it },
+            service = SystemFollowServiceStarter(starts),
+            junctionWarnings = { flowOf(true) },
+            clock = HikeClock(clock),
+            scope = backgroundScope
+        )
+
+    @Test
+    fun onlyAServiceCarryingAFollowAsksToBeStartedAgain() = runTest {
+        val starts = RefusingStartContext(appContext)
+        val controller = controllerOver(keptTrails(), starts)
+        controller.start("hike-1")
+        runCurrent()
+        val start = starts.startedIntents.last()
+        val service = buildFollowService(controller)
+        assertThat(service.onStartCommand(start, 0, 1)).isEqualTo(Service.START_STICKY)
+
+        controller.stop()
+        runCurrent()
+        assertThat(service.onStartCommand(start, 0, 2)).isEqualTo(Service.START_NOT_STICKY)
+        service.onDestroy()
+
+        controller.start("hike-1")
+        runCurrent()
+        val refused = buildFollowService(controller)
+        refused.startForegroundAction = { throw SecurityException("permission revoked") }
+        assertThat(refused.onStartCommand(starts.startedIntents.last(), 0, 1)).isEqualTo(Service.START_NOT_STICKY)
+    }
+
+    @Test
+    fun aRestartAfterAndroidEndedTheProcessSaysThatFollowingStoppedUntilATrailIsFollowedAgain() = runTest {
+        shadowOf(appContext).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val starts = RefusingStartContext(appContext)
+        val controller = controllerOver(keptTrails(), starts)
+        val restarted = buildFollowService(controller)
+
+        assertThat(restarted.onStartCommand(null, 0, 1)).isEqualTo(Service.START_NOT_STICKY)
+
+        val told = shadowOf(manager).getNotification(TrailFollowService.STOPPED_NOTIFICATION_ID)
+        assertThat(told.extras.getCharSequence(Notification.EXTRA_TITLE).toString()).isEqualTo("Following stopped")
+        assertThat(manager.getNotificationChannel(told.channelId).importance)
+            .isEqualTo(NotificationManager.IMPORTANCE_DEFAULT)
+        assertThat(shadowOf(restarted).lastForegroundNotification).isNull()
+        assertThat(shadowOf(restarted).isStoppedBySelf).isTrue()
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
+
+        controller.start("hike-1")
+        runCurrent()
+        val service = buildFollowService(controller)
+        service.onStartCommand(starts.startedIntents.last(), 0, 1)
+        runCurrent()
+        assertThat(shadowOf(manager).getNotification(TrailFollowService.STOPPED_NOTIFICATION_ID)).isNull()
+        service.onDestroy()
+    }
+
+    @Test
+    fun aRestartThatComesAfterTheHikerFollowsAgainSaysNothingAndLeavesTheFollowBe() = runTest {
+        shadowOf(appContext).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val controller = controllerOver(keptTrails(), RefusingStartContext(appContext))
+        controller.start("hike-1")
+        runCurrent()
+
+        buildFollowService(controller).onStartCommand(null, 0, 1)
+        runCurrent()
+
+        assertThat(shadowOf(manager).allNotifications).isEmpty()
+        assertThat(controller.state.value?.hikeId).isEqualTo("hike-1")
     }
 
     private fun Notification.words(): String? = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()

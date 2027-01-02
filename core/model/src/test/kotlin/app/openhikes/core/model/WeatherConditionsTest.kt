@@ -54,5 +54,14 @@ class WeatherConditionsTest {
         assertThat(snapshot.ageSeconds(capturedAt - 5_000L)).isEqualTo(0L)
         assertThat(snapshot.isStale(capturedAt + 29L * 60L * 1_000L)).isFalse()
         assertThat(snapshot.isStale(capturedAt + 30L * 60L * 1_000L)).isTrue()
+
+        // On a phone whose clock is an hour ahead, its age starts as it arrives by that clock.
+        val receivedAt = capturedAt + 60L * 60L * 1_000L
+        val received = snapshot.copy(receivedAtEpochMillis = receivedAt)
+        assertThat(received.ageSeconds(receivedAt + 5_000L)).isEqualTo(5L)
+        assertThat(received.isStale(receivedAt + 29L * 60L * 1_000L)).isFalse()
+        assertThat(received.millisUntilStale(receivedAt + 60_000L)).isEqualTo(29L * 60L * 1_000L)
+        // Once the clock that was fast is put right, the provider's time tells the age.
+        assertThat(received.ageSeconds(capturedAt + 5_000L)).isEqualTo(5L)
     }
 }

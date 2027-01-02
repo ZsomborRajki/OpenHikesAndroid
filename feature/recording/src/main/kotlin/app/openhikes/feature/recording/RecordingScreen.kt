@@ -15,13 +15,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -61,8 +59,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Stateful destination entry for live trail recording, wiring permissions, keep-screen-awake,
- * and one-shot save/discard navigation outcomes.
+ * Stateful destination entry for live trail recording, wiring permissions and one-shot
+ * save/discard navigation outcomes.
  */
 @Composable
 fun RecordingRoute(
@@ -143,7 +141,6 @@ private fun RecordingRouteEffects(
     onConsumeOpenPhoto: () -> Unit,
     onOpenPhoto: (HikeId, String) -> Unit
 ) {
-    val view = LocalView.current
     PreciseLocationRequestEffect(
         requests = locationRequests,
         onAnswered = { grantedFine, _ -> onPermissionResult(grantedFine) }
@@ -170,10 +167,6 @@ private fun RecordingRouteEffects(
         val hikeId = uiState.activeHikeId ?: return@LaunchedEffect
         onConsumeOpenPhoto()
         onOpenPhoto(hikeId, photoId)
-    }
-    DisposableEffect(view, uiState.keepScreenAwake, uiState.session.isActive) {
-        view.keepScreenOn = uiState.keepScreenAwake && uiState.session.isActive
-        onDispose { view.keepScreenOn = false }
     }
 }
 

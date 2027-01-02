@@ -434,6 +434,18 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }.await()
 
+    override suspend fun stopAgain(expectedSessionId: String): Result<Hike> = applicationScope.async {
+        engineMutex.withLock {
+            val current = runtime.stateFlow.value
+            val failedStop = (current.failure as? RecordingFailure.Storage)?.failedStop
+            if (failedStop == null || current.sessionId != expectedSessionId) {
+                Result.failure(IllegalStateException("No failed stop to do again."))
+            } else {
+                lifecycleSupport.stopAgain(failedStop)
+            }
+        }
+    }.await()
+
     override suspend fun retrySave(): Result<Hike> = applicationScope.async {
         engineMutex.withLock {
             lifecycleSupport.retrySave()

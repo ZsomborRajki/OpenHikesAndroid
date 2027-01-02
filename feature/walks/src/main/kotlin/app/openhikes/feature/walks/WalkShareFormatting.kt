@@ -75,7 +75,7 @@ object WalkShareFormatting {
         unit: DistanceUnit,
         locale: Locale = Locale.getDefault()
     ): String? = when (stat) {
-        WalkShareStat.DISTANCE -> HikeMetricsFormatter.formatDistance(figures.walkedMeters, unit, locale)
+        WalkShareStat.DISTANCE -> HikeMetricsFormatter.formatDistance(figures.coveredMeters, unit, locale)
         WalkShareStat.ASCENT -> figures.ascentMeters?.let { HikeMetricsFormatter.formatElevation(it, unit, locale) }
         WalkShareStat.DESCENT -> figures.descentMeters?.let { HikeMetricsFormatter.formatElevation(it, unit, locale) }
         WalkShareStat.TIME ->

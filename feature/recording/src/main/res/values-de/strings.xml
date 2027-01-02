@@ -21,6 +21,7 @@
     <string name="recording_action_retry_save">Speichern wiederholen</string>
     <string name="recording_action_try_again">Erneut versuchen</string>
     <string name="recording_action_dismiss">Schließen</string>
+    <string name="recording_action_open_settings">Einstellungen öffnen</string>
     <string name="recording_waiting_hint">Genaue GPS-Position wird ermittelt, bevor dein Weg aufgezeichnet wird …</string>
     <string name="recording_stat_distance">Distanz</string>
     <string name="recording_stat_duration">Dauer</string>

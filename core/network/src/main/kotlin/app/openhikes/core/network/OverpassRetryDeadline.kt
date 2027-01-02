@@ -13,9 +13,10 @@ import javax.inject.Singleton
  */
 @Singleton
 class OverpassRetryDeadline @Inject constructor(private val clock: OpenHikesClock) {
-    private val blockedUntilEpochMillis = AtomicLong(Long.MIN_VALUE)
+    /** By [OpenHikesClock.monotonicMillis], so a clock set back never prolongs the wait. */
+    private val blockedUntilMillis = AtomicLong(Long.MIN_VALUE)
 
-    fun isCoolingDown(): Boolean = clock.nowEpochMillis() < blockedUntilEpochMillis.get()
+    fun isCoolingDown(): Boolean = clock.monotonicMillis() < blockedUntilMillis.get()
 
     /**
      * Records a wait after an explicit quota refusal (`429` or a rate-limit `200` remark).
@@ -43,13 +44,12 @@ class OverpassRetryDeadline @Inject constructor(private val clock: OpenHikesCloc
     }
 
     private fun recordWait(retryAfterHeader: String?, defaultCooldownMillis: Long) {
-        val now = clock.nowEpochMillis()
         val parsed = RetryAfterParser.parseHeaderDelayMillis(
             headerValue = retryAfterHeader,
-            nowEpochMillis = now
+            nowEpochMillis = clock.nowEpochMillis()
         )
-        val deadline = now + (parsed ?: defaultCooldownMillis)
-        blockedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
+        val deadline = clock.monotonicMillis() + (parsed ?: defaultCooldownMillis)
+        blockedUntilMillis.accumulateAndGet(deadline, ::maxOf)
     }
 
     companion object {

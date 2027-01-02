@@ -11,8 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Consumed tap event forwarded from [TrailMapHost] to the deepest map-owning route (such as Offline Maps).
+ * [routeKey] is the route that owned the map when the tap was made, `null` where none did. The
+ * event stays until it is consumed, so a route takes only its own: one opened later never asked for it.
  */
-data class MapTapEvent(val id: Long, val coordinate: GeoCoordinate)
+data class MapTapEvent(val id: Long, val coordinate: GeoCoordinate, val routeKey: Any?)
 
 /**
  * Overlay, selection, outline, and camera claim owned by a route entry on the Navigation 3 back stack.
@@ -68,7 +70,8 @@ class MapClaimCoordinator @Inject constructor() {
         synchronized(lock) {
             pendingMapTapState.value = MapTapEvent(
                 id = tapIdGenerator.incrementAndGet(),
-                coordinate = coordinate
+                coordinate = coordinate,
+                routeKey = activeClaimState.value?.routeKey
             )
         }
     }

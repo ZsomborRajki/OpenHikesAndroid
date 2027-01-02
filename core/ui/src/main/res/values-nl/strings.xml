@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Hiermee wordt het huidige trackconcept definitief van dit apparaat verwijderd.</string>
     <string name="activity_stop_discard_confirm_action">Verwijder opname</string>
     <string name="activity_walk_end_dialog_title">Deze wandeling beëindigen?</string>
-    <string name="activity_walk_end_dialog_body">Je afgelegde stukken en actieve tijd worden in Geschiedenis bewaard. Wandelingen korter dan 100 m worden niet bewaard.</string>
+    <string name="activity_walk_end_dialog_body">Je afgelegde stukken en actieve tijd worden in Geschiedenis bewaard. Wandelingen korter dan %1$s worden niet bewaard.</string>
     <string name="activity_walk_end_dialog_confirm">Beëindig en bewaar wandeling</string>
     <string name="activity_walk_end_dialog_cancel">Annuleer</string>
     <string name="activity_walk_end_refused_title">Kon wandeling niet bewaren</string>

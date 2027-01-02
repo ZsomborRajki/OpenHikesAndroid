@@ -23,13 +23,15 @@ class WalkShareFormattingTest {
         get() = ApplicationProvider.getApplicationContext()
 
     private fun sampleFigures(
-        walkedMeters: Double = 5_000.0,
+        coveredMeters: Double = 5_000.0,
+        walkedMeters: Double = coveredMeters,
         activeSeconds: Double = 3_600.0,
         ascentMeters: Double? = 420.0,
         descentMeters: Double? = 400.0,
         completion: Double = 0.5
     ): WalkShareFigures = WalkShareFigures(
         title = "Ridge Loop",
+        coveredMeters = coveredMeters,
         walkedMeters = walkedMeters,
         activeSeconds = activeSeconds,
         ascentMeters = ascentMeters,
@@ -50,6 +52,12 @@ class WalkShareFormattingTest {
             .isEqualTo("5.0 km/h")
         assertThat(WalkShareFormatting.formatValue(full, WalkShareStat.TIME, DistanceUnit.METRIC, us))
             .isEqualTo("1h")
+
+        val thereAndBack = sampleFigures(coveredMeters = 2_500.0, walkedMeters = 5_000.0)
+        assertThat(WalkShareFormatting.formatValue(thereAndBack, WalkShareStat.DISTANCE, DistanceUnit.METRIC, us))
+            .isEqualTo("2.5 km")
+        assertThat(WalkShareFormatting.formatValue(thereAndBack, WalkShareStat.SPEED, DistanceUnit.METRIC, us))
+            .isEqualTo("5.0 km/h")
 
         val noClimb = sampleFigures(ascentMeters = null, descentMeters = null, activeSeconds = 0.0)
         assertThat(WalkShareFormatting.formatValue(noClimb, WalkShareStat.ASCENT, DistanceUnit.METRIC, us)).isNull()

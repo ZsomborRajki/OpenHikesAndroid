@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performTextReplacement
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
@@ -125,7 +126,9 @@ class HikeDetailScreenTest {
 
     @Test
     fun displaysActiveWalkAcrossDetailsAndHistoryTabsAndOpensWalkSummary() {
-        var uiState by mutableStateOf(samplePausedWalkUiState().copy(hikeGeneration = 42L))
+        var uiState by mutableStateOf(
+            samplePausedWalkUiState().copy(hikeGeneration = 42L, distanceUnit = DistanceUnit.IMPERIAL)
+        )
         val progressFlow = MutableStateFlow(sampleWalkProgress())
         var openedWalkId: String? = null
         var toggledWalk = false
@@ -180,6 +183,7 @@ class HikeDetailScreenTest {
         list.performScrollToKey("active_walk")
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_END_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Hikes shorter than 328 ft", substring = true).assertIsDisplayed()
     }
 
     @Test

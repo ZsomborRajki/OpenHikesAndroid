@@ -73,6 +73,8 @@
     <string name="follow_permission_needed">Дозвольте точне місцеперебування, щоб іти маршрутом із годинником.</string>
     <string name="follow_permission_allow">Дозволити</string>
     <string name="follow_refusal_service">Годиннику не вдалося почати рух цим маршрутом. Спробуйте ще раз.</string>
+    <string name="follow_stopped_title">Рух маршрутом зупинився</string>
+    <string name="follow_stopped_body">Застосунок OpenHikes було закрито. Відкрийте його, щоб знову йти маршрутом.</string>
     <string name="map_action">Карта</string>
     <string name="map_description">Карта: %1$s</string>
     <string name="map_follow_location">Стежити за геопозицією</string>

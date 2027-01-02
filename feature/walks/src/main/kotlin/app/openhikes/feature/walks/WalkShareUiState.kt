@@ -166,7 +166,7 @@ sealed interface WalkShareAction {
     data class StepWidget(val widget: WalkShareWidget, val step: WalkShareStep, val boxSize: WalkShareSize) :
         WalkShareAction
 
-    data class CenterWidget(val widget: WalkShareWidget, val boxSize: WalkShareSize) : WalkShareAction
+    data class CenterWidget(val widget: WalkShareWidget) : WalkShareAction
 
     data class RescaleWidget(
         val widget: WalkShareWidget,

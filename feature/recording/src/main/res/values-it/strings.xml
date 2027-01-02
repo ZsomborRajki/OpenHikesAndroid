@@ -22,6 +22,7 @@
     <string name="recording_action_retry_save">Riprova a salvare</string>
     <string name="recording_action_try_again">Riprova</string>
     <string name="recording_action_dismiss">Chiudi</string>
+    <string name="recording_action_open_settings">Apri Impostazioni</string>
     <string name="recording_waiting_hint">Ricerca di una posizione GPS precisa prima di registrare il sentiero…</string>
     <string name="recording_stat_distance">Distanza</string>
     <string name="recording_stat_duration">Durata</string>

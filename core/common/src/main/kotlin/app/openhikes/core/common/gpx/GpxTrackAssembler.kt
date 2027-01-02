@@ -105,6 +105,10 @@ internal object GpxTrackAssembler {
         return grouped
     }
 
+    /**
+     * The note is the `<desc>`, or else the `<cmt>`, as a track's is. Never both: most writers put one
+     * text in the two.
+     */
     fun parsePlace(raw: RawGpxPoint): GpxWaypoint? {
         val point = if (!GpxWaypointKind.isPhotograph(raw)) GpxPlaceholderFilter.toValidatedPoint(raw) else null
         return point?.let { validated ->
@@ -113,19 +117,19 @@ internal object GpxTrackAssembler {
                 elevationMeters = validated.elevationMeters,
                 name = BoundedText.boundedOrEmpty(GpxWaypointKind.placeName(raw.name, raw.symbol), TextBound.TITLE),
                 symbol = GpxWaypointKind.placeSymbol(raw.symbol),
-                note = BoundedText.boundedOrEmpty(raw.note, TextBound.NOTES),
+                note = BoundedText.boundedOrEmpty(nonEmpty(raw.note) ?: raw.comment, TextBound.NOTES),
                 osm = TrailPlaceOsm.fromUrl(raw.linkHref)
             )
         }
     }
 
     /**
-     * A photo marker needs a time in the file. One a camera with an unset clock wrote is read as
+     * A photo marker has a time in the file. One a camera with an unset clock wrote is read as
      * missing but keeps the marker, since the file still says where the photo was taken, whose it
      * is, and in a hike archive which picture it is.
      */
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
-        if (!GpxWaypointKind.isPhotograph(raw) || !raw.isTimed) return null
+        if (!GpxWaypointKind.isPhotograph(raw)) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
             val (author, license) = GpxPhotoCredit.read(raw)
             GpxPhotoWaypoint(

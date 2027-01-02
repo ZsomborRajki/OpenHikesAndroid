@@ -399,7 +399,12 @@ class WatchRecorderTapTest {
 
     @Test
     fun aHikeFoundInterruptedTapsOnlyOnceTheHikerContinuesIt() = runTest {
-        started().also { fix(5, 0.0) }.die()
+        started()
+            .also {
+                fix(5, 0.0)
+                fix(5, 10.0)
+            }
+            .die()
         taps.clear()
 
         val next = launched()
@@ -439,6 +444,7 @@ class WatchRecorderTapTest {
     fun aHikeInterruptedWhilePausedStaysPausedWhenContinuedAndTapsNothing() = runTest {
         val process = started()
         fix(5, 0.0)
+        fix(5, 10.0)
         process.recorder.pause()
         runCurrent()
         process.die()
