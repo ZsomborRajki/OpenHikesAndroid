@@ -137,6 +137,17 @@ class WatchFigureFormatterTest {
         assertThat(WatchFigureFormatter.clock(54_305.0, Locale.US)).isEqualTo("15:05:05")
     }
 
+    @Test
+    fun aWatchLanguageWithoutATranslationLeavesNoWordOfItsOwnInATime() {
+        val stoppedAt = 1_781_511_000_000L // 2026-06-15 08:10 UTC
+        val nextMorning = stoppedAt + 86_400_000L
+        val bulgarian = Locale.forLanguageTag("bg-BG")
+
+        val stopped = WatchFigureFormatter.timeOfDay(stoppedAt, nextMorning, ZoneOffset.UTC, bulgarian, is24Hour = true)
+        assertThat(stopped).contains("08:10")
+        assertThat(stopped).doesNotContainMatch("\\p{IsCyrillic}")
+    }
+
     /** What TalkBack reads is the figure the screen draws, in the phone's spoken words. */
     @Test
     fun aSpokenFigureIsTheDrawnOneSpelledOut() {

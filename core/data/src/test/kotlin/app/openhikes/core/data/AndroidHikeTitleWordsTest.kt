@@ -67,4 +67,17 @@ class AndroidHikeTitleWordsTest {
         val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
         return context.createConfigurationContext(configuration)
     }
+
+    @Test
+    fun aPhoneLanguageWithoutATranslationDatesTheNameInEnglish() {
+        val bulgarian = Locale.forLanguageTag("bg-BG")
+        val words = AndroidHikeTitleWords(localized(bulgarian))
+        val may = 1_778_837_400_000L // 2026-05-15 09:30 UTC
+
+        val drawn = HikeTitle.drawn(null, may, words, ZoneOffset.UTC, bulgarian)
+        assertThat(drawn).startsWith("Trail, ")
+        assertThat(drawn).contains("May")
+        assertThat(drawn).doesNotContainMatch("\\p{IsCyrillic}")
+        assertThat(HikeTitle.watchRecording(null, may, words, ZoneOffset.UTC, bulgarian)).contains("May")
+    }
 }

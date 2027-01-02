@@ -45,6 +45,7 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WordsLocale
 import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
@@ -183,7 +184,7 @@ private fun SharedHikeDetails(summary: SharedHikeSummary, distanceUnit: Distance
 /** The day as the sender's document gives it: a calendar day with no time and no zone. */
 internal fun formatSharedDay(day: LocalDate, locale: Locale): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        .withLocale(HikeMetricsFormatter.dateLocale(locale))
+        .withLocale(WordsLocale.of(locale))
         .format(day)
 
 @Composable

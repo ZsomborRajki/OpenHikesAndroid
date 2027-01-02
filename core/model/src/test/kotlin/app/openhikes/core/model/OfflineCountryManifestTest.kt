@@ -79,6 +79,8 @@ class OfflineCountryManifestTest {
         assertThat(colorado.localizedName(Locale.US)).isEqualTo("Colorado")
         assertThat(colorado.localizedName(Locale.forLanguageTag("pl"))).isEqualTo("Kolorado")
         assertThat(colorado.fullName(Locale.US)).isEqualTo("Colorado, United States")
+        // Names come in the app's languages only, and the country after a region's comes in the same one.
+        assertThat(colorado.fullName(Locale.forLanguageTag("fi-FI"))).isEqualTo("Colorado, United States")
     }
 
     private fun sampleFile(path: String, role: OfflineFileRole = OfflineFileRole.BASEMAP): OfflineCountryFile =

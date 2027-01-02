@@ -19,4 +19,10 @@ class LabelCaseTest {
         assertThat("Απόσταση".uppercaseForLabel(Locale.forLanguageTag("el"))).isEqualTo("ΑΠΟΣΤΑΣΗ")
         assertThat("Διάρκεια".uppercaseForLabel(Locale.forLanguageTag("el"))).isEqualTo("ΔΙΑΡΚΕΙΑ")
     }
+
+    @Test
+    fun aPhoneLanguageWithoutATranslationCapitalizesTheEnglishWordsAsEnglish() {
+        // Azerbaijani, like Turkish, would put a dot on the capital i.
+        assertThat("Distance".uppercaseForLabel(Locale.forLanguageTag("az-AZ"))).isEqualTo("DISTANCE")
+    }
 }

@@ -1,6 +1,7 @@
 package app.openhikes.core.common
 
 import app.openhikes.core.model.RouteShape
+import app.openhikes.core.model.WordsLocale
 import java.text.BreakIterator
 import java.text.Normalizer
 import java.time.Instant
@@ -181,9 +182,10 @@ object RecordingTitle {
         return composed?.let(HikeTitle::bounded)
     }
 
+    /** The day as the title's [RecordingTitleWords] write it: in the app's language, whatever the phone's. */
     fun day(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-            .withLocale(locale)
+            .withLocale(WordsLocale.of(locale))
             .withZone(zoneId)
             .format(Instant.ofEpochMilli(epochMillis))
 

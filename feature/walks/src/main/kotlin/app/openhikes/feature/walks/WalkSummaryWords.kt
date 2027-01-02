@@ -1,5 +1,6 @@
 package app.openhikes.feature.walks
 
+import app.openhikes.core.model.WordsLocale
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.time.Instant
 import java.time.ZoneId
@@ -16,7 +17,7 @@ internal object WalkSummaryWords {
     /** The day the walk began, in full, as the summary's heading: "Thursday, January 1, 2026". */
     fun day(startedAtEpochMillis: Long, locale: Locale, zoneId: ZoneId): String =
         DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-            .withLocale(HikeMetricsFormatter.dateLocale(locale))
+            .withLocale(WordsLocale.of(locale))
             .withZone(zoneId)
             .format(Instant.ofEpochMilli(startedAtEpochMillis))
 

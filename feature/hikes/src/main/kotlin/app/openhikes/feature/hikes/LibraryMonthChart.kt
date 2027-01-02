@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LibraryTotals
+import app.openhikes.core.model.WordsLocale
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.Month
@@ -518,7 +519,7 @@ private fun buildMonthChartData(
     locale: Locale,
     notYet: String
 ): MonthChartData {
-    val words = HikeMetricsFormatter.dateLocale(locale)
+    val words = WordsLocale.of(locale)
     val values = totals.monthColumns.map { column ->
         val month = Month.of(column.monthNumber)
         val lastMeters = column.lastYear?.distanceMeters ?: 0.0
