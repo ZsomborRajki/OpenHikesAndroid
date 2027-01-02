@@ -327,7 +327,8 @@ class WikimediaRequestsTest {
         }.build()
         private val wikimedia = WikimediaRequests(client, policy, gate, dispatcher)
 
-        fun places(ioDispatcher: CoroutineDispatcher = dispatcher) = HttpWikidataPlaceSource(requestsOn(ioDispatcher))
+        fun places(ioDispatcher: CoroutineDispatcher = dispatcher) =
+            HttpWikidataPlaceSource(requestsOn(ioDispatcher)) { listOf("en-US") }
 
         suspend fun discover(ioDispatcher: CoroutineDispatcher = dispatcher): CommonsAreaPhotoAnswer =
             HttpCommonsPhotoSource(requestsOn(ioDispatcher), clock, File(directory, "meta"), ioDispatcher)
