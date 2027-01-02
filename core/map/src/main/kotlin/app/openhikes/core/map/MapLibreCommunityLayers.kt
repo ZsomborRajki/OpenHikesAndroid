@@ -45,10 +45,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
-import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.value.LineCap
@@ -361,18 +358,10 @@ private fun AreaCommonsPhotoGroupBadge(count: Int, modifier: Modifier = Modifier
     }
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 private fun rememberDecodedLocalFileBitmap(path: String?, maxEdgePx: Int): ImageBitmap? {
     val state by produceState<ImageBitmap?>(initialValue = null, key1 = path, key2 = maxEdgePx) {
-        value = if (path.isNullOrBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                val bytes = runCatching { File(path).takeIf(File::isFile)?.readBytes() }.getOrNull()
-                bytes?.let { PhotoBitmapDecoder.decodeUprightBitmap(it, maxEdgePx)?.asImageBitmap() }
-            }
-        }
+        value = PhotoBitmapDecoder.decodeUprightFile(path, maxEdgePx)?.asImageBitmap()
     }
     return state
 }

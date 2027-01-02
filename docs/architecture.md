@@ -246,7 +246,9 @@ in Settings → Backup.
   a short-lived grant silently and checks the account ID before listing or
   transferring anything. A missing grant needs another tap in Backup. See
   [Google Drive setup](releasing.md#google-drive-sync).
-  - `RoomDriveReconciler` lists the private app folder once per pass. The portable
+  - `RoomDriveReconciler` lists the private app folder once per pass. If another
+    phone replaced a listed file before it was read, the other hikes still sync, and
+    the pass ends with one more listing for the hikes it missed. The portable
     database tracks each participating hike’s changes and explicit deletion in
     `hike_revisions` in the same transaction. The local database remembers the
     last joined version and Drive file ID per account and hike. Before a pull it
@@ -318,8 +320,19 @@ in Settings → Backup.
     another phone’s independent deletion can also settle the local deletion
     if a single validated record retires the latest attempted live write, or
     the live agreement when no later send is outstanding. A deliberate reimport
-    still requires one matching deletion as the sole head and binds any
-    subsequent restore retry to that parent alone.
+    still requires proof of that deletion and binds any subsequent restore retry
+    to that parent alone. The proof is one matching deletion as the sole head,
+    or a live version as the sole head that retired exactly that deletion or covers
+    the saved checkpoint of it: another phone restored the hike too, or an edit the
+    deletion never saw brought it back. If that version holds all that the restored
+    copy does, the phone takes it, unless only derived values keep that version alive
+    and it is about to be deleted again. Otherwise the copy is published over the deletion,
+    beside the live version. A backup does not say when its values were chosen, so
+    `restoredBeside` lets a name, style, Follow choice or route edit that only one
+    side has win, whichever side it is, and keeps the walks and places of both. If
+    both sides set the same thing differently, both copies stay and sync reports it
+    until the hiker makes them agree. A newer deletion as the sole head still waits.
+    The same deletion, published again only to cover derived values, is not newer.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears
     the pending table. Recovery strips the revision token and file ID to force
@@ -366,7 +379,20 @@ in Settings → Backup.
     advance the same deletion file the account already saw. If the phone sent
     a deletion and lost the reply, an ordinary restore must first find that
     exact deletion on Drive. The earlier live receipt cannot establish a base
-    even when the imported content matches it. In a replacement library an
+    even when the imported content matches it.
+    The deletion may also never have reached Drive. To tell the two apart, a pass with
+    deletions to send first asks Drive for that many file IDs (`files.generateIds`, one
+    request), and the portable receipt keeps the ID of every send next to the proposal.
+    If the one listed version is the one the deletion was about to retire, or a later edit
+    of it, sync reads those IDs directly. Earlier writes of this phone may be missing
+    from it too, because the deletion covers them. A file it finds did land, so the listing is
+    stale and the restore waits. If Drive has none of them, sync rebuilds the deletion and
+    publishes the restored copy as its successor, as if it had landed. That also holds if
+    another phone’s copy of the deletion turns up later. The receipt keeps the IDs until
+    the restore is confirmed. Builds up to 0.1.3 kept no ID for a send.
+    Nothing can settle such a deletion later, so the restore goes ahead on that listing
+    alone. A landed join with another phone’s live edit still authorizes no restore.
+    In a replacement library an
     unmarked copy can agree with an exact match only. Sync reads the
     listed files first. A single live version can supply additional walks, places or a
     missing custom name if it preserves every local value and the marker shows
@@ -380,7 +406,8 @@ in Settings → Backup.
     may have been evicted. Other hikes still sync. A later pass can proceed if the
     ancestor reappears, the copies agree or the hiker reverts the local edit
     to the last agreed content. Retrying alone cannot resolve a persistent
-    disagreement. Account and Drive file IDs stay in the local
+    disagreement. Except for the file IDs of an unconfirmed deletion,
+    account and Drive file IDs stay in the local
     database. Unchanged hikes cost no route reads or file transfers. No file
     contains credentials, account
     details, device state, images, photo metadata or pending photo requests.
@@ -405,6 +432,16 @@ in Settings → Backup.
     an unseen change elsewhere in the hike they can lose the tie, and the phone
     works them out again. Older builds gave them an edit’s order, which still
     reads and replays. An edit concurrent with a deletion survives.
+    Derived values alone do not. A write of nothing else takes a tick of its own
+    writer ID, `derived.` before the phone’s, so the version vector itself shows that
+    a deletion saw every edit. The merge rule is the same in every build and still
+    brings such a hike back, so the phone that notices publishes the deletion again
+    with a clock that covers those values. An older build reads that as any newer
+    deletion. Values an older build published carry no such mark. A phone deletes
+    them only together with its own deletion, when they are the single next write
+    over the version it last agreed on. Otherwise the hike survives. Values stored
+    after that agreement never make a phone wait for lost evidence, and opening a copy
+    kept for its photos does not publish it again.
     A live version lists retired writer ticks by writer ID in `retired`. A
     merged record keeps its surviving concurrent writes in `branches`, each
     relative to the displayed hike, within the same record limit. The first

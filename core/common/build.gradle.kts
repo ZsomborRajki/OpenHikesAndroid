@@ -13,6 +13,5 @@ dependencies {
     testImplementation(projects.core.testing)
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
-    testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
 }

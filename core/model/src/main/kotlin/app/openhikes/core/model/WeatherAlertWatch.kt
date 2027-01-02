@@ -142,10 +142,6 @@ class WeatherAlertWatch {
 
     private fun WeatherAlertSeverity?.isInterrupting(): Boolean =
         this != null && rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
-
-    fun reset() {
-        entries.clear()
-    }
 }
 
 /**

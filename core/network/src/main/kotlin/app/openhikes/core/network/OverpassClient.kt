@@ -1,8 +1,7 @@
 package app.openhikes.core.network
 
+import app.openhikes.core.common.OverpassRemarkException
 import app.openhikes.core.common.OverpassRemarkKind
-import app.openhikes.core.common.community.OverpassRemarkException as CuratedOverpassRemarkException
-import app.openhikes.core.common.places.OverpassRemarkException as PlaceOverpassRemarkException
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
@@ -144,9 +143,7 @@ internal class OverpassClient @Inject constructor(
 
     private fun <T> decodePayload(bytes: ByteArray, decode: (ByteArray) -> T): OverpassOutcome<T> = try {
         OverpassOutcome.Success(decode(bytes))
-    } catch (remark: CuratedOverpassRemarkException) {
-        OverpassOutcome.Failed(handleRemark(remark.kind))
-    } catch (remark: PlaceOverpassRemarkException) {
+    } catch (remark: OverpassRemarkException) {
         OverpassOutcome.Failed(handleRemark(remark.kind))
     } catch (_: IllegalArgumentException) {
         OverpassOutcome.Failed(OverpassFailure.UNAVAILABLE)

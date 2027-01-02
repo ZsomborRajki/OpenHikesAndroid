@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.sync.DriveAccessDeniedException
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.model.DriveAccount
 import com.google.common.truth.Truth.assertThat
@@ -87,6 +88,29 @@ class HttpDriveFilesTest {
     }
 
     @Test
+    fun reservesFileIdsInTheAppFolderAndUploadsUnderOne() = runTest {
+        val drive = client()
+        server.enqueue(MockResponse(body = """{"ids":["id-1","id-2"],"space":"appDataFolder"}"""))
+        server.enqueue(MockResponse(body = """{"ids":["id-1"]}"""))
+        server.enqueue(MockResponse(body = """{"ids":["../unsafe","id-2"]}"""))
+        server.enqueue(MockResponse(body = item))
+        server.enqueue(MockResponse(body = item))
+        assertThat(drive.newIds(grant, 2)).containsExactly("id-1", "id-2").inOrder()
+        val request = server.takeRequest()
+        assertThat(request.url.encodedPath).isEqualTo("/drive/v3/files/generateIds")
+        assertThat(request.url.queryParameter("space")).isEqualTo("appDataFolder")
+        assertThat(request.url.queryParameter("count")).isEqualTo("2")
+        repeat(2) {
+            assertThat(runCatching { drive.newIds(grant, 2) }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+            server.takeRequest()
+        }
+        assertThat(drive.create(grant, "hill", byteArrayOf(3), "id-1")).isEqualTo(file)
+        assertThat(checkNotNull(server.takeRequest().body).utf8()).contains(""""id":"id-1"""")
+        drive.create(grant, "hill", byteArrayOf(3))
+        assertThat(checkNotNull(server.takeRequest().body).utf8()).doesNotContain(""""id"""")
+    }
+
+    @Test
     fun largeHikeUploadsToASameOriginSessionOnly() = runTest {
         val drive = client()
         val contents = ByteArray(5_000_001)
@@ -119,6 +143,24 @@ class HttpDriveFilesTest {
         val denied = runCatching { drive.create(grant, "hill", byteArrayOf(3)) }.exceptionOrNull()
         assertThat(denied).isInstanceOf(IOException::class.java)
         assertThat(denied).isNotInstanceOf(DriveAccessDeniedException::class.java)
+    }
+
+    @Test
+    fun onlyAReadOfAFileThatIsGoneReportsItMissing() = runTest {
+        val drive = client()
+        repeat(3) { server.enqueue(MockResponse(code = 404)) }
+        server.enqueue(MockResponse(code = 500))
+        val gone = runCatching { drive.read(grant, file) }.exceptionOrNull()
+        assertThat(gone).isInstanceOf(DriveFileMissingException::class.java)
+        val others = listOf(
+            runCatching { drive.list(grant) },
+            runCatching { drive.create(grant, "hill", byteArrayOf(3)) },
+            runCatching { drive.read(grant, file) }
+        )
+        for (failure in others.map { it.exceptionOrNull() }) {
+            assertThat(failure).isInstanceOf(IOException::class.java)
+            assertThat(failure).isNotInstanceOf(DriveFileMissingException::class.java)
+        }
     }
 
     @Test

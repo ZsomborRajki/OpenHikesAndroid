@@ -137,12 +137,12 @@ beta/experimental Jetpack APIs directly.
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
     Mode enabled, and `allWarningsAsErrors = true` on all project modules.
   - Prefer explicit `@OptIn(...)` at the call site or owning wrapper
-    (`ExperimentalMaterial3ExpressiveApi`, `ExperimentalMaterial3AdaptiveApi`,
-    Nav3 APIs) over blanket module-wide opt-ins.
+    (`ExperimentalMaterial3ExpressiveApi`, Nav3 APIs) over blanket
+    module-wide opt-ins.
 - **Core stack:** Jetpack Compose BOM, Material 3 `1.5+` (M3 Expressive),
   `material3-adaptive`, `activity-compose`, Jetpack Navigation 3
-  (`navigation3-runtime`, `navigation3-ui`, `lifecycle-viewmodel-navigation3`,
-  `adaptive-navigation3`), Hilt (KSP), Coroutines & Flow, `java.time`,
+  (`navigation3-runtime`, `navigation3-ui`, `lifecycle-viewmodel-navigation3`),
+  Hilt (KSP), Coroutines & Flow, `java.time`,
   Room (KSP), Proto DataStore, OkHttp + `kotlinx.serialization`,
   MapLibre Compose (`org.maplibre.compose`) behind `:core:map`,
   `ForegroundService` (`location`), `WorkManager`, and Android 16+ Live Updates.

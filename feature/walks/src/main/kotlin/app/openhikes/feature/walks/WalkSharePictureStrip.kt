@@ -1,6 +1,5 @@
 package app.openhikes.feature.walks
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,14 +21,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -43,11 +38,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.ui.components.rememberStoredPicture
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val TileSide = 56.dp
 private val TileCornerRadius = 10.dp
@@ -200,20 +194,9 @@ private fun TileIcon(icon: Int) {
     Icon(painter = painterResource(icon), contentDescription = null, tint = Color.White)
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 private fun PhotoThumbnail(photo: HikePhoto, loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = photo.id) {
-        val bytes = loadThumbnailBytes(photo)
-        value = if (bytes != null) {
-            withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-            }
-        } else {
-            null
-        }
-    }
-    val image = bitmap
+    val image = rememberStoredPicture(key = photo.id) { loadThumbnailBytes(photo) }
     if (image != null) {
         Image(
             bitmap = image,

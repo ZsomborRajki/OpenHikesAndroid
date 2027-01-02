@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -30,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -43,11 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.ui.components.rememberStoredPicture
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import org.maplibre.compose.overlay.MapOverlayScope
 import org.maplibre.spatialk.geojson.Position
 
@@ -245,23 +241,12 @@ private fun MapOverlayScope.MapPhotoPinCallout(
  * it: the callout stays open when an earlier photo joins its pin, and a tap opens the photo that
  * leads it now.
  */
-@Suppress("InjectDispatcher")
 @Composable
 internal fun rememberDecodedCalloutThumbnail(
     item: MapPhotoPinItem,
     handlerProvider: () -> TrailPhotosMapInteractionHandler?
 ): ImageBitmap? = key(item.pin.photo.id) {
-    val state by produceState<ImageBitmap?>(initialValue = null) {
-        val bytes = handlerProvider()?.loadThumbnailBytes(item.pin.photo)
-        value = if (bytes != null) {
-            withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-            }
-        } else {
-            null
-        }
-    }
-    state
+    rememberStoredPicture(key = item.pin.photo.id) { handlerProvider()?.loadThumbnailBytes(item.pin.photo) }
 }
 
 @Composable

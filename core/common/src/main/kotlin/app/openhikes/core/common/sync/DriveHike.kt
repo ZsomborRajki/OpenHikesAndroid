@@ -20,12 +20,40 @@ import kotlinx.serialization.json.Json
  * The version vector records what each writer had seen. Two phones can both publish after
  * reading the same file. Each removes only files it read, so the next reader sees both edits.
  * A deletion supersedes only versions it knew about. A concurrent edit or a new walk survives.
+ *
+ * Heights and breakdowns the app worked out are published under a writer of their own, see
+ * [derivedWriter]. So any phone can tell from the version vector alone that a deletion saw every
+ * change a hiker made, and that only such values kept the hike alive. See [settle].
  */
 @Serializable
 data class DriveHike(val format: Int, val id: String, val version: DriveVersion, val hike: ArchivedHike?) {
     // Place marks are keyed by content. Recovery needs the stable IDs to distinguish
     // an edit to the same place from a deletion followed by an unrelated addition.
     fun placeIdsByDigest(): Map<String, String> = hike?.places.orEmpty().associate { it.digest() to it.id }
+
+    // Every write by a hiker is retired by a deletion that saw it. Derived values are left over.
+    private val onlyDerivedValuesSurvive: Boolean
+        get() = hike != null &&
+            version.retired.isNotEmpty() &&
+            version.clock.keys.all { it in version.retired || it.startsWith(DERIVED) }
+
+    /**
+     * Whether this is exactly one write on top of [agreed], and that write only worked out values
+     * for the line [agreed] had. Older builds published those under their usual writer, with the
+     * order of an edit. Anything less certain counts as an edit.
+     */
+    fun onlyDerivedSince(agreed: DriveVersion): Boolean {
+        val before = agreed.parts[HikePart.TRAIL] ?: return false
+        val written = version.clock.filter { (writer, tick) -> agreed.clock[writer] != tick }.entries.singleOrNull()
+        return written != null &&
+            written.value == (agreed.clock[written.key] ?: 0L) + 1L &&
+            version.clock.keys.containsAll(agreed.clock.keys) &&
+            version.branches.isEmpty() &&
+            version.parts - HikePart.TRAIL == agreed.parts - HikePart.TRAIL &&
+            version.places == agreed.places &&
+            version.parts[HikePart.TRAIL]?.order == version.clock.values.sum() &&
+            hike?.onlyDerivedFrom(before.digest) == true
+    }
 
     internal fun sources(): List<DriveHike> = when {
         hike == null -> emptyList()
@@ -40,13 +68,39 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
         const val FORMAT = 1
         internal const val MAX_WRITERS = 256
 
-        /** Only an actual local deletion of a previously synced hike may mint a tombstone. */
+        /** Only an actual local deletion of a previously synced hike, or [settle], may mint a tombstone. */
         fun changed(id: String, hike: ArchivedHike?, base: DriveVersion?, replica: String): DriveHike {
             require(hike?.id == id || (hike == null && base != null))
             val known = base ?: DriveVersion(emptyMap(), emptyMap())
             val parts = hike?.fingerprints().orEmpty()
             val next = known.changed(parts, replica, hike)
             return DriveHike(FORMAT, id, next, hike)
+        }
+
+        /**
+         * What Drive should hold, given the files read from it and this phone's version of the hike.
+         * [merge] brings a hike back for any write the deletion never saw, also one that only worked
+         * out values. Every version of the app merges that way, so the deletion is published again,
+         * having seen those values, rather than merged differently.
+         */
+        fun settle(remote: List<DriveHike>, here: DriveHike?, replica: String): DriveHike {
+            val joined = merge((remote + listOfNotNull(here)).distinctBy { it.version })
+            if (!joined.onlyDerivedValuesSurvive) return joined
+            // Values that never left this phone need no second deletion.
+            return remote.takeIf { it.isNotEmpty() }?.let(::merge)?.takeIf { it.hike == null }
+                ?: joined.deletedAgain(replica)
+        }
+
+        /** Whether [settle] makes these files a deletion, even if one of them still shows the hike. */
+        fun isDeletion(remote: Collection<DriveHike>): Boolean =
+            merge(remote.toList()).let { it.hike == null || it.onlyDerivedValuesSurvive }
+
+        // An older build can have published the same join as a live hike. Take a new tick, so that
+        // this one succeeds it. Sharing the writer of derived values is safe: no edit ever uses it.
+        private fun DriveHike.deletedAgain(replica: String): DriveHike {
+            val writer = derivedWriter(replica)
+            val clock = version.clock + (writer to (version.clock[writer] ?: 0L) + 1L)
+            return DriveHike(FORMAT, id, DriveVersion(clock.toSortedMap(), emptyMap()), null)
         }
 
         /** Discard ancestors before merging. Equal versions can follow an interrupted upload. */
@@ -177,6 +231,10 @@ data class DriveVersion(
 
     internal fun retiredWriters(): Set<String> = if (parts.isEmpty()) clock.keys else retired
 
+    /** Whether this is [other] with nothing but ticks for derived values added, as [DriveHike.settle] adds them. */
+    fun addsOnlyDerivedValuesTo(other: DriveVersion): Boolean = covers(other) &&
+        clock.all { (writer, tick) -> writer.startsWith(DERIVED) || other.clock[writer] == tick }
+
     fun encode(): String = Json.encodeToString(this)
 
     fun contentDigest(): String = contentDigest(parts.mapValues { it.value.digest })
@@ -203,7 +261,13 @@ data class DriveVersion(
 
     internal fun changed(digests: Map<HikePart, String>, replica: String, saved: ArchivedHike?): DriveVersion {
         if (digests == parts.mapValues { it.value.digest }) return this
-        val next = clock + (replica to ((clock[replica] ?: 0L) + 1L))
+        // Keep the line's own order for derived values, so that any unseen edit of it outranks them.
+        val line = parts[HikePart.TRAIL]?.takeIf { before ->
+            before.digest != digests[HikePart.TRAIL] && saved?.onlyDerivedFrom(before.digest) == true
+        }
+        val changed = digests.count { (part, digest) -> parts[part]?.digest != digest }
+        val writer = if (line != null && changed == 1) derivedWriter(replica) else replica
+        val next = clock + (writer to ((clock[writer] ?: 0L) + 1L))
         val order = next.values.sum()
         return DriveVersion(
             next,
@@ -211,17 +275,28 @@ data class DriveVersion(
                 val before = parts[part]
                 when {
                     before?.digest == digest -> before
-                    // Keep the line's own order, so that any unseen edit of it outranks these values.
-                    part == HikePart.TRAIL && before != null && saved?.onlyDerivedFrom(before.digest) == true ->
-                        before.copy(digest = digest)
+                    part == HikePart.TRAIL && line != null -> line.copy(digest = digest)
                     else -> PartVersion(order, digest)
                 }
             },
             saved?.places.orEmpty().associate { place ->
                 val digest = place.digest()
-                digest to (places[digest] ?: PlaceMark(replica, next.getValue(replica)))
+                digest to (places[digest] ?: PlaceMark(writer, next.getValue(writer)))
             },
-            if (digests.isEmpty()) emptySet() else retiredWriters() - replica
+            if (digests.isEmpty()) emptySet() else retiredWriters() - writer
+        )
+    }
+
+    /**
+     * This version as the other kind of write over [base] would have stamped it: an edit in place of
+     * derived values, or the reverse. Null unless it is a single write over [base].
+     */
+    fun asOtherWriter(base: DriveVersion): DriveVersion? {
+        val writer = clock.keys.singleOrNull { clock[it] != base.clock[it] } ?: return null
+        val other = if (writer.startsWith(DERIVED)) writer.removePrefix(DERIVED) else derivedWriter(writer)
+        return copy(
+            clock = base.clock + (other to (base.clock[other] ?: 0L) + 1L),
+            retired = if (parts.isEmpty()) emptySet() else base.retiredWriters() - other
         )
     }
 
@@ -229,6 +304,14 @@ data class DriveVersion(
         fun decode(json: String): DriveVersion = Json.decodeFromString(json)
     }
 }
+
+private const val DERIVED = "derived."
+
+/**
+ * Derived values take a tick of their own writer, never one of [replica]. To an older build this is
+ * a writer like any other. The prefix keeps it from being taken for one of the replica's forks.
+ */
+fun derivedWriter(replica: String): String = DERIVED + replica
 
 fun Map<String, Long>.succeeds(other: Map<String, Long>): Boolean =
     this != other && other.all { (writer, tick) -> (this[writer] ?: 0L) >= tick }
@@ -340,19 +423,26 @@ internal fun ArchivedHike.line() = copy(
  * breakdown is missing, so taking them off again gives back the exact line without having kept
  * it. A value that replaced an earlier one cannot be told from an edit, and counts as one.
  */
-private fun ArchivedHike.onlyDerivedFrom(base: String): Boolean {
-    var lines = listOf(line())
+private fun ArchivedHike.onlyDerivedFrom(base: String): Boolean =
+    line().withoutDerivedValues().any { it.digest() == base }
+
+/** This hike without any value the app may have worked out for its line. */
+fun ArchivedHike.bare(): ArchivedHike = withoutDerivedValues().lastOrNull() ?: this
+
+/** This hike as it may have been before the app worked out some or all of its values. */
+fun ArchivedHike.withoutDerivedValues(): List<ArchivedHike> {
+    var hikes = listOf(this)
     if (surfaceMetersByCategory.isNotEmpty()) {
-        lines = lines + lines.map { it.copy(surfaceMetersByCategory = emptyMap()) }
+        hikes = hikes + hikes.map { it.copy(surfaceMetersByCategory = emptyMap()) }
     }
     if (difficultyMetersByGrade.isNotEmpty()) {
-        lines = lines + lines.map { it.copy(difficultyMetersByGrade = emptyMap()) }
+        hikes = hikes + hikes.map { it.copy(difficultyMetersByGrade = emptyMap()) }
     }
     if (route.any { it.elevationMeters != null }) {
         val flat = route.map { it.copy(elevationMeters = null) }
-        lines = lines + lines.map { it.copy(route = flat) }
+        hikes = hikes + hikes.map { it.copy(route = flat) }
     }
-    return lines.drop(1).any { it.digest() == base }
+    return hikes.drop(1)
 }
 
 /** Compare the synchronized content without considering writer IDs, edit order or SQLite tokens. */

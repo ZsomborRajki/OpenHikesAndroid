@@ -1,7 +1,6 @@
 package app.openhikes.recording
 
 import android.content.Context
-import android.os.Looper
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
@@ -25,6 +24,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import com.google.common.truth.Truth.assertThat
 import dagger.Module
 import dagger.Provides
@@ -36,7 +36,6 @@ import dagger.hilt.android.testing.UninstallModules
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,7 +47,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -273,19 +271,10 @@ class KeptRecordingLibraryTest {
                     speedMps = 1.4
                 )
             )
-            idleUntil { recordingController.stats.value.pointCount == handled }
+            idleMainLooperUntil("the fix to be recorded") { recordingController.stats.value.pointCount == handled }
             clock.advanceBy(Duration.ofSeconds(10))
         }
         recordingController.flushJournal()
-    }
-
-    private fun idleUntil(condition: () -> Boolean) {
-        val looper = Shadows.shadowOf(Looper.getMainLooper())
-        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_TIMEOUT_SECONDS)
-        while (!condition() && System.nanoTime() < deadlineNanos) {
-            looper.idle()
-        }
-        assertThat(condition()).isTrue()
     }
 
     private fun journalFiles(): JournalFiles = JournalFiles(
@@ -320,7 +309,6 @@ class KeptRecordingLibraryTest {
     private companion object {
         const val HIKE_NAME = "Ridge Loop"
         const val RENAMED = "Ridge Loop with Lake"
-        const val WAIT_TIMEOUT_SECONDS = 5L
         val RIDGE = GeoCoordinate(47.71900, 12.83177)
 
         @Volatile

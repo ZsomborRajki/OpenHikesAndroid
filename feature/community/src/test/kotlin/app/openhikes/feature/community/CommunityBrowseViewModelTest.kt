@@ -198,7 +198,6 @@ class CommunityBrowseViewModelTest {
             userSettingsRepository = FakeUserSettingsRepository(),
             recordingController = FakeRecordingController(),
             trailWalkController = FakeTrailWalkController(),
-            mapCameraTracker = cameraTracker,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
@@ -254,7 +253,6 @@ class CommunityBrowseViewModelTest {
             userSettingsRepository = FakeUserSettingsRepository(),
             recordingController = FakeRecordingController(),
             trailWalkController = FakeTrailWalkController(),
-            mapCameraTracker = cameraTracker,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
@@ -295,7 +293,7 @@ class CommunityBrowseViewModelTest {
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore =
             createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
-        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val viewModel = createViewModel(sessionStore)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
         viewModel.onStartBrowsing()
@@ -371,7 +369,7 @@ class CommunityBrowseViewModelTest {
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore =
             createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
-        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val viewModel = createViewModel(sessionStore)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.onStartBrowsing()
         advanceUntilIdle()
@@ -407,7 +405,7 @@ class CommunityBrowseViewModelTest {
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore =
             createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
-        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val viewModel = createViewModel(sessionStore)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
         sessionStore.searchAround(placeCenter)
@@ -451,7 +449,7 @@ class CommunityBrowseViewModelTest {
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore =
             createSessionStore(context, curatedSource, commonsSource, cameraTracker, sessionScope, overlayState)
-        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val viewModel = createViewModel(sessionStore)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
         viewModel.onStartBrowsing()
@@ -532,7 +530,7 @@ class CommunityBrowseViewModelTest {
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore =
             createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
-        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val viewModel = createViewModel(sessionStore)
         val collector = backgroundScope.launch {
             launch { viewModel.uiState.collect {} }
             viewModel.rowLines.collect {}
@@ -584,7 +582,7 @@ class CommunityBrowseViewModelTest {
             sessionScope,
             overlayState
         )
-        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val viewModel = createViewModel(sessionStore)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.onStartBrowsing()
         advanceUntilIdle()
@@ -688,7 +686,7 @@ class CommunityBrowseViewModelTest {
             cameraTracker,
             sessionScope
         )
-        val viewModel = createViewModel(nextLaunch, cameraTracker)
+        val viewModel = createViewModel(nextLaunch)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.onStartBrowsing()
         advanceUntilIdle()
@@ -735,18 +733,15 @@ class CommunityBrowseViewModelTest {
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 
-    private fun createViewModel(
-        sessionStore: CommunitySessionStore,
-        cameraTracker: MapCameraTracker
-    ): CommunityBrowseViewModel = CommunityBrowseViewModel(
-        sessionStore = sessionStore,
-        hikeRepository = FakeHikeRepository(),
-        userSettingsRepository = FakeUserSettingsRepository(),
-        recordingController = FakeRecordingController(),
-        trailWalkController = FakeTrailWalkController(),
-        mapCameraTracker = cameraTracker,
-        defaultDispatcher = mainDispatcherRule.testDispatcher
-    )
+    private fun createViewModel(sessionStore: CommunitySessionStore): CommunityBrowseViewModel =
+        CommunityBrowseViewModel(
+            sessionStore = sessionStore,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailWalkController = FakeTrailWalkController(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
 
     private fun stubStopPlaceSearchSource(areaName: String?): StopPlaceSearchSource = object : StopPlaceSearchSource {
         override suspend fun search(query: String, biasRegion: CommunityMapRegion?): TrailStopSearchAnswer =
