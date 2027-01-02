@@ -107,7 +107,8 @@ class RecordingTrailMatchingJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ROUTE_CHECK).assertDoesNotExist()
+            // The screen shows the hike as it last read it until the saved one arrives from the database.
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_ROUTE_CHECK), WAIT_TIMEOUT_MILLIS)
         }
     }
 
@@ -126,7 +127,7 @@ class RecordingTrailMatchingJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_CHECKS_CONFIRM).assertIsDisplayed().performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ROUTE_CHECK).assertDoesNotExist()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_ROUTE_CHECK), WAIT_TIMEOUT_MILLIS)
         }
     }
 
