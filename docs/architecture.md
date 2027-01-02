@@ -461,11 +461,31 @@ in Settings → Backup.
     still follow the rule above. The checkpoint retains just `branchDigest`
     for this history. If an unchanged join needs to merge again, the reader
     requires the immutable file or a successor. Without either, the hike
-    stays local and sync reports it incomplete. Older strict readers also
+    waits and sync reports it incomplete, unless Drive answers that the file is
+    gone (next point). Then the phone publishes the join again without its
+    branches, as one live version with the same clock. Older strict readers also
     report incomplete sync until upgraded or the added fields disappear.
     Older files and checkpoints keep their encoding and fingerprints. A
     previously merged hike whose individual writes are unknown counts as
     one live version.
+  - **If the hiker deletes the app’s hidden data in Google Drive**, every hike goes
+    back to Drive from the phones. Their checkpoints and receipts are kept, because the
+    clocks in them are what keeps a deleted hike deleted when a phone that still has
+    it syncs first. A hike with a version of its own is published again with the same
+    clock, and so is a deletion made on this phone. Three kinds depend on what the old file
+    said: an unedited join, a deletion another phone made, and a restore
+    (or a copy kept for its photos) over a deletion. For those, if no listed file covers
+    the version in the checkpoint, sync reads the checkpoint’s file by ID. Only a 404
+    counts. It then publishes that same version again, once per pass, and the pass’s second
+    listing decides the rest, such as the restore over the deletion. Any other
+    answer, or a file that is still there, changes nothing, so a stale listing alone
+    still waits. This judges each hike by itself and never the folder as a whole. So it
+    also works after another phone has begun to fill the folder, or a pass was cut off. It would be
+    harmless after a wrong guess too, because whatever replaced the file has seen that version
+    and supersedes it. What goes back follows the rules for a full Drive like any other
+    upload. A restore or its deletion that Drive had not confirmed before the data went,
+    because the connection broke or Drive was full, has no such file ID in the checkpoint. It
+    keeps waiting, as does a hike whose checkpoint was lost.
   - A commit rechecks the local revision after network I/O. Open editors, active
     walks and recording drafts are left alone. A downloaded Follow change uses
     the walk controller’s lock and updates its remembered choice before the next
