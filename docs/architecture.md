@@ -323,7 +323,10 @@ in Settings → Backup.
     single validated file matching that join or strictly succeeding it settles
     the deletion. Otherwise sync can replay the exact local tombstone if one
     head and the phone’s own writers supply its identifiers and the reconstructed
-    digest matches. Neither the live join nor its local input authorizes a restore.
+    digest matches. If the hike was restored meanwhile, a file that confirms the join as
+    the sole head authorizes the restore too. Sync rebuilds the local tombstone from it
+    and publishes the restored copy over that tombstone, beside the live version, as
+    described below.
     Only a matching deletion or its complete retired clock in a single validated
     file can confirm a tombstone proposal. While the hike is absent,
     another phone’s independent deletion can also settle the local deletion
@@ -389,6 +392,20 @@ in Settings → Backup.
     a deletion and lost the reply, an ordinary restore must first find that
     exact deletion on Drive. The earlier live receipt cannot establish a base
     even when the imported content matches it.
+    The hiker may also delete a hike and put it back with no sync in between. Nothing in
+    the hike has to change for that, so the import adds a line to the receipts, `back:`
+    and the revisions they knew until then. An account whose receipt still has one of those
+    revisions has not seen the restore. Its next sync publishes the hike with a new
+    tick of this phone’s writer, and all values keep their stamps. So another phone’s deletion
+    that never saw the restore loses, its edits still win, and a deletion made after
+    seeing that version wins as always. If the checkpoint was lost and Drive
+    lists only such a deletion, the copy is published over it, unless an earlier send might
+    have arrived and been deleted there. If Drive then lists another phone’s live version
+    instead, an unchanged copy takes that one without a tick, and a deletion that never saw
+    the restore can still remove it. An agreement has a new revision, which ends
+    the line’s meaning for that account. It is removed with the last of them. Builds up
+    to 0.1.3 skip and keep it. Opening a hike, or importing a backup over one that is
+    still there, adds no such line.
     The deletion may also never have reached Drive. To tell the two apart, a pass with
     deletions to send first asks Drive for that many file IDs (`files.generateIds`, one
     request), and the portable receipt keeps the ID of every send next to the proposal.
@@ -400,7 +417,7 @@ in Settings → Backup.
     another phone’s copy of the deletion turns up later. The receipt keeps the IDs until
     the restore is confirmed. Builds up to 0.1.3 kept no ID for a send.
     Nothing can settle such a deletion later, so the restore goes ahead on that listing
-    alone. A landed join with another phone’s live edit still authorizes no restore.
+    alone.
     In a replacement library an
     unmarked copy can agree with an exact match only. Sync reads the
     listed files first. A single live version can supply additional walks, places or a
@@ -451,6 +468,12 @@ in Settings → Backup.
     over the version it last agreed on. Otherwise the hike survives. Values stored
     after that agreement never make a phone wait for lost evidence, and opening a copy
     kept for its photos does not publish it again.
+    An edit of such a copy can meet a version that another phone restored or kept. It
+    joins that version, with a stamp above the live one for each edited field and the
+    lowest stamp for all others. Only the digest of the old values is left, so this takes
+    one combination of both sides that gives that digest. If both changed the same field,
+    there is none and the copy waits. It also waits if places or the line differ. A line
+    that differs only in values the app worked out counts as the same, and the live one stays.
     A live version lists retired writer ticks by writer ID in `retired`. A
     merged record keeps its surviving concurrent writes in `branches`, each
     relative to the displayed hike, within the same record limit. The first
@@ -483,9 +506,13 @@ in Settings → Backup.
     also works after another phone has begun to fill the folder, or a pass was cut off. It would be
     harmless after a wrong guess too, because whatever replaced the file has seen that version
     and supersedes it. What goes back follows the rules for a full Drive like any other
-    upload. A restore or its deletion that Drive had not confirmed before the data went,
-    because the connection broke or Drive was full, has no such file ID in the checkpoint. It
-    keeps waiting, as does a hike whose checkpoint was lost.
+    upload. If Drive refuses an upload because it is full, nothing arrived. `HttpDriveFiles`
+    keeps OkHttp from sending a file again by itself after a lost reply, or the refusal could
+    be about the second copy. So sync returns to the receipts and the checkpoint from before
+    that send, and a refused restore still has the file ID of the deletion under it. A restore or its deletion that lost its
+    reply before the data went has no such file ID in the checkpoint. Its file could just as
+    well have arrived and been replaced. It keeps waiting, as does a hike whose
+    checkpoint was lost.
   - A commit rechecks the local revision after network I/O. Open editors, active
     walks and recording drafts are left alone. A downloaded Follow change uses
     the walk controller’s lock and updates its remembered choice before the next

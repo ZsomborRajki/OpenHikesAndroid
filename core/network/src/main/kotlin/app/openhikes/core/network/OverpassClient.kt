@@ -14,12 +14,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.FormBody
 import okhttp3.Interceptor
-import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody
 import okhttp3.Response
-import okio.BufferedSink
 
 internal enum class OverpassFailure {
     OFFLINE,
@@ -179,16 +176,6 @@ internal class OverpassClient @Inject constructor(
 
     private class OverpassSendRefusedException(val failure: OverpassFailure) :
         IOException("Overpass request refused before sending: $failure")
-
-    private class OneShotRequestBody(private val delegate: RequestBody) : RequestBody() {
-        override fun contentType(): MediaType? = delegate.contentType()
-
-        override fun contentLength(): Long = delegate.contentLength()
-
-        override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
-
-        override fun isOneShot(): Boolean = true
-    }
 
     companion object {
         const val DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter"
