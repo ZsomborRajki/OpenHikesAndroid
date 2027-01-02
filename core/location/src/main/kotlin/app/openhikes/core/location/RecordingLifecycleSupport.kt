@@ -324,7 +324,7 @@ internal class RecordingLifecycleSupport(
         val step = resolveSettledStopStepLocked(sessionId)
         val settledState = runtime.stateFlow.value
         return if (settledState.isStoppable && settledState.sessionId == sessionId) {
-            SettledRecordingStop(sessionId = sessionId, step = step, typedName = runtime.nameTypedAtFailedStop())
+            SettledRecordingStop(sessionId = sessionId, step = step, typedName = runtime.failedStop?.typedName())
         } else {
             null
         }
@@ -860,6 +860,9 @@ private suspend fun TrackJournal.readStoppedSession(): TrackJournalSession? = tr
 } catch (_: TrackJournalException.Io) {
     loadSession()
 }
+
+/** The name the hiker typed at this Stop, if any, unlike one it only offered. */
+private fun FailedRecordingStop.typedName(): String? = RecordingStopName.typed(customName.orEmpty(), offeredTitle)
 
 private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long) {
     try {

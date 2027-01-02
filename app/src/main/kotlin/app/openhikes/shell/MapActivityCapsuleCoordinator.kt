@@ -97,7 +97,7 @@ internal class MapActivityCapsuleCoordinator(
         merge(recordingController.state, recordingPromptState).collect {
             // Read now: a state that waited for its turn may be older than the question.
             val session = recordingController.state.value
-            recordingPromptState.update { it.whileAnswerable(session.sessionId, session.isStoppable) }
+            recordingPromptState.update { prompt -> prompt.whileAnswerable(session.sessionId, session.isStoppable) }
         }
     }
 
