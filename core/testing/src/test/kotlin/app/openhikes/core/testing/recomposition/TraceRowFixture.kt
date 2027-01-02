@@ -1,7 +1,6 @@
 package app.openhikes.core.testing.recomposition
 
 /** A raw trace row for the report's tests, with only what a test cares about spelled out. */
-@Suppress("LongParameterList")
 internal fun traceRow(
     composable: String,
     kind: RecompositionKind = RecompositionKind.COMPOSED,

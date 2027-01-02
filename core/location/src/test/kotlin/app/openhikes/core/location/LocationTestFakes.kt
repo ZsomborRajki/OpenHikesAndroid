@@ -487,7 +487,6 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     }
 }
 
-@Suppress("TooManyFunctions")
 internal class LocalFakeHikeRepository : HikeRepository {
     private val hikesState = MutableStateFlow<List<Hike>>(emptyList())
     private val localStateMap = MutableStateFlow<Map<HikeId, HikeLocalState>>(emptyMap())
@@ -595,7 +594,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         route: List<app.openhikes.core.model.RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<app.openhikes.core.model.TrailPoint>,
-        commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
+        commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>,
+        hikeId: HikeId
     ): Result<Hike> = error("Unused")
     override suspend fun importCommunityTrail(
         listing: app.openhikes.core.model.CommunityListing,
@@ -822,7 +822,6 @@ internal class LocalFakeHikeRepository : HikeRepository {
 }
 
 @Singleton
-@Suppress("TooManyFunctions")
 internal class LocalFakeRecordingController @Inject constructor() : RecordingController {
     private val stateFlow = MutableStateFlow(RecordingSessionState())
     override val state: StateFlow<RecordingSessionState> = stateFlow.asStateFlow()

@@ -57,7 +57,6 @@ sealed interface OfflineRemovalOutcome {
  * Main-safe repository owning the offline country catalog, WorkManager downloads, SHA-256
  * verification, atomic country index, and *Extra Detail* / *Elevation Data* offers.
  */
-@Suppress("TooManyFunctions")
 interface OfflineCountryRepository {
     val state: StateFlow<OfflineCountriesState>
 

@@ -65,7 +65,6 @@ data class TrailWidgetFooter(
 
     companion object {
         /** `null` with nobody on the trail, and where a walk has nothing to say that the chips do not. */
-        @Suppress("LongParameterList")
         fun ofTrail(
             snapshot: SharedTrailSnapshot,
             nowEpochMillis: Long,
@@ -112,7 +111,6 @@ data class TrailWidgetFooter(
         }
 
         /** [shown] is how many of the recording's chips the header draws. */
-        @Suppress("LongParameterList")
         fun ofRecording(
             snapshot: SharedRecordingSnapshot,
             shown: Int,

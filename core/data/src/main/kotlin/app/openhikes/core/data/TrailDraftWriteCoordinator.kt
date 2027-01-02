@@ -4,6 +4,7 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredTrailDraft
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -34,27 +35,36 @@ class TrailDraftWriteCoordinator @Inject constructor(@ApplicationScope private v
 
     /**
      * The hike last saved from a drawing that could not be cleared, until a clear succeeds, so an
-     * editor that opens on that drawing can finish the clear instead of saving a second hike. Only
-     * a hint: the hike may be gone and the drawing changed since, which the editor checks first.
+     * editor that opens on that drawing can finish the clear instead of saving a second hike. Every
+     * write of the drawing keeps it as [StoredTrailDraft.savedAs], where [load] finds it once the app
+     * was closed. Only a hint: the hike may never have been written, or be gone, and the drawing
+     * changed since, which the editor checks first.
      */
     @Volatile
     var savedStillStored: HikeId? = null
         private set
 
     fun enqueueWrite(repository: TrailDraftRepository, snapshot: StoredTrailDraft): Deferred<Result<Unit>> = enqueue {
-        if (snapshot.isEmpty) clear(repository) else repository.saveDraft(snapshot)
+        if (snapshot.isEmpty) clear(repository) else repository.saveDraft(snapshot.copy(savedAs = savedStillStored))
     }
 
     /**
-     * Saves the drawing as a hike with [save] and clears the stored draft once that has succeeded.
-     * Both run to their end whatever becomes of the editor that asked, and one opened meanwhile
-     * waits for them in [awaitPendingWrites].
+     * Saves [drawing] as a hike with [save], under the id that is given, and clears the stored draft
+     * once that has succeeded. Both run to their end whatever becomes of the editor that asked, and
+     * one opened meanwhile waits for them in [load].
+     *
+     * The id is stored with the drawing first, because a phone too full to clear the drawing is too
+     * full to store it afterwards. One too full already still gets its hike: a second one later is
+     * the smaller loss.
      */
     fun enqueueSave(
         repository: TrailDraftRepository,
-        save: suspend () -> Result<Hike>
+        drawing: StoredTrailDraft,
+        save: suspend (HikeId) -> Result<Hike>
     ): Deferred<Result<TrailDraftSave>> = enqueue {
-        save().map { hike ->
+        val hikeId = HikeId(UUID.randomUUID().toString())
+        repository.saveDraft(drawing.copy(savedAs = hikeId))
+        save(hikeId).map { hike ->
             savedStillStored = hike.id
             TrailDraftSave(hike.id, isDraftCleared = clear(repository).isSuccess)
         }
@@ -73,6 +83,15 @@ class TrailDraftWriteCoordinator @Inject constructor(@ApplicationScope private v
 
     suspend fun writeAndAwait(repository: TrailDraftRepository, snapshot: StoredTrailDraft): Result<Unit> =
         enqueueWrite(repository, snapshot).await()
+
+    /** Reads the stored drawing once every write before it is done, and which hike it was saved as. */
+    suspend fun load(repository: TrailDraftRepository): TrailDraftLoadResult {
+        awaitPendingWrites()
+        val result = repository.loadDraft()
+        // What this launch knows is newer: the phone may have been too full to store it.
+        if (result is TrailDraftLoadResult.Loaded && savedStillStored == null) savedStillStored = result.draft.savedAs
+        return result
+    }
 
     suspend fun awaitPendingWrites() {
         while (true) {

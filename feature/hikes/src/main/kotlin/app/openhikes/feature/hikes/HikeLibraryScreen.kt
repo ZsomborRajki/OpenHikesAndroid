@@ -161,7 +161,7 @@ fun HikeLibraryRoute(
  * While [history] is shown, the list is the hiker's activities rather than the hikes
  * ([LibraryHistoryList]), under the hike under way.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongMethod")
 @Composable
 fun HikeLibraryScreen(
     uiState: HikeLibraryUiState,
@@ -338,7 +338,6 @@ private fun LibraryErrorBanners(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HikeLibraryBody(
     uiState: HikeLibraryUiState,
@@ -372,7 +371,6 @@ private fun HikeLibraryBody(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HikeLibraryRowsList(
     uiState: HikeLibraryUiState,

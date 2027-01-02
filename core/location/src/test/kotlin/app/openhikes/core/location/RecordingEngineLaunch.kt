@@ -30,7 +30,6 @@ internal val TEMPORARY_LIBRARY = LibraryStorage { LibraryStorageState.TEMPORARY 
  * ended by [RecordingEngineLaunch.end], which is what a crash, the system or a flat battery does
  * to it. Two launches over the same folder are two processes, one after the other.
  */
-@Suppress("LongParameterList")
 internal fun launchRecordingEngine(
     dispatcher: CoroutineDispatcher,
     journalDir: File,

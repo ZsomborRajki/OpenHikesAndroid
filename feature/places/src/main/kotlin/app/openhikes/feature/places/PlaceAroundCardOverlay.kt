@@ -44,7 +44,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
  * Selected place preview card displayed inside *Places Around Trail* and *Places Nearby* so the
  * hiker can inspect Wikipedia/OSM details and add a place without leaving the search screen.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun PlaceAroundCardOverlay(
     row: TrailPlaceRow,

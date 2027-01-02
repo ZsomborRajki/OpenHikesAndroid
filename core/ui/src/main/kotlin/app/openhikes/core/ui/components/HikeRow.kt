@@ -98,7 +98,6 @@ data class HikeRowOuting(
  * action on the row, so TalkBack and Switch Access reach it without the long press. While the list
  * [isReordering], the row offers neither, only its moves.
  */
-@Suppress("LongParameterList")
 @Composable
 fun HikeRow(
     hike: HikeSummary,
@@ -224,7 +223,6 @@ private fun HikeRowMenu(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HikeRowContent(
     hike: HikeSummary,
@@ -285,7 +283,6 @@ private fun HikeRowContent(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Suppress("LongParameterList")
 @Composable
 private fun HikeRowSummaryButton(
     hike: HikeSummary,
@@ -366,7 +363,6 @@ private fun HikeRowSummaryButton(
 }
 
 /** What the row says: the hike's line, its title and figures, and an outing's ring. */
-@Suppress("LongParameterList")
 @Composable
 private fun RowScope.HikeRowSummary(
     hike: HikeSummary,
@@ -421,7 +417,6 @@ private fun HikeRowMark(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HikeRowMetadata(
     title: String,

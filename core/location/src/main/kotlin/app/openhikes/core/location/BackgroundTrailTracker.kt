@@ -150,7 +150,7 @@ internal fun UserSettingsRepository.observeTrackingSettings(): Flow<UserSettings
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("LongParameterList")
 class BackgroundTrailTracker @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val hikeRepository: HikeRepository,

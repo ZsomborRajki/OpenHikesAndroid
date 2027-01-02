@@ -16,7 +16,6 @@ import kotlin.math.roundToInt
  * Units and durations come from ICU through [LocaleUnits]; compass points and the wind
  * sentence come from [WeatherWords], since ICU has neither.
  */
-@Suppress("TooManyFunctions")
 object WeatherReadingFormatter {
     const val PRECIPITATION_CHANCE_FLOOR = 0.05
 

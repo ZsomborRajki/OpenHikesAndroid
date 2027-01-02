@@ -26,7 +26,6 @@ internal fun PlaceCardEffects(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 internal fun PlaceCardOrList(
     selected: SelectedAroundCard?,

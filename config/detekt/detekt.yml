@@ -22,6 +22,8 @@ complexity:
     active: true
     allowedFunctionsPerFile: 15
     allowedFunctionsPerClass: 15
+    allowedFunctionsPerObject: 15
+    allowedFunctionsPerInterface: 15
     # A screenshot-test file is a list of `@PreviewTest` functions, one per golden, and a golden's
     # path is its function's name and file: counting them would push previews of one screen into
     # several files, or rename their goldens, for no gain. Its helpers still count. Only the

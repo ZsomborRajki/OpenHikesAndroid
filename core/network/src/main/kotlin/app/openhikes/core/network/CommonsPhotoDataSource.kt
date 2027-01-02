@@ -82,7 +82,7 @@ class CommonsRequestGate @Inject constructor(private val clock: OpenHikesClock) 
  * thumbnail validation, positive/negative disk metadata caching, and atomic staging writes.
  */
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("TooManyFunctions")
 class HttpCommonsPhotoSource internal constructor(
     private val wikimedia: WikimediaRequests,
     private val clock: OpenHikesClock,

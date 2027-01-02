@@ -576,6 +576,11 @@ sealed interface TrailStopSearchAnswer {
  * [travelMode] is stored as it was drawn, so a drawing kept in Cycling or Driving before Trail
  * Maker stopped offering them still reads; [TrailDraftEngine.replace] opens it in the mode's
  * [TrailTravelMode.offeredMode].
+ *
+ * [savedAs] is the hike this drawing was last to be saved as, so that one whose drawing could not be
+ * cleared is found again after the app was closed. Only a hint: it is stored before the hike is
+ * written, which may then never have happened, and the hike may be gone and the drawing changed
+ * since. A drawing that was never saved has none, nor has one stored before there was this field.
  */
 @Serializable
 data class StoredTrailDraft(
@@ -585,7 +590,8 @@ data class StoredTrailDraft(
     val startIsOpen: Boolean = false,
     val chosenLegs: List<TrailLegChoice> = emptyList(),
     val returnsToStart: Boolean = false,
-    val places: List<TrailDraftPlace> = emptyList()
+    val places: List<TrailDraftPlace> = emptyList(),
+    val savedAs: HikeId? = null
 ) {
     /**
      * Nothing worth keeping: no stops and no found places. Places found before the first stop are

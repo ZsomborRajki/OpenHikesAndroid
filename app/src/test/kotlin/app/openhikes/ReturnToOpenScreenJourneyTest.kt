@@ -42,6 +42,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
@@ -584,7 +585,7 @@ class ReturnToOpenScreenJourneyTest {
     /** [finish] writes only once a widget's hike is open over Trail Maker: a write before it is held until then. */
     private fun finishUnderAnotherHike(scenario: ActivityScenario<MainActivity>, finish: () -> Unit) {
         val gate = CompletableDeferred<Unit>()
-        draftWriteCoordinator.enqueueSave(trailDraftRepository) {
+        draftWriteCoordinator.enqueueSave(trailDraftRepository, StoredTrailDraft.Empty) {
             gate.await()
             Result.failure(IOException("Only here to be waited for"))
         }

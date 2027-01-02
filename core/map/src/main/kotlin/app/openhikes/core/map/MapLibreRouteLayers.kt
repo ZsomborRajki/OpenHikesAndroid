@@ -180,7 +180,6 @@ private fun WalkedRouteLayers(route: MapRouteOverlay, outline: MapLineOutline, o
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 @MaplibreComposable
 private fun WalkedRouteLineLayers(

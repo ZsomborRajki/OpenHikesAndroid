@@ -37,7 +37,6 @@ object OpenHikesWaterTileComposer {
      */
     const val DEFAULT_WORK_BUDGET = 16_000_000L
 
-    @Suppress("LongParameterList")
     fun compose(
         tileZoom: Int,
         basemapBytes: ByteArray,

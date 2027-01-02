@@ -78,7 +78,6 @@ fun RouteEditRoute(
 /**
  * Stateless Edit Route screen used by runtime, previews, screenshot tests, and unit UI tests.
  */
-@Suppress("LongParameterList")
 @Composable
 fun RouteEditScreen(
     uiState: RouteEditUiState,

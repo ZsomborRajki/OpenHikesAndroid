@@ -28,25 +28,26 @@ class TrailDraftWriteCoordinatorTest {
     fun aSaveClearsTheDrawingBeforeAnyLaterWriteAndWhoeverWaitsSeesItDone() = runTest {
         val coordinator = coordinator()
         val writingHike = CompletableDeferred<Unit>()
-        val save = coordinator.enqueueSave(drafts) {
+        val save = coordinator.enqueueSave(drafts, draftOf("ridge")) {
             writingHike.await()
             Result.success(hike)
         }
         coordinator.enqueueWrite(drafts, draftOf("next"))
         var waited = false
         launch {
-            coordinator.awaitPendingWrites()
+            coordinator.load(drafts)
             waited = true
         }
         runCurrent()
-        assertThat(drafts.writes).isEmpty()
+        assertThat(drafts.writes.map { it.waypoints.single().id }).containsExactly("ridge")
         assertThat(waited).isFalse()
 
         writingHike.complete(Unit)
         runCurrent()
 
         assertThat(save.await().getOrThrow()).isEqualTo(TrailDraftSave(hike.id, isDraftCleared = true))
-        assertThat(drafts.writes).containsExactly(StoredTrailDraft.Empty, draftOf("next")).inOrder()
+        assertThat(drafts.writes).hasSize(3)
+        assertThat(drafts.writes.drop(1)).containsExactly(StoredTrailDraft.Empty, draftOf("next")).inOrder()
         assertThat(waited).isTrue()
         assertThat(coordinator.savedStillStored).isNull()
     }
@@ -55,11 +56,56 @@ class TrailDraftWriteCoordinatorTest {
     fun aRefusedSaveLeavesTheDrawingStored() = runTest {
         val coordinator = coordinator()
 
-        val save = coordinator.enqueueSave(drafts) { Result.failure(IOException("Disk full")) }.await()
+        val save = coordinator.enqueueSave(drafts, draftOf("ridge")) {
+            Result.failure(IOException("Disk full"))
+        }.await()
 
         assertThat(save.isFailure).isTrue()
-        assertThat(drafts.writes).isEmpty()
+        assertThat(drafts.writes.single().waypoints).isEqualTo(draftOf("ridge").waypoints)
         assertThat(coordinator.savedStillStored).isNull()
+    }
+
+    @Test
+    fun theDrawingHoldsTheIdOfItsHikeBeforeTheHikeIsWritten() = runTest {
+        var storedFirst: HikeId? = null
+
+        val save = coordinator().enqueueSave(drafts, draftOf("ridge")) { hikeId ->
+            storedFirst = drafts.writes.single().savedAs
+            Result.success(hike.copy(id = hikeId))
+        }.await()
+
+        assertThat(storedFirst).isNotNull()
+        assertThat(save.getOrThrow().hikeId).isEqualTo(storedFirst)
+    }
+
+    @Test
+    fun aPhoneTooFullToStoreTheIdStillGetsItsHike() = runTest {
+        val coordinator = coordinator()
+        drafts.failure = IOException("Disk full")
+
+        val save = coordinator.enqueueSave(drafts, draftOf("ridge")) { Result.success(hike) }.await()
+
+        assertThat(save.getOrThrow()).isEqualTo(TrailDraftSave(hike.id, isDraftCleared = false))
+        // The stored drawing knows of no hike, but this launch does.
+        drafts.failure = null
+        drafts.stored = draftOf("ridge")
+        coordinator.load(drafts)
+        assertThat(coordinator.savedStillStored).isEqualTo(hike.id)
+    }
+
+    @Test
+    fun theHikeOfAStoredDrawingIsKnownAfterARestartAndStaysWithItUntilItIsCleared() = runTest {
+        drafts.stored = draftOf("ridge").copy(savedAs = hike.id)
+        val coordinator = coordinator()
+        coordinator.load(drafts)
+        assertThat(coordinator.savedStillStored).isEqualTo(hike.id)
+
+        coordinator.writeAndAwait(drafts, draftOf("named"))
+        assertThat(drafts.writes.single()).isEqualTo(draftOf("named").copy(savedAs = hike.id))
+        coordinator.writeAndAwait(drafts, StoredTrailDraft.Empty)
+        coordinator.writeAndAwait(drafts, draftOf("next"))
+
+        assertThat(drafts.writes.last()).isEqualTo(draftOf("next"))
     }
 
     @Test
@@ -67,7 +113,7 @@ class TrailDraftWriteCoordinatorTest {
         val coordinator = coordinator()
         drafts.failure = IOException("Disk full")
 
-        val save = coordinator.enqueueSave(drafts) { Result.success(hike) }.await()
+        val save = coordinator.enqueueSave(drafts, draftOf("ridge")) { Result.success(hike) }.await()
 
         assertThat(save.getOrThrow().isDraftCleared).isFalse()
         assertThat(coordinator.savedStillStored).isEqualTo(hike.id)
@@ -88,10 +134,12 @@ class TrailDraftWriteCoordinatorTest {
     private class RecordingDrafts : TrailDraftRepository {
         val writes = mutableListOf<StoredTrailDraft>()
         var failure: IOException? = null
+        var stored: StoredTrailDraft? = null
 
         override val recentStops: Flow<List<TrailStopRecent>> = emptyFlow()
 
-        override suspend fun loadDraft(): TrailDraftLoadResult = TrailDraftLoadResult.Empty
+        override suspend fun loadDraft(): TrailDraftLoadResult =
+            stored?.let(TrailDraftLoadResult::Loaded) ?: TrailDraftLoadResult.Empty
 
         override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> = write(draft)
 

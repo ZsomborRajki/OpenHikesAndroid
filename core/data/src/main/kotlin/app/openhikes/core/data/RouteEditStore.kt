@@ -40,7 +40,6 @@ import kotlinx.serialization.json.Json
  * is committed: always, so that no figure of the old line stays, and best effort, so that a cache
  * which cannot be used never makes a saved line a refusal.
  */
-@Suppress("LongParameterList")
 internal class RouteEditStore(
     private val routeCommits: TrailRouteCommits,
     private val database: OpenHikesDatabase,
@@ -379,7 +378,6 @@ private object RouteEditEntityMapper {
         }
     }
 
-    @Suppress("LongParameterList")
     fun updatedHike(
         hike: HikeEntity,
         baseEdit: RouteEdit,

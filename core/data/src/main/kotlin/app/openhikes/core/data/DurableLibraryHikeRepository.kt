@@ -67,9 +67,10 @@ internal class DurableLibraryHikeRepository(
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<TrailPoint>,
-        commonsPhotos: List<CommonsTrailPhoto>
+        commonsPhotos: List<CommonsTrailPhoto>,
+        hikeId: HikeId
     ): Result<Hike> = if (libraryStorage.isDurable()) {
-        library.saveDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places, commonsPhotos)
+        library.saveDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places, commonsPhotos, hikeId)
     } else {
         Result.failure(LibraryUnavailableException())
     }

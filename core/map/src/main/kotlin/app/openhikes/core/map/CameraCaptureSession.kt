@@ -103,7 +103,6 @@ class CameraCaptureSessionViewModel : ViewModel() {
     }
 }
 
-@Suppress("TooManyFunctions")
 internal class CameraCaptureSessionOwner(private val scope: CoroutineScope) {
     private val inFlightIds = HashSet<String>()
     private val handledIds = HashSet<String>()
@@ -310,7 +309,6 @@ private class CameraCaptureRuntime(
     val clockOffsetMillis: State<() -> Long>
 )
 
-@Suppress("LongParameterList")
 @Composable
 fun rememberCameraCaptureLauncher(
     ownerKey: String,
@@ -374,7 +372,6 @@ fun rememberCameraCaptureLauncher(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun rememberCameraCaptureRuntime(
     ownerKey: String,

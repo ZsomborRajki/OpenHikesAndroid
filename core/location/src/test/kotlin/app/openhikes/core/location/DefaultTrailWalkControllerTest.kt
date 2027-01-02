@@ -827,7 +827,6 @@ class DefaultTrailWalkControllerTest {
         }
     }
 
-    @Suppress("TooManyFunctions")
     internal class WalkTestHikeRepository(initialHikes: List<Hike>) : app.openhikes.core.data.HikeRepository {
         private val hikesFlow = kotlinx.coroutines.flow.MutableStateFlow(initialHikes)
         private val walksFlow = kotlinx.coroutines.flow.MutableStateFlow<List<app.openhikes.core.model.HikeWalk>>(
@@ -1074,7 +1073,8 @@ class DefaultTrailWalkControllerTest {
             route: List<app.openhikes.core.model.RouteCoordinate>,
             madeOnEpochMillis: Long,
             places: List<app.openhikes.core.model.TrailPoint>,
-            commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
+            commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>,
+            hikeId: HikeId
         ) = error("Unused")
         override suspend fun createOrClaimRecordingDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String) =
             error("Unused")

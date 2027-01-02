@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
  * started by that change asks again. The engine refuses an answer for a leg moved, chosen, or
  * asked anew meanwhile.
  */
-@Suppress("LongParameterList")
 internal class TrailDraftCoverageRefresher(
     private val scope: CoroutineScope,
     private val engine: TrailDraftEngine,

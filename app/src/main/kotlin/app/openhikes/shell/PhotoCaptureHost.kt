@@ -66,7 +66,6 @@ internal fun PhotoCaptureRequests(
  * enqueues a [PhotoCaptureRequest], persisting the pending target across configuration changes
  * and process recreation, and displaying Material 3 alerts on capture/import failure.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun PhotoCaptureHost(
     pendingRequest: PhotoCaptureRequest?,

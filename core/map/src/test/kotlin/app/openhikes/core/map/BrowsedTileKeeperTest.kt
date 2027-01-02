@@ -318,7 +318,6 @@ class BrowsedTileKeeperTest {
         val store: FileKeptTileStore
     )
 
-    @Suppress("LongParameterList")
     private fun TestScope.map(
         root: File,
         online: Boolean,
@@ -330,7 +329,6 @@ class BrowsedTileKeeperTest {
         otherRoutes: Map<HikeId, List<RouteCoordinate>?> = emptyMap()
     ): KeepingMap = map(root, online, switchOn, MutableStateFlow(selected), country, route, durable, otherRoutes)
 
-    @Suppress("LongParameterList")
     private fun TestScope.map(
         root: File,
         online: Boolean,

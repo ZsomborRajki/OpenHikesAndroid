@@ -54,7 +54,6 @@ interface PlaceSquareDataSource {
 }
 
 @Singleton
-@Suppress("LongParameterList")
 internal class HttpPlaceSquareDataSource @Inject constructor(
     @TileOkHttpClient httpClient: OkHttpClient,
     archivesManager: VectorTileArchivesManager,

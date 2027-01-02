@@ -556,7 +556,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         }
     }
 
-    @Suppress("LongParameterList")
     @Composable
     private fun ObserveOverlayFlows(
         cameraState: MapCameraState,

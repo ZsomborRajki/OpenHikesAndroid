@@ -85,7 +85,6 @@ interface HikeHealthExport {
  * session written from the stand-in would be one no later launch could find, replace, or remove.
  */
 @Singleton
-@Suppress("LongParameterList")
 internal class HealthConnectHikeExport @Inject constructor(
     private val gateway: HealthConnectGateway,
     private val exportDao: HealthConnectExportDao,

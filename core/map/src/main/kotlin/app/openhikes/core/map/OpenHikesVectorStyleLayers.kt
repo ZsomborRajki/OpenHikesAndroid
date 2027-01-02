@@ -293,7 +293,7 @@ internal enum class OpenHikesVectorLayerSlot(val icons: OpenHikesIconTurn? = nul
  * [retries] ask again for the live map's tiles that failed. A picture of the map, which is drawn
  * once and has to hear that a tile failed, has none.
  */
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 @MaplibreComposable
 internal fun OpenHikesVectorBaseLayers(

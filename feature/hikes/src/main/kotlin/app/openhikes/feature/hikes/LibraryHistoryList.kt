@@ -91,7 +91,6 @@ internal data class LibraryHistoryPinnedHike(
  * on a long press: a walk's row is one time a trail was hiked, and deleting the trail from it would
  * take every other walk along it too.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun LibraryHistoryList(
     content: LibraryHistoryContent,
@@ -156,7 +155,6 @@ internal fun LibraryHistoryList(
     }
 }
 
-@Suppress("LongParameterList")
 private fun LazyListScope.historyMonths(
     months: List<LibraryHistoryMonthSection>,
     distanceUnit: DistanceUnit,
@@ -196,7 +194,6 @@ private fun HistoryMonthHeader(month: LibraryHistoryMonthSection, text: LibraryH
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HistoryRow(
     row: LibraryHistoryRowState,
@@ -276,7 +273,6 @@ private fun HistoryFailedCard(onRetry: () -> Unit) {
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HistoryNoticeCard(
     @DrawableRes icon: Int,
