@@ -5,6 +5,7 @@ import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveSanitizer
 import app.openhikes.core.common.sync.DriveAccessDeniedException
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.model.DriveAccount
@@ -89,12 +90,25 @@ class HttpDriveFiles internal constructor(
 
     override suspend fun read(access: DriveGrant.Access, file: DriveFile): ByteArray {
         val url = fileUrl(file).addQueryParameter("alt", "media").build()
-        return ask(access, url) { it.body.boundedBytes(RECORD_LIMIT) ?: throw IOException("Drive file too large") }
+        return ask(access, url, missing = { throw DriveFileMissingException() }) {
+            it.body.boundedBytes(RECORD_LIMIT) ?: throw IOException("Drive file too large")
+        }
     }
 
-    override suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray): DriveFile {
+    override suspend fun newIds(access: DriveGrant.Access, count: Int): List<String> {
+        val url = endpoint("$FILES/generateIds")
+            .addQueryParameter("space", APP_DATA)
+            .addQueryParameter("count", count.toString())
+            .addQueryParameter("fields", "ids")
+            .build()
+        return ask(access, url) { it.metadata<NewIds>() }.ids.also { ids ->
+            if (ids.size != count || !ids.all(FILE_ID::matches)) throw IOException("Invalid Drive file IDs")
+        }
+    }
+
+    override suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray, id: String?): DriveFile {
         require(LibraryArchiveSanitizer.isSafeId(hikeId) && bytes.size <= RECORD_LIMIT)
-        val metadata = Json.encodeToString(NewFile(PREFIX + hikeId, listOf(APP_DATA))).toRequestBody(JSON)
+        val metadata = Json.encodeToString(NewFile(PREFIX + hikeId, listOf(APP_DATA), id)).toRequestBody(JSON)
         val content = bytes.toRequestBody(BINARY)
         val result = if (bytes.size <= MULTIPART_LIMIT) {
             val body = MultipartBody.Builder().setType(RELATED)
@@ -113,11 +127,11 @@ class HttpDriveFiles internal constructor(
                 ?: throw IOException("Invalid Drive upload destination")
             ask(access, session, { put(content) }) { it.metadata<FileInfo>() }
         }
-        return result.entry().also { require(it.hikeId == hikeId) }
+        return result.entry().also { require(it.hikeId == hikeId && (id == null || it.id == id)) }
     }
 
     override suspend fun remove(access: DriveGrant.Access, file: DriveFile) {
-        ask(access, fileUrl(file).build(), { delete() }) { Unit }
+        ask(access, fileUrl(file).build(), { delete() }, missing = {}) { }
     }
 
     private fun endpoint(path: String) = base.newBuilder().addPathSegments(path)
@@ -138,6 +152,7 @@ class HttpDriveFiles internal constructor(
         access: DriveGrant.Access,
         url: HttpUrl,
         method: Request.Builder.() -> Unit = {},
+        missing: (() -> T)? = null,
         read: (Response) -> T
     ): T = withContext(io) {
         val request = Request.Builder()
@@ -150,7 +165,8 @@ class HttpDriveFiles internal constructor(
         client.executeCancellably(request) { response ->
             when {
                 response.code == UNAUTHORIZED -> throw DriveAccessDeniedException()
-                response.isSuccessful || (request.method == "DELETE" && response.code == NOT_FOUND) -> read(response)
+                response.code == NOT_FOUND && missing != null -> missing()
+                response.isSuccessful -> read(response)
                 else -> throw IOException("Drive request failed (${response.code})")
             }
         }
@@ -168,7 +184,10 @@ class HttpDriveFiles internal constructor(
     private data class User(val permissionId: String, val emailAddress: String)
 
     @Serializable
-    private data class NewFile(val name: String, val parents: List<String>)
+    private data class NewFile(val name: String, val parents: List<String>, val id: String? = null)
+
+    @Serializable
+    private data class NewIds(val ids: List<String>)
 
     @Serializable
     private data class Page(

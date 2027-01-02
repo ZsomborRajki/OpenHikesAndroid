@@ -62,7 +62,7 @@ class DriveHikeDerivedTest {
         for (derived in derivations(trail, 3)) {
             val saved = edit("b", derived)
             val stamp = saved.version.parts.getValue(HikePart.TRAIL)
-            assertThat(saved.version.clock).isEqualTo(mapOf("a" to 1L, "b" to 1L))
+            assertThat(saved.version.clock).isEqualTo(mapOf("a" to 1L, derivedWriter("b") to 1L))
             assertThat(stamp.order).isEqualTo(1L)
             assertThat(stamp.digest).isNotEqualTo(initial.version.parts.getValue(HikePart.TRAIL).digest)
             assertThat(DriveHike.merge(listOf(initial, saved))).isEqualTo(saved)
@@ -89,6 +89,7 @@ class DriveHikeDerivedTest {
         // A rename alongside the derived values does not turn them into a route edit.
         val renamed = edit("b", derived.copy(customName = "Ridge"))
         assertThat(renamed.order()).isEqualTo(1L)
+        assertThat(renamed.version.clock).isEqualTo(mapOf("a" to 1L, "b" to 1L))
         assertThat(renamed.version.parts.getValue(HikePart.NAME).order).isEqualTo(2L)
         assertThat(settled(renamed, edit("a", trimmed)).hike).isEqualTo(trimmed.copy(customName = "Ridge"))
     }
