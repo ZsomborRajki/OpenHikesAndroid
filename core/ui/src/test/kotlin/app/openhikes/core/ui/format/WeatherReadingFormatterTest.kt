@@ -1,6 +1,7 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
@@ -108,7 +109,7 @@ class WeatherReadingFormatterTest {
         val readings = listOf(-30.0, -12.0, -0.6, 0.0, 12.0, 40.0).flatMap { celsius ->
             TemperatureUnit.entries.map { unit -> celsius to unit }
         }
-        for (language in LocaleUnits.SHIPPED_LANGUAGES) {
+        for (language in MapNameLanguage.APP_LANGUAGES) {
             val locale = Locale.forLanguageTag(language)
             for ((celsius, unit) in readings) {
                 val narrow = WeatherReadingFormatter.formatTemperatureNarrow(celsius, unit, locale)

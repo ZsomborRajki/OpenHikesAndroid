@@ -1,5 +1,6 @@
 package app.openhikes.core.common
 
+import app.openhikes.core.model.WordsLocale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,7 +38,8 @@ interface HikeTitleWords {
 
     /**
      * Formats a date and clock time for unnamed hike titles, honoring the platform's 12/24-hour
-     * setting when available.
+     * setting when available. [locale] is the language of the other words here ([WordsLocale]),
+     * not always the phone's.
      */
     fun formatDateTime(epochMillis: Long, zoneId: ZoneId, locale: Locale): String =
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -93,7 +95,7 @@ object HikeTitle {
     ): String {
         val custom = bounded(name)
         if (custom != null) return custom
-        val stamp = words.formatDateTime(madeOnEpochMillis, zoneId, locale)
+        val stamp = words.formatDateTime(madeOnEpochMillis, zoneId, WordsLocale.of(locale))
         return bounded(words.drawnTrail(stamp)).orEmpty()
     }
 
@@ -111,7 +113,7 @@ object HikeTitle {
     ): String {
         val trail = bounded(trailName)
         if (trail != null) return trail
-        val stamp = words.formatDateTime(recordedAtEpochMillis, zoneId, locale)
+        val stamp = words.formatDateTime(recordedAtEpochMillis, zoneId, WordsLocale.of(locale))
         return bounded(words.watchHike(stamp)).orEmpty()
     }
 

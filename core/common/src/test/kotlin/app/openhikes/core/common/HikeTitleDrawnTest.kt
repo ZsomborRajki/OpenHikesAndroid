@@ -45,4 +45,17 @@ class HikeTitleDrawnTest {
         assertThat(title.encodeToByteArray().size).isAtMost(HikeTitle.MAXIMUM_UTF8_BYTES)
         assertThat(title).isEqualTo("🥾".repeat(128))
     }
+
+    @Test
+    fun aPhoneLanguageWithoutATranslationDatesTheNameInEnglish() {
+        val title = HikeTitle.drawn(
+            name = null,
+            madeOnEpochMillis = 1_767_225_600_000L, // 2026-01-01 00:00 UTC
+            words = EnglishHikeTitleWords,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.forLanguageTag("fi-FI")
+        )
+        assertThat(title).contains("Jan")
+        assertThat(title).doesNotContain("tammi")
+    }
 }

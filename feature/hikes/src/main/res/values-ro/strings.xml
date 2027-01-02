@@ -192,13 +192,13 @@
     <string name="walk_error_location_unavailable">Localizarea GPS nu este disponibilă pe acest dispozitiv acum. Activați localizarea și încercați din nou.</string>
     <string name="hikes_open_gpx_failed_title">Fișierul GPX nu a putut fi importat</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
-    <string name="hikes_track_choice_title">Importă trasee</string>
+    <string name="hikes_track_choice_title">Importați trasee</string>
     <string name="hikes_track_choice_body">Fiecare traseu păstrat devine o drumeție separată.</string>
-    <string name="hikes_track_choice_cancel">Anulează</string>
+    <string name="hikes_track_choice_cancel">Anulați</string>
     <plurals name="hikes_track_choice_import">
-        <item quantity="one">Importă %1$d drumeție</item>
-        <item quantity="few">Importă %1$d drumeții</item>
-        <item quantity="other">Importă %1$d de drumeții</item>
+        <item quantity="one">Importați %1$d drumeție</item>
+        <item quantity="few">Importați %1$d drumeții</item>
+        <item quantity="other">Importați %1$d de drumeții</item>
     </plurals>
     <plurals name="hikes_track_choice_points">
         <item quantity="one">%1$s punct</item>
@@ -218,9 +218,9 @@
         <item quantity="other">Încă %1$d de locuri se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
     <plurals name="hikes_track_choice_photo_markers_past_limit">
-        <item quantity="one">Încă %1$d loc de fotografie se află pe aceste trasee, dar nu va fi importat, pentru că un fișier poate aduce doar un număr limitat.</item>
-        <item quantity="few">Încă %1$d locuri de fotografie se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
-        <item quantity="other">Încă %1$d de locuri de fotografie se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="one">Încă %1$d loc de poză se află pe aceste trasee, dar nu va fi importat, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="few">Încă %1$d locuri de poză se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="other">Încă %1$d de locuri de poză se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
     <string name="hikes_import_report_title">Nu s-a importat tot</string>
     <plurals name="hikes_import_report_imported">
@@ -239,9 +239,9 @@
         <item quantity="other">Încă %1$d de locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
     <plurals name="hikes_import_report_photo_markers_past_limit">
-        <item quantity="one">Încă %1$d loc de fotografie nu a fost importat, pentru că un fișier poate aduce doar un număr limitat.</item>
-        <item quantity="few">Încă %1$d locuri de fotografie nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
-        <item quantity="other">Încă %1$d de locuri de fotografie nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="one">Încă %1$d loc de poză nu a fost importat, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="few">Încă %1$d locuri de poză nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="other">Încă %1$d de locuri de poză nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d poză a altei persoane nu a fost importată, pentru că autorul și licența nu au putut fi citite.</item>
@@ -337,7 +337,7 @@
         <item quantity="other">%1$d de poze nu au putut fi salvate în această drumeție.</item>
     </plurals>
     <string name="hike_detail_commons_searching">Se caută poze de-a lungul traseului…</string>
-    <string name="hike_detail_commons_attribution">Poze din Wikimedia Commons, fiecare sub propria licență. Deschideți o poză ca să vedeți cine a făcut-o.</string>
+    <string name="hike_detail_commons_attribution">Poze de pe Wikimedia Commons, fiecare cu propria licență. Deschideți una pentru a vedea cine a făcut-o.</string>
     <string name="hike_detail_send_to_watch">Trimiteți pe ceas</string>
     <string name="hike_detail_send_to_watch_sending">Se trimite pe ceas…</string>
     <string name="hike_detail_send_to_watch_sent">Trimisă pe ceas. Urmați-o acolo, chiar și fără telefon. Harta urmează cât timp telefonul este în apropiere.</string>

@@ -6,6 +6,7 @@ import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WordsLocale
 import app.openhikes.core.ui.format.StorageSizeFormatter
 import app.openhikes.core.ui.format.StorageSizeWords
 import java.util.Locale
@@ -55,7 +56,7 @@ internal fun formatInstalledCountriesSummary(
     locale: Locale = Locale.getDefault()
 ): String {
     if (names.isEmpty()) return emptySummary
-    val joined = ListFormatter.getInstance(locale).format(names)
+    val joined = ListFormatter.getInstance(WordsLocale.of(locale)).format(names)
     val size = StorageSizeFormatter.formatBytes(installedByteCount, sizeWords, locale)
     return installedTemplate(joined, size)
 }

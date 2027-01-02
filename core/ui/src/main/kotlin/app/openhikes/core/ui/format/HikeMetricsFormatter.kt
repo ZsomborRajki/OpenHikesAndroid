@@ -4,6 +4,7 @@ import app.openhikes.core.model.DistanceFigure
 import app.openhikes.core.model.DistanceFigure.Length
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkTimeLeft
+import app.openhikes.core.model.WordsLocale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -160,15 +161,12 @@ object HikeMetricsFormatter {
         }
     }
 
-    /** The language Android selected for date words, including the English fallback. */
-    fun dateLocale(locale: Locale): Locale = LocaleUnits.appLanguage(locale)
-
     fun formatDate(
         epochMillis: Long,
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        .withLocale(dateLocale(locale))
+        .withLocale(WordsLocale.of(locale))
         .withZone(zoneId)
         .format(Instant.ofEpochMilli(epochMillis))
 

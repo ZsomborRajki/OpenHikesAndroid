@@ -2,6 +2,7 @@ package app.openhikes.core.ui.format
 
 import androidx.compose.runtime.Composable
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.WordsLocale
 import java.util.Locale
 import kotlin.math.abs
 
@@ -18,7 +19,7 @@ object CoordinateFormatter {
     private const val WEST = 12
 
     fun toDisplayText(coordinate: GeoCoordinate, words: CompassWords, locale: Locale = Locale.getDefault()): String {
-        val figures = LocaleUnits.appLanguage(locale)
+        val figures = WordsLocale.of(locale)
         val northSouth = words.compassPoint(if (coordinate.latitude >= 0.0) NORTH else SOUTH)
         val eastWest = words.compassPoint(if (coordinate.longitude >= 0.0) EAST else WEST)
         val lat = String.format(figures, "%.${COORDINATE_DECIMALS}f", abs(coordinate.latitude))

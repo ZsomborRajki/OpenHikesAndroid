@@ -197,7 +197,7 @@
     <string name="hikes_open_gpx_failed_dismiss">ОК</string>
     <string name="hikes_track_choice_title">Импорт треков</string>
     <string name="hikes_track_choice_body">Каждый оставленный трек станет отдельным походом.</string>
-    <string name="hikes_track_choice_cancel">Отмена</string>
+    <string name="hikes_track_choice_cancel">Отменить</string>
     <plurals name="hikes_track_choice_import">
         <item quantity="one">Импортировать %1$d поход</item>
         <item quantity="few">Импортировать %1$d похода</item>

@@ -38,6 +38,20 @@ class WalkSummaryWordsTest {
     }
 
     @Test
+    fun aPhoneLanguageWithoutATranslationLeavesNoWordOfItsOwnInTheOffsets() {
+        val hours = WalkSummaryWords.hours(
+            1_792_889_400_000L,
+            1_792_890_600_000L,
+            Locale.forLanguageTag("bg-BG"),
+            berlin,
+            is24Hour = true
+        )
+
+        assertThat(hours).contains("GMT+02:00")
+        assertThat(hours).doesNotContainMatch("\\p{IsCyrillic}")
+    }
+
+    @Test
     fun aRepeatedLocalTimeStillShowsBothEnds() {
         val start = Instant.parse("2026-10-25T00:30:00Z").toEpochMilli()
         val hours = WalkSummaryWords.hours(start, start + HOUR, Locale.US, berlin, is24Hour = false)
