@@ -11,7 +11,11 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +107,46 @@ class PhotoBitmapDecoderTest {
         assertThat(PhotoBitmapDecoder.decodeUprightBitmap(byteArrayOf(1), 0)).isNull()
         assertThat(StagedPreviewRenderer.renderJpegFromFile(File(tempFolder.root, "missing"))).isNull()
     }
+
+    @Test
+    fun readsAnUprightPictureFromItsFileWithinTheEdge() = runTest {
+        val decoded = requireNotNull(decodeFile(asymmetricJpeg(ExifInterface.ORIENTATION_ROTATE_90).path))
+
+        assertThat(decoded.width).isEqualTo(100)
+        assertThat(decoded.height).isEqualTo(200)
+        assertCorners(decoded, listOf(Color.BLUE, Color.RED, Color.YELLOW, Color.GREEN))
+        decoded.recycle()
+    }
+
+    @Test
+    fun aFileWithNoPictureToShowDecodesToNothing() = runTest {
+        val damaged = tempFolder.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        assertThat(decodeFile(null)).isNull()
+        assertThat(decodeFile(" ")).isNull()
+        assertThat(decodeFile(File(tempFolder.root, "missing").path)).isNull()
+        assertThat(decodeFile(tempFolder.root.path)).isNull()
+        assertThat(decodeFile(tempFolder.newFile().path)).isNull()
+        assertThat(decodeFile(damaged.path)).isNull()
+        assertThat(decodeFile(asymmetricJpeg(ExifInterface.ORIENTATION_NORMAL).path, maxEdgePx = 0)).isNull()
+    }
+
+    @Test
+    fun aCancelledFileReadIsCancelledAndNotAnEmptyAnswer() = runTest {
+        val picture = asymmetricJpeg(ExifInterface.ORIENTATION_NORMAL)
+        var answered = false
+        val read = launch(start = CoroutineStart.UNDISPATCHED) {
+            decodeFile(picture.path)
+            answered = true
+        }
+        read.cancelAndJoin()
+
+        assertThat(read.isCancelled).isTrue()
+        assertThat(answered).isFalse()
+    }
+
+    private suspend fun TestScope.decodeFile(path: String?, maxEdgePx: Int = 200): Bitmap? =
+        PhotoBitmapDecoder.decodeUprightFile(path, maxEdgePx, StandardTestDispatcher(testScheduler))
 
     private fun asymmetricJpeg(orientation: Int): File = tempFolder.newFile().apply {
         val input = requireNotNull(

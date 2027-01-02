@@ -2,12 +2,17 @@ package app.openhikes.core.data
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Decodes upright software bitmaps for viewers, thumbnails, and sharing. Call off the main thread.
+ * Decodes upright software bitmaps for viewers, thumbnails, and sharing. Call off the main thread,
+ * except for [decodeUprightFile], which leaves it by itself.
  */
 object PhotoBitmapDecoder {
     /**
@@ -59,6 +64,23 @@ object PhotoBitmapDecoder {
             null
         } catch (_: OutOfMemoryError) {
             null
+        }
+    }
+
+    /**
+     * The picture in the file at [path], read and decoded on [dispatcher], so that a screen can ask
+     * from the main thread. Null when there is none to show: no path, no such file, an empty or
+     * unreadable one, or no memory for it.
+     */
+    suspend fun decodeUprightFile(
+        path: String?,
+        maxEdgePx: Int,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ): Bitmap? {
+        if (path.isNullOrBlank() || maxEdgePx <= 0) return null
+        return withContext(dispatcher) {
+            val bytes = runCatching { File(path).takeIf(File::isFile)?.readBytes() }.getOrNull()
+            bytes?.let { decodeUprightBitmap(it, maxEdgePx) }
         }
     }
 
