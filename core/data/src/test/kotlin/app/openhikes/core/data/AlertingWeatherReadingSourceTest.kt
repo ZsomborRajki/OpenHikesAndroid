@@ -5,6 +5,7 @@ import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.testing.FakeWeatherAlertSource
 import app.openhikes.core.testing.FakeWeatherReadingSource
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -18,6 +19,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AlertingWeatherReadingSourceTest {
+    private val clock = TestClock(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
     private val thumsee = WeatherTestFixtures.THUMSEE_COORDINATE
 
     @Test
@@ -26,7 +28,7 @@ class AlertingWeatherReadingSourceTest {
         val warning = WeatherTestFixtures.severeAlert()
         val warnings = FakeWeatherAlertSource { WeatherAlerts.Active(listOf(warning)) }
 
-        val reading = AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee)
+        val reading = AlertingWeatherReadingSource(forecast, warnings, clock).fetchReading(thumsee)
 
         assertThat(reading.alerts).isEqualTo(WeatherAlerts.Active(listOf(warning)))
         assertThat(reading.alertOrigin).isEqualTo(WeatherAlertOrigin(thumsee, reading.capturedAtEpochMillis))
@@ -44,7 +46,7 @@ class AlertingWeatherReadingSourceTest {
         val warnings = FakeWeatherAlertSource()
         warnings.failWith()
 
-        val pending = async { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+        val pending = async { AlertingWeatherReadingSource(forecast, warnings, clock).fetchReading(thumsee) }
         runCurrent()
         // The warning request went out while the forecast was still on its way.
         assertThat(warnings.requestedCoordinates).containsExactly(thumsee)
@@ -64,7 +66,7 @@ class AlertingWeatherReadingSourceTest {
         val handedOn = mutableListOf<WeatherSnapshot>()
 
         val pending = async {
-            AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) { handedOn += it }
+            AlertingWeatherReadingSource(forecast, warnings, clock).fetchReading(thumsee) { handedOn += it }
         }
         runCurrent()
         // The forecast is out as soon as it is there, its warnings not checked yet, never "none".
@@ -103,7 +105,7 @@ class AlertingWeatherReadingSourceTest {
         }
 
         val pending = async {
-            runCatching { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+            runCatching { AlertingWeatherReadingSource(forecast, warnings, clock).fetchReading(thumsee) }
         }
         warningStarted.await()
         forecastGate.completeExceptionally(IOException("offline"))
@@ -141,7 +143,7 @@ class AlertingWeatherReadingSourceTest {
             }
         }
 
-        val pending = async { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+        val pending = async { AlertingWeatherReadingSource(forecast, warnings, clock).fetchReading(thumsee) }
         forecastStarted.await()
         warningStarted.await()
         pending.cancel()

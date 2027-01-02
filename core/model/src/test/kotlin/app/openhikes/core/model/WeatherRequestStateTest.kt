@@ -18,7 +18,7 @@ class WeatherRequestStateTest {
         assertThat(state.shouldRequest("me", WeatherRequestReason.MOVEMENT, t0 + 30_000L, policy)).isFalse()
 
         // Deferred movement makes subject come due at 60s instead of 15m.
-        assertThat(state.nextEligibleEpochMillis("me", policy)).isEqualTo(t0 + policy.minimumRequestMillis)
+        assertThat(state.nextEligibleMillis("me", policy)).isEqualTo(t0 + policy.minimumRequestMillis)
         assertThat(state.shouldRequest("me", WeatherRequestReason.EXPIRY, t0 + policy.minimumRequestMillis, policy))
             .isTrue()
     }
@@ -29,7 +29,7 @@ class WeatherRequestStateTest {
         assertThat(state.hasPendingFailure("me")).isFalse()
         state.recordFailure("me", t0, policy)
         assertThat(state.hasPendingFailure("me")).isTrue()
-        assertThat(state.nextEligibleEpochMillis("me", policy)).isEqualTo(t0 + 5_000L)
+        assertThat(state.nextEligibleMillis("me", policy)).isEqualTo(t0 + 5_000L)
         assertThat(state.shouldRequest("me", WeatherRequestReason.FOCUS, t0 + 4_000L, policy)).isFalse()
         assertThat(state.shouldRequest("me", WeatherRequestReason.ASKED, t0 + 4_000L, policy)).isFalse()
         assertThat(state.shouldRequest("me", WeatherRequestReason.FOCUS, t0 + 5_000L, policy)).isTrue()
@@ -37,7 +37,7 @@ class WeatherRequestStateTest {
         // Second failure steps to 30s backoff.
         state.recordFailure("me", t0 + 5_000L, policy)
         assertThat(state.hasPendingFailure("me")).isTrue()
-        assertThat(state.nextEligibleEpochMillis("me", policy)).isEqualTo(t0 + 35_000L)
+        assertThat(state.nextEligibleMillis("me", policy)).isEqualTo(t0 + 35_000L)
 
         // Explicit clearBackoff allows immediate user retry.
         state.clearBackoff("me")

@@ -329,6 +329,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val initialStagedCount: Int,
         val attemptStartMonotonicMillis: Long,
         var bytesTransferredInAttempt: Long = 0L,
+        /** By [OpenHikesClock.monotonicMillis], so a clock set back never stops the progress shown. */
         var lastEmitAt: Long = 0L
     ) {
         fun hasBudget(nowMonotonicMillis: Long, maxBytes: Long, maxDurationMillis: Long): Boolean {
@@ -645,7 +646,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val previous = progress.bytesByRole[file.role] ?: 0L
         progress.bytesTransferredInAttempt += (clamped - previous).coerceAtLeast(0L)
         progress.bytesByRole[file.role] = clamped
-        val now = clock.nowEpochMillis()
+        val now = clock.monotonicMillis()
         if (now - progress.lastEmitAt >= PROGRESS_THROTTLE_MILLIS || clamped >= file.byteCount) {
             progress.lastEmitAt = now
             callbacks.updateDownload(countryId, progress.attemptId) { current ->
