@@ -26,6 +26,7 @@ import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -82,12 +83,27 @@ class CommonsRequestGate @Inject constructor(private val clock: OpenHikesClock) 
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
-class HttpCommonsPhotoSource @Inject constructor(
+class HttpCommonsPhotoSource internal constructor(
     private val wikimedia: WikimediaRequests,
     private val clock: OpenHikesClock,
-    @CommonsPhotoMetaDir private val metaCacheDir: File,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    private val metaCacheDir: File,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val phoneZone: () -> ZoneId
 ) : CommonsPhotoSource {
+    @Inject
+    constructor(
+        wikimedia: WikimediaRequests,
+        clock: OpenHikesClock,
+        @CommonsPhotoMetaDir metaCacheDir: File,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(
+        wikimedia = wikimedia,
+        clock = clock,
+        metaCacheDir = metaCacheDir,
+        ioDispatcher = ioDispatcher,
+        phoneZone = ZoneId::systemDefault
+    )
+
     private val downloadGate = Semaphore(PARALLEL_DOWNLOADS)
     private val json = Json { ignoreUnknownKeys = true }
     private val metaCache = CacheDirectory(metaCacheDir, META_EXT, clock)
@@ -286,7 +302,8 @@ class HttpCommonsPhotoSource @Inject constructor(
     private suspend fun resolveImageInfo(pageIds: List<Int>): DescribedFiles {
         val unique = pageIds.filter { it > 0 }.distinct()
         if (unique.isEmpty()) return DescribedFiles.NONE
-        val cached = withContext(ioDispatcher) { readMetaCache(unique) }
+        val zone = phoneZone()
+        val cached = withContext(ioDispatcher) { readMetaCache(unique, zone) }
         val resolved = LinkedHashMap<Int, CommonsPhotoFile>()
         val missing = ArrayList<Int>()
         for (id in unique) {
@@ -305,26 +322,26 @@ class HttpCommonsPhotoSource @Inject constructor(
                 isComplete = false
                 break
             }
-            val fetched = fetchImageInfoBatch(batch)
+            val fetched = fetchImageInfoBatch(batch, zone)
             if (fetched != null) {
                 val byId = fetched.files.associateBy { it.pageId }
                 resolved.putAll(byId)
-                withContext(ioDispatcher) { writeMetaCache(fetched, byId) }
+                withContext(ioDispatcher) { writeMetaCache(fetched, byId, zone) }
             }
             if (fetched == null || !fetched.answeredPageIds.containsAll(batch)) isComplete = false
         }
         return DescribedFiles(resolved, isComplete)
     }
 
-    private suspend fun fetchImageInfoBatch(pageIds: List<Int>): CommonsImageInfoResult? {
+    private suspend fun fetchImageInfoBatch(pageIds: List<Int>, zone: ZoneId): CommonsImageInfoResult? {
         val url = CommonsPhotoQuery.imageInfoUrl(pageIds) ?: return null
         return wikimedia.commonsApi(url) { response ->
-            if (response.code == HTTP_OK) decodeImageInfo(response.body.bytes()) else null
+            if (response.code == HTTP_OK) decodeImageInfo(response.body.bytes(), zone) else null
         }
     }
 
-    private fun decodeImageInfo(bytes: ByteArray): CommonsImageInfoResult? = try {
-        CommonsPhotoQuery.decodeImageInfo(bytes)
+    private fun decodeImageInfo(bytes: ByteArray, zone: ZoneId): CommonsImageInfoResult? = try {
+        CommonsPhotoQuery.decodeImageInfo(bytes, zone)
     } catch (_: IllegalArgumentException) {
         null
     }
@@ -416,7 +433,7 @@ class HttpCommonsPhotoSource @Inject constructor(
         }.onFailure { tempFile?.delete() }.getOrNull()
     }
 
-    private fun readMetaCache(pageIds: List<Int>): Map<Int, CachedMetaEntry> {
+    private fun readMetaCache(pageIds: List<Int>, zone: ZoneId): Map<Int, CachedMetaEntry> {
         metaCache.open()
         if (!metaCacheDir.isDirectory) return emptyMap()
         val now = clock.nowEpochMillis()
@@ -429,18 +446,16 @@ class HttpCommonsPhotoSource @Inject constructor(
             val record = file?.let {
                 runCatching { json.decodeFromString<CachedMetaRecord>(it.readText()) }.getOrNull()
             }
-            if (record != null) {
-                found[id] = record.toEntry(id)
-            }
+            record?.toEntry(id, zone)?.let { found[id] = it }
         }
         return found
     }
 
-    private fun writeMetaCache(result: CommonsImageInfoResult, byId: Map<Int, CommonsPhotoFile>) {
+    private fun writeMetaCache(result: CommonsImageInfoResult, byId: Map<Int, CommonsPhotoFile>, zone: ZoneId) {
         if (result.answeredPageIds.isEmpty()) return
         for (pageId in result.answeredPageIds) {
             val name = metaName(pageId) ?: continue
-            val record = runCatching { json.encodeToString(CachedMetaRecord.from(byId[pageId])) }.getOrNull()
+            val record = runCatching { json.encodeToString(CachedMetaRecord.from(byId[pageId], zone)) }.getOrNull()
             if (record != null) metaCache.write(name, record.encodeToByteArray())
         }
         metaCache.trim(MAX_META_CACHE_FILES)
@@ -480,13 +495,21 @@ class HttpCommonsPhotoSource @Inject constructor(
         val rejected: Boolean,
         val thumbnailUrl: String? = null,
         val capturedAtEpochMillis: Long = 0L,
-        val credit: CommonsPhotoCredit? = null
+        val credit: CommonsPhotoCredit? = null,
+        /** The zone [capturedAtEpochMillis] was read in; `null` in a record from before it was kept. */
+        val zoneId: String? = null
     ) {
-        fun toEntry(pageId: Int): CachedMetaEntry {
+        /**
+         * What this record says about its page, or `null` when it was written in another zone than
+         * [zone], where its time could be another day: Commons is asked about that page again.
+         */
+        fun toEntry(pageId: Int, zone: ZoneId): CachedMetaEntry? {
             val url = thumbnailUrl
             val resolvedCredit = credit
-            return if (!rejected && url != null && resolvedCredit != null) {
-                CachedMetaEntry.Valid(
+            return when {
+                rejected || url == null || resolvedCredit == null -> CachedMetaEntry.Rejected
+                zoneId != zone.id -> null
+                else -> CachedMetaEntry.Valid(
                     CommonsPhotoFile(
                         pageId = pageId,
                         thumbnailUrl = url,
@@ -494,20 +517,19 @@ class HttpCommonsPhotoSource @Inject constructor(
                         credit = resolvedCredit
                     )
                 )
-            } else {
-                CachedMetaEntry.Rejected
             }
         }
 
         companion object {
-            fun from(file: CommonsPhotoFile?): CachedMetaRecord = if (file == null) {
+            fun from(file: CommonsPhotoFile?, zone: ZoneId): CachedMetaRecord = if (file == null) {
                 CachedMetaRecord(rejected = true)
             } else {
                 CachedMetaRecord(
                     rejected = false,
                     thumbnailUrl = file.thumbnailUrl,
                     capturedAtEpochMillis = file.capturedAtEpochMillis,
-                    credit = file.credit
+                    credit = file.credit,
+                    zoneId = zone.id
                 )
             }
         }

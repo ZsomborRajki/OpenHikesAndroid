@@ -17,6 +17,8 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -385,11 +387,46 @@ class HttpCommonsPhotoSourceTest {
         assertThat(leftover.exists()).isFalse()
     }
 
+    @Test
+    fun aKeptCaptureTimeIsReadAgainOnceThePhoneIsInAnotherZone() = runTest {
+        val imageInfoCalls = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") -> MockResponse(body = GEOSEARCH_JSON)
+                request.target.contains("prop=imageinfo") -> {
+                    imageInfoCalls.incrementAndGet()
+                    MockResponse(body = IMAGEINFO_ROUTE_JSON)
+                }
+                else -> MockResponse.Builder()
+                    .code(200)
+                    .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+                    .build()
+            }
+        }
+        val staging = File(tempDir, "staging_zones").absolutePath
+        suspend fun capturedIn(zone: ZoneId): Long =
+            createSource(true, UnconfinedTestDispatcher(testScheduler), phoneZone = zone)
+                .photosAlongRoute(ROUTE, staging)
+                .first { it.pageId == 9001 }
+                .capturedAtEpochMillis
+        val onTheCamera = LocalDateTime.of(2024, 6, 15, 10, 0)
+        val denver = ZoneId.of("America/Denver")
+        val tokyo = ZoneId.of("Asia/Tokyo")
+
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(capturedIn(denver)).isEqualTo(onTheCamera.atZone(denver).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(1)
+
+        assertThat(capturedIn(tokyo)).isEqualTo(onTheCamera.atZone(tokyo).toInstant().toEpochMilli())
+        assertThat(imageInfoCalls.get()).isEqualTo(2)
+    }
+
     private fun createSource(
         allowsNetwork: Boolean,
         ioDispatcher: kotlinx.coroutines.CoroutineDispatcher,
         clock: TestClock = TestClock(1_780_000_000_000L),
-        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork)
+        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
+        phoneZone: ZoneId = ZoneId.of("UTC")
     ): HttpCommonsPhotoSource {
         val mockHost = server.hostName
         val mockPort = server.port
@@ -415,7 +452,8 @@ class HttpCommonsPhotoSourceTest {
             wikimedia = WikimediaRequests(redirectingClient, policy, CommonsRequestGate(clock), ioDispatcher),
             clock = clock,
             metaCacheDir = File(tempDir, "commons_meta"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            phoneZone = { phoneZone }
         )
     }
 
