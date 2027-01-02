@@ -156,6 +156,37 @@ class DefaultWeatherRepositoryTest {
     }
 
     @Test
+    fun askingAboutTheHikerAgainAndAgainSendsOneRequestAMinute() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        val source = FakeWeatherReadingSource { WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis()) }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+        repo.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+
+        repeat(5) {
+            repo.focusOnHiker(thumsee)
+            runCurrent()
+            clock.advanceBy(Duration.ofSeconds(10))
+        }
+        assertThat(repo.badgeState.value.subject).isEqualTo(WeatherSubject.Me(thumsee))
+        assertThat(source.requestedCoordinates).containsExactly(budapest, thumsee).inOrder()
+
+        clock.advanceBy(Duration.ofSeconds(10))
+        repo.focusOnHiker(thumsee)
+        runCurrent()
+        assertThat(source.requestedCoordinates).containsExactly(budapest, thumsee, thumsee).inOrder()
+    }
+
+    @Test
     fun aPlaceForecastShowsThePlaceWhileARecordingKeepsTheBadgeOnTheHiker() = runTest {
         val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
         val source = FakeWeatherReadingSource { coord ->
