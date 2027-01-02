@@ -36,7 +36,6 @@ class CommunityTitleSearchController(
 ) {
     private val stateLock = Any()
     private val matchingListingsFlow = MutableStateFlow<List<CommunityListing>>(emptyList())
-    private val isSearchingFlow = MutableStateFlow(false)
 
     private var generation: Long = 0L
     private var currentTitleQuery: String = ""
@@ -45,7 +44,6 @@ class CommunityTitleSearchController(
     private var searchJob: Job? = null
 
     val matchingListings: StateFlow<List<CommunityListing>> = matchingListingsFlow.asStateFlow()
-    val isSearching: StateFlow<Boolean> = isSearchingFlow.asStateFlow()
 
     /**
      * Synchronously invalidates standing matches and cancels in-flight work when the normalized
@@ -88,7 +86,6 @@ class CommunityTitleSearchController(
                     completedTitle != candidate
                 if (stillCurrent) {
                     inFlightTitle = candidate
-                    isSearchingFlow.value = true
                     candidate
                 } else {
                     null
@@ -121,7 +118,6 @@ class CommunityTitleSearchController(
                 val jobToCancel = searchJob ?: changedJob
                 searchJob = null
                 inFlightTitle = request
-                isSearchingFlow.value = true
                 ImmediatePlan(jobToCancel = jobToCancel, token = token, request = request)
             }
         }
@@ -156,7 +152,6 @@ class CommunityTitleSearchController(
         val oldJob = searchJob
         searchJob = null
         inFlightTitle = null
-        isSearchingFlow.value = false
         return oldJob
     }
 
@@ -206,7 +201,6 @@ class CommunityTitleSearchController(
             synchronized(stateLock) {
                 if (generation == token) {
                     inFlightTitle = null
-                    isSearchingFlow.value = false
                     if (searchJob === activeJob) {
                         searchJob = null
                     }

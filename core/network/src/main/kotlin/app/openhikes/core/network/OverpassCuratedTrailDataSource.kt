@@ -195,9 +195,11 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
             CuratedTrailOutcome.Trails(candidates.mapNotNull { resolved[it.relationId] }, isComplete = true)
         } else {
             currentCoroutineContext().ensureActive()
-            val outcome = overpassClient.execute(geomQuery, CuratedTrailQuery.GEOMETRY_TIMEOUT_SECONDS) { bytes ->
-                CuratedTrailOverpassDecoder.fromGeometry(bytes, missingIds.toSet())
-            }
+            val outcome = overpassClient.execute(
+                query = geomQuery,
+                serverTimeoutSeconds = CuratedTrailQuery.GEOMETRY_TIMEOUT_SECONDS,
+                decode = CuratedTrailOverpassDecoder::fromListingWithLines
+            )
             currentCoroutineContext().ensureActive()
             when (outcome) {
                 is OverpassOutcome.Failed -> {
@@ -212,9 +214,8 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
                     )
                 }
                 is OverpassOutcome.Success -> {
-                    val completion = outcome.value
-                    saveCachedTrails(completion.trails)
-                    for (trail in completion.trails) {
+                    saveCachedTrails(outcome.value)
+                    for (trail in outcome.value) {
                         resolved[trail.relationId] = trail
                     }
                     CuratedTrailOutcome.Trails(

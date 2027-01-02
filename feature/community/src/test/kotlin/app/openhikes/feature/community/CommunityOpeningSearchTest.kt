@@ -193,6 +193,24 @@ class CommunityOpeningSearchTest {
         assertThat(trails.requestedAreas).hasSize(1)
     }
 
+    /** The store watches the zoom by itself: no list and no view model is here to do it. */
+    @Test
+    fun zoomingOutAndInAgainOverAnAnsweredAreaIsSaidWithNoScreenOpen() {
+        moveTo(zoom = 12.5)
+        store.startBrowsing()
+        scope.runCurrent()
+        assertThat(store.snapshot.value.isZoomTooWide).isFalse()
+
+        repeat(2) {
+            moveTo(zoom = 5.0)
+            assertThat(store.snapshot.value.isZoomTooWide).isTrue()
+            moveTo(zoom = 12.5)
+            assertThat(store.snapshot.value.isZoomTooWide).isFalse()
+        }
+
+        assertThat(trails.requestedAreas).hasSize(1)
+    }
+
     private fun openZoomedOut() {
         moveTo(zoom = 5.0)
         store.startBrowsing()

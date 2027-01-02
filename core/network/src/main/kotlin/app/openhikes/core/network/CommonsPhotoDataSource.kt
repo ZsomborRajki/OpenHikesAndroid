@@ -23,13 +23,11 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TileNetworkDenialReason
 import java.io.File
 import java.io.FileOutputStream
-import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -263,7 +261,7 @@ class HttpCommonsPhotoSource internal constructor(
     }
 
     override suspend fun downloadPhoto(photo: CommonsTrailPhoto, stagingDirectoryPath: String): CommonsTrailPhoto? {
-        if (!canIssueNetworkRequest() || !isAllowedImageUrl(photo.thumbnailUrl)) return null
+        if (!canIssueNetworkRequest() || !CommonsPhotoQuery.isAllowedImageUrl(photo.thumbnailUrl)) return null
         return downloadSingle(photo, File(stagingDirectoryPath))
     }
 
@@ -401,7 +399,9 @@ class HttpCommonsPhotoSource internal constructor(
         stagingDir: File,
         onStaged: (CommonsTrailPhoto) -> Unit = {}
     ): CommonsTrailPhoto? = withContext(ioDispatcher) {
-        if (!isAllowedImageUrl(photo.thumbnailUrl) || !canIssueNetworkRequest()) return@withContext null
+        if (!CommonsPhotoQuery.isAllowedImageUrl(photo.thumbnailUrl) || !canIssueNetworkRequest()) {
+            return@withContext null
+        }
         val bytes = wikimedia.commonsImage(photo.thumbnailUrl) { response ->
             if (response.code == HTTP_OK) response.body.bytes() else null
         } ?: return@withContext null
@@ -562,12 +562,5 @@ class HttpCommonsPhotoSource internal constructor(
         private const val META_CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
         private const val META_EXT = ".json"
         private const val HTTP_OK = 200
-
-        internal fun isAllowedImageUrl(raw: String): Boolean {
-            val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-            val scheme = uri.scheme?.lowercase(Locale.ROOT)
-            val host = uri.host?.lowercase(Locale.ROOT)
-            return scheme == "https" && host != null && host in CommonsPhotoQuery.IMAGE_HOSTS
-        }
     }
 }

@@ -20,7 +20,6 @@ import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityHandOrder
 import app.openhikes.core.model.CommunityListing
-import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.CommunityQueryAction
 import app.openhikes.core.model.CommunityQueryPolicy
 import app.openhikes.core.model.CommunitySearchArea
@@ -354,13 +353,12 @@ class CommunitySessionStore @Inject constructor(
         communityOverlayState.clear()
     }
 
-    fun updateZoomEligibility(region: CommunityMapRegion = mapCameraTracker.currentCommunityRegion()) =
-        synchronized(publicationLock) { applyZoomEligibility(region) }
+    private fun updateZoomEligibility() = synchronized(publicationLock) { applyZoomEligibility() }
 
-    private fun applyZoomEligibility(region: CommunityMapRegion) {
+    private fun applyZoomEligibility() {
         val current = snapshotFlow.value
         if (!current.isBrowsing) return
-        val tooWide = CommunityQueryPolicy.searchArea(region) == null
+        val tooWide = CommunityQueryPolicy.searchArea(mapCameraTracker.currentCommunityRegion()) == null
         // Until the opening search starts, "no hikes here" would be about an area nobody asked about.
         if (!tooWide && openingSearchJob?.isActive == true) return
         if (current.isZoomTooWide != tooWide) {

@@ -8,7 +8,6 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
-import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.DistanceUnit
@@ -65,7 +64,7 @@ data class CommunityBrowseUiState(
 
 /**
  * While *Community trails* is on, coordinates [CommunitySessionStore], imported-hike
- * badges, pinned active walks/recordings, and zoom-ceiling reactivity.
+ * badges, and pinned active walks/recordings.
  */
 @HiltViewModel
 class CommunityBrowseViewModel @Inject constructor(
@@ -74,7 +73,6 @@ class CommunityBrowseViewModel @Inject constructor(
     userSettingsRepository: UserSettingsRepository,
     recordingController: RecordingController,
     trailWalkController: TrailWalkController,
-    private val mapCameraTracker: MapCameraTracker,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     internal val moveHaptics = sessionStore.handOrder.hapticsOnChange(InteractionHaptic.MOVED)
@@ -155,11 +153,6 @@ class CommunityBrowseViewModel @Inject constructor(
         viewModelScope.launch {
             importedMapFlow.collect { map ->
                 sessionStore.updateImportedHikes(map)
-            }
-        }
-        viewModelScope.launch {
-            mapCameraTracker.canSearchCommunityArea.collect {
-                sessionStore.updateZoomEligibility()
             }
         }
     }

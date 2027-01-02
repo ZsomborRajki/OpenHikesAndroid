@@ -162,8 +162,6 @@ object CuratedTrailQuery {
         return "[out:json][timeout:$GEOMETRY_TIMEOUT_SECONDS];\nrel(id:$joined);\nout geom;"
     }
 
-    fun spanMeters(bounds: CuratedTrailBoundingBox): Double = bounds.spanMeters
-
     fun isDayHike(bounds: CuratedTrailBoundingBox): Boolean = bounds.spanMeters <= MAXIMUM_SPAN_METERS
 
     private fun splitAntimeridian(
