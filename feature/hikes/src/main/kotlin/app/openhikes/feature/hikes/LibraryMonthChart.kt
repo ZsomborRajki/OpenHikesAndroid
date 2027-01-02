@@ -164,7 +164,7 @@ internal fun LibraryMonthChart(
                 colors = colors
             )
             Text(
-                text = directionIsolated("${chartData.ceiling.roundToInt()} ${chartData.unitLabel}"),
+                text = directionIsolated(chartData.scaleLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
@@ -544,10 +544,11 @@ private fun buildMonthChartData(
     }
     val showsLastYear = totals.lastYear.outings > 0
     val peak = values.maxOfOrNull { if (showsLastYear) max(it.thisYear, it.lastYear) else it.thisYear } ?: 0.0
+    val ceiling = niceChartCeiling(peak)
     return MonthChartData(
         values = values,
-        ceiling = niceChartCeiling(peak),
-        unitLabel = HikeMetricsFormatter.majorDistanceUnitLabel(distanceUnit),
+        ceiling = ceiling,
+        scaleLabel = chartScaleLabel(ceiling, distanceUnit, locale),
         currentYear = totals.year.toString(),
         previousYear = totals.previousYear.toString(),
         showsLastYear = showsLastYear,
@@ -570,10 +571,15 @@ internal fun niceChartCeiling(peak: Double): Double {
     return ceil(niceFactor * magnitude)
 }
 
+/** What the top of the chart stands for, such as `2,000 km`: a [ceiling] in the unit's own whole figures. */
+internal fun chartScaleLabel(ceiling: Double, distanceUnit: DistanceUnit, locale: Locale): String =
+    HikeMetricsFormatter.formatCount(ceiling.roundToInt(), locale) + " " +
+        HikeMetricsFormatter.majorDistanceUnitLabel(distanceUnit, locale)
+
 private data class MonthChartData(
     val values: List<MonthBarValues>,
     val ceiling: Double,
-    val unitLabel: String,
+    val scaleLabel: String,
     val currentYear: String,
     val previousYear: String,
     /** Whether last year had any outing; with none it is left out of the chart, as on iOS. */

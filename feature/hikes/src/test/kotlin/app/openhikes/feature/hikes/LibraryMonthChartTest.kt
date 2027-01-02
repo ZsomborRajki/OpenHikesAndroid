@@ -256,6 +256,13 @@ class LibraryMonthChartTest {
     }
 
     @Test
+    fun theScaleIsInTheLanguagesNumberFormat() {
+        assertThat(chartScaleLabel(2_000.0, DistanceUnit.METRIC, Locale.US)).isEqualTo("2,000 km")
+        assertThat(chartScaleLabel(2_000.0, DistanceUnit.METRIC, Locale.GERMANY)).isEqualTo("2.000 km")
+        assertThat(chartScaleLabel(20.0, DistanceUnit.IMPERIAL, Locale.US)).isEqualTo("20 mi")
+    }
+
+    @Test
     fun withNoOutingsLastYearOnlyThisYearIsReadOut() {
         setChart(totals = totals(lastYearKm = { 0.0 }, lastYearOutings = 0))
 
