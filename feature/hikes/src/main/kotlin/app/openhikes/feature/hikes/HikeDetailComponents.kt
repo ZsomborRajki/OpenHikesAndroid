@@ -88,6 +88,8 @@ internal fun HikeDetailTopBar(
     weatherChip: @Composable (about: WeatherSubject) -> Unit = {}
 ) {
     mapActions?.Publish(uiState.hikeId, sheetActions)
+    val walkPhase = if (uiState.isWalkingThisHike) uiState.walkSession.controlPhase else null
+    val canToggleWalk = !uiState.isWalkingOtherHike && !uiState.isRecordingActive
     SheetHeader(
         title = uiState.hike?.displayTitle.orEmpty(),
         navigation = SheetHeaderNavigation.CLOSE,
@@ -96,13 +98,18 @@ internal fun HikeDetailTopBar(
         modifier = modifier,
         titleTestTag = OpenHikesTestTags.HIKE_DETAIL_TITLE,
         singleLineTitle = true,
-        contextActions = if (mapActions == null) sheetActions else SheetContextActions()
+        contextActions = if (mapActions == null) sheetActions else SheetContextActions(),
+        loweredAction = if (uiState.hike != null) {
+            { WalkToggleIconButton(phase = walkPhase, enabled = canToggleWalk, onClick = onToggleWalk) }
+        } else {
+            null
+        }
     ) {
         if (uiState.hike != null) {
             WeatherSubject.trail(uiState.hike)?.let { weatherChip(it) }
             WalkToggleTopBarButton(
-                phase = if (uiState.isWalkingThisHike) uiState.walkSession.controlPhase else null,
-                enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
+                phase = walkPhase,
+                enabled = canToggleWalk,
                 onClick = onToggleWalk
             )
         }

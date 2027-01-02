@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.openhikes.R
 import app.openhikes.core.designsystem.theme.mapSheetSurface
+import app.openhikes.core.ui.components.LocalSheetHidesCutRows
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -94,7 +96,7 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
  *
  * Worked out from the text styles and not measured from the header on screen, so that the sheet, and
  * the map chrome and camera that stand clear of it, never move when a screen opens or its header
- * loads. A title that wraps, or buttons that large text moves under it, still wait below the edge.
+ * loads. What stands under a header waits for the sheet to rise; see [LocalSheetHidesCutRows].
  */
 @Composable
 @ReadOnlyComposable
@@ -318,7 +320,9 @@ private fun MapBottomSheetSurface(
                     onExpand = { onDetentChange(SheetDetent.EXPANDED) },
                     onCollapse = { onDetentChange(SheetDetent.PEEK) }
                 )
-                Box(modifier = Modifier.weight(1f)) { content() }
+                Box(modifier = Modifier.weight(1f)) {
+                    CompositionLocalProvider(LocalSheetHidesCutRows provides true, content = content)
+                }
             }
         }
     }

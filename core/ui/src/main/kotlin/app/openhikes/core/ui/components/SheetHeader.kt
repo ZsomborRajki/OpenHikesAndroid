@@ -96,6 +96,10 @@ private const val TITLE_SLOT = 1
 private const val SUBTITLE_SLOT = 2
 private const val ACTIONS_SLOT = 3
 private const val CONTEXT_ACTIONS_SLOT = 4
+private const val LOWERED_ACTION_SLOT = 5
+
+/** A title's line has at least a sixteenth of its height blank below its lowest letters. */
+private const val BLANK_BELOW_LETTERS_DIVISOR = 16
 
 /**
  * Extra trailing inset for a filled button or badge that ends a [SheetHeader]'s actions. Icon
@@ -145,6 +149,11 @@ enum class SheetHeaderNavigation {
  * of a lazy list can supply [onShowWholeTitle] and host [SheetHeaderWholeTitleDialog] itself
  * so the dialog survives the header leaving composition.
  *
+ * Where [LocalSheetHidesCutRows] is set, the actions and the chip row are left out while the sheet is too
+ * low to show them whole, and a title ends after its last whole line. [loweredAction], the
+ * screen's main action in the width of an icon button, then stands beside the title, so that it can be
+ * used without raising the sheet.
+ *
  * [navigationTestTag] and [titleTestTag] keep each screen's own tags on these leaves, and
  * [navigationDescription] replaces the default *Close* / *Back* label where the screen has a more
  * exact word for it (*Cancel* on a form).
@@ -163,6 +172,7 @@ fun SheetHeader(
     contextActions: SheetContextActions = SheetContextActions(),
     subtitle: (@Composable () -> Unit)? = null,
     onShowWholeTitle: (() -> Unit)? = null,
+    loweredAction: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val isBack = navigation == SheetHeaderNavigation.BACK
@@ -174,8 +184,9 @@ fun SheetHeader(
     } else {
         (windowHeight * HEADER_MAX_WINDOW_HEIGHT_FRACTION).toInt()
     }
-    val measurePolicy = remember(isBack, maxHeaderHeight, singleLineTitle) {
-        SheetHeaderMeasurePolicy(isBack, maxHeaderHeight, singleLineTitle)
+    val hidesCutRows = LocalSheetHidesCutRows.current
+    val measurePolicy = remember(isBack, maxHeaderHeight, singleLineTitle, hidesCutRows) {
+        SheetHeaderMeasurePolicy(isBack, maxHeaderHeight, singleLineTitle, hidesCutRows)
     }
     Layout(
         contents = listOf(
@@ -206,7 +217,8 @@ fun SheetHeader(
             },
             { Column { subtitle?.invoke() } },
             { SheetHeaderActions(actions = actions) },
-            { SheetHeaderContextActions(actions = contextActions) }
+            { SheetHeaderContextActions(actions = contextActions) },
+            { if (hidesCutRows && loweredAction != null) SheetHeaderLoweredAction(loweredAction) }
         ),
         measurePolicy = measurePolicy,
         modifier = modifier
@@ -235,6 +247,19 @@ private fun SheetHeaderActions(actions: @Composable RowScope.() -> Unit) {
     )
 }
 
+/** Stands in for the screen's own actions, and is read where they would be. */
+@Composable
+private fun SheetHeaderLoweredAction(action: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier.semantics {
+            isTraversalGroup = true
+            traversalIndex = ACTIONS_TRAVERSAL_INDEX
+        }
+    ) {
+        action()
+    }
+}
+
 /** The chip row under the header, read last. Always one node, empty when there are no chips. */
 @Composable
 private fun SheetHeaderContextActions(actions: SheetContextActions) {
@@ -257,7 +282,8 @@ private fun SheetHeaderContextActions(actions: SheetContextActions) {
 private class SheetHeaderMeasurePolicy(
     private val isBack: Boolean,
     private val maxHeaderHeight: Int,
-    private val singleLineTitle: Boolean
+    private val singleLineTitle: Boolean,
+    private val hidesCutRows: Boolean
 ) : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val insets = insets()
@@ -273,15 +299,16 @@ private class SheetHeaderMeasurePolicy(
             Constraints(maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity)
         )
         val actionsSpace = if (actions.width > 0) actions.width + insets.spacing else 0
-        val stacked = constraints.hasBoundedWidth &&
-            isStacked(title, roomAfterNavigation = roomAfterNavigation, actionsSpace = actionsSpace)
-        val titleWidth = when {
-            stacked -> roomAfterNavigation
-            constraints.hasBoundedWidth -> (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
-            else -> title.maxIntrinsicWidth(Constraints.Infinity)
-        }
         // Asked before the title is measured: the height of one line of it.
         val lineHeight = title.minIntrinsicHeight(Constraints.Infinity)
+        val visibleHeight = if (hidesCutRows) constraints.maxHeight else Constraints.Infinity
+        val widthBesideActions = (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
+        val stacked = constraints.hasBoundedWidth &&
+            (
+                isStacked(title, roomAfterNavigation = roomAfterNavigation, actionsSpace = actionsSpace) ||
+                    isOneRowCut(measurables, actions, lineHeight, widthBesideActions, visibleHeight - insets.top)
+                )
+        val titleWidth = titleWidth(title, roomAfterNavigation, actionsSpace, stacked)
         val subtitle = measurables[SUBTITLE_SLOT].first().measure(Constraints(maxWidth = titleWidth))
         val sizes = HeaderSizes(
             navigationHeight = navigation.height,
@@ -292,9 +319,14 @@ private class SheetHeaderMeasurePolicy(
             contextActionsHeight = contextActions.height,
             stacked = stacked
         )
-        val titleMaxHeight = sizes.titleMaxHeight(insets, maxHeaderHeight)
-        val placedTitle = title.measure(Constraints(maxWidth = titleWidth, maxHeight = titleMaxHeight))
-        val header = HeaderPlaceables(navigation, placedTitle, subtitle, actions, contextActions)
+        val showsActions = showsActions(title, titleWidth, sizes, insets, visibleHeight)
+        val lowered = measurables[LOWERED_ACTION_SLOT].firstOrNull()?.takeIf { !showsActions }?.measure(Constraints())
+        val loweredSpace = lowered?.let { it.width + insets.spacing } ?: 0
+        val titleMaxHeight = sizes.titleMaxHeight(insets, maxHeaderHeight, visibleHeight)
+        val placedTitle = title.measure(
+            Constraints(maxWidth = (titleWidth - loweredSpace).coerceAtLeast(0), maxHeight = titleMaxHeight)
+        )
+        val header = HeaderPlaceables(navigation, placedTitle, subtitle, actions.takeIf { showsActions }, lowered)
         val rowWidth = if (stacked) {
             constraints.maxWidth
         } else {
@@ -310,7 +342,8 @@ private class SheetHeaderMeasurePolicy(
             } else {
                 placeInOneRow(header, sizes, insets, width, titleWidth)
             }
-            contextActions.placeRelative(0, sizes.rowsHeight(insets, placedTitle.height))
+            val rowsHeight = sizes.rowsHeight(insets, placedTitle.height)
+            if (rowsHeight + contextActions.height <= visibleHeight) contextActions.placeRelative(0, rowsHeight)
         }
     }
 
@@ -368,11 +401,7 @@ private class SheetHeaderMeasurePolicy(
         val actionsSpace = if (actionsWidth > 0) actionsWidth + insets.spacing else 0
         val stacked = boundedWidth &&
             isStacked(title, roomAfterNavigation = roomAfterNavigation, actionsSpace = actionsSpace)
-        val titleWidth = when {
-            stacked -> roomAfterNavigation
-            boundedWidth -> (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
-            else -> title.maxIntrinsicWidth(Constraints.Infinity)
-        }
+        val titleWidth = titleWidth(title, roomAfterNavigation, actionsSpace, stacked)
         val lineHeight = title.minIntrinsicHeight(Constraints.Infinity)
         val sizes = HeaderSizes(
             navigationHeight = navigation.minIntrinsicHeight(navigationWidth),
@@ -392,6 +421,49 @@ private class SheetHeaderMeasurePolicy(
             else -> titleMaxHeight / lineHeight * lineHeight
         }
         return sizes.headerHeight(insets, titleHeight)
+    }
+
+    /**
+     * Whether the sheet's edge cuts actions beside the title, as where they wrap onto two lines of their own,
+     * or the subtitle that wraps in the width they leave. The title then gets its stacked place, without them.
+     */
+    private fun isOneRowCut(
+        measurables: List<List<IntrinsicMeasurable>>,
+        actions: Placeable,
+        lineHeight: Int,
+        titleWidth: Int,
+        visibleRowHeight: Int
+    ): Boolean = hidesCutRows &&
+        actions.width > 0 &&
+        maxOf(
+            actions.height,
+            lineHeight + measurables[SUBTITLE_SLOT].first().minIntrinsicHeight(titleWidth)
+        ) > visibleRowHeight
+
+    /** Whether the actions are whole in the [visibleHeight] of the header. See [isOneRowCut] for one row. */
+    private fun showsActions(
+        title: IntrinsicMeasurable,
+        titleWidth: Int,
+        sizes: HeaderSizes,
+        insets: HeaderInsets,
+        visibleHeight: Int
+    ): Boolean {
+        if (!sizes.stacked || visibleHeight == Constraints.Infinity) return true
+        val titleHeight =
+            minOf(title.minIntrinsicHeight(titleWidth), sizes.titleMaxHeight(insets, maxHeaderHeight))
+        return sizes.stackedActionsBottom(insets, titleHeight) <= visibleHeight
+    }
+
+    /** The title's width: all of the first row's room, what the actions leave of it, or its own if unbounded. */
+    private fun titleWidth(
+        title: IntrinsicMeasurable,
+        roomAfterNavigation: Int,
+        actionsSpace: Int,
+        stacked: Boolean
+    ): Int = when {
+        roomAfterNavigation == Constraints.Infinity -> title.maxIntrinsicWidth(Constraints.Infinity)
+        stacked -> roomAfterNavigation
+        else -> (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
     }
 
     /** Whether the title gets the first row beside Close or Back to itself. */
@@ -434,7 +506,7 @@ private class SheetHeaderMeasurePolicy(
         val titleY = insets.top + Alignment.CenterVertically.align(blockHeight, rowHeight)
         title.placeRelative(titleX, titleY)
         subtitle.placeRelative(titleX, titleY + title.height)
-        actions.placeRelative(
+        actions?.placeRelative(
             x = titleX + titleWidth + insets.spacing,
             y = insets.top + Alignment.CenterVertically.align(actions.height, rowHeight)
         )
@@ -447,7 +519,8 @@ private class SheetHeaderMeasurePolicy(
     /**
      * The stacked header: the title and subtitle beside the Close or Back button, which is centered
      * on the title's first line, and any actions on a row of their own beneath, lined up with the
-     * title.
+     * title. Actions the sheet's edge would cut are left out, and the lowered action takes its place at
+     * the end of the first line.
      */
     private fun Placeable.PlacementScope.placeActionsUnderTitle(
         header: HeaderPlaceables,
@@ -459,11 +532,18 @@ private class SheetHeaderMeasurePolicy(
         val titleY = insets.top + sizes.stackedTitleTop
         title.placeRelative(titleX, titleY)
         subtitle.placeRelative(titleX, titleY + title.height)
-        actions.placeRelative(titleX, insets.top + sizes.stackedActionsTop(title.height))
+        actions?.placeRelative(titleX, insets.top + sizes.stackedActionsTop(title.height))
         navigation.placeRelative(
             x = if (isBack) insets.start else width - insets.end - navigation.width,
             y = insets.top + sizes.stackedNavigationTop
         )
+        loweredAction?.let { action ->
+            val end = width - insets.end - if (isBack) 0 else navigation.width + insets.spacing
+            action.placeRelative(
+                x = end - action.width,
+                y = insets.top + Alignment.CenterVertically.align(action.height, sizes.firstRowHeight)
+            )
+        }
     }
 }
 
@@ -471,8 +551,8 @@ private class HeaderPlaceables(
     val navigation: Placeable,
     val title: Placeable,
     val subtitle: Placeable,
-    val actions: Placeable,
-    val contextActions: Placeable
+    val actions: Placeable?,
+    val loweredAction: Placeable?
 )
 
 private class HeaderInsets(val start: Int, val top: Int, val end: Int, val bottom: Int, val spacing: Int) {
@@ -493,12 +573,15 @@ private class HeaderSizes(
     val contextActionsHeight: Int,
     val stacked: Boolean
 ) {
-    private val firstRowHeight = maxOf(navigationHeight, lineHeight)
+    val firstRowHeight = maxOf(navigationHeight, lineHeight)
     val stackedNavigationTop = Alignment.CenterVertically.align(navigationHeight, firstRowHeight)
     val stackedTitleTop = Alignment.CenterVertically.align(lineHeight, firstRowHeight)
 
     fun stackedActionsTop(titleHeight: Int): Int =
         maxOf(stackedNavigationTop + navigationHeight, stackedTitleTop + titleHeight + subtitleHeight) + actionsGap
+
+    fun stackedActionsBottom(insets: HeaderInsets, titleHeight: Int): Int =
+        insets.top + stackedActionsTop(titleHeight) + actionsHeight
 
     /** The height of the title, subtitle, actions and button, inside the header's padding. */
     fun rowContentHeight(titleHeight: Int): Int = if (stacked) {
@@ -521,6 +604,19 @@ private class HeaderSizes(
         val stackedParts = if (stacked) stackedTitleTop + actionsGap + actionsHeight else 0
         val others = insets.vertical + subtitleHeight + contextActionsHeight + stackedParts
         return maxOf(maxHeaderHeight - others, lineHeight)
+    }
+
+    /**
+     * The same, where no more than [visibleHeight] of the header shows: as many lines as are whole in it. The
+     * last may pass the edge by the blank below its letters, which also takes up the rounding of a line's
+     * height to whole pixels, so that two lines made to fit the lowered sheet do on every screen density.
+     */
+    fun titleMaxHeight(insets: HeaderInsets, maxHeaderHeight: Int, visibleHeight: Int): Int {
+        val capped = titleMaxHeight(insets, maxHeaderHeight)
+        if (visibleHeight == Constraints.Infinity) return capped
+        val above = insets.top + if (stacked) stackedTitleTop else 0
+        val whole = visibleHeight - above - subtitleHeight + lineHeight / BLANK_BELOW_LETTERS_DIVISOR
+        return minOf(capped, maxOf(whole, lineHeight))
     }
 }
 
