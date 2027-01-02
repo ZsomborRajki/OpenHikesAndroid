@@ -110,8 +110,8 @@
     <string name="activity_stop_name_label">Numele drumeției</string>
     <string name="activity_stop_clear_name">Ștergeți numele drumeției</string>
     <string name="activity_stop_save">Salvați</string>
-    <string name="form_discard_changes">Renunți la modificările nesalvate?</string>
-    <string name="form_keep_editing">Continuă editarea</string>
+    <string name="form_discard_changes">Renunțați la modificările nesalvate?</string>
+    <string name="form_keep_editing">Continuați editarea</string>
     <string name="activity_stop_discard">Abandonați</string>
     <string name="activity_stop_keep">Continuați înregistrarea</string>
     <string name="activity_stop_short_title">Abandonați această înregistrare?</string>
@@ -155,7 +155,7 @@
     <string name="first_run_tip_maker_route_choice_title">Alegeți altă cale</string>
     <string name="first_run_tip_maker_route_choice_message">Apăsați bula cu timpul unei alternative pentru a folosi ruta respectivă.</string>
     <string name="activity_walk_start_refused_title">Drumeția nu a putut porni</string>
-    <string name="activity_walk_start_refused_body">Drumeția nu a început. Încearcă din nou peste câteva momente.</string>
+    <string name="activity_walk_start_refused_body">Drumeția nu a început. Reîncercați peste câteva momente.</string>
     <string name="sheet_action_junction_warnings_unavailable_state">Voce indisponibilă</string>
     <string name="sheet_action_junction_warnings_unavailable_language">Avertizările vocale nu sunt disponibile în această limbă.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Avertizările vocale nu sunt disponibile momentan.</string>

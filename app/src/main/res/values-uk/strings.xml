@@ -105,8 +105,8 @@
     <string name="map_drop_pin_action">Поставити мітку в центрі карти</string>
     <string name="shortcut_record_hike_short">Записати похід</string>
     <string name="shortcut_record_hike_long">Записати похід</string>
-    <string name="shortcut_make_trail_short">Створити маршрут</string>
-    <string name="shortcut_make_trail_long">Створити маршрут</string>
+    <string name="shortcut_make_trail_short">Створити стежку</string>
+    <string name="shortcut_make_trail_long">Створити стежку</string>
     <string name="shortcut_hike_fallback_label">Похід</string>
     <string name="shortcut_hike_deleted">Цей похід видалено</string>
     <string name="trail_widget_config_save_error">Не вдалося зберегти вибір, тому віджет не змінився. Спробуйте ще раз.</string>

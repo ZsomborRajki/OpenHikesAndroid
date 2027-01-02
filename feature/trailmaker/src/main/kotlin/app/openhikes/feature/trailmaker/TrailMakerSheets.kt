@@ -148,18 +148,21 @@ private fun TrailStopSearchCard(
     }
 }
 
+/** Cancel goes under the title where the title’s longest word leaves it no room, as at large text. */
 @Composable
 private fun TrailStopSearchHeader(title: String, onCancel: () -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() }
         )
         TextButton(
             onClick = onCancel,

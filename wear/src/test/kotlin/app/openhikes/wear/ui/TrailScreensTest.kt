@@ -53,9 +53,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailScreensTest {
     @get:Rule
     val composeRule = createComposeRule()

@@ -6,6 +6,7 @@ import android.icu.util.TimeZone
 import android.icu.util.ULocale
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LibraryHistoryRowFigures
+import app.openhikes.core.model.WordsLocale
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.time.LocalDate
 import java.time.YearMonth
@@ -89,7 +90,7 @@ internal class LibraryHistoryText(val locale: Locale) {
     fun ringLabel(coveredPercent: Int): String = HikeMetricsFormatter.formatCount(coveredPercent, locale)
 
     private fun dateFormat(skeleton: String): DateFormat =
-        DateFormat.getInstanceForSkeleton(skeleton, ULocale.forLocale(HikeMetricsFormatter.dateLocale(locale))).apply {
+        DateFormat.getInstanceForSkeleton(skeleton, ULocale.forLocale(WordsLocale.of(locale))).apply {
             timeZone = TimeZone.GMT_ZONE
         }
 
