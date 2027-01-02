@@ -91,6 +91,29 @@ class DataLayerMessageLinkTest {
         }
     }
 
+    /** Android's notice of it went out before anything listened for one. */
+    @Test
+    fun playServicesThatComeBackJustAfterTheFirstCheckAreNotMissed() = runTest {
+        playServices.comesBackAfterCheck = true
+
+        collectMessages(link)
+
+        assertThat(playServices.listeners).isEqualTo(1)
+        assertThat(packageReceivers()).isEqualTo(0)
+    }
+
+    @Test
+    fun nothingIsWatchedOnceNobodyCollects() = runTest {
+        val collector = backgroundScope.launch { link.messages.collect {} }
+        runCurrent()
+        assertThat(packageReceivers()).isEqualTo(1)
+
+        collector.cancel()
+        runCurrent()
+
+        assertThat(packageReceivers()).isEqualTo(0)
+    }
+
     /** Were they asked for again now and then, a phone that never has them would do so for good. */
     @Test
     fun playServicesThatStayAwayAreNotAskedForAgain() = runTest {

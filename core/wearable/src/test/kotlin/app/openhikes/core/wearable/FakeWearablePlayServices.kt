@@ -14,6 +14,9 @@ import com.google.android.gms.wearable.Node
 /** Play services that come and go, with one watch nearby. Their clients fail a test that reaches them too early. */
 internal class FakeWearablePlayServices(context: Context) : WearablePlayServices {
     var available = false
+
+    /** Brings them back right after the next check found them away. */
+    var comesBackAfterCheck = false
     var checks = 0
         private set
 
@@ -32,7 +35,9 @@ internal class FakeWearablePlayServices(context: Context) : WearablePlayServices
 
     override fun isAvailable(): Boolean {
         checks++
-        return available
+        val answer = available
+        if (comesBackAfterCheck) available = true
+        return answer
     }
 
     fun deliver(path: String, payload: ByteArray) {
