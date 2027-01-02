@@ -5,6 +5,7 @@ import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveSanitizer
 import app.openhikes.core.common.sync.DriveAccessDeniedException
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.model.DriveAccount
@@ -89,7 +90,9 @@ class HttpDriveFiles internal constructor(
 
     override suspend fun read(access: DriveGrant.Access, file: DriveFile): ByteArray {
         val url = fileUrl(file).addQueryParameter("alt", "media").build()
-        return ask(access, url) { it.body.boundedBytes(RECORD_LIMIT) ?: throw IOException("Drive file too large") }
+        return ask(access, url, missing = { throw DriveFileMissingException() }) {
+            it.body.boundedBytes(RECORD_LIMIT) ?: throw IOException("Drive file too large")
+        }
     }
 
     override suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray): DriveFile {
@@ -117,7 +120,7 @@ class HttpDriveFiles internal constructor(
     }
 
     override suspend fun remove(access: DriveGrant.Access, file: DriveFile) {
-        ask(access, fileUrl(file).build(), { delete() }) { Unit }
+        ask(access, fileUrl(file).build(), { delete() }, missing = {}) { }
     }
 
     private fun endpoint(path: String) = base.newBuilder().addPathSegments(path)
@@ -138,6 +141,7 @@ class HttpDriveFiles internal constructor(
         access: DriveGrant.Access,
         url: HttpUrl,
         method: Request.Builder.() -> Unit = {},
+        missing: (() -> T)? = null,
         read: (Response) -> T
     ): T = withContext(io) {
         val request = Request.Builder()
@@ -150,7 +154,8 @@ class HttpDriveFiles internal constructor(
         client.executeCancellably(request) { response ->
             when {
                 response.code == UNAUTHORIZED -> throw DriveAccessDeniedException()
-                response.isSuccessful || (request.method == "DELETE" && response.code == NOT_FOUND) -> read(response)
+                response.code == NOT_FOUND && missing != null -> missing()
+                response.isSuccessful -> read(response)
                 else -> throw IOException("Drive request failed (${response.code})")
             }
         }

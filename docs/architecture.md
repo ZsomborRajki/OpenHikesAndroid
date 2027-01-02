@@ -245,7 +245,9 @@ in Settings → Backup.
   a short-lived grant silently and checks the account ID before listing or
   transferring anything. A missing grant needs another tap in Backup. See
   [Google Drive setup](releasing.md#google-drive-sync).
-  - `RoomDriveReconciler` lists the private app folder once per pass. The portable
+  - `RoomDriveReconciler` lists the private app folder once per pass. If another
+    phone replaced a listed file before it was read, the other hikes still sync, and
+    the pass ends with one more listing for the hikes it missed. The portable
     database tracks each participating hike’s changes and explicit deletion in
     `hike_revisions` in the same transaction. The local database remembers the
     last joined version and Drive file ID per account and hike. Before a pull it

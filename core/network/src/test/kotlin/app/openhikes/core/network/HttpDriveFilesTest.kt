@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.sync.DriveAccessDeniedException
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.model.DriveAccount
 import com.google.common.truth.Truth.assertThat
@@ -119,6 +120,24 @@ class HttpDriveFilesTest {
         val denied = runCatching { drive.create(grant, "hill", byteArrayOf(3)) }.exceptionOrNull()
         assertThat(denied).isInstanceOf(IOException::class.java)
         assertThat(denied).isNotInstanceOf(DriveAccessDeniedException::class.java)
+    }
+
+    @Test
+    fun onlyAReadOfAFileThatIsGoneReportsItMissing() = runTest {
+        val drive = client()
+        repeat(3) { server.enqueue(MockResponse(code = 404)) }
+        server.enqueue(MockResponse(code = 500))
+        val gone = runCatching { drive.read(grant, file) }.exceptionOrNull()
+        assertThat(gone).isInstanceOf(DriveFileMissingException::class.java)
+        val others = listOf(
+            runCatching { drive.list(grant) },
+            runCatching { drive.create(grant, "hill", byteArrayOf(3)) },
+            runCatching { drive.read(grant, file) }
+        )
+        for (failure in others.map { it.exceptionOrNull() }) {
+            assertThat(failure).isInstanceOf(IOException::class.java)
+            assertThat(failure).isNotInstanceOf(DriveFileMissingException::class.java)
+        }
     }
 
     @Test

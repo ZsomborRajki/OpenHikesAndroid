@@ -1,15 +1,18 @@
 package app.openhikes.core.testing
 
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.model.DriveAccount
-import java.io.IOException
 
 /** Immutable files with hooks for two overlapping snapshots and ambiguous upload outcomes. */
 class FakeDriveFiles : DriveFiles {
     var account = DriveAccount("owner", "hiker@example.org")
     val records = linkedMapOf<DriveFile, ByteArray>()
+
+    /** Still listed, but another phone has replaced them. */
+    val gone = mutableSetOf<DriveFile>()
     val removals = mutableListOf<DriveFile>()
     val reads = mutableListOf<DriveFile>()
     var lists = 0
@@ -29,7 +32,7 @@ class FakeDriveFiles : DriveFiles {
 
     override suspend fun read(access: DriveGrant.Access, file: DriveFile): ByteArray {
         reads += file
-        val copy = records[file]?.copyOf() ?: throw IOException("File already removed")
+        val copy = records[file]?.takeUnless { file in gone }?.copyOf() ?: throw DriveFileMissingException()
         afterRead(file)
         return copy
     }

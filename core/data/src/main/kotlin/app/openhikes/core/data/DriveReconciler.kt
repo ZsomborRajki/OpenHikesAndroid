@@ -5,6 +5,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.sync.DriveFile
+import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
 import app.openhikes.core.common.sync.DriveHike
@@ -89,6 +90,19 @@ internal class RoomDriveReconciler @Inject constructor(
 
     override suspend fun sync(connection: DriveConnection, access: DriveGrant.Access) = withContext(io) {
         recoverPulls()
+        val first = round(connection, access)
+        // Another phone replaced these files after the listing. Look once more, never in a loop.
+        val last = if (first.replaced.isEmpty()) first else round(connection, access, first.replaced)
+        if (first.waiting || last.waiting || last.replaced.isNotEmpty()) throw IOException("Some hikes still need sync")
+    }
+
+    private class Round(val waiting: Boolean, val replaced: Set<String>)
+
+    private suspend fun round(
+        connection: DriveConnection,
+        access: DriveGrant.Access,
+        only: Set<String>? = null
+    ): Round {
         val remote = files.list(access).groupBy { it.hikeId }
         val saved = checkpoints.forAccount(connection.account.id).associateBy { it.hikeId }
         val local = revisions.all().associateBy { it.hikeId }
@@ -96,24 +110,27 @@ internal class RoomDriveReconciler @Inject constructor(
             Receipts(it.appliedRevision, connection).agreed?.deleted == true
         }.mapTo(hashSetOf()) { it.hikeId }
         val pass = Pass(connection, access)
-        var complete = true
-        for (id in local.keys + remote.keys) {
+        var waiting = false
+        val replaced = mutableSetOf<String>()
+        for (id in only ?: (local.keys + remote.keys)) {
             currentCoroutineContext().ensureActive()
             val entry = Entry(id, local[id], saved[id], remote[id].orEmpty())
             if (entry.needsSync(witnessed, connection)) {
                 try {
                     pass.sync(entry)
+                } catch (_: DriveFileMissingException) {
+                    replaced += id
                 } catch (_: DriveHikeBusy) {
-                    complete = false
+                    waiting = true
                 } catch (_: InvalidDriveHike) {
-                    complete = false
+                    waiting = true
                 } catch (_: IllegalArgumentException) {
                     // A record failed validation. Neither discard it nor block other hikes.
-                    complete = false
+                    waiting = true
                 }
             }
         }
-        if (!complete) throw IOException("Some hikes still need sync")
+        return Round(waiting, replaced)
     }
 
     // DriveSync serializes passes, including account switches. Finish any interrupted handoff
