@@ -140,8 +140,6 @@ data class PostedWeatherWarning(
         warning.origin.covers(tap.origin.coordinate) &&
         warning.origin.recencyAt(now) > tap.origin.recencyAt(now)
 
-    fun matchesTap(tap: OpenedWeatherWarning): Boolean = forTap(tap) != null
-
     /** Follow a tap down its own branch, never across to an unrelated sibling. */
     fun forTap(tap: OpenedWeatherWarning): OpenedWeatherWarning? {
         if (!warning.origin.covers(tap.origin.coordinate)) return null

@@ -64,7 +64,7 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
         }
 
     private suspend fun download(url: String): CommonsPictureAnswer {
-        if (!HttpCommonsPhotoSource.isAllowedImageUrl(url)) return CommonsPictureAnswer.Refused
+        if (!CommonsPhotoQuery.isAllowedImageUrl(url)) return CommonsPictureAnswer.Refused
         val bytes = wikimedia.commonsImage(url) { response ->
             response.boundedBytes(MAX_IMAGE_BYTES)
         }

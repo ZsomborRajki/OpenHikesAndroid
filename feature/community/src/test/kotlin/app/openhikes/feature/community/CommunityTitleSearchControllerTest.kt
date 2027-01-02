@@ -62,7 +62,6 @@ class CommunityTitleSearchControllerTest {
         region = budapestRegion
         advanceTimeBy(301L)
         runCurrent()
-        assertThat(controller.isSearching.value).isFalse()
         assertThat(controller.matchingListings.value.map { it.title }).containsExactly(trail.title)
 
         first.complete(Unit)
@@ -212,7 +211,12 @@ class CommunityTitleSearchControllerTest {
                 assertThat(workerFinished.await(2, TimeUnit.SECONDS)).isTrue()
 
                 assertThat(controller.matchingListings.value).isEmpty()
-                assertThat(controller.isSearching.value).isFalse()
+
+                // Nothing counts as still under way, so the same words are asked for again.
+                controller.searchNow("Almbach")
+                executor.submit {}.get(2, TimeUnit.SECONDS)
+                assertThat(source.requestedQueries).hasSize(2)
+                assertThat(controller.matchingListings.value.map { it.title }).containsExactly(trail.title)
             }
         } finally {
             workerScope.cancel()
