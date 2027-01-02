@@ -146,6 +146,7 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         )
         val along = projection.distanceAlongRouteMeters
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
+        step.passedEnds?.let(announcer::walkedPast)
         val cue = junctionCue(along, projection.offRouteMeters, onTrail, junctionWarningsEnabled)
         record = if (onTrail) {
             record.copy(

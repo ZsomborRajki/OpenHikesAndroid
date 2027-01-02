@@ -342,6 +342,57 @@ class WatchTrailFollowerTest {
         }
     }
 
+    /**
+     * Its last stretch leaves the trailhead 60 degrees from its first, so the hiker is well along it before
+     * the first is out of reach. On 1.2 km the trail's end is just outside the window round its start, too.
+     */
+    @Test
+    fun aThreeCorneredLoopReachesItsEndEitherWayRound() {
+        for (meters in listOf(700.0, 1_050.0, 1_200.0, 2_000.0)) {
+            val side = meters / 3.0
+            val corners = listOf(Spot(0.0), Spot(0.866 * side, -side / 2), Spot(0.866 * side, side / 2), Spot(0.0))
+            for (walked in listOf(corners, corners.reversed())) {
+                for (seconds in listOf(1, 3, 10)) {
+                    val follower = WatchTrailFollower(drawn(corners, meters), startedAtEpochMillis = 0L)
+
+                    FollowFixtures.walk(walked, stepMeters = 1.3 * seconds, noiseMeters = 3.0, secondsApart = seconds)
+                        .forEach { follower.onFix(it, it.timestampEpochMillis, junctionWarningsEnabled = false) }
+
+                    val loop = "$meters m, a fix every $seconds s, covered ${follower.reading.coveredFraction}"
+                    assertWithMessage(loop).that(follower.reading.hasReachedEnd).isTrue()
+                }
+            }
+        }
+    }
+
+    /** The match that finds the hiker on the last stretch lies far ahead along the line: no step that way. */
+    @Test
+    fun theFirstJunctionOfALoopWalkedTheOtherWayRoundIsWarnedOfForThatWay() {
+        val corners = listOf(Spot(0.0), Spot(400.0), Spot(400.0, 400.0), Spot(0.0, 400.0), Spot(0.0))
+        val junctions = (1_400..1_560 step 40).map {
+            TrailJunction(
+                it.toDouble(),
+                towardsEnd = JunctionManeuver.TURN_LEFT,
+                towardsStart = JunctionManeuver.TURN_RIGHT
+            )
+        }
+        // Some meters the stored way first, before the hiker makes up their mind.
+        val straightAway = corners.reversed()
+        for (walked in listOf(straightAway, listOf(Spot(0.0), Spot(30.0)) + straightAway)) {
+            val follower = WatchTrailFollower(
+                drawn(corners, meters = 1_600.0).copy(junctions = junctions),
+                startedAtEpochMillis = 0L
+            )
+
+            val cues = FollowFixtures.walk(walked, stepMeters = 1.3, secondsApart = 1).mapNotNull {
+                follower.onFix(it, it.timestampEpochMillis, junctionWarningsEnabled = true)
+            }
+
+            assertThat(cues).isNotEmpty()
+            assertThat(cues.map { it.maneuver }.toSet()).containsExactly(JunctionManeuver.TURN_RIGHT)
+        }
+    }
+
     /** Down switchbacks stored the way up, where the legs beside the hiker's run the way they walk. */
     @Test
     fun switchbacksWalkedTheOtherWayWarnOfEachJunctionOnceForThatWay() {
@@ -384,6 +435,13 @@ class WatchTrailFollowerTest {
         FollowFixtures.walk(corners, noiseMeters = noiseMeters).forEach { fix ->
             follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
         }
+
+    /** The trail through [corners] with a point every 10 m, as a recorded one has them. */
+    private fun drawn(corners: List<Spot>, meters: Double): WatchTrail = trail.copy(
+        points = FollowFixtures.line(*corners.toTypedArray()).map { GeoCoordinate(it.latitude, it.longitude) },
+        junctions = emptyList(),
+        lengthMeters = meters
+    )
 
     private fun outAndBack(corners: List<Spot>): WatchTrail = trail.copy(
         points = corners.map(FollowFixtures::coordinate),

@@ -23,6 +23,7 @@ import app.openhikes.core.model.PassedEnds
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.RouteProjection
 import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkDirection
@@ -566,7 +567,8 @@ internal class TrailWalkRuntimeState(
         }
     }
 
-    fun evaluateOffTrailAndJunctions(distanceAlongRoute: Double, offRouteMeters: Double, nowEpochMillis: Long) {
+    fun evaluateOffTrailAndJunctions(match: RouteProjection, passedEnds: PassedEnds?, nowEpochMillis: Long) {
+        val offRouteMeters = match.offRouteMeters
         val record = activeRecord ?: return
         if (record.phase != TrailWalkPhase.FOLLOWING) return
         val onTrail = offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
@@ -587,7 +589,8 @@ internal class TrailWalkRuntimeState(
             false -> offTrailQuestion = null
             null -> Unit
         }
-        evaluateJunctionCue(distanceAlongRoute, offRouteMeters, onTrail)
+        passedEnds?.let { junctionAnnouncer?.walkedPast(it) }
+        evaluateJunctionCue(match.distanceAlongRouteMeters, offRouteMeters, onTrail)
     }
 
     private fun evaluateJunctionCue(distanceAlongRoute: Double, offRouteMeters: Double, onTrail: Boolean) {

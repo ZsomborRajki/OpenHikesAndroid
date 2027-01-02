@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteCoordinate
@@ -15,6 +17,7 @@ import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.time.Duration
 import java.time.Instant
@@ -43,6 +46,8 @@ class TrailWalkLoopTest {
     private lateinit var locationFeed: LocalFakeLocationFeed
     private lateinit var hike: Hike
     private lateinit var profile: RouteProfile
+    private val voice = CueRecordingVoice()
+    private var junctions = emptyList<TrailJunction>()
 
     @Test
     fun aLoopStartedByHandReachesItsEndEitherWayRound() = runTest {
@@ -78,6 +83,30 @@ class TrailWalkLoopTest {
             assertWithMessage(walk).that(controller.progressState.value.coveredFraction).isWithin(0.05).of(0.7)
             controller.endWalk()
         }
+    }
+
+    /** Found on the last stretch, far ahead along the line, the hiker walks on away from the trail's end. */
+    @Test
+    fun theFirstJunctionTheOtherWayRoundIsWarnedOfForThatWay() = runTest {
+        followLoop(meters = 1_500.0)
+        junctions = (1_300..1_460 step 40).map {
+            TrailJunction(
+                it.toDouble(),
+                towardsEnd = JunctionManeuver.TURN_LEFT,
+                towardsStart = JunctionManeuver.TURN_RIGHT
+            )
+        }
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        controller.startByHand(hike.id)
+        controller.setJunctionWarningsEnabled(true)
+        testScheduler.advanceUntilIdle()
+
+        walkRound(from = 1.0, to = 0.8)
+
+        assertThat(voice.cues).isNotEmpty()
+        assertThat(voice.cues.map { it.maneuver }.toSet()).containsExactly(JunctionManeuver.TURN_RIGHT)
+        controller.endWalk()
     }
 
     private suspend fun TestScope.assertEveryLoopIsFinished(begin: suspend (DefaultTrailWalkController) -> Unit) {
@@ -176,18 +205,21 @@ class TrailWalkLoopTest {
                 override suspend fun junctionsAlong(
                     profile: RouteProfile,
                     earlier: List<TrailJunction>
-                ): TrailJunctionRead = TrailJunctionRead(emptyList())
+                ): TrailJunctionRead = TrailJunctionRead(junctions)
             },
-            junctionVoice = SilentJunctionVoice(),
+            junctionVoice = voice,
             appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
     }
 
-    private class SilentJunctionVoice : JunctionVoice {
+    private class CueRecordingVoice : JunctionVoice {
+        val cues = ArrayList<JunctionCue>()
         override val speechStatus: StateFlow<JunctionSpeechStatus> = MutableStateFlow(JunctionSpeechStatus.READY)
 
-        override fun speak(prompt: JunctionSpeechPrompt) = Unit
+        override fun speak(prompt: JunctionSpeechPrompt) {
+            if (prompt is JunctionSpeechPrompt.Cue) cues += prompt.cue
+        }
 
         override fun stopSpeaking() = Unit
     }
