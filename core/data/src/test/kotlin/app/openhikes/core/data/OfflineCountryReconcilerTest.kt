@@ -21,24 +21,18 @@ import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSquare
 import app.openhikes.core.model.PlaceSquareGrid
-import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -293,6 +287,7 @@ class OfflineCountryReconcilerTest {
         val dispatcher: CoroutineDispatcher
     ) {
         private val settings = FakeUserSettingsRepository()
+        private val policy = FakeTileNetworkPolicy()
         val reconciler = OfflineCountryReconciler(
             store = store,
             archives = archives,
@@ -304,10 +299,10 @@ class OfflineCountryReconcilerTest {
         fun newRepository(): DefaultOfflineCountryRepository = DefaultOfflineCountryRepository(
             store = store,
             server = server,
-            scheduler = NoOpScheduler,
-            tileNetworkPolicy = OnlinePolicy,
+            scheduler = RecordingDownloadScheduler(),
+            tileNetworkPolicy = policy,
             userSettingsRepository = settings,
-            executor = OfflineCountryDownloadExecutor(store, server, OnlinePolicy, TestClock(100_000L), dispatcher),
+            executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher),
             reconciler = reconciler,
             applicationScope = CoroutineScope(dispatcher),
             ioDispatcher = dispatcher
@@ -350,24 +345,5 @@ class OfflineCountryReconcilerTest {
             onProgress(bytes.size.toLong())
             return OfflineFileTransferStatus.COMPLETE
         }
-    }
-
-    private object NoOpScheduler : OfflineCountryDownloadScheduler {
-        override suspend fun enqueue(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
-
-        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long, tryAtEpochMillis: Long?) =
-            OfflineDownloadEnqueueResult.ENQUEUED
-
-        override suspend fun workState(countryId: String) = OfflineDownloadWorkState.MISSING
-
-        override suspend fun cancel(countryId: String) = Unit
-    }
-
-    private object OnlinePolicy : TileNetworkPolicy {
-        private val online = TileNetworkConditions(isOnline = true)
-        override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(online)
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, online)
     }
 }

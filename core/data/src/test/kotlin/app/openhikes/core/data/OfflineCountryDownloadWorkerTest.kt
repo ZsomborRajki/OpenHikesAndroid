@@ -25,17 +25,12 @@ import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineRemoval
-import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.TileAddress
-import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineConnectionException
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
@@ -48,7 +43,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -605,7 +599,7 @@ class OfflineCountryDownloadWorkerTest {
     ): WorkerHarness {
         val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
         val scheduler = StubScheduler()
-        val policy = AlwaysAllowedPolicy()
+        val policy = FakeTileNetworkPolicy()
         val archives = OfflineCountryArchives()
         val executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher).apply {
             this.maxAttemptBytes = maxAttemptBytes
@@ -733,22 +727,7 @@ class OfflineCountryDownloadWorkerTest {
         }
     }
 
-    private class AlwaysAllowedPolicy : TileNetworkPolicy {
-        private val state = MutableStateFlow(
-            TileNetworkConditions(
-                isOnline = true,
-                isMetered = false,
-                isDataSaverEnabled = false,
-                isPowerSaveMode = false,
-                thermalSeverity = ThermalSeverity.NOMINAL
-            )
-        )
-        override val conditions: StateFlow<TileNetworkConditions> = state.asStateFlow()
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, state.value)
-    }
-
+    /** Apart from [RecordingDownloadScheduler]: continuations are what the worker asks for, and can be refused. */
     private class StubScheduler : OfflineCountryDownloadScheduler {
         val enqueuedIds = mutableListOf<String>()
         val continuedIds = mutableListOf<String>()

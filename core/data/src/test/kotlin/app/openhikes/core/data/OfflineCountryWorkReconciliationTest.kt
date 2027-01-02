@@ -14,16 +14,12 @@ import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.PendingCountryDownload
-import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
@@ -35,9 +31,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -68,7 +61,7 @@ class OfflineCountryWorkReconciliationTest {
         val harness = createHarness(server, dispatcher)
         try {
             harness.repository.refreshCatalog()
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
             harness.repository.downloadCountry("AT")
             assertThat(harness.repository.state.value.downloads["AT"]?.phase)
                 .isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
@@ -84,7 +77,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(harness.scheduler.enqueuedIds).hasSize(1)
 
             // Reconnecting unmetered Wi-Fi lets the existing queued work finish exactly once.
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
             assertThat(reopened.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
@@ -213,7 +206,7 @@ class OfflineCountryWorkReconciliationTest {
         val harness = createHarness(server, dispatcher)
         try {
             harness.repository.refreshCatalog()
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
             harness.scheduler.nextEnqueueResult = OfflineDownloadEnqueueResult.FAILED
 
             harness.repository.downloadCountry("AT")
@@ -241,7 +234,7 @@ class OfflineCountryWorkReconciliationTest {
 
             // Once WorkManager accepts the retry enqueue and Wi-Fi returns, it resumes from byte 32 and installs.
             harness.scheduler.nextEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
             reopened.retryDownload("AT")
             assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
             assertThat(reopened.runScheduledDownloadStep("AT").result)
@@ -413,7 +406,7 @@ class OfflineCountryWorkReconciliationTest {
         val harness = createHarness(server, dispatcher)
         try {
             harness.repository.refreshCatalog()
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
             harness.repository.downloadCountry("AT")
             harness.repository.downloadCountry("DE")
             // DE's request is gone from WorkManager; AT's is still queued for Wi-Fi.
@@ -437,7 +430,7 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(reopened.state.value.downloads["DE"]?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
 
             // The original request runs when Wi-Fi returns and installs exactly once, without a new request.
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
             assertThat(reopened.runScheduledDownloadStep("AT").result)
                 .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
             assertThat(server.transferCount).isEqualTo(1)
@@ -697,7 +690,7 @@ class OfflineCountryWorkReconciliationTest {
         directory = File(tempFolder.root, "OfflineCountries"),
         server = server,
         scheduler = FakeScheduler(),
-        networkPolicy = MutableNetworkPolicy(),
+        networkPolicy = FakeTileNetworkPolicy(),
         settingsRepo = FakeUserSettingsRepository(),
         archives = OfflineCountryArchives(),
         clock = TestClock(initialEpochMillis = 50_000L),
@@ -708,7 +701,7 @@ class OfflineCountryWorkReconciliationTest {
         directory: File,
         val server: FakeCountryServer,
         val scheduler: FakeScheduler,
-        val networkPolicy: MutableNetworkPolicy,
+        val networkPolicy: FakeTileNetworkPolicy,
         val settingsRepo: FakeUserSettingsRepository,
         val archives: OfflineCountryArchives,
         val clock: TestClock,
@@ -789,6 +782,7 @@ class OfflineCountryWorkReconciliationTest {
         }
     }
 
+    /** Apart from [RecordingDownloadScheduler]: it keeps the order of operations and the app's own requests. */
     private class FakeScheduler : OfflineCountryDownloadScheduler {
         val enqueuedIds = mutableListOf<String>()
         val cancelledIds = mutableListOf<String>()
@@ -844,25 +838,5 @@ class OfflineCountryWorkReconciliationTest {
             operations.add("cancel $countryId")
             workStates[countryId] = OfflineDownloadWorkState.CANCELLED
         }
-    }
-
-    private class MutableNetworkPolicy : TileNetworkPolicy {
-        private val conditionsFlow = MutableStateFlow(
-            TileNetworkConditions(
-                isOnline = true,
-                isMetered = false,
-                isDataSaverEnabled = false,
-                isPowerSaveMode = false,
-                thermalSeverity = ThermalSeverity.NOMINAL
-            )
-        )
-        override val conditions: StateFlow<TileNetworkConditions> = conditionsFlow.asStateFlow()
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        fun update(next: TileNetworkConditions) {
-            conditionsFlow.value = next
-        }
-
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
     }
 }

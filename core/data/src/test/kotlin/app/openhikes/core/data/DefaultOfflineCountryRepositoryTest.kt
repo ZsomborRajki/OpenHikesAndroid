@@ -16,13 +16,10 @@ import app.openhikes.core.model.PendingCountryDownload
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
@@ -33,9 +30,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
@@ -421,7 +415,7 @@ class DefaultOfflineCountryRepositoryTest {
         // WorkManager to retry rather than ending the attempt as failed.
         harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
         server.onMidChunk = {
-            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
+            harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
         }
         assertThat(
             harness.repository.runScheduledDownloadStep("AT").result
@@ -455,7 +449,7 @@ class DefaultOfflineCountryRepositoryTest {
         assertThat(harness.scheduler.cancelledIds).isEmpty()
 
         // Once Battery Saver is off, the scheduled retry resumes from the partial file with no Try Again.
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
         assertThat(relaunched.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(relaunched.state.value.installed.keys).containsExactly("AT")
         assertThat(relaunched.state.value.downloads).isEmpty()
@@ -473,13 +467,13 @@ class DefaultOfflineCountryRepositoryTest {
         )
         val harness = createHarness(server, dispatcher)
         harness.repository.refreshCatalog()
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
         harness.repository.downloadCountry("AT")
         assertThat(harness.repository.state.value.downloads["AT"]?.phase)
             .isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
 
         // Wi-Fi arrives while Battery Saver is on: the queued download pauses instead of failing.
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
         assertThat(
             harness.repository.runScheduledDownloadStep("AT").result
         ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
@@ -487,7 +481,7 @@ class DefaultOfflineCountryRepositoryTest {
             .isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
         assertThat(server.transferCount).isEqualTo(0)
 
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
         assertThat(harness.repository.runScheduledDownloadStep("AT").result)
             .isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(harness.repository.state.value.installed.keys).containsExactly("AT")
@@ -508,7 +502,7 @@ class DefaultOfflineCountryRepositoryTest {
         harness.repository.downloadCountry("AT")
 
         server.onMidChunk = {
-            harness.networkPolicy.update(
+            harness.networkPolicy.setConditions(
                 TileNetworkConditions(isOnline = true, thermalSeverity = ThermalSeverity.SEVERE)
             )
         }
@@ -532,7 +526,7 @@ class DefaultOfflineCountryRepositoryTest {
         assertThat(afterCancel.items).isEmpty()
 
         // A retry WorkManager had already queued finds nothing to resume once the device cools.
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true))
         assertThat(harness.repository.runScheduledDownloadStep("AT").result)
             .isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
         assertThat(harness.repository.state.value.installed).isEmpty()
@@ -614,16 +608,16 @@ class DefaultOfflineCountryRepositoryTest {
         austria: OfflineCountry
     ) {
         val repo = harness.repository
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
         repo.downloadCountry("AT")
         assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.CONSERVING)
         repo.cancelDownload("AT")
 
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
         repo.downloadCountry("AT")
         assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
 
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+        harness.networkPolicy.setConditions(TileNetworkConditions(isOnline = true, isMetered = false))
         assertThat(repo.runScheduledDownloadStep("AT").result).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.DAMAGED)
         assertThat(harness.store.stagedFileFor(austria.files.first()).exists()).isFalse()
@@ -659,8 +653,8 @@ class DefaultOfflineCountryRepositoryTest {
     private class RepoHarness(
         val store: OfflineCountryStore,
         val server: OfflineCountryServer,
-        val scheduler: RecordingScheduler,
-        val networkPolicy: MutableTileNetworkPolicy,
+        val scheduler: RecordingDownloadScheduler,
+        val networkPolicy: FakeTileNetworkPolicy,
         val settingsRepo: FakeUserSettingsRepository,
         val archives: OfflineCountryArchives,
         val clock: TestClock,
@@ -715,8 +709,8 @@ class DefaultOfflineCountryRepositoryTest {
     ): RepoHarness = RepoHarness(
         store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries")),
         server = server,
-        scheduler = RecordingScheduler(),
-        networkPolicy = MutableTileNetworkPolicy(),
+        scheduler = RecordingDownloadScheduler(),
+        networkPolicy = FakeTileNetworkPolicy(),
         settingsRepo = FakeUserSettingsRepository(),
         archives = OfflineCountryArchives(),
         clock = TestClock(initialEpochMillis = 50_000L),
@@ -818,62 +812,5 @@ class DefaultOfflineCountryRepositoryTest {
                 OfflineFileTransferStatus.COMPLETE
             }
         }
-    }
-
-    private class RecordingScheduler : OfflineCountryDownloadScheduler {
-        val enqueuedIds = mutableListOf<String>()
-        val continuedIds = mutableListOf<String>()
-        val cancelledIds = mutableListOf<String>()
-        val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
-        var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
-        var enqueueGate: CompletableDeferred<Unit>? = null
-
-        override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult {
-            enqueuedIds.add(countryId)
-            enqueueGate?.await()
-            val result = nextEnqueueResult
-            if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
-                workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
-            }
-            return result
-        }
-
-        override suspend fun enqueueContinuation(
-            countryId: String,
-            delayMillis: Long,
-            tryAtEpochMillis: Long?
-        ): OfflineDownloadEnqueueResult {
-            continuedIds.add(countryId)
-            workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
-            return OfflineDownloadEnqueueResult.ENQUEUED
-        }
-
-        override suspend fun workState(countryId: String): OfflineDownloadWorkState =
-            workStates[countryId] ?: OfflineDownloadWorkState.MISSING
-
-        override suspend fun cancel(countryId: String) {
-            cancelledIds.add(countryId)
-            workStates[countryId] = OfflineDownloadWorkState.CANCELLED
-        }
-    }
-
-    private class MutableTileNetworkPolicy : TileNetworkPolicy {
-        private val conditionsFlow = MutableStateFlow(
-            TileNetworkConditions(
-                isOnline = true,
-                isMetered = false,
-                isDataSaverEnabled = false,
-                isPowerSaveMode = false,
-                thermalSeverity = ThermalSeverity.NOMINAL
-            )
-        )
-        override val conditions: StateFlow<TileNetworkConditions> = conditionsFlow.asStateFlow()
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        fun update(next: TileNetworkConditions) {
-            conditionsFlow.value = next
-        }
-
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
     }
 }

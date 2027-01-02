@@ -16,14 +16,10 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.PendingCountryDownload
 import app.openhikes.core.model.ThermalSeverity
-import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
@@ -35,10 +31,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
@@ -699,8 +691,8 @@ class OfflineCountryMutationSafetyTest {
     ): Harness = Harness(
         store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries")),
         server = StubServer(OfflineCountryManifest(1, countries), payloads, dispatcher),
-        scheduler = RecordingScheduler(),
-        policy = MutablePolicy(),
+        scheduler = RecordingDownloadScheduler(),
+        policy = FakeTileNetworkPolicy(),
         settingsRepo = FakeUserSettingsRepository(),
         archives = OfflineCountryArchives(),
         clock = TestClock(100_000L),
@@ -772,8 +764,8 @@ class OfflineCountryMutationSafetyTest {
     private class Harness(
         val store: OfflineCountryStore,
         val server: StubServer,
-        val scheduler: RecordingScheduler,
-        val policy: MutablePolicy,
+        val scheduler: RecordingDownloadScheduler,
+        val policy: FakeTileNetworkPolicy,
         val settingsRepo: FakeUserSettingsRepository,
         val archives: OfflineCountryArchives,
         val clock: TestClock,
@@ -873,63 +865,13 @@ class OfflineCountryMutationSafetyTest {
             }
         }
     }
-
-    private class RecordingScheduler : OfflineCountryDownloadScheduler {
-        val enqueuedIds = mutableListOf<String>()
-        val continuedIds = mutableListOf<String>()
-        val cancelledIds = mutableListOf<String>()
-        private val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
-
-        override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult {
-            enqueuedIds.add(countryId)
-            workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
-            return OfflineDownloadEnqueueResult.ENQUEUED
-        }
-
-        override suspend fun enqueueContinuation(
-            countryId: String,
-            delayMillis: Long,
-            tryAtEpochMillis: Long?
-        ): OfflineDownloadEnqueueResult {
-            continuedIds.add(countryId)
-            workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
-            return OfflineDownloadEnqueueResult.ENQUEUED
-        }
-
-        override suspend fun workState(countryId: String): OfflineDownloadWorkState =
-            workStates[countryId] ?: OfflineDownloadWorkState.MISSING
-
-        override suspend fun cancel(countryId: String) {
-            cancelledIds.add(countryId)
-            workStates[countryId] = OfflineDownloadWorkState.CANCELLED
-        }
-    }
-
-    private class MutablePolicy : TileNetworkPolicy {
-        private val conditionsFlow = MutableStateFlow(
-            TileNetworkConditions(
-                isOnline = true,
-                isMetered = false,
-                isDataSaverEnabled = false,
-                isPowerSaveMode = false,
-                thermalSeverity = ThermalSeverity.NOMINAL
-            )
-        )
-        override val conditions: StateFlow<TileNetworkConditions> = conditionsFlow.asStateFlow()
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        fun setPowerSave(enabled: Boolean) {
-            conditionsFlow.update { it.copy(isPowerSaveMode = enabled) }
-        }
-
-        fun setThermalSeverity(severity: ThermalSeverity) {
-            conditionsFlow.update { it.copy(thermalSeverity = severity) }
-        }
-
-        fun setMetered(enabled: Boolean) {
-            conditionsFlow.update { it.copy(isMetered = enabled) }
-        }
-
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
-    }
 }
+
+private fun FakeTileNetworkPolicy.setPowerSave(enabled: Boolean) =
+    setConditions(conditions.value.copy(isPowerSaveMode = enabled))
+
+private fun FakeTileNetworkPolicy.setThermalSeverity(severity: ThermalSeverity) =
+    setConditions(conditions.value.copy(thermalSeverity = severity))
+
+private fun FakeTileNetworkPolicy.setMetered(enabled: Boolean) =
+    setConditions(conditions.value.copy(isMetered = enabled))
