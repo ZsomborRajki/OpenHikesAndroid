@@ -12,8 +12,10 @@ import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
+import app.openhikes.core.common.sync.derivedWriter
 import app.openhikes.core.common.sync.driveContentDigest
 import app.openhikes.core.common.sync.succeeds
+import app.openhikes.core.common.sync.withoutDerivedValues
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.dao.HikeRevisionDao
 import app.openhikes.core.database.entity.DriveCheckpointEntity
@@ -182,14 +184,15 @@ internal class RoomDriveReconciler @Inject constructor(
             val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.accountReceipt.takeIf { recovering })
-            val here = if (recovering) {
+            val mine = if (recovering) {
                 convert { before.recover(history, there.values, entry.saved != null) }
             } else {
-                known?.here
+                convert { before.deleteDerived(entry.saved, there.values) } ?: known?.here
             }
-            val all = there.values + listOfNotNull(here)
-            if (all.isEmpty()) return
-            val joined = convert { DriveHike.merge(all.distinctBy { it.version }) }
+            if (there.isEmpty() && mine == null) return
+            val joined = convert { DriveHike.settle(there.values.toList(), mine, connection.replica) }
+            // A deletion won over this phone's copy, so nothing of that copy is being sent.
+            val here = mine.takeUnless { joined.hike == null && it?.hike != null }
             // All readers keep the same file when an upload was repeated.
             val same = there.filterValues { it == joined }.keys.minByOrNull { it.id }
             val keep = same ?: publish(before, here, joined, history)
@@ -241,6 +244,17 @@ internal class RoomDriveReconciler @Inject constructor(
             return "$token:$owner:$state:${record.version.fingerprint()}"
         }
 
+        // Another phone on an older build can have published values it worked out for the hike this
+        // one deletes. The hiker saw all there was to it. Delete that version in place of ours.
+        private fun LocalDriveHike.deleteDerived(
+            saved: DriveCheckpointEntity?,
+            remote: Collection<DriveHike>
+        ): DriveHike? {
+            if (hike != null || revision?.deleted != true || saved == null) return null
+            val agreed = DriveVersion.decode(saved.versionJson)
+            return remote.singleOrNull()?.takeIf { it.onlyDerivedSince(agreed) }?.let { record(it.version, null) }
+        }
+
         // A healthy portable library may survive replacement of just the device-local database.
         // Never start the old writer at tick one. Reconstruct the base when we saw its file,
         // even if a newer file superseded it. An unchanged copy can simply take the remote heads.
@@ -285,6 +299,8 @@ internal class RoomDriveReconciler @Inject constructor(
                     agreed.replay(edit, fork) { record(ancestor, agreed.token)?.version }
                 }
                 restored != null -> restored
+                // Values worked out since can be worked out again. They never hold up a pull.
+                remote.isNotEmpty() && agreed?.onlyDerivedSince(hike) == true -> null
                 hike == null -> {
                     // A pull would erase the unsent deletion. Without its exact base we
                     // cannot tell which live writes it saw, so preserve both sides.
@@ -899,8 +915,9 @@ internal class RoomDriveReconciler @Inject constructor(
             remote.any { it.hike != null && it.version.fingerprint() != expected } -> throw DriveHikeBusy()
             else -> ancestor?.let { base ->
                 val proposal = next(base) ?: throw DriveHikeBusy()
-                if (proposal.fingerprint() != attemptClock) throw DriveHikeBusy()
-                base.copy(clock = proposal.clock)
+                val sent = listOfNotNull(proposal, proposal.asOtherWriter(base))
+                    .firstOrNull { it.fingerprint() == attemptClock } ?: throw DriveHikeBusy()
+                base.copy(clock = sent.clock)
             }
         }
 
@@ -981,9 +998,15 @@ internal class RoomDriveReconciler @Inject constructor(
             }
         }
 
+        /** The content last agreed on, with nothing but values the app has worked out since. */
+        fun onlyDerivedSince(hike: ArchivedHike?): Boolean = (state.startsWith("live") || retained) &&
+            attempt == null &&
+            hike?.withoutDerivedValues().orEmpty().any(::matchesContent)
+
+        // A copy kept for its photos gets such values when it is opened. It stays deleted elsewhere.
         fun unchanged(local: LocalDriveHike): Boolean = state != "pending" &&
             (state != "deleted" || local.hike == null) &&
-            (token == local.token || matchesContent(local.hike))
+            (token == local.token || matchesContent(local.hike) || (retained && onlyDerivedSince(local.hike)))
 
         fun observe(record: DriveHike) {
             val version = record.version.copy(branches = emptyList())
@@ -1029,18 +1052,27 @@ private fun DriveVersion.reconstruct(base: DriveVersion, content: String?, pendi
     // upload they attempted can only be recognized and repeated with that same stamp.
     val trail = parts[HikePart.TRAIL]?.takeIf { it.digest != base.parts[HikePart.TRAIL]?.digest }
     val older = trail?.let { parts + (HikePart.TRAIL to it.copy(order = clock.values.sum())) }
-    return listOfNotNull(parts, older).firstNotNullOfOrNull { stamps ->
-        val differing = stamps.keys.filter { stamps[it] != base.parts[it] }
-        val options = differing.fold(listOf(stamps)) { choices, part ->
-            choices + choices.map { it + (part to base.parts.getValue(part)) }
-        }
-        // The first receipts of an attempt kept no content, only the version itself.
-        options.singleOrNull {
-            if (content == null) it == stamps else copy(parts = it).contentDigest() == content
-        }?.let {
-            copy(parts = it, places = if (it[HikePart.PLACES] == parts[HikePart.PLACES]) places else base.places)
-        }?.takeIf { it.fingerprint() == pending }
+    // The attempt can have been derived values alone and the local change an edit, or the reverse.
+    return listOfNotNull(this, asOtherWriter(base)).flatMap { write ->
+        listOfNotNull(parts, older).map { write.copy(parts = it) }
+    }.firstNotNullOfOrNull { it.withContent(base, content) { version -> version.fingerprint() == pending } }
+}
+
+private fun DriveVersion.withContent(
+    base: DriveVersion,
+    content: String?,
+    matches: (DriveVersion) -> Boolean
+): DriveVersion? {
+    val differing = parts.keys.filter { parts[it] != base.parts[it] }
+    val options = differing.fold(listOf(parts)) { choices, part ->
+        choices + choices.map { it + (part to base.parts.getValue(part)) }
     }
+    // The first receipts of an attempt kept no content, only the version itself.
+    return options.singleOrNull {
+        if (content == null) it == parts else copy(parts = it).contentDigest() == content
+    }?.let {
+        copy(parts = it, places = if (it[HikePart.PLACES] == parts[HikePart.PLACES]) places else base.places)
+    }?.takeIf(matches)
 }
 
 // A fork would keep every attempted write alive. Only preserve alternatives when
@@ -1127,7 +1159,8 @@ private class LiveJoin(owner: String, encoded: String) {
         remote.firstNotNullOfOrNull { record ->
             // Recover names only from this head and our own writers. Never infer
             // counters from the head, which may contain a genuine newer edit.
-            localClock.deletion(record.version.clock.keys + replica + fork)
+            val own = listOf(replica, fork).flatMap { listOf(it, derivedWriter(it)) }
+            localClock.deletion(record.version.clock.keys + own)
                 ?.takeIf { it.fingerprint() == local }
                 ?.let { DriveHike(DriveHike.FORMAT, record.id, it, null) }
         }

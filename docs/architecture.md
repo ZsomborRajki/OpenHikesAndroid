@@ -406,6 +406,16 @@ in Settings → Backup.
     an unseen change elsewhere in the hike they can lose the tie, and the phone
     works them out again. Older builds gave them an edit’s order, which still
     reads and replays. An edit concurrent with a deletion survives.
+    Derived values alone do not. A write of nothing else takes a tick of its own
+    writer ID, `derived.` before the phone’s, so the version vector itself shows that
+    a deletion saw every edit. The merge rule is the same in every build and still
+    brings such a hike back, so the phone that notices publishes the deletion again
+    with a clock that covers those values. An older build reads that as any newer
+    deletion. Values an older build published carry no such mark. A phone deletes
+    them only together with its own deletion, when they are the single next write
+    over the version it last agreed on. Otherwise the hike survives. Values stored
+    after that agreement never make a phone wait for lost evidence, and opening a copy
+    kept for its photos does not publish it again.
     A live version lists retired writer ticks by writer ID in `retired`. A
     merged record keeps its surviving concurrent writes in `branches`, each
     relative to the displayed hike, within the same record limit. The first

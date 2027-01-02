@@ -3,17 +3,8 @@ package app.openhikes.core.data
 import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
-import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeTrailBreakdowns
-import app.openhikes.core.model.RouteHeightSamples
-import app.openhikes.core.model.TrailBreakdown
-import app.openhikes.core.model.TrailDifficulty
-import app.openhikes.core.model.TrailSurface
-import app.openhikes.core.model.TrailWalkRecord
-import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -24,8 +15,7 @@ import org.robolectric.annotation.Config
 /** Opening a hike stores surfaces, difficulty and heights, which is never an edit by the hiker. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-internal class RoomDriveDerivedValuesTest : RoomDriveFixture() {
-    private val flat = trail.copy(route = trail.route.map { it.copy(elevationMeters = null) })
+internal class RoomDriveDerivedValuesTest : RoomDriveDerivedFixture() {
     private val trimmed = flat.copy(distanceMeters = 200.0, route = flat.route.take(2), originalRoute = flat.route)
 
     @Test
@@ -147,7 +137,7 @@ internal class RoomDriveDerivedValuesTest : RoomDriveFixture() {
             files.beforeCreate = { throw IOException("Offline") }
             first.expectRetry()
             files.beforeCreate = {}
-            val attempt = first.asSentByAnOlderBuild()
+            val attempt = first.asSentByAnOlderBuild(over = remote().version)
             first.loseCheckpoints()
             if (renameLater) first.hikes.updateCustomName("hill", "Morning")
             first.sync()
@@ -158,11 +148,11 @@ internal class RoomDriveDerivedValuesTest : RoomDriveFixture() {
         }
     }
 
-    /** Older builds gave derived values the order of an edit, in the receipt too. */
-    private suspend fun Phone.asSentByAnOlderBuild(): DriveVersion {
+    /** Older builds gave derived values the order and the writer of an edit, in the receipt too. */
+    private suspend fun Phone.asSentByAnOlderBuild(over: DriveVersion): DriveVersion {
         val sent = DriveVersion.decode(db.local.driveCheckpointDao().forAccount(files.account.id).single().versionJson)
         val stamp = sent.parts.getValue(HikePart.TRAIL).copy(order = sent.clock.values.sum())
-        val older = sent.copy(parts = sent.parts + (HikePart.TRAIL to stamp))
+        val older = checkNotNull(sent.asOtherWriter(over)).copy(parts = sent.parts + (HikePart.TRAIL to stamp))
         val revisions = db.portable.hikeRevisionDao()
         val receipt = checkNotNull(revisions.get("hill")?.appliedRevision)
         assertThat(receipt).contains(sent.fingerprint())
@@ -170,49 +160,10 @@ internal class RoomDriveDerivedValuesTest : RoomDriveFixture() {
         return older
     }
 
-    private suspend fun TestScope.pairedWithoutHeights(): Pair<Phone, Phone> {
-        val first = phone()
-        val second = phone()
-        first.seed(flat)
-        first.sync()
-        second.sync()
-        return first to second
-    }
-
     private suspend fun Phone.trim(to: ArchivedHike = trimmed) {
         val rows = to.toRestoredRows(emptyMap())
         check(hikes.updateExistingHikeWithRoute(rows.hike, rows.routeChunks))
         hikes.replaceOriginalRouteChunks("hill", rows.originalRouteChunks)
-    }
-
-    private fun Phone.repository(scope: TestScope) = createTestLibrary(
-        db.portable,
-        db.local,
-        TestClock(),
-        StandardTestDispatcher(scope.testScheduler),
-        routeCommits
-    )
-
-    private suspend fun Phone.storeBreakdowns(seed: Int, scope: TestScope) {
-        val route = checkNotNull(read()).route.map { it.toRouteCoordinate() }
-        val breakdowns = HikeTrailBreakdowns(
-            surface = TrailBreakdown.fromMeters(mapOf(TrailSurface.UNMAPPED to 100.0 + seed)),
-            difficulty = TrailBreakdown.fromMeters(mapOf(TrailDifficulty.UNMAPPED to 100.0 + seed))
-        )
-        val revision = TrailWalkRecord.routeRevision(route)
-        assertThat(repository(scope).saveTrailBreakdowns(HikeId("hill"), revision, breakdowns).getOrThrow()).isTrue()
-    }
-
-    private suspend fun Phone.fillHeights(seed: Int, scope: TestScope) {
-        val route = checkNotNull(read()).route.map { it.toRouteCoordinate() }
-        val samples = RouteHeightSamples(
-            routePointCount = route.size,
-            indexes = route.indices.toList(),
-            coordinates = route,
-            heights = route.indices.map { 50.0 * seed + it },
-            routeRevision = TrailWalkRecord.routeRevision(route)
-        )
-        assertThat(repository(scope).fillHikeElevation(HikeId("hill"), samples).getOrThrow()).isTrue()
     }
 
     private companion object {
