@@ -27,6 +27,57 @@ internal class RoomDriveStorageFullTest : RoomDriveRestoreFixture() {
     }
 
     @Test
+    fun aHikeThatNeverFitsDoesNotHoldBackSmallerOnes() = runTest {
+        val phone = phone()
+        val route = List(1_000) { trail.route[0].copy(latitude = 43 + it / 7_919.0, timestampEpochMillis = 1000L * it) }
+        phone.seed(hike("a-long-one").copy(route = route))
+        for (id in listOf("birch", "cedar")) phone.seed(hike(id))
+        files.room = 3_000
+        repeat(2) { phone.expectStorageFull() }
+        assertThat(files.refusals).isEqualTo(2)
+        assertThat(files.records.keys.map { it.hikeId }).containsExactly("birch", "cedar")
+        phone.hikes.updateCustomName("cedar", "Cedar Hill")
+        phone.expectStorageFull()
+        assertThat(phone.ids()).containsExactly("a-long-one", "birch", "cedar")
+        files.room = Int.MAX_VALUE
+        val peer = phone()
+        phone.sync()
+        peer.sync()
+        assertThat(peer.ids()).containsExactly("a-long-one", "birch", "cedar")
+        assertThat(peer.hikes.getHikeById("cedar")?.customName).isEqualTo("Cedar Hill")
+    }
+
+    @Test
+    fun aDriveThatFillsUpAmongManyHikesKeepsEveryRecordTrue() = runTest {
+        val (phone, peer) = withHikesOnBothSides()
+        phone.sync()
+        peer.sync()
+        val edited = (100 until 150).map { "hike-$it" }
+        for (id in edited) phone.seed(hike(id))
+        phone.sync()
+        for (id in edited) phone.hikes.updateCustomName(id, "New $id")
+        phone.hikes.deleteHikeById("ash")
+        peer.seed(hike("willow"))
+        peer.sync()
+        val before = files.uploads
+        files.beforeCreate = { if (files.uploads == before + FITTING) files.room = 0 }
+        phone.expectStorageFull()
+        assertThat(files.uploads).isEqualTo(before + FITTING)
+        assertThat(files.refusals).isLessThan(edited.size / 2)
+        assertThat(phone.ids()).containsAtLeastElementsIn(edited + "willow")
+        // Each hike has exactly one file: the new one where it fitted, else the old one.
+        assertThat(files.records.keys.map { it.hikeId }).containsNoDuplicates()
+        assertThat(files.records.keys.map { it.hikeId }).containsAtLeastElementsIn(edited)
+        files.beforeCreate = {}
+        files.room = Int.MAX_VALUE
+        phone.sync()
+        peer.sync()
+        assertThat(files.uploads).isEqualTo(before + edited.size + 1)
+        assertThat(peer.ids()).containsExactlyElementsIn(edited + listOf("birch", "cedar", "lake", "peak", "willow"))
+        for (id in edited) assertThat(peer.hikes.getHikeById(id)?.customName).isEqualTo("New $id")
+    }
+
+    @Test
     fun everyHikeHeldBackGoesOutOnceThereIsRoom() = runTest {
         val (phone, peer) = withHikesOnBothSides()
         files.room = 0
@@ -154,5 +205,6 @@ internal class RoomDriveStorageFullTest : RoomDriveRestoreFixture() {
 
     private companion object {
         const val MANY = 12
+        const val FITTING = 20
     }
 }

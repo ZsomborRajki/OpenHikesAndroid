@@ -253,9 +253,9 @@ in Settings → Backup.
     the pass ends with one more listing for the hikes it missed.
   - A Google account with no storage left answers an upload with 403 and the reason
     `storageQuotaExceeded`. Only that reason counts, because rate limits are a 403 too.
-    The pass then sends no other hike. It goes on with what needs only a download, and
-    with deletions until one of them is refused as well: they are small, and the files
-    they retire make room. A merge waits with its upload, so a hike changed on both sides
+    The pass goes on with what needs only a download, and with uploads smaller than any
+    that was refused, so one long hike never holds back the others. Most deletions are
+    that small, and the files they retire make room. A merge waits with its upload, so a hike changed on both sides
     stays as it is here. Settings says that Drive is full, and the next pass tries again.
   - The portable
     database tracks each participating hike’s changes and explicit deletion in
