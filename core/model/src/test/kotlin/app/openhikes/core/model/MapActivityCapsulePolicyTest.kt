@@ -132,6 +132,19 @@ class MapActivityCapsulePolicyTest {
     }
 
     @Test
+    fun aRecordingQuestionGoesOnceItsAnswerCanDoNothing() {
+        val naming = RecordingStopPromptState().openForName(sessionId = "session-1", offeredTitle = "Morning Hike")
+        assertThat(naming.whileAnswerable("session-1", isStoppable = true)).isEqualTo(naming)
+        assertThat(naming.whileAnswerable("session-1", isStoppable = false).isShowingAnyDialog).isFalse()
+        assertThat(naming.whileAnswerable("session-2", isStoppable = true).isShowingAnyDialog).isFalse()
+
+        // Discard still works after a Stop that failed.
+        val discarding = naming.discardInstead()
+        assertThat(discarding.whileAnswerable("session-1", isStoppable = false)).isEqualTo(discarding)
+        assertThat(discarding.whileAnswerable(null, isStoppable = false).isShowingAnyDialog).isFalse()
+    }
+
+    @Test
     fun walkEndPromptGuardsAgainstReplacedWalkEvenOnSameTrail() {
         val firstWalk = AskedWalkKey(hikeId = trail, startedAtEpochMillis = 1_000L)
         val secondWalkSameTrail = AskedWalkKey(hikeId = trail, startedAtEpochMillis = 9_000L)

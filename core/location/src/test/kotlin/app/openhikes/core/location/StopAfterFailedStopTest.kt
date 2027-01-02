@@ -65,6 +65,8 @@ class StopAfterFailedStopTest {
     fun aStopThatBringsANameTakesItAndStillEndsTheHikeAtTheFirst() = runFailedStop { launch, stoppedAt ->
         handles.failAllSynchronizes = false
         launch.controller.dismissFailure()
+        // The name question holds what was typed before.
+        assertThat(launch.controller.settledStopDecision()?.typedName).isEqualTo(TYPED_NAME)
 
         launch.controller.stop(customName = "Lake Loop", offeredTitle = "Morning Hike").getOrThrow()
 
@@ -81,11 +83,29 @@ class StopAfterFailedStopTest {
         clock.advanceBy(Duration.ofMinutes(1))
         val stoppedAgainAt = clock.now().toEpochMilli()
         assertThat(stoppedAgainAt).isGreaterThan(stoppedAt)
+        assertThat(launch.controller.settledStopDecision()?.typedName).isNull()
 
         assertThat(launch.outsideStops().toggleRecording())
             .isInstanceOf(QuickSettingsToggleOutcome.StoppedSaved::class.java)
 
         launch.assertSaved(name = null, endedAt = stoppedAgainAt)
+    }
+
+    @Test
+    fun theNextRecordingKnowsNothingOfAFailedStopThatWasDiscarded() = runFailedStop { launch, _ ->
+        handles.failAllSynchronizes = false
+        launch.controller.discard()
+        launch.controller.start()
+        runCurrent()
+        walkTo(launch, 47.71842)
+        walkTo(launch, 47.71855)
+        walkTo(launch, 47.71868)
+        val stoppedAt = clock.now().toEpochMilli()
+
+        assertThat(launch.outsideStops().toggleRecording())
+            .isInstanceOf(QuickSettingsToggleOutcome.StoppedSaved::class.java)
+
+        launch.assertSaved(name = null, endedAt = stoppedAt)
     }
 
     /** A named Stop on a phone that takes no write, and ten minutes after it. */

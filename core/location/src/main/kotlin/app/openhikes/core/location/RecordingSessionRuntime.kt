@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.HikeClock
 import app.openhikes.core.common.HikeClockUse
+import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.model.FailedRecordingStop
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -185,6 +186,10 @@ internal class RecordingSessionRuntime(
             failed.customName to failed.offeredTitle
         }
     }
+
+    /** The name the hiker typed at the [failedStop], if any, unlike one it only offered. */
+    fun nameTypedAtFailedStop(): String? =
+        failedStop?.let { RecordingStopName.typed(it.customName.orEmpty(), it.offeredTitle) }
 
     fun recordRecentPoint(point: RecordingPoint) {
         synchronized(recentAcceptedPoints) {

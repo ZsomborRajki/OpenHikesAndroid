@@ -109,6 +109,23 @@ class RecordingTryAgainViewModelTest {
     }
 
     @Test
+    fun theNameQuestionAfterADismissedFailureHoldsTheNameTypedBefore() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine()
+        controller.failsNextStopWrite = true
+        controller.stop(customName = "Ridge Loop", offeredTitle = "Morning Hike")
+        viewModel.onAction(RecordingAction.DismissFailure)
+
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.offeredTitle).isNotEqualTo("Ridge Loop")
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+
+        assertThat(controller.lastCustomName).isEqualTo("Ridge Loop")
+    }
+
+    @Test
     fun aRecordingThatBrokeOffGoesOn() = runTest {
         val viewModel = openScreen()
         startRecordingWithALine()

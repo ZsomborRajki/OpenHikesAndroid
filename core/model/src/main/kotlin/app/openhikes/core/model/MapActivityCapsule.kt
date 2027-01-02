@@ -37,9 +37,10 @@ data class MapActivityCapsuleControls(
 
 /**
  * Outcome of settling whether an active recording can save, needs discard confirmation, or ends
- * empty, bound to the exact [sessionId] evaluated under the recording engine lock.
+ * empty, bound to the exact [sessionId] evaluated under the recording engine lock. [typedName] is the
+ * name the hiker typed at an earlier Stop that could not be written, for the name question to hold.
  */
-data class SettledRecordingStop(val sessionId: String, val step: RecordingStopStep)
+data class SettledRecordingStop(val sessionId: String, val step: RecordingStopStep, val typedName: String? = null)
 
 /**
  * Atomic outcome of trying to silently discard a session that was previously classified as
@@ -170,13 +171,28 @@ data class RecordingStopPromptState(
     fun isStillAskedFor(currentSessionId: String?): Boolean =
         askedSessionId != null && askedSessionId == currentSessionId
 
-    fun openForName(sessionId: String?, offeredTitle: String): RecordingStopPromptState = RecordingStopPromptState(
+    /** Asks for a name, holding [typedName] when the hiker gave one before, or else [offeredTitle]. */
+    fun openForName(
+        sessionId: String?,
+        offeredTitle: String,
+        typedName: String? = null
+    ): RecordingStopPromptState = RecordingStopPromptState(
         step = RecordingStopStep.ASK_NAME,
         offeredTitle = offeredTitle,
-        nameDraft = offeredTitle,
+        nameDraft = typedName ?: offeredTitle,
         isConfirmingDiscard = false,
         askedSessionId = sessionId
     )
+
+    /**
+     * This prompt while the recording under way can still take its answer, or none: the recording may be saved or
+     * discarded elsewhere meanwhile. A discard can still be confirmed once a Stop has failed.
+     */
+    fun whileAnswerable(currentSessionId: String?, isStoppable: Boolean): RecordingStopPromptState {
+        val asksName = step == RecordingStopStep.ASK_NAME
+        val isOver = askedSessionId != null && (askedSessionId != currentSessionId || (asksName && !isStoppable))
+        return if (isOver) dismiss() else this
+    }
 
     fun openConfirmDiscardForShortRecording(sessionId: String?): RecordingStopPromptState = RecordingStopPromptState(
         step = RecordingStopStep.CONFIRM_DISCARD,

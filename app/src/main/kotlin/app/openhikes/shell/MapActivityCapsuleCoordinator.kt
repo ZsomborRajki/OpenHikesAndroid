@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -85,6 +86,18 @@ internal class MapActivityCapsuleCoordinator(
             val endedWalk = AskedWalkKey(walk.hikeId, walk.startedAtEpochMillis)
             walkPromptState.update { if (it.isStillAskedFor(endedWalk)) it.dismissAskEnd() else it }
             emitEnding(ending)
+        }
+    }
+
+    /**
+     * Runs for as long as the shell does, and takes down a question about a recording that was stopped
+     * or discarded elsewhere, such as from the Quick Settings tile or the watch: its Save would do nothing.
+     */
+    suspend fun closeQuestionsAnsweredElsewhere() {
+        merge(recordingController.state, recordingPromptState).collect {
+            // Read now: a state that waited for its turn may be older than the question.
+            val session = recordingController.state.value
+            recordingPromptState.update { it.whileAnswerable(session.sessionId, session.isStoppable) }
         }
     }
 
@@ -210,7 +223,7 @@ internal class MapActivityCapsuleCoordinator(
                         val offered = recordingController.suggestedTitleForSession(decision.sessionId) ?: return@launch
                         if (recordingController.state.value.sessionId == decision.sessionId) {
                             recordingPromptState.value =
-                                RecordingStopPromptState().openForName(decision.sessionId, offered)
+                                RecordingStopPromptState().openForName(decision.sessionId, offered, decision.typedName)
                         }
                     }
                     RecordingStopStep.CONFIRM_DISCARD -> {

@@ -324,7 +324,7 @@ internal class RecordingLifecycleSupport(
         val step = resolveSettledStopStepLocked(sessionId)
         val settledState = runtime.stateFlow.value
         return if (settledState.isStoppable && settledState.sessionId == sessionId) {
-            SettledRecordingStop(sessionId = sessionId, step = step)
+            SettledRecordingStop(sessionId = sessionId, step = step, typedName = runtime.nameTypedAtFailedStop())
         } else {
             null
         }
