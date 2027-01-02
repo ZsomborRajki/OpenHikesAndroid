@@ -172,17 +172,14 @@ data class RecordingStopPromptState(
         askedSessionId != null && askedSessionId == currentSessionId
 
     /** Asks for a name, holding [typedName] when the hiker gave one before, or else [offeredTitle]. */
-    fun openForName(
-        sessionId: String?,
-        offeredTitle: String,
-        typedName: String? = null
-    ): RecordingStopPromptState = RecordingStopPromptState(
-        step = RecordingStopStep.ASK_NAME,
-        offeredTitle = offeredTitle,
-        nameDraft = typedName ?: offeredTitle,
-        isConfirmingDiscard = false,
-        askedSessionId = sessionId
-    )
+    fun openForName(sessionId: String?, offeredTitle: String, typedName: String? = null): RecordingStopPromptState =
+        RecordingStopPromptState(
+            step = RecordingStopStep.ASK_NAME,
+            offeredTitle = offeredTitle,
+            nameDraft = typedName ?: offeredTitle,
+            isConfirmingDiscard = false,
+            askedSessionId = sessionId
+        )
 
     /**
      * This prompt while the recording under way can still take its answer, or none: the recording may be saved or
