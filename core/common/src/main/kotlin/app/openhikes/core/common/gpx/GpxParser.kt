@@ -8,7 +8,6 @@ import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.PlausibleElevation
 import app.openhikes.core.model.PlausibleTimestamp
 import app.openhikes.core.model.RouteCoordinate
-import java.io.ByteArrayInputStream
 import java.io.StringReader
 import javax.xml.XMLConstants
 import javax.xml.parsers.SAXParserFactory
@@ -100,7 +99,7 @@ object GpxParser {
             val reader = saxParser.xmlReader
             reader.entityResolver = EntityResolver { _, _ -> InputSource(StringReader("")) }
             reader.contentHandler = handler
-            reader.parse(InputSource(ByteArrayInputStream(bytes)))
+            reader.parse(InputSource(GpxEncoding.reader(bytes)))
         }
         return parseOutcome.fold(
             onSuccess = { extractTracks(handler.document, limits) },
