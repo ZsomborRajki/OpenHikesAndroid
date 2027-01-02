@@ -62,6 +62,7 @@ import app.openhikes.shell.OpenRecordingRequest
 import app.openhikes.shell.RecordingTileRequests
 import app.openhikes.shell.RecordingTileTarget
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
+import app.openhikes.watch.WatchTrailCheckAsk
 import app.openhikes.weather.WeatherWarningRelay
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import dagger.hilt.EntryPoint
@@ -140,6 +141,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var recentHikeShortcutPublisher: RecentHikeShortcutPublisher
+
+    @Inject
+    lateinit var watchTrailCheckAsk: WatchTrailCheckAsk
 
     @Inject
     lateinit var mapFocusGate: MapFocusGate
@@ -260,6 +264,7 @@ class MainActivity : ComponentActivity() {
         hikeLinks.onAppForegrounded()
         driveSync.onAppForegrounded()
         recentHikeShortcutPublisher.onAppForegrounded()
+        watchTrailCheckAsk.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()
         lifecycleScope.launch {

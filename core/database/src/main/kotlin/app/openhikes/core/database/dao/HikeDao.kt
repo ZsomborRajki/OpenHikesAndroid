@@ -72,6 +72,20 @@ interface HikeDao {
     fun observeLibraryHikeKeys(): Flow<List<LibraryHikeKeyRow>>
 
     /**
+     * What tells two versions of a finished hike's trail apart, read from its row alone: every route edit
+     * writes the line's new revision there. A record that is not JSON has none.
+     */
+    @Query(
+        """
+        SELECT id, COALESCE(NULLIF(custom_name, ''), title) AS title, distance_meters, route_point_count,
+               CASE WHEN json_valid(route_edit_json) THEN json_extract(route_edit_json, '$.lineRevision') END
+                   AS line_revision
+        FROM hikes WHERE is_recording = 0
+        """
+    )
+    fun observeTrailVersions(): Flow<List<TrailVersionRow>>
+
+    /**
      * How every finished hike with a route is drawn, newest first, and how long that route is stored:
      * never the route itself, which [getRouteChunksOf] reads. Asked again when a route changes too.
      * The length is a subquery because a join that is grouped has SQLite sort the routes themselves,
