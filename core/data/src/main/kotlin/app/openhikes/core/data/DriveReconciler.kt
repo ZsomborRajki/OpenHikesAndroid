@@ -768,8 +768,9 @@ internal class RoomDriveReconciler @Inject constructor(
             // Nobody has seen a deletion that never arrived, but a stale listing could still hide
             // a newer one. Publishing the restored copy over ours is safe either way.
             if (hike == null || unsent != null || agreed?.retained == true) return false
-            if (remote.isEmpty() || DriveHike.isDeletion(remote)) return false
-            return agreed?.editedSinceRestore(hike) != true && undeleted(remote)?.live?.hike?.holds(hike) == true
+            return agreed?.editedSinceRestore(hike) != true &&
+                undeleted(remote)?.live?.hike?.holds(hike) == true &&
+                !DriveHike.isDeletion(remote)
         }
 
         fun restore(
@@ -789,10 +790,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     local,
                     savedVersion(remote),
                     remote,
-                    soleHead?.takeIf {
-                        val witness = setOf(agreed.retryBase)
-                        it.matchesDeletion(witness) || it.repeats(witness, remote)
-                    },
+                    soleHead?.takeIf { it.isDeletionSeen(setOf(agreed.retryBase), remote) },
                     undeleted(remote),
                     fork
                 )
@@ -800,7 +798,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     verifyWitness(remote)
                     null
                 }
-                soleHead?.matchesDeletion(restoreBases) == true || soleHead?.repeats(restoreBases, remote) == true -> {
+                soleHead?.isDeletionSeen(restoreBases, remote) == true -> {
                     // Bind the restore retry to this one verified parent alone.
                     restoreParent = soleHead.version.fingerprint()
                     DriveHike.changed(local.id, local.hike, soleHead.version, fork())
@@ -814,11 +812,12 @@ internal class RoomDriveReconciler @Inject constructor(
             return agreed?.replay(restored, fork) { savedVersion(remote) } ?: restored
         }
 
-        // Another phone published the deletion we saw again, only to cover values it had worked out.
+        // Another phone can publish the deletion we saw again, only to cover values it had worked out.
         // That is no newer deletion to wait for.
-        private fun DriveHike.repeats(witness: Set<String>, remote: Collection<DriveHike>): Boolean {
+        private fun DriveHike.isDeletionSeen(witness: Set<String>, remote: Collection<DriveHike>): Boolean {
+            if (hike != null || matchesDeletion(witness)) return hike == null
             val seen = savedVersion(remote)?.retiredVersion()?.takeIf { it.fingerprint() in witness }
-            return hike == null && seen != null && version.addsOnlyDerivedValuesTo(seen)
+            return seen != null && version.addsOnlyDerivedValuesTo(seen)
         }
 
         fun attempt(
