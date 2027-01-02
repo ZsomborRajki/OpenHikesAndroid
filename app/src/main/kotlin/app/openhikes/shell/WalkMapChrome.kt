@@ -35,6 +35,7 @@ import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
 import kotlinx.coroutines.flow.StateFlow
@@ -122,7 +123,7 @@ internal fun WalkStartedPill(
 
 @Composable
 internal fun EndWalkForRecordingDialog(trailTitle: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.WALK_RECORDING_CONFIRM_DIALOG),
         title = { Text(text = stringResource(R.string.walk_recording_confirm_title)) },
@@ -148,7 +149,7 @@ internal fun EndWalkForRecordingDialog(trailTitle: String, onConfirm: () -> Unit
 
 @Composable
 internal fun EndWalkForRecordingRefusedDialog(onRetry: () -> Unit, onKeepFollowing: () -> Unit) {
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onKeepFollowing,
         modifier = Modifier.testTag(OpenHikesTestTags.WALK_RECORDING_REFUSED_DIALOG),
         title = { Text(text = stringResource(R.string.walk_recording_refused_title)) },
@@ -188,7 +189,7 @@ internal fun OffTrailQuestionDialog(
     } else {
         stringResource(R.string.walk_off_trail_record)
     }
-    AlertDialog(
+    ScrollingAlertDialog(
         onDismissRequest = onKeepFollowing,
         modifier = Modifier.testTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG),
         title = { Text(text = stringResource(R.string.walk_off_trail_title)) },
