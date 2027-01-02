@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">La bozza della traccia attuale verrà rimossa definitivamente da questo dispositivo.</string>
     <string name="activity_stop_discard_confirm_action">Scarta registrazione</string>
     <string name="activity_walk_end_dialog_title">Terminare questa escursione?</string>
-    <string name="activity_walk_end_dialog_body">I tratti percorsi e il tempo attivo verranno salvati nella cronologia. Le escursioni più corte di 100 m non vengono salvate.</string>
+    <string name="activity_walk_end_dialog_body">I tratti percorsi e il tempo attivo verranno salvati nella cronologia. Le escursioni più corte di %1$s non vengono salvate.</string>
     <string name="activity_walk_end_dialog_confirm">Termina e salva escursione</string>
     <string name="activity_walk_end_dialog_cancel">Annulla</string>
     <string name="activity_walk_end_refused_title">Impossibile salvare l’escursione</string>

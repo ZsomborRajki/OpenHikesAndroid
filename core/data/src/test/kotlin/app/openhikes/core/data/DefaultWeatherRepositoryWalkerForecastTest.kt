@@ -217,7 +217,7 @@ class DefaultWeatherRepositoryWalkerForecastTest {
     }
 
     private fun repository(scope: CoroutineScope) = DefaultWeatherRepository(
-        readingSource = AlertingWeatherReadingSource(forecastSource = forecast, alertSource = warnings),
+        readingSource = AlertingWeatherReadingSource(forecast, warnings, clock),
         placeNameSource = FakeWeatherPlaceNameSource(),
         readingStore = FakeWeatherReadingStore(),
         alertNotifier = notifier,

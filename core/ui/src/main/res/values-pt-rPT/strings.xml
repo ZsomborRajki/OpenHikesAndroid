@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">O rascunho atual do traçado será removido permanentemente deste dispositivo.</string>
     <string name="activity_stop_discard_confirm_action">Eliminar gravação</string>
     <string name="activity_walk_end_dialog_title">Terminar esta caminhada?</string>
-    <string name="activity_walk_end_dialog_body">Os troços percorridos e o tempo ativo serão guardados no Histórico. As caminhadas com menos de 100 m não são guardadas.</string>
+    <string name="activity_walk_end_dialog_body">Os troços percorridos e o tempo ativo serão guardados no Histórico. As caminhadas com menos de %1$s não são guardadas.</string>
     <string name="activity_walk_end_dialog_confirm">Terminar e guardar caminhada</string>
     <string name="activity_walk_end_dialog_cancel">Cancelar</string>
     <string name="activity_walk_end_refused_title">Não foi possível guardar a caminhada</string>

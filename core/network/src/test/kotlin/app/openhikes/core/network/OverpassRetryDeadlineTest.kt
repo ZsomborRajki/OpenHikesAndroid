@@ -95,4 +95,17 @@ class OverpassRetryDeadlineTest {
         clock.advanceBy(Duration.ofMillis(1L))
         assertThat(deadline.isCoolingDown()).isFalse()
     }
+
+    @Test
+    fun aClockSetBackDoesNotProlongTheWait() {
+        val clock = TestClock(Instant.parse("2026-11-23T08:00:00Z"))
+        val deadline = OverpassRetryDeadline(clock)
+        deadline.recordRateLimit()
+
+        clock.set(Instant.parse("2026-11-23T06:00:00Z"))
+        clock.advanceBy(Duration.ofMillis(OverpassRetryDeadline.DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS - 1L))
+        assertThat(deadline.isCoolingDown()).isTrue()
+        clock.advanceBy(Duration.ofMillis(1L))
+        assertThat(deadline.isCoolingDown()).isFalse()
+    }
 }

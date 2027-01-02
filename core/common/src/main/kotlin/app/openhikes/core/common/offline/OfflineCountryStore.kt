@@ -134,9 +134,11 @@ class OfflineCountryStore(
 
     /**
      * Moves synced archives into place before [commit] writes the index. A repair can replace a
-     * file the old index still names. Keep a hard link until commit so even a failed last move
-     * can restore its exact bytes without copying a whole map. A leftover link after process
-     * death is an unowned archive and swept at launch.
+     * file the old index still names. That one steps aside under another name until commit, so that
+     * even a failed last move can put back its exact bytes without copying a whole map. It is
+     * renamed, never linked, because Android refuses an app any hard link. Where the process dies
+     * while the name the index holds is free, the next launch puts the file back
+     * ([restoreReplaced]); one left over after that is an unowned archive and swept.
      */
     fun install(
         files: List<OfflineCountryFile>,
@@ -145,17 +147,16 @@ class OfflineCountryStore(
     ) {
         prepare()
         val keptNames = keeping.flatMap { it.files }.map { it.fileName }.toSet()
-        val moved = mutableListOf<OfflineCountryFile>()
-        val backups = mutableMapOf<OfflineCountryFile, File>()
+        val moved = mutableSetOf<OfflineCountryFile>()
+        val replaced = mutableSetOf<OfflineCountryFile>()
         try {
             for (file in files) {
                 val source = stagedFileFor(file)
                 val destination = fileFor(file)
                 if (!source.isFile) throw IOException("Staged archive missing: ${file.fileName}")
                 if (file.fileName in keptNames && destination.isFile) {
-                    val backup = File(directory, ".previous-${file.fileName}")
-                    Files.createLink(backup.toPath(), destination.toPath())
-                    backups[file] = backup
+                    moveReplacing(destination, replacedFileFor(file))
+                    replaced.add(file)
                 }
                 moveReplacing(source, destination)
                 moved.add(file)
@@ -163,24 +164,35 @@ class OfflineCountryStore(
             syncDirectory(directory)
             commit()
         } catch (failure: IOException) {
-            for (file in moved.asReversed()) {
+            for (file in files.asReversed()) {
                 val installed = fileFor(file)
-                val staged = stagedFileFor(file)
-                val backup = backups.remove(file)
-                if (backup == null) {
-                    runCatching { moveReplacing(installed, staged) }.onFailure(failure::addSuppressed)
-                } else {
-                    // The index names this path throughout rollback. Never leave it missing.
-                    runCatching { Files.createLink(staged.toPath(), installed.toPath()) }
-                        .onFailure(failure::addSuppressed)
-                    runCatching { moveReplacing(backup, installed) }.onFailure(failure::addSuppressed)
+                if (file in moved) {
+                    runCatching { moveReplacing(installed, stagedFileFor(file)) }.onFailure(failure::addSuppressed)
+                }
+                if (file in replaced) {
+                    runCatching { moveReplacing(replacedFileFor(file), installed) }.onFailure(failure::addSuppressed)
                 }
             }
             throw failure
-        } finally {
-            backups.values.forEach { it.delete() }
+        }
+        replaced.forEach { replacedFileFor(it).delete() }
+    }
+
+    /**
+     * Puts back each file of [records] that [install] had moved aside when the process died, where
+     * nothing has taken its name yet. Call it before the archives are opened and [sweep] runs.
+     */
+    fun restoreReplaced(records: List<InstalledCountryRecord>) {
+        for (file in records.flatMap { it.files }) {
+            val replaced = replacedFileFor(file)
+            if (replaced.isFile && Files.notExists(fileFor(file).toPath())) {
+                // Where it cannot be moved, the area is missing a file, which the hiker can repair.
+                runCatching { moveReplacing(replaced, fileFor(file)) }
+            }
         }
     }
+
+    private fun replacedFileFor(file: OfflineCountryFile) = File(directory, "$REPLACED_PREFIX${file.fileName}")
 
     /**
      * Deletes installed [files] except any still referenced by [keeping].
@@ -234,6 +246,7 @@ class OfflineCountryStore(
          * that just fit when it started is not stopped by the little the phone wrote meanwhile.
          */
         const val SPARE_BYTES_UNDER_WAY = SPARE_BYTES / 2
+        private const val REPLACED_PREFIX = ".previous-"
         private const val STAGING_DIR_NAME = "Staging"
         private const val INDEX_FILE_NAME = "index.json"
         private const val PENDING_FILE_NAME = "pending.json"

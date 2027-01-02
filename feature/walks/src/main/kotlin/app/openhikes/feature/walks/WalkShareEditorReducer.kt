@@ -118,19 +118,6 @@ internal object WalkShareEditorReducer {
         current.withPlacement(widget, current.placement(widget).copy(center = stored))
     }
 
-    /** Lets [widget] go at [center], in the card's dp: stored as a fraction, held against no margin. */
-    private fun placeAt(
-        session: WalkShareSessionData,
-        layout: WalkShareLayout,
-        widget: WalkShareWidget,
-        center: WalkSharePoint
-    ): WalkShareMutation {
-        val canvas = session.canvasSize
-        if (canvas.width <= 0.0 || canvas.height <= 0.0) return WalkShareMutation(session)
-        val fraction = WalkSharePoint(x = center.x / canvas.width, y = center.y / canvas.height)
-        return placeStored(session, layout, widget, fraction)
-    }
-
     /**
      * Resizes [widget] to [scale] and stores where it is drawn at [boxSize], so a box grown against
      * a margin stays where it was pulled back to, and one held against a margin stays held.
@@ -158,7 +145,7 @@ internal object WalkShareEditorReducer {
         val canvas = session.canvasSize
         if (canvas.width <= 0.0 || canvas.height <= 0.0) return WalkShareMutation(session)
         val moved = WalkShareLayout.stepped(layout.placement(action.widget).center, action.step, action.boxSize, canvas)
-        return placeAt(session.copy(selectedWidget = action.widget), layout, action.widget, moved)
+        return placeStored(session.copy(selectedWidget = action.widget), layout, action.widget, moved)
     }
 
     private fun centerWidget(
@@ -166,10 +153,8 @@ internal object WalkShareEditorReducer {
         layout: WalkShareLayout,
         action: WalkShareAction.CenterWidget
     ): WalkShareMutation {
-        val canvas = session.canvasSize
-        if (canvas.width <= 0.0 || canvas.height <= 0.0) return WalkShareMutation(session)
-        val centered = WalkShareLayout.centered(layout.placement(action.widget).center, action.boxSize, canvas)
-        return placeAt(session.copy(selectedWidget = action.widget), layout, action.widget, centered)
+        val centered = WalkShareLayout.centered(layout.placement(action.widget).center)
+        return placeStored(session.copy(selectedWidget = action.widget), layout, action.widget, centered)
     }
 
     private fun rescaleWidget(

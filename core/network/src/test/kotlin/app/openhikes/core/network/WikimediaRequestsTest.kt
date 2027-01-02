@@ -163,6 +163,19 @@ class WikimediaRequestsTest {
     }
 
     @Test
+    fun aClockSetBackDoesNotProlongTheWaitCommonsAskedFor() = runTest {
+        val fixture = fixture()
+        fixture.responses[Endpoint.PLACE_INFO] = Reply("", code = 503, retryAfter = "12")
+        fixture.places().place("Q1")
+
+        fixture.clock.set(fixture.clock.now().minus(Duration.ofHours(2)))
+        fixture.clock.advanceBy(Duration.ofSeconds(11))
+        assertThat(fixture.discover()).isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
+        fixture.clock.advanceBy(Duration.ofSeconds(1))
+        assertThat(fixture.discover()).isEqualTo(CommonsAreaPhotoAnswer.Photos(emptyList()))
+    }
+
+    @Test
     fun cancellingWaiterNeverSendsItsCommonsRequest() = runTestWithIo { ioDispatcher ->
         val fixture = fixture()
         val hold = fixture.hold(Endpoint.GEOSEARCH)

@@ -16,6 +16,13 @@ interface WeatherReadingSource {
         coordinate: GeoCoordinate,
         onForecast: suspend (WeatherSnapshot) -> Unit
     ): WeatherSnapshot = fetchReading(coordinate)
+
+    /**
+     * [reading] with the official warnings at [coordinate] asked for again, without another forecast,
+     * after its own check failed. They are `null` when this one fails too; only cancellation throws.
+     */
+    suspend fun recheckWarnings(reading: WeatherSnapshot, coordinate: GeoCoordinate): WeatherSnapshot =
+        reading.withoutAlerts()
 }
 
 /**

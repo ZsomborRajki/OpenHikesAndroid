@@ -126,6 +126,25 @@ class VectorTileArchivesManagerTest {
     }
 
     @Test
+    fun aClockSetBackHoldsOffNeitherTheHourlyReadNorTheOneForARetiredArchive() = runTest {
+        val manager = manager()
+        val retired = manager.source()
+        server.list.completeExceptionally(IOException("The server did not answer"))
+        assertThat(manager.refresh()).isFalse()
+
+        clock.set(clock.now().minus(Duration.ofDays(1)))
+        clock.advanceBy(Duration.ofMillis(VectorTileArchivesManager.RETIRED_REFRESH_INTERVAL_MILLIS))
+        assertThat(manager.movedFrom(retired)).isFalse()
+        assertThat(server.reads).isEqualTo(2)
+
+        server.list = CompletableDeferred(MOVED)
+        clock.set(clock.now().minus(Duration.ofDays(1)))
+        clock.advanceBy(Duration.ofMillis(VectorTileArchivesManager.FOREGROUND_REFRESH_INTERVAL_MILLIS))
+        assertThat(manager.refresh()).isTrue()
+        assertThat(server.reads).isEqualTo(3)
+    }
+
+    @Test
     fun withNoConnectionTheServerIsNotAskedAndItIsAskedAtOnceWhenThereIsOne() = runTest {
         val manager = manager()
         val retired = manager.source()

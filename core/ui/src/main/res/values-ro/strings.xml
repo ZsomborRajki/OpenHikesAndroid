@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Ciorna actuală a traseului va fi eliminată definitiv de pe acest dispozitiv.</string>
     <string name="activity_stop_discard_confirm_action">Abandonați înregistrarea</string>
     <string name="activity_walk_end_dialog_title">Încheiați această drumeție?</string>
-    <string name="activity_walk_end_dialog_body">Porțiunile parcurse și timpul activ vor fi salvate în Istoric. Drumețiile mai scurte de 100 m nu sunt salvate.</string>
+    <string name="activity_walk_end_dialog_body">Porțiunile parcurse și timpul activ vor fi salvate în Istoric. Drumețiile mai scurte de %1$s nu sunt salvate.</string>
     <string name="activity_walk_end_dialog_confirm">Încheiați și salvați drumeția</string>
     <string name="activity_walk_end_dialog_cancel">Anulați</string>
     <string name="activity_walk_end_refused_title">Drumeția nu a putut fi salvată</string>

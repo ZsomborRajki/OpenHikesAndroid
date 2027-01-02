@@ -19,6 +19,7 @@
     <string name="recording_action_retry_save">保存を再試行</string>
     <string name="recording_action_try_again">やり直す</string>
     <string name="recording_action_dismiss">閉じる</string>
+    <string name="recording_action_open_settings">“設定”を開く</string>
     <string name="recording_waiting_hint">記録を始める前に、GPSで正確な位置情報を取得しています…</string>
     <string name="recording_stat_distance">距離</string>
     <string name="recording_stat_duration">時間</string>

@@ -13,6 +13,9 @@ import app.openhikes.core.model.WalkShareFigures
 /**
  * Immutable UI state for [WalkSummaryScreen].
  *
+ * [trailAscentMeters] is the climb of the trail as it was walked, so it is `null` once the trail has
+ * changed since.
+ *
  * [hasHike] is `false` for a walk whose hike has gone: it keeps its own figures and the bar, and has
  * no trail to draw, no photos and nothing to show on the map.
  */

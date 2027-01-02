@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Bieżący szkic śladu zostanie trwale usunięty z tego urządzenia.</string>
     <string name="activity_stop_discard_confirm_action">Odrzuć nagranie</string>
     <string name="activity_walk_end_dialog_title">Zakończyć tę wędrówkę?</string>
-    <string name="activity_walk_end_dialog_body">Przebyte fragmenty i czas aktywności zostaną zapisane w historii. Wędrówki krótsze niż 100 m nie są zapisywane.</string>
+    <string name="activity_walk_end_dialog_body">Przebyte fragmenty i czas aktywności zostaną zapisane w historii. Wędrówki krótsze niż %1$s nie są zapisywane.</string>
     <string name="activity_walk_end_dialog_confirm">Zakończ i zapisz wędrówkę</string>
     <string name="activity_walk_end_dialog_cancel">Anuluj</string>
     <string name="activity_walk_end_refused_title">Nie udało się zapisać wędrówki</string>

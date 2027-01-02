@@ -547,6 +547,11 @@ class MapShellViewModel internal constructor(
     /** Confirmed recording and walk changes for the shell to play as haptics; see [activityHaptics]. */
     val confirmedActivityHaptics: Flow<ActivityHaptic> =
         activityHaptics(recordingController.state, trailWalkController.sessionState)
+    internal val keepsScreenOn: Flow<Boolean> = screenOnWhileUnderWay(
+        settings = userSettingsRepository.userSettings,
+        recording = recordingController.state,
+        walk = trailWalkController.sessionState
+    )
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
         walkSwitchCoordinator.endWalkForRecordingPrompt
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion
@@ -648,6 +653,7 @@ class MapShellViewModel internal constructor(
             }
         }
         launchCamera.rememberViewpoints(cameraStateFlow)
+        viewModelScope.launch { activityCapsuleCoordinator.followWalksThatEndThemselves() }
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
             // A temporary library is empty without failing, so a sweep would read every photo on

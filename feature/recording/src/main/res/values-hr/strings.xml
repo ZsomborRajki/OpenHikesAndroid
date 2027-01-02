@@ -22,6 +22,7 @@
     <string name="recording_action_retry_save">Ponovi spremanje</string>
     <string name="recording_action_try_again">Pokušaj ponovno</string>
     <string name="recording_action_dismiss">Odbaci</string>
+    <string name="recording_action_open_settings">Otvori Postavke</string>
     <string name="recording_waiting_hint">Određivanje točnog GPS položaja prije bilježenja vaše staze…</string>
     <string name="recording_stat_distance">Udaljenost</string>
     <string name="recording_stat_duration">Trajanje</string>

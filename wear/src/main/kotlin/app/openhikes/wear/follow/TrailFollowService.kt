@@ -45,6 +45,11 @@ import kotlinx.coroutines.launch
  * Not exported; started only by [TrailFollowController] from the app on screen. Its notification
  * carries the follow's ongoing activity on the watch face, unless the phone or the watch is
  * recording: a recording outranks the follow there, so its own ongoing activity is the one shown.
+ *
+ * When Android ends the process under a follow (memory ran out, the app crashed, or location was taken
+ * away), it starts the service again with no intent ([Service.START_STICKY]). Nothing of a follow is
+ * stored, so it does not go on: a notification that may alert says that it stopped, and the hiker
+ * follows the trail again from the app. Telling needs no foreground, which Android may refuse.
  */
 @AndroidEntryPoint
 class TrailFollowService : Service() {
@@ -83,7 +88,7 @@ class TrailFollowService : Service() {
     }
 
     /**
-     * Every start enters the foreground before anything else, even when the follow already ended:
+     * Every start from the app enters the foreground before anything else, even when the follow already ended:
      * a service started with `startForegroundService` that stops before `startForeground` takes
      * the app down. That is also why the app never stops it from outside.
      * Instead, it stops itself once the follow is over, with the id of
@@ -91,23 +96,78 @@ class TrailFollowService : Service() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        val sessionId = intent?.takeIf { it.hasExtra(EXTRA_SESSION_ID) }
+        val holdsFollow = if (intent == null) {
+            // A follow started since then has a start of its own on the way, which stopSelf leaves be.
+            if (controller.state.value == null) tellFollowStopped()
+            stopSelf(startId)
+            false
+        } else {
+            holdFollow(intent, startId)
+        }
+        return if (holdsFollow) START_STICKY else START_NOT_STICKY
+    }
+
+    /** `false` when there is no follow for a start from the app to hold, or Android refuses the foreground. */
+    private fun holdFollow(intent: Intent, startId: Int): Boolean {
+        val sessionId = intent.takeIf { it.hasExtra(EXTRA_SESSION_ID) }
             ?.getLongExtra(EXTRA_SESSION_ID, 0L)
         val state = controller.state.value?.takeUnless { it.reading.hasReachedEnd }
         if (!enterForeground(state)) {
             controller.onServiceRefused(sessionId)
             stopSelf(startId)
-            return START_NOT_STICKY
+            return false
         }
         controller.onServicePromoted(sessionId)
         if (state == null) {
             stopFollowService()
-        } else if (notificationJob?.isActive != true) {
-            val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
-            notificationJob = scope.launch { keepNotificationCurrent() }
+        } else {
+            NotificationManagerCompat.from(this).cancel(STOPPED_NOTIFICATION_ID)
+            if (notificationJob?.isActive != true) {
+                val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
+                notificationJob = scope.launch { keepNotificationCurrent() }
+            }
         }
-        return START_NOT_STICKY
+        return state != null
     }
+
+    private fun tellFollowStopped() {
+        val title = getString(R.string.follow_stopped_title)
+        val text = getString(R.string.follow_stopped_body)
+        // Its own channel, which may alert: the follow's is a quiet one, for what the hiker knows.
+        NotificationManagerCompat.from(this).createNotificationChannel(
+            NotificationChannelCompat.Builder(STOPPED_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName(title)
+                .build()
+        )
+        notifyIfAllowed(
+            STOPPED_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, STOPPED_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_hiking_24)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setLocalOnly(true)
+                .setAutoCancel(true)
+                .setContentIntent(openFollow())
+                .build()
+        )
+    }
+
+    private fun notifyIfAllowed(id: Int, notification: Notification) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            NotificationManagerCompat.from(this).notify(id, notification)
+        }
+    }
+
+    /** Opens the trail being followed, or the home list with its trails when none is. */
+    private fun openFollow(): PendingIntent = PendingIntent.getActivity(
+        this,
+        REQUEST_OPEN_FOLLOW,
+        Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_FOLLOW, true),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     /** `false` when Android refuses, such as when location permission was taken back meanwhile. */
     private fun enterForeground(state: TrailFollowState?): Boolean = try {
@@ -143,13 +203,8 @@ class TrailFollowService : Service() {
             .collect { current ->
                 if (current == null || current.follow.reading.hasReachedEnd) {
                     stopFollowService()
-                } else if (ContextCompat.checkSelfPermission(
-                        this@TrailFollowService,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    NotificationManagerCompat.from(this@TrailFollowService)
-                        .notify(NOTIFICATION_ID, notification(current))
+                } else {
+                    notifyIfAllowed(NOTIFICATION_ID, notification(current))
                 }
             }
     }
@@ -186,12 +241,7 @@ class TrailFollowService : Service() {
 
     private fun notification(shown: Shown): Notification {
         ensureChannel(this)
-        val openFollow = PendingIntent.getActivity(
-            this,
-            REQUEST_OPEN_FOLLOW,
-            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_FOLLOW, true),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val openFollow = openFollow()
         val title = getString(R.string.follow_notification_title, shown.follow.title)
         val text = distanceLeft(shown)
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -228,6 +278,8 @@ class TrailFollowService : Service() {
     companion object {
         const val CHANNEL_ID = "trail_following"
         const val NOTIFICATION_ID = 9302
+        const val STOPPED_CHANNEL_ID = "trail_following_stopped"
+        const val STOPPED_NOTIFICATION_ID = 9305
         const val EXTRA_SESSION_ID = "app.openhikes.wear.FOLLOW_SESSION_ID"
         private const val REQUEST_OPEN_FOLLOW = 1
 

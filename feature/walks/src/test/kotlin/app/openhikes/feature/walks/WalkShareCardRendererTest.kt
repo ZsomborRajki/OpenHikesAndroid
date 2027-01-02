@@ -126,6 +126,7 @@ class WalkShareCardRendererTest {
         photo = photo,
         figures = WalkShareFigures(
             title = "Ridge Loop",
+            coveredMeters = 5_000.0,
             walkedMeters = 5_000.0,
             activeSeconds = 3_600.0,
             ascentMeters = 420.0,

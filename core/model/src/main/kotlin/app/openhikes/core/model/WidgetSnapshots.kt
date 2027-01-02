@@ -250,14 +250,16 @@ data class SharedWeatherReading(
     }
 
     /**
-     * Reading age clamped at zero so a provider clock slightly ahead of the device never reads negative.
+     * Reading age clamped at zero so a clock set back a little never makes it negative.
      */
     fun ageMillis(nowEpochMillis: Long): Long = (nowEpochMillis - capturedAtEpochMillis).coerceAtLeast(0L)
 
     val expiresAtEpochMillis: Long
         get() = capturedAtEpochMillis + MAXIMUM_AGE_MILLIS
 
-    fun isExpired(nowEpochMillis: Long): Boolean = ageMillis(nowEpochMillis) >= MAXIMUM_AGE_MILLIS
+    /** Also for one well ahead of the clock, which was set back since: how old it is cannot be told. */
+    fun isExpired(nowEpochMillis: Long): Boolean = ageMillis(nowEpochMillis) >= MAXIMUM_AGE_MILLIS ||
+        capturedAtEpochMillis - nowEpochMillis >= WeatherPollingPolicy.Standard.stalenessMillis
 
     fun isAboutTrail(hikeId: HikeId): Boolean = subject == Subject.Trail(hikeId)
 
@@ -307,7 +309,8 @@ val WeatherBadgeState.publishesToWidget: Boolean
 fun WeatherBadgeState.toSharedWeatherReading(): SharedWeatherReading? = when (this) {
     is WeatherBadgeState.Reading -> SharedWeatherReading.create(
         temperatureCelsius = snapshot.temperatureCelsius,
-        capturedAtEpochMillis = snapshot.capturedAtEpochMillis,
+        // A widget hides an old reading, and tells its age by the same clock as the app.
+        capturedAtEpochMillis = snapshot.agedFromEpochMillis,
         subject = subject.toSharedWidgetSubject()
     )
     WeatherBadgeState.Idle,

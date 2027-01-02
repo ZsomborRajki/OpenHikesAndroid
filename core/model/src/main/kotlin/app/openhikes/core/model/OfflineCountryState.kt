@@ -247,7 +247,7 @@ data class OfflineCountriesState(
     fun needsRepair(countryId: String): Boolean = countryId in installed && unopenable[countryId].orEmpty().isNotEmpty()
 
     /**
-     * Whether no download is running, failed, or still being recovered at launch for [countryId].
+     * Whether no download is running, failed, or being finished from its staged files for [countryId].
      */
     fun isSettled(countryId: String): Boolean = countryId !in downloads && countryId !in recovering
 

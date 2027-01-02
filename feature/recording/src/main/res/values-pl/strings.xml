@@ -23,6 +23,7 @@
     <string name="recording_action_retry_save">Zapisz ponownie</string>
     <string name="recording_action_try_again">Spróbuj ponownie</string>
     <string name="recording_action_dismiss">Zamknij</string>
+    <string name="recording_action_open_settings">Otwórz Ustawienia</string>
     <string name="recording_waiting_hint">Ustalanie dokładnej pozycji GPS przed zapisem szlaku…</string>
     <string name="recording_stat_distance">Dystans</string>
     <string name="recording_stat_duration">Czas trwania</string>

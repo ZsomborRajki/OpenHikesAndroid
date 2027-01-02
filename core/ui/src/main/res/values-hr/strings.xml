@@ -120,7 +120,7 @@
     <string name="activity_stop_discard_confirm_body">Trenutačni nacrt traga trajno će se ukloniti s ovog uređaja.</string>
     <string name="activity_stop_discard_confirm_action">Odbaci snimku</string>
     <string name="activity_walk_end_dialog_title">Završiti ovu turu?</string>
-    <string name="activity_walk_end_dialog_body">Prijeđene dionice i aktivno vrijeme spremit će se u Povijest. Ture kraće od 100 m ne spremaju se.</string>
+    <string name="activity_walk_end_dialog_body">Prijeđene dionice i aktivno vrijeme spremit će se u Povijest. Ture kraće od %1$s ne spremaju se.</string>
     <string name="activity_walk_end_dialog_confirm">Završi i spremi turu</string>
     <string name="activity_walk_end_dialog_cancel">Poništi</string>
     <string name="activity_walk_end_refused_title">Turu nije moguće spremiti</string>

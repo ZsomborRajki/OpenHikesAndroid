@@ -14,22 +14,22 @@ class WeatherAlertsTest {
 
     @Test
     fun standingAlertsDropWarningsTheAuthoritySaidHaveEndedSinceTheReading() {
-        val capturedAt = now - 60_000L
+        val checkedAt = now - 60_000L
         val ended = severe.copy(id = "ended", endsAtEpochMillis = now)
         val later = extreme.copy(endsAtEpochMillis = now + 1)
         val open = moderate.copy(endsAtEpochMillis = null)
 
-        assertThat(WeatherAlerts.Active(listOf(ended, later, open)).standingAt(now, capturedAt))
+        assertThat(WeatherAlerts.Active(listOf(ended, later, open)).standingAt(now, checkedAt))
             .isEqualTo(WeatherAlerts.Active(listOf(later, open)))
-        assertThat(WeatherAlerts.Unavailable.standingAt(now, capturedAt)).isEqualTo(WeatherAlerts.Unavailable)
-        assertThat(WeatherAlerts.Clear.standingAt(now, capturedAt)).isEqualTo(WeatherAlerts.Clear)
+        assertThat(WeatherAlerts.Unavailable.standingAt(now, checkedAt)).isEqualTo(WeatherAlerts.Unavailable)
+        assertThat(WeatherAlerts.Clear.standingAt(now, checkedAt)).isEqualTo(WeatherAlerts.Clear)
     }
 
     @Test
     fun aReadingWhoseWarningsHaveAllEndedSinceIsNotCheckedRatherThanClear() {
         val ended = severe.copy(endsAtEpochMillis = now - 1)
 
-        assertThat(WeatherAlerts.Active(listOf(ended)).standingAt(now, capturedAtEpochMillis = now - 60_000L)).isNull()
+        assertThat(WeatherAlerts.Active(listOf(ended)).standingAt(now, checkedAtEpochMillis = now - 60_000L)).isNull()
         assertThat(snapshot(WeatherAlerts.Active(listOf(ended)), capturedAt = now - 60_000L).standingAlertsAt(now))
             .isNull()
     }
@@ -42,6 +42,34 @@ class WeatherAlertsTest {
         val reading = snapshot(WeatherAlerts.Active(listOf(standing)), capturedAt = dayFast)
 
         assertThat(reading.standingAlertsAt(dayFast + 60_000L)).isEqualTo(WeatherAlerts.Active(listOf(standing)))
+    }
+
+    @Test
+    fun aWarningListedPastItsEndIsDroppedOnceItsCheckIsOld() {
+        val over = WeatherAlerts.Active(listOf(extreme.copy(endsAtEpochMillis = now - 60_000L)))
+
+        assertThat(snapshot(over, capturedAt = now).standingAlertsAt(now + 1_799_999L)).isEqualTo(over)
+        assertThat(snapshot(over, capturedAt = now).standingAlertsAt(now + 1_800_000L)).isNull()
+    }
+
+    @Test
+    fun aCheckMadeByAFastClockKeepsItsTrueAgeOnceTheClockIsPutRight() {
+        val day = 86_400_000L
+        val reading = snapshot(WeatherAlerts.Clear, capturedAt = now)
+            .copy(alertOrigin = WeatherAlertOrigin(boulder, now + day, clockAheadMillis = day))
+
+        assertThat(reading.areAlertsStale(now + 1_799_999L)).isFalse()
+        assertThat(reading.areAlertsStale(now + 1_800_000L)).isTrue()
+    }
+
+    @Test
+    fun aCheckFromBeforeTheClockWasSetBackIsOlderThanAnyMadeSince() {
+        val beforeSetBack = WeatherAlertOrigin(boulder, now + 3_600_000L)
+        val sinceSetBack = WeatherAlertOrigin(boulder, now - 60_000L)
+        val evenEarlier = WeatherAlertOrigin(boulder, now + 1_800_000L)
+
+        assertThat(listOf(sinceSetBack, beforeSetBack, evenEarlier).sortedBy { it.recencyAt(now) })
+            .containsExactly(evenEarlier, beforeSetBack, sinceSetBack).inOrder()
     }
 
     private val boulder = GeoCoordinate(40.015, -105.27)
