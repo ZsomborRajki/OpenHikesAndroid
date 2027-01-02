@@ -338,6 +338,35 @@ class TrailMakerStopNamingViewModelTest {
     }
 
     @Test
+    fun aNameThatArrivesWhileASaveWaitsIsKeptWithADrawingTheSaveCouldNotClear() = runTest(testDispatcher) {
+        val answers = LateAnswers()
+        val path = CompletableDeferred<Unit>()
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                path.await()
+                TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+            }
+        )
+        val refusing = object : TrailDraftRepository by draftRepository {
+            override suspend fun clearDraft(): Result<Unit> = Result.failure(IOException("Disk full"))
+        }
+        val vm = openTwoStops(answers.ground, router, drafts = refusing)
+        save(vm)
+        assertThat(vm.uiState.value.isSaving).isTrue()
+
+        answers.give()
+        runCurrent()
+        path.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+        assertHutIsNamedAndAskedAboutOnce(vm, answers.ground)
+        assertThat(draftRepository.currentStoredDraft.waypoints.map { it.name })
+            .containsExactly("Lakeshore Hut", "")
+            .inOrder()
+    }
+
+    @Test
     fun aRefusedSaveAsksNothingAgainAndTheLookupItFoundUnderWayStillNamesItsStop() = runTest(testDispatcher) {
         val answers = LateAnswers()
         val hikes = FakeHikeRepository().apply { nextDrawnTrailSaveFailure = IOException("Disk full") }

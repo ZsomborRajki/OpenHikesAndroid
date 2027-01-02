@@ -1,9 +1,12 @@
 package app.openhikes.feature.trailmaker
 
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
@@ -26,11 +29,15 @@ import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -96,10 +103,10 @@ class TrailMakerCoverageRefreshViewModelTest {
 
     private fun asked(ends: TrailLegEnds): Int = router.requestedLegs.count { it.first == ends }
 
-    private fun TestScope.openMaker(): TrailMakerViewModel {
+    private fun TestScope.openMaker(hikes: HikeRepository = hikeRepository): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = draftRepository,
-            hikeRepository = hikeRepository,
+            hikeRepository = hikes,
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = router,
@@ -358,6 +365,40 @@ class TrailMakerCoverageRefreshViewModelTest {
         assertThat(viewModel.uiState.value.isSaving).isFalse()
         assertThat(viewModel.snapArrivingAt("b")).isEqualTo(TrailLegSnap.Snapped)
         assertThat(viewModel.uiState.value.followsPathsFromOfflineMaps).isTrue()
+    }
+
+    @Test
+    fun aDownloadEndingWhileASavedDrawingIsComparedIsCaughtUpWhenItIsKept() = runTest(testDispatcher) {
+        val comparing = CompletableDeferred<Unit>()
+        val slowHikes = object : HikeRepository by hikeRepository {
+            override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+                comparing.await()
+                emitAll(hikeRepository.observeHike(hikeId))
+            }
+        }
+        val viewModel = openMaker(slowHikes)
+        draftRepository.writeFailure = IOException("Disk full")
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave()
+        viewModel.onAction(TrailMakerAction.SaveWithoutPath)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+
+        // The hike is deleted from another screen, and the area lands while Try Again looks for it.
+        hikeRepository.deleteHike(hikeRepository.hikes.first().single().id)
+        viewModel.onRetryClose()
+        runCurrent()
+        assertThat(viewModel.uiState.value.isClosing).isTrue()
+        mapped += outward
+        coverage.install(outward)
+        runCurrent()
+        assertThat(asked(outward)).isEqualTo(1)
+        comparing.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.isEditingEnabled).isTrue()
+        assertThat(viewModel.uiState.value.showNameDialog).isTrue()
+        assertThat(viewModel.snapArrivingAt("b")).isEqualTo(TrailLegSnap.Snapped)
     }
 
     @Test
