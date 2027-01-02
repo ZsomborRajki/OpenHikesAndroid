@@ -129,7 +129,8 @@ internal class OverpassClient @Inject constructor(
 
     private fun <T> handleResponse(response: Response, decode: (ByteArray) -> T): OverpassOutcome<T> =
         when (response.code) {
-            HTTP_OK -> decodePayload(response.body.bytes(), decode)
+            HTTP_OK -> response.body.boundedBytes(MAX_ANSWER_BYTES)?.let { decodePayload(it, decode) }
+                ?: OverpassOutcome.Failed(OverpassFailure.UNAVAILABLE)
             RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
                 retryDeadline.recordRateLimit(response.retryAfter())
                 OverpassOutcome.Failed(OverpassFailure.RATE_LIMITED)
@@ -195,6 +196,12 @@ internal class OverpassClient @Inject constructor(
     companion object {
         const val DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter"
         const val OVERPASS_RETRY_AFTER_HEADER = "X-OpenHikes-Overpass-Retry-After"
+
+        /**
+         * The trails with their lines over the largest area asked for at once took 4.2 MB in the Giant
+         * Mountains, among the most densely marked ground there is.
+         */
+        const val MAX_ANSWER_BYTES = 32L * 1024 * 1024
         private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val HTTP_OK = 200
         private const val HTTP_GATEWAY_TIMEOUT = 504

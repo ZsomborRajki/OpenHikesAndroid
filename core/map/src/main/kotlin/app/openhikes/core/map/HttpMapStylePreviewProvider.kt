@@ -15,6 +15,7 @@ import app.openhikes.core.model.TilePreviewSource
 import app.openhikes.core.model.TilePreviewTile
 import app.openhikes.core.network.PreviewTileOkHttpClient
 import app.openhikes.core.network.TileNetworkPolicy
+import app.openhikes.core.network.boundedBytes
 import app.openhikes.core.network.executeCancellably
 import java.io.IOException
 import javax.inject.Inject
@@ -97,8 +98,8 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
     private suspend fun requestTileBitmap(url: String): Bitmap? = try {
         val request = Request.Builder().url(url).get().build()
         okHttpClient.executeCancellably(request) { response ->
-            val bytes = if (response.isSuccessful) response.body.bytes() else ByteArray(0)
-            if (bytes.isNotEmpty()) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+            val bytes = if (response.isSuccessful) okHttpClient.boundedBytes(response, MAX_TILE_BYTES) else null
+            if (bytes != null && bytes.isNotEmpty()) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
         }
     } catch (cancellation: CancellationException) {
         throw cancellation
@@ -127,8 +128,10 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         return output
     }
 
-    private companion object {
-        const val CACHE_CAPACITY = 24
-        const val CACHE_LOAD_FACTOR = 0.75f
+    internal companion object {
+        /** A raster tile is tens of KB as a PNG, and one MB with no compression at all at 512 px. */
+        const val MAX_TILE_BYTES = 4L * 1024 * 1024
+        private const val CACHE_CAPACITY = 24
+        private const val CACHE_LOAD_FACTOR = 0.75f
     }
 }

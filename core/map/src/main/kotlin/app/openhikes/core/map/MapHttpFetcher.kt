@@ -3,6 +3,7 @@ package app.openhikes.core.map
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.network.TileOkHttpClient
+import app.openhikes.core.network.boundedBytes
 import java.io.IOException
 import java.time.Instant as JavaInstant
 import java.time.ZoneOffset
@@ -77,6 +78,7 @@ internal sealed interface MapHttpLoad {
 /** A server's answer to one [MapHttpRequest], its body read whole. */
 internal class MapHttpResponse(
     val code: Int,
+    /** `null` for an answer that has no body, and for a 200 or 206 longer than [MAX_BODY_BYTES]. */
     val bytes: ByteArray?,
     val etag: String?,
     /** `Cache-Control: must-revalidate`, the one flag MapLibre's own loader reads. */
@@ -92,6 +94,9 @@ internal class MapHttpResponse(
         const val HTTP_NOT_MODIFIED = 304
         const val HTTP_NOT_FOUND = 404
         const val HTTP_TOO_MANY_REQUESTS = 429
+
+        /** Tiles are the largest of what a map asks for, at most a few MB unpacked. */
+        const val MAX_BODY_BYTES = 16L * 1024 * 1024
         val HTTP_SERVER_ERRORS = 500..599
 
         /**
@@ -121,7 +126,7 @@ internal class MapHttpResponse(
             val hasBody = response.code == HTTP_OK || response.code == HTTP_PARTIAL
             return MapHttpResponse(
                 code = response.code,
-                bytes = if (hasBody) response.body.bytes() else null,
+                bytes = if (hasBody) response.body.boundedBytes(MAX_BODY_BYTES) else null,
                 etag = response.header("ETag"),
                 mustRevalidate = cacheControl.mustRevalidate,
                 modified = response.headers.getDate("Last-Modified")?.toTimeInstant(),

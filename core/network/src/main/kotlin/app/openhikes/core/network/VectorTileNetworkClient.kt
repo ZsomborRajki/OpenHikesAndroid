@@ -294,8 +294,8 @@ class VectorTileNetworkClient @Inject constructor(
             val code = response.code
             when {
                 code == HttpURLConnection.HTTP_OK -> {
-                    val bytes = response.body.bytes()
-                    outcomeOf(bytes)
+                    // Not an IOException, which would have the same tile asked for again at once.
+                    response.body.boundedBytes(MAX_TILE_BYTES)?.let(::outcomeOf) ?: FetchOutcome.Refused
                 }
 
                 code == HttpURLConnection.HTTP_NO_CONTENT || code == HttpURLConnection.HTTP_NOT_FOUND ->
@@ -346,6 +346,9 @@ class VectorTileNetworkClient @Inject constructor(
 
     companion object {
         const val DEFAULT_FAILURE_PAUSE_MILLIS = 60_000L
+
+        /** A tile is at most a few MB unpacked, and this is also the most a map square may be. */
+        const val MAX_TILE_BYTES = 16L * 1024 * 1024
         private val EMPTY_TILE = ByteArray(0)
         private val HTTP_SERVER_ERROR_RANGE = 500..599
     }
