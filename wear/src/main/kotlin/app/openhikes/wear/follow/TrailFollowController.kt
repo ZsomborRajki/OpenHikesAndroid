@@ -52,8 +52,8 @@ interface FollowServiceStarter {
  *
  * Follows and records nothing: nothing of the walk is written, and nothing crosses to the phone.
  * Location is asked for only between [start] and [stop], and stops at the end of the trail. A
- * trail removed while it is followed (by the hiker, or because the phone no longer has it) ends
- * the follow, so nothing of it stays.
+ * trail the hiker removes while following it ends the follow, so nothing of it stays; one whose hike was
+ * deleted on the phone is followed to the end, and goes then ([WatchTrailRepository]).
  */
 @Singleton
 class TrailFollowController @Inject constructor(

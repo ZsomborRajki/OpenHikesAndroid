@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
  * Hands trails and removals from the phone to [WatchTrailRepository] and map pictures to
  * [WatchTrailMapRepository], including while the watch app is not running. Asks for the map of a
  * trail once it is kept, and, when the phone comes back, whether the kept trails are current and for
- * the pictures they still lack.
+ * the pictures they still lack. When the phone asks, it checks the trails alone: nothing here starts a
+ * service, draws a screen or posts a notification.
  */
 class TrailLinkReceiver @Inject constructor(
     private val repository: WatchTrailRepository,
@@ -35,6 +36,8 @@ class TrailLinkReceiver @Inject constructor(
                 // The pictures go with the trail, also when the removal is what started this process.
                 maps.followShelf()
             }
+            WatchLinkPaths.TRAIL_CHECK_REQUEST ->
+                if (WatchLinkCodec.isTrailCheckRequest(message.payload)) repository.checkWithPhone()
             WatchLinkPaths.TRAIL_MAP_PICTURE -> maps.receive(message)
         }
     }

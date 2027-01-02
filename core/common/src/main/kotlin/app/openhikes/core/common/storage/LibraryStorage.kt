@@ -30,7 +30,8 @@ import kotlinx.coroutines.flow.flow
  * - the Trail widget's selected and pinned snapshots, which are neither pruned, replaced, nor added to;
  * - the launcher's recent-hike shortcuts, which are neither reordered, removed, disabled, nor enabled;
  * - a paired watch, which is offered no trail and whose trail check goes unanswered rather than
- *   being told every trail it keeps is gone;
+ *   being told every trail it keeps is gone. Nor is it asked for such a check: the hikes the stand-in
+ *   lacks were not deleted;
  * - the walks a paired watch recorded on its own, which are neither stored nor acknowledged: an
  *   acknowledgment lets the watch delete its only copy, so it keeps each and offers it again;
  * - library backup and restore: a backup of the stand-in could replace a real one, and a restore

@@ -72,6 +72,7 @@ import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceHolding
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailVersion
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
@@ -283,6 +284,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList(), private val clo
 
     /** As the store's: a hike's name, color or flags change no outing, so they emit nothing. */
     override val libraryOutingsInvalidation: Flow<Long> = invalidation(::outingKey)
+
+    /** As the store's, with the line's own revision for the one its last edit recorded. */
+    override val trailVersions: Flow<Map<HikeId, TrailVersion>> = hikesState.map { hikes ->
+        hikes.filterNot { it.isRecording }.associate { hike ->
+            hike.id to TrailVersion(
+                title = hike.displayTitle,
+                lengthMeters = hike.distanceMeters,
+                pointCount = hike.route.size,
+                lineRevision = TrailWalkRecord.routeRevision(hike.route)
+            )
+        }
+    }.distinctUntilChanged()
 
     private fun invalidation(key: (Hike) -> List<Any?>): Flow<Long> = combine(
         hikesState.map { hikes -> hikes.filterNot { it.isRecording }.map(key) }.distinctUntilChanged(),

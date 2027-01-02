@@ -981,7 +981,11 @@ is in the KDoc of the types named here.
   complication.
 - **Sent trails:** `WatchTrailLink` (`:app`) sends a hike's line, simplified by
   `WatchTrailPackaging` to fit one message. `WatchTrailShelf` decides which
-  copies the watch keeps, and `FileWatchTrailStore` keeps them on disk.
+  copies the watch keeps, and `FileWatchTrailStore` keeps them on disk. After a
+  hike is edited, renamed or deleted, `WatchTrailCheckAsk` (`:app`) asks the
+  watch to check its copies, going by `HikeRepository.trailVersions`, which sees
+  every writer of the library. A change from the phone never reaches a follow
+  under way (`WatchTrailRepository`).
 - **A trail's map:** the watch cannot draw one, so the phone sends it pictures.
   `WatchTrailMap` works out which ones a trail needs, `WatchTrailMapRepository`
   asks for those the watch lacks, and `WatchTrailMapDrawer` (`:app`) draws them.

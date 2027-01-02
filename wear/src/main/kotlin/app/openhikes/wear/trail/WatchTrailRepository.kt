@@ -39,6 +39,9 @@ import kotlinx.coroutines.withContext
  * again rather than trusting it. A write finishes and publishes even when its caller is cancelled,
  * so memory and disk never part. A follow starts only through [startFollowing], which refuses a
  * trail the write under way drops, so a full shelf never drops a trail whose follow just began.
+ *
+ * The phone's own changes never reach a follow under way: a newer copy waits on the shelf for the next
+ * one, and a trail whose hike was deleted there goes when its follow stops ([goneAfterFollow]).
  */
 @Singleton
 class WatchTrailRepository @Inject constructor(
@@ -67,6 +70,12 @@ class WatchTrailRepository @Inject constructor(
     /** The exact copy pinned at Start, even when the phone replaces it on the shelf. */
     val followedTrail: StateFlow<WatchTrail?> = mutableFollowedTrail.asStateFlow()
 
+    /**
+     * The followed trail, once the phone said its hike is gone; guarded by [followLock]. In memory only:
+     * a process that ends takes the follow with it, and the next check has the trail removed.
+     */
+    private var goneAfterFollow: String? = null
+
     /** The trail being followed, which a full shelf never drops. */
     val followingHikeId: String? get() = followedTrail.value?.hikeId
 
@@ -91,7 +100,11 @@ class WatchTrailRepository @Inject constructor(
         }
 
     fun stopFollowing() {
-        synchronized(followLock) { mutableFollowedTrail.value = null }
+        val gone = synchronized(followLock) {
+            mutableFollowedTrail.value = null
+            goneAfterFollow.also { goneAfterFollow = null }
+        }
+        if (gone != null) scope.launch { removeGone(listOf(gone)) }
     }
 
     fun receive(message: WearableMessage): Job = scope.launch {
@@ -108,7 +121,13 @@ class WatchTrailRepository @Inject constructor(
                             nowEpochMillis = clock.now().toEpochMilli(),
                             followingHikeId = followingHikeId,
                             isRefresh = arrived.isRefresh
-                        ).also { (planned, _) -> committing = planned }
+                        ).also { (planned, arrival) ->
+                            committing = planned
+                            // The phone has the hike again.
+                            if (arrival == WatchTrailArrival.KEPT && goneAfterFollow == arrived.trail.hikeId) {
+                                goneAfterFollow = null
+                            }
+                        }
                     }
                     val committed = commitIfNeededLocked(current, next)
                     val keepsThisRevision = when (arrival) {
@@ -122,14 +141,23 @@ class WatchTrailRepository @Inject constructor(
                     }
                 }
             }
-            WatchLinkPaths.TRAIL_GONE -> WatchLinkCodec.decodeTrailsGone(message.payload)?.let { gone ->
-                mutex.withLock {
-                    val now = clock.now().toEpochMilli()
-                    val current = loadedLocked() ?: return@withLock
-                    commitIfNeededLocked(current, gone.fold(current) { shelf, hikeId -> shelf.remove(hikeId, now) })
-                }
-            }
+            WatchLinkPaths.TRAIL_GONE -> WatchLinkCodec.decodeTrailsGone(message.payload)?.let { removeGone(it) }
         }
+    }
+
+    /** Removes the trails of hikes the phone no longer has; one being followed waits for the follow to stop. */
+    private suspend fun removeGone(hikeIds: List<String>) = mutex.withLock {
+        val now = clock.now().toEpochMilli()
+        val current = loadedLocked() ?: return@withLock
+        // Planned under the lock a follow starts under, so none can start on a trail this drops.
+        val next = synchronized(followLock) {
+            val followed = followingHikeId?.takeIf { it in hikeIds }
+            if (followed != null) goneAfterFollow = followed
+            (hikeIds - setOfNotNull(followed))
+                .fold(current) { shelf, hikeId -> shelf.remove(hikeId, now) }
+                .also { committing = it }
+        }
+        commitIfNeededLocked(current, next)
     }
 
     private suspend fun acknowledge(phone: String, trail: WatchTrail) {
