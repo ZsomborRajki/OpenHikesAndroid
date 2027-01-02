@@ -11,6 +11,7 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.common.sync.DriveAccessDeniedException
 import app.openhikes.core.common.sync.DriveConfigurationException
 import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.common.sync.DriveUnavailableException
 import app.openhikes.core.model.DriveConnection
 import app.openhikes.core.model.DriveSyncState
@@ -214,6 +215,21 @@ class DefaultDriveSyncTest {
         sync.onAppForegrounded()
         runCurrent()
         assertThat(auth.requests).containsExactly(null, files.account.email).inOrder()
+        assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.SYNCED)
+    }
+
+    @Test
+    fun aFullDriveIsNamedUntilAPassGetsThrough() = runTest {
+        val sync = service()
+        store.connection = saved
+        files.beforeList = { throw DriveStorageFullException() }
+        sync.onAppForegrounded()
+        runCurrent()
+        assertThat(sync.state.value).isEqualTo(DriveSyncState(saved.account, DriveSyncStatus.STORAGE_FULL))
+        assertThat(store.connection).isEqualTo(saved)
+        files.beforeList = {}
+        sync.onAppForegrounded()
+        runCurrent()
         assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.SYNCED)
     }
 

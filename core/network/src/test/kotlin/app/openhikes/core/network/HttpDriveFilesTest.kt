@@ -4,6 +4,7 @@ import app.openhikes.core.common.sync.DriveAccessDeniedException
 import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.model.DriveAccount
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -164,6 +165,43 @@ class HttpDriveFilesTest {
     }
 
     @Test
+    fun aFullAccountIsToldApartOnBothKindsOfUpload() = runTest {
+        val drive = client()
+        val full = refusal("storageQuotaExceeded")
+        server.enqueue(MockResponse(code = 403, body = full))
+        server.enqueue(MockResponse(code = 403, body = full))
+        server.enqueue(MockResponse.Builder().addHeader("Location", server.url("/session")).build())
+        server.enqueue(MockResponse(code = 403, body = full))
+        for (size in listOf(3, LARGE, LARGE)) {
+            val refused = runCatching { drive.create(grant, "hill", ByteArray(size)) }.exceptionOrNull()
+            assertThat(refused).isInstanceOf(DriveStorageFullException::class.java)
+        }
+        assertThat(server.requestCount).isEqualTo(4)
+    }
+
+    @Test
+    fun rateLimitsAndUnreadableRefusalsAreNotAFullAccount() = runTest {
+        val drive = client()
+        val others = listOf(
+            MockResponse(code = 403, body = refusal("rateLimitExceeded")),
+            MockResponse(code = 403, body = refusal("userRateLimitExceeded")),
+            MockResponse(code = 429, body = refusal("rateLimitExceeded")),
+            MockResponse(code = 500, body = refusal("storageQuotaExceeded")),
+            MockResponse(code = 403),
+            MockResponse(code = 403, body = "<html>storageQuotaExceeded</html>"),
+            MockResponse(code = 403, body = """{"error":"storageQuotaExceeded"}"""),
+            MockResponse(code = 403, body = """{"error":{"code":403}}"""),
+            MockResponse(code = 403, body = refusal("storageQuotaExceeded") + " ".repeat(1024 * 1024))
+        )
+        for (answer in others) {
+            server.enqueue(answer)
+            val refused = runCatching { drive.create(grant, "hill", byteArrayOf(3)) }.exceptionOrNull()
+            assertThat(refused).isInstanceOf(IOException::class.java)
+            assertThat(refused).isNotInstanceOf(DriveStorageFullException::class.java)
+        }
+    }
+
+    @Test
     fun incompleteMalformedAndCyclicListingsNeverCountAsAnEmptyDrive() = runTest {
         val drive = client()
         server.enqueue(MockResponse(body = """{"files":[],"incompleteSearch":true}"""))
@@ -185,10 +223,17 @@ class HttpDriveFilesTest {
         assertThat(server.requestCount).isEqualTo(1)
     }
 
+    private fun refusal(reason: String) =
+        """{"error":{"errors":[{"domain":"global","reason":"$reason","message":"No."}],"code":403,"message":"No."}}"""
+
     private fun TestScope.client(requestAllowed: suspend () -> Boolean = { true }) = HttpDriveFiles(
         OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
         UnconfinedTestDispatcher(testScheduler),
         server.url("/"),
         requestAllowed
     )
+
+    private companion object {
+        const val LARGE = 5_000_001
+    }
 }

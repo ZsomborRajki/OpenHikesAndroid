@@ -52,3 +52,21 @@ fun DriveReconnectPreview() {
         }
     }
 }
+
+@PreviewTest
+@Preview(name = "Drive full", showBackground = true, widthDp = 411)
+@Composable
+fun DriveStorageFullPreview() {
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            Column(modifier = Modifier.padding(16.dp)) {
+                SettingsDriveSection(
+                    state = DriveSyncState(DriveAccount("1", "alex.hiker@example.org"), DriveSyncStatus.STORAGE_FULL),
+                    available = true,
+                    onConnect = {},
+                    onDisconnect = {}
+                )
+            }
+        }
+    }
+}

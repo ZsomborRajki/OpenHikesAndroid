@@ -76,6 +76,15 @@ class SettingsDriveSectionTest {
     }
 
     @Test
+    fun aFullDriveSaysWhatToDoAndLeavesSyncNowToTryAgain() {
+        drive.state.value = DriveSyncState(account, DriveSyncStatus.STORAGE_FULL)
+        show(LibraryToBackUp.HAS_HIKES)
+        status().assertTextEquals("Your Google Drive storage is full. Free up space to keep syncing your hikes.")
+        connect().assertTextEquals("Sync Now").assertIsEnabled()
+        disconnect().assertIsEnabled()
+    }
+
+    @Test
     fun anUnavailableLibraryStillLetsTheHikerDisconnect() {
         drive.state.value = DriveSyncState(account, DriveSyncStatus.LIBRARY_UNAVAILABLE)
         show(LibraryToBackUp.UNAVAILABLE)

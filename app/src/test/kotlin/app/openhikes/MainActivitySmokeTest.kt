@@ -60,7 +60,9 @@ class MainActivitySmokeTest {
     @Test
     fun coldAndWarmLaunchesRequestSilentSyncAndOnlyBackupCanAskForAnAccount() {
         assertThat(drive.launches).isEqualTo(1)
+        assertThat(drive.departures).isEqualTo(0)
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertThat(drive.departures).isEqualTo(1)
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         assertThat(drive.launches).isEqualTo(2)
         assertThat(drive.connects).isEqualTo(0)

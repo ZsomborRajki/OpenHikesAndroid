@@ -12,6 +12,7 @@ enum class DriveSyncStatus {
     SYNCING,
     SYNCED,
     RETRY,
+    STORAGE_FULL,
     RECONNECT,
     LIBRARY_UNAVAILABLE,
     UNAVAILABLE,

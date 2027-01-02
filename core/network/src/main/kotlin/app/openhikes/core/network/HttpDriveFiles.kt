@@ -8,6 +8,7 @@ import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.model.DriveAccount
 import app.openhikes.core.model.TileNetworkPurpose
 import java.io.IOException
@@ -167,8 +168,27 @@ class HttpDriveFiles internal constructor(
                 response.code == UNAUTHORIZED -> throw DriveAccessDeniedException()
                 response.code == NOT_FOUND && missing != null -> missing()
                 response.isSuccessful -> read(response)
-                else -> throw IOException("Drive request failed (${response.code})")
+                else -> throw response.refusal()
             }
+        }
+    }
+
+    /** Rate limits are a 403 as well, so only the reason tells a full account from a busy one. */
+    private fun Response.refusal(): IOException {
+        val reasons = if (code == FORBIDDEN) {
+            try {
+                metadata<Refusal>().error.errors.map { it.reason }
+            } catch (_: IllegalArgumentException) {
+                // No body, or not Drive's JSON.
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        return if (STORAGE_FULL in reasons) {
+            DriveStorageFullException()
+        } else {
+            IOException("Drive request failed ($code)")
         }
     }
 
@@ -185,6 +205,15 @@ class HttpDriveFiles internal constructor(
 
     @Serializable
     private data class NewFile(val name: String, val parents: List<String>, val id: String? = null)
+
+    @Serializable
+    private data class Refusal(val error: Details) {
+        @Serializable
+        data class Details(val errors: List<Cause> = emptyList())
+
+        @Serializable
+        data class Cause(val reason: String? = null)
+    }
 
     @Serializable
     private data class NewIds(val ids: List<String>)
@@ -221,7 +250,9 @@ class HttpDriveFiles internal constructor(
         const val METADATA_LIMIT = 1024L * 1024L
         const val TIMEOUT_SECONDS = 120L
         const val UNAUTHORIZED = 401
+        const val FORBIDDEN = 403
         const val NOT_FOUND = 404
+        const val STORAGE_FULL = "storageQuotaExceeded"
         val FILE_ID = Regex("[A-Za-z0-9_-]{1,256}")
         val JSON_READER = Json { ignoreUnknownKeys = true }
         val RELATED = "multipart/related".toMediaType()

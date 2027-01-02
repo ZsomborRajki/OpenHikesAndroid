@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Odpojit</string>
     <string name="settings_drive_connecting">Připojování…</string>
     <string name="settings_drive_retry">Synchronizaci se nepodařilo dokončit. Zkuste to později.</string>
+    <string name="settings_drive_storage_full">Vaše úložiště na Disku Google je plné. Chcete-li túry dál synchronizovat, uvolněte místo.</string>
     <string name="settings_drive_reconnect">Pokud chcete obnovit synchronizaci, povolte přístup k Disku Google.</string>
     <string name="settings_drive_not_configured">Pro tuto verzi aplikace OpenHikes není Disk Google nastaven.</string>
     <string name="settings_drive_unavailable">K synchronizaci s Diskem Google jsou potřeba služby Google Play.</string>

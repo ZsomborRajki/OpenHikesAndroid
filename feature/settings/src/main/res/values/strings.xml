@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Disconnect</string>
     <string name="settings_drive_connecting">Connecting…</string>
     <string name="settings_drive_retry">Sync couldn’t finish. Try again later.</string>
+    <string name="settings_drive_storage_full">Your Google Drive storage is full. Free up space to keep syncing your hikes.</string>
     <string name="settings_drive_reconnect">Allow access to Google Drive to resume syncing.</string>
     <string name="settings_drive_not_configured">Google Drive isn’t set up for this version of OpenHikes.</string>
     <string name="settings_drive_unavailable">Google Play services are required to sync with Google Drive.</string>

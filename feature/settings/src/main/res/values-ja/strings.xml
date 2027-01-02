@@ -14,6 +14,7 @@
     <string name="settings_drive_disconnect">接続を解除</string>
     <string name="settings_drive_connecting">接続中…</string>
     <string name="settings_drive_retry">同期を完了できませんでした。後でもう一度お試しください。</string>
+    <string name="settings_drive_storage_full">Google ドライブのストレージがいっぱいです。ハイキングの同期を続けるには、空き領域を増やしてください。</string>
     <string name="settings_drive_reconnect">同期を再開するには、Google ドライブへのアクセスを許可してください。</string>
     <string name="settings_drive_not_configured">このバージョンのOpenHikesではGoogle ドライブが設定されていません。</string>
     <string name="settings_drive_unavailable">Google ドライブと同期するには、Google Play 開発者サービスが必要です。</string>

@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Scollega</string>
     <string name="settings_drive_connecting">Connessione…</string>
     <string name="settings_drive_retry">Impossibile completare la sincronizzazione. Riprova più tardi.</string>
+    <string name="settings_drive_storage_full">Hai esaurito lo spazio libero su Google Drive. Liberane un po’ per continuare a sincronizzare le tue escursioni.</string>
     <string name="settings_drive_reconnect">Consenti l’accesso a Google Drive per riprendere la sincronizzazione.</string>
     <string name="settings_drive_not_configured">Google Drive non è configurato per questa versione di OpenHikes.</string>
     <string name="settings_drive_unavailable">Per sincronizzare con Google Drive è necessario Google Play Services.</string>
