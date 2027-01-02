@@ -24,6 +24,7 @@ import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,7 +45,7 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 abstract class HikeRepositoryContract {
-    /** An empty library doing its work on [dispatcher]. */
+    /** An empty library doing its work on [dispatcher], by a [TestClock] that was not moved. */
     protected abstract fun emptyLibrary(dispatcher: CoroutineDispatcher): HikeRepository
 
     private val hikeId = HikeId("2b1f0c4e-9a7d-4c3b-8e21-5f6a7b8c9d0e")
@@ -357,6 +358,21 @@ abstract class HikeRepositoryContract {
         assertThat(hike.autoFollowEnabled).isFalse()
         assertThat(hike.commonsPhotosAsked).isFalse()
         assertThat(library.hikes.first()).hasSize(1)
+    }
+
+    @Test
+    fun whatBringsNoDateOfItsOwnIsDatedByTheClock() = onLibrary { library ->
+        val now = TestClock.DEFAULT_START_INSTANT.toEpochMilli()
+        val trail = library.drawnTrail()
+        val curated = CommunityTestFixtures.almbachklammTrail()
+
+        val taken = library.addCameraPhoto(trail.id, twoByTwoBmp()).getOrThrow()
+        val picked = library.addPickedPhoto(trail.id, twoByTwoBmp()).getOrThrow()
+        val saved = library.importCommunityTrail(curated.toListing(), curated.route).getOrThrow()
+
+        assertThat(taken.capturedAtEpochMillis).isEqualTo(now)
+        assertThat(picked.capturedAtEpochMillis).isEqualTo(now)
+        assertThat(library.observeHike(saved.hikeId).first()?.dateEpochMillis).isEqualTo(now)
     }
 
     private fun onLibrary(case: suspend (HikeRepository) -> Unit): TestResult = runTest {
