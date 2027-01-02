@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -63,10 +64,12 @@ import app.openhikes.core.ui.components.LibraryUnavailableNotice
 import app.openhikes.core.ui.components.NeutralButton
 import app.openhikes.core.ui.components.announced
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rememberReorderListState
 import app.openhikes.core.ui.haptics.InteractionHapticsEffect
 import app.openhikes.core.ui.navigation.RouteBackHandler
 import app.openhikes.core.ui.picker.launchPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.util.Locale
 
 private val HorizontalPadding = 16.dp
 private val InnerSpacing = 10.dp
@@ -78,9 +81,6 @@ private val TouchTargetMinSize = 48.dp
 private val BannerCornerRadius = 16.dp
 private val BannerPadding = 12.dp
 private val ListBottomPadding = 20.dp
-
-/** What a row's moves do while the list is not being reordered, when the row offers none. */
-private val NoMove: () -> Unit = {}
 
 /**
  * Stateful hike library route inside the adaptive bottom sheet or side panel.
@@ -100,6 +100,8 @@ fun HikeLibraryRoute(
 ) {
     NavigateAfterWork(viewModel.deletedHikes, onHikeDeleted)
     InteractionHapticsEffect(viewModel.moveHaptics)
+    val locales = LocalConfiguration.current.locales
+    LaunchedEffect(locales) { viewModel.onLocaleShown(Locale.getDefault()) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by historyViewModel.uiState.collectAsStateWithLifecycle()
     if (history.isShown) {
@@ -181,7 +183,7 @@ fun HikeLibraryScreen(
     onSelectSort: (HikeListSort) -> Unit = {},
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
-    onMoveHike: (Int, Int) -> Unit = { _, _ -> },
+    onMoveHike: (HikeId, Int) -> Unit = { _, _ -> },
     history: LibraryHistoryUiState = LibraryHistoryUiState(),
     onToggleHistory: () -> Unit = {},
     onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
@@ -344,7 +346,7 @@ private fun HikeLibraryBody(
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
-    onMoveHike: (Int, Int) -> Unit,
+    onMoveHike: (HikeId, Int) -> Unit,
     lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
@@ -378,7 +380,7 @@ private fun HikeLibraryRowsList(
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
-    onMoveHike: (Int, Int) -> Unit,
+    onMoveHike: (HikeId, Int) -> Unit,
     lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
@@ -390,6 +392,9 @@ private fun HikeLibraryRowsList(
         firstHikeId = firstHikeId,
         itemCount = hikes.size
     )
+    val hikeIds = remember(hikes) { hikes.map { it.id.value } }
+    val moveHike = remember(onMoveHike) { { id: String, offset: Int -> onMoveHike(HikeId(id), offset) } }
+    val reorderList = rememberReorderListState(hikeIds, uiState.isReordering, moveHike, listState)
     val hasActiveAtTop = uiState.activeHikeId != null && firstHikeId == uiState.activeHikeId
     val minMovableIndex = if (hasActiveAtTop) 1 else 0
     LazyColumn(
@@ -418,10 +423,10 @@ private fun HikeLibraryRowsList(
                 canMoveDown = uiState.isReordering && !isPinned && index < hikes.lastIndex,
                 onClick = { onOpenHike(hike.id) },
                 onDeleteClick = { onRequestDelete(hike) },
-                // Only while reordering: they hold the row's index, and would run every row a landing
-                // hike or a new sort shifts, though the row shows the same.
-                onMoveUp = if (uiState.isReordering) ({ onMoveHike(index, index - 1) }) else NoMove,
-                onMoveDown = if (uiState.isReordering) ({ onMoveHike(index, index + 1) }) else NoMove,
+                // By id, never by the row's index, which would run every row a landing hike or a new sort
+                // shifts, and means another hike once the list has changed.
+                onMoveUp = { reorderList.onMoveRow(hike.id.value, -1) },
+                onMoveDown = { reorderList.onMoveRow(hike.id.value, 1) },
                 onRequestReorder = rowReorderTrigger,
                 lines = lines
             )

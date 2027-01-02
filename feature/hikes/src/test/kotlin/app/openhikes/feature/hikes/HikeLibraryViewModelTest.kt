@@ -346,19 +346,20 @@ class HikeLibraryViewModelTest {
 
     @Test
     fun onlyAReorderThatWasSavedPlaysTheMove() = runTest {
+        val (_, beta, gamma) = sampleSortTestHikes()
         val repo = FakeHikeRepository(sampleSortTestHikes().toList())
         val viewModel = createSortViewModel(repo, FakeRecordingController())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
         viewModel.moveHaptics.test {
             viewModel.onEnterReorderMode()
-            viewModel.onMoveHike(0, -1)
+            viewModel.onMoveHike(gamma.id, -1)
             repo.nextOrderFailure = IOException("Disk locked")
-            viewModel.onMoveHike(1, 0)
+            viewModel.onMoveHike(beta.id, -1)
             advanceUntilIdle()
             expectNoEvents()
 
-            viewModel.onMoveHike(1, 0)
+            viewModel.onMoveHike(beta.id, -1)
             advanceUntilIdle()
             assertThat(awaitItem()).isEqualTo(InteractionHaptic.MOVED)
             viewModel.onExitReorderMode()
@@ -388,12 +389,12 @@ class HikeLibraryViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().isReordering).isTrue()
 
-            viewModel.onMoveHike(0, 1)
+            viewModel.onMoveHike(alpha.id, 1)
             advanceUntilIdle()
             expectNoEvents()
             assertThat(viewModel.uiState.value.isCustomOrder).isFalse()
 
-            viewModel.onMoveHike(2, 1)
+            viewModel.onMoveHike(beta.id, -1)
             advanceUntilIdle()
             val reordered = expectMostRecentItem()
             assertThat(reordered.isCustomOrder).isTrue()
@@ -440,7 +441,7 @@ class HikeLibraryViewModelTest {
             val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
             repo.saveOrderGate = gate
             viewModel.onEnterReorderMode()
-            viewModel.onMoveHike(2, 0)
+            viewModel.onMoveHike(alpha.id, -2)
             viewModel.onExitReorderMode()
             viewModel.onSelectSort(HikeListSort.LONGEST)
             advanceUntilIdle()
@@ -454,7 +455,7 @@ class HikeLibraryViewModelTest {
             assertThat(afterRace.hikes.map { it.id }).containsExactly(alpha.id, gamma.id, beta.id).inOrder()
 
             // Re-enter custom order, fail clearCustomHikeOrder, and verify preference is unchanged.
-            viewModel.onMoveHike(2, 0)
+            viewModel.onMoveHike(beta.id, -2)
             advanceUntilIdle()
             assertThat(expectMostRecentItem().isCustomOrder).isTrue()
 

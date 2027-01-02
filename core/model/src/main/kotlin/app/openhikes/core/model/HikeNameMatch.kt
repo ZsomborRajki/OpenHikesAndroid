@@ -1,18 +1,15 @@
 package app.openhikes.core.model
 
+import java.text.CollationKey
 import java.text.Normalizer
 import java.util.Locale
 
 /**
  * Compose compatibility forms before casing so Turkish Ｉ and 𝐈 lowercase like I (ı), while
- * I plus a combining dot becomes İ (i) and I plus an acute becomes Í (í). Only then strip accents.
- * Search removes nonspacing marks only, while library sorting removes all marks.
+ * I plus a combining dot becomes İ (i) and I plus an acute becomes Í (í). Accents stay.
  */
-internal fun foldName(name: String, locale: Locale, marks: Regex): String {
-    if (name.all { it <= '\u007F' }) return name.lowercase(locale)
-    val lowercase = Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase(locale)
-    return marks.replace(Normalizer.normalize(lowercase, Normalizer.Form.NFKD), "")
-}
+internal fun lowercaseName(name: String, locale: Locale): String =
+    (if (name.all { it <= '\u007F' }) name else Normalizer.normalize(name, Normalizer.Form.NFKC)).lowercase(locale)
 
 /**
  * Single source of truth for case-, diacritic-, and width-insensitive trail and place name
@@ -21,7 +18,7 @@ internal fun foldName(name: String, locale: Locale, marks: Regex): String {
  * Uses Unicode NFKD compatibility decomposition so full-width characters collapse to ASCII and
  * combining diacritics strip cleanly (`"Zürichberg"` matches `"zurich"`, `"Sisakvirág"` matches
  * `"sisakvirag"`). Names starting with the folded query rank ahead of names merely containing it,
- * breaking ties alphabetically by folded key, with numbers by value ([NameNumbers]).
+ * breaking ties by the alphabet of the hiker's language ([NameOrder]).
  */
 object HikeNameMatch {
     const val RANK_PREFIX = 0
@@ -38,7 +35,8 @@ object HikeNameMatch {
      */
     fun key(name: String, locale: Locale = Locale.getDefault()): String {
         if (name.isEmpty()) return ""
-        return foldName(name, locale, DIACRITICS_REGEX)
+        // Only after lowercasing, which reads the accents.
+        return DIACRITICS_REGEX.replace(Normalizer.normalize(lowercaseName(name, locale), Normalizer.Form.NFKD), "")
             .replace("ß", "ss")
             .replace('ς', 'σ')
     }
@@ -56,24 +54,24 @@ object HikeNameMatch {
     }
 
     /**
-     * Returns the indices of [names] matching [query], ordered prefix-first and then alphabetically
-     * by folded key, numbers by value.
+     * Returns the indices of [names] matching [query], ordered prefix-first and then by
+     * [NameOrder].
      */
     fun rankedIndices(names: List<String>, query: String, locale: Locale = Locale.getDefault()): List<Int> {
         val queryKey = key(query.trim(), locale)
         if (queryKey.isEmpty() || names.isEmpty()) return emptyList()
+        val order = NameOrder(locale)
         val matches = ArrayList<RankedIndex>(names.size)
         names.forEachIndexed { index, name ->
             val nameKey = key(name, locale)
             val score = rank(nameKey = nameKey, queryKey = queryKey)
             if (score != null) {
-                val orderKey = NameNumbers.key(name) { key(it, locale) }
-                matches.add(RankedIndex(index = index, rank = score, orderKey = orderKey))
+                matches.add(RankedIndex(index = index, rank = score, orderKey = order.key(name)))
             }
         }
         matches.sortWith(compareBy<RankedIndex> { it.rank }.thenBy { it.orderKey }.thenBy { it.index })
         return matches.map { it.index }
     }
 
-    private data class RankedIndex(val index: Int, val rank: Int, val orderKey: String)
+    private data class RankedIndex(val index: Int, val rank: Int, val orderKey: CollationKey)
 }

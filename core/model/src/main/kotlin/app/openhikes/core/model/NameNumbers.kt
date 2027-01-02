@@ -3,7 +3,7 @@ package app.openhikes.core.model
 import java.text.Normalizer
 
 /**
- * The rule every A–Z order of names shares: a number inside a name counts by its value, so
+ * The part of [NameOrder] that reads numbers: a number inside a name counts by its value, so
  * "Stage 2" comes before "Stage 10".
  *
  * [key] does the work once per name and leaves an ordinary string, in which each number is written
@@ -16,9 +16,8 @@ import java.text.Normalizer
  * its value. "Stage 02" and "Stage 2" therefore get the same key, and the caller's next criterion
  * tells them apart (the date in My Hikes, the same as iOS).
  *
- * Read char by char rather than with regular expressions, which took as long again as the folding:
- * My Hikes makes its keys on the main thread. A name can come from a file or a catalog, so the work
- * grows with its length and no faster.
+ * Read char by char rather than with regular expressions, which took as long again as the folding.
+ * A name can come from a file or a catalog, so the work grows with its length and no faster.
  */
 object NameNumbers {
     private const val DECIMAL = 10
