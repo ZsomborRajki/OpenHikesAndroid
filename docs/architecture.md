@@ -399,7 +399,12 @@ in Settings → Backup.
     entire bounded listing before enforcing that limit. Only a discarded record
     still needed after the last file is read needs another download. Concurrent
     changes to the same scalar field use logical order and a stable digest to
-    break ties. An edit concurrent with a deletion survives.
+    break ties. Filled heights and surface or difficulty breakdowns that the app
+    adds to an unchanged line keep that line’s order, so an unseen route edit
+    outranks them. They travel with that exact line, never onto another. Against
+    an unseen change elsewhere in the hike they can lose the tie, and the phone
+    works them out again. Older builds gave them an edit’s order, which still
+    reads and replays. An edit concurrent with a deletion survives.
     A live version lists retired writer ticks by writer ID in `retired`. A
     merged record keeps its surviving concurrent writes in `branches`, each
     relative to the displayed hike, within the same record limit. The first
