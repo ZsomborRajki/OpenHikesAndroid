@@ -1156,14 +1156,17 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<TrailPoint>,
-        commonsPhotos: List<CommonsTrailPhoto>
+        commonsPhotos: List<CommonsTrailPhoto>,
+        hikeId: HikeId
     ): Result<Hike> {
         drawnTrailCommonsPhotos = commonsPhotos
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
-            else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
+            else -> Result.success(
+                commitFakeDrawnTrail(hikeId, title, distanceMeters, route, madeOnEpochMillis, places)
+            )
         }.also { saved ->
             drawnTrailSaveGate?.await()
             val copied = commonsPhotos.filter { photo -> photo.localFilePath?.let { java.io.File(it).isFile } == true }
@@ -1253,13 +1256,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     private fun commitFakeDrawnTrail(
+        id: HikeId,
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<TrailPoint>
     ): Hike {
-        val id = HikeId(UUID.randomUUID().toString())
         val stats = HikeRouteStatistics.from(distanceMeters, route)
         // Each place once, as the store keeps them.
         val kept = buildList<TrailPoint> {

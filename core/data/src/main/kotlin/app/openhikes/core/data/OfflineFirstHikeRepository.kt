@@ -694,7 +694,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
         places: List<TrailPoint>,
-        commonsPhotos: List<CommonsTrailPhoto>
+        commonsPhotos: List<CommonsTrailPhoto>,
+        hikeId: HikeId
     ): Result<Hike> = withContext(ioDispatcher) {
         if (route.size < 2) {
             return@withContext Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
@@ -709,7 +710,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
                 distanceMeters = distanceMeters,
                 route = route,
                 madeOnEpochMillis = madeOnEpochMillis,
-                places = places
+                places = places,
+                hikeId = hikeId
             )
         }.onSuccess { hike -> keepDrawnTrailPhotos(hike, commonsPhotos) }
     }

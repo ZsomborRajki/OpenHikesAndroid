@@ -1071,7 +1071,8 @@ class DefaultTrailWalkControllerTest {
             route: List<app.openhikes.core.model.RouteCoordinate>,
             madeOnEpochMillis: Long,
             places: List<app.openhikes.core.model.TrailPoint>,
-            commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
+            commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>,
+            hikeId: HikeId
         ) = error("Unused")
         override suspend fun createOrClaimRecordingDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String) =
             error("Unused")

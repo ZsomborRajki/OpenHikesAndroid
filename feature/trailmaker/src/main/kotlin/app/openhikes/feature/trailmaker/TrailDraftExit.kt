@@ -417,14 +417,15 @@ internal class TrailDraftExit(
         host.onSaveStarted()
         // Back waits for the save, but Android can still end the screen, so the save, the clear of
         // the drawing after it and the photos it copies are not this editor's to end.
-        val save = writeCoordinator.enqueueSave(draftRepository) {
+        val save = writeCoordinator.enqueueSave(draftRepository, engine.toStoredDraft()) { hikeId ->
             hikeRepository.saveDrawnTrail(
                 title = titleInput,
                 distanceMeters = distanceMeters,
                 route = route,
                 madeOnEpochMillis = madeOn,
                 places = placesPassed(foundPlaces, route),
-                commonsPhotos = photosPassed(foundPhotos, route)
+                commonsPhotos = photosPassed(foundPhotos, route),
+                hikeId = hikeId
             )
         }
         found.keepFilesFor(save)

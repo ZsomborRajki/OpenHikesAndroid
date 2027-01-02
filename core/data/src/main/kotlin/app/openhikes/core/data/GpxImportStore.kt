@@ -174,7 +174,8 @@ internal class GpxImportStore(
         val distanceMeters: Double,
         val route: List<RouteCoordinate>,
         val madeOnEpochMillis: Long,
-        val places: List<TrailPoint> = emptyList()
+        val places: List<TrailPoint> = emptyList(),
+        val hikeId: HikeId = HikeId(UUID.randomUUID().toString())
     )
 
     private data class PreparedDrawnRecord(
@@ -212,9 +213,10 @@ internal class GpxImportStore(
         distanceMeters: Double,
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
-        places: List<TrailPoint> = emptyList()
+        places: List<TrailPoint>,
+        hikeId: HikeId
     ): Hike = persistDrawnTrails(
-        listOf(DrawnTrailDraft(title, distanceMeters, route, madeOnEpochMillis, places))
+        listOf(DrawnTrailDraft(title, distanceMeters, route, madeOnEpochMillis, places, hikeId))
     ).single()
 
     /**
@@ -245,7 +247,7 @@ internal class GpxImportStore(
         }
 
     private fun prepareDrawnRecord(trail: DrawnTrailDraft, tintIndex: Int): PreparedDrawnRecord {
-        val hikeId = UUID.randomUUID().toString()
+        val hikeId = trail.hikeId.value
         val boundedTitle = HikeTitle.drawn(trail.title, trail.madeOnEpochMillis, titleWords)
         val stats = HikeRouteStatistics.from(trail.distanceMeters, trail.route)
         val entity = HikeEntity(
