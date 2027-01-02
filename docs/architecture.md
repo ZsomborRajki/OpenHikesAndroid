@@ -957,7 +957,7 @@ is in the KDoc of the types named here.
 - **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
   (`:core:wearable`), to nearby peers found by capability
   (`res/values/wear.xml` in each app). Without Play services the link has no
-  peers and the phone app is unaffected. `DataLayerListenerService`
+  peers and the phone app is unaffected; it works once they are back. `DataLayerListenerService`
   (`:core:wearable`) hands each app's `WearableLinkReceiver`s what must reach
   it while it is not running.
 - **Paths:** `WatchLinkPaths` says what each one carries and which start a phone

@@ -273,4 +273,81 @@ class WatchTrailLinkTest {
         assertThat(fixture.sentTrails()).isEmpty()
         assertThat(fixture.sentGone()).containsExactly("edited")
     }
+
+    /** The clock was an hour ahead for the first send and set right before the app started again. */
+    @Test
+    fun aTrailSentAfterTheClockWasPutBackIsNewerThanTheCopyBeforeAlsoAfterARestart() = runTest {
+        fixture.clockErrorMillis = HOUR_MILLIS
+        val first = fixture.sendKept(fixture.start(this), "kept").trail
+        assertThat(first.sentAtEpochMillis).isEqualTo(WatchTrailLinkFixture.BASE_EPOCH_MILLIS + HOUR_MILLIS)
+
+        fixture.clockErrorMillis = 0L
+        link.clearSent()
+        val restarted = fixture.start(this)
+        val second = fixture.sendKept(restarted, "kept").trail
+        link.clearSent()
+        val third = fixture.sendKept(restarted, "edited").trail
+
+        assertThat(second.sentAtEpochMillis).isEqualTo(first.sentAtEpochMillis + 1L)
+        assertThat(third.sentAtEpochMillis).isEqualTo(second.sentAtEpochMillis + 1L)
+    }
+
+    @Test
+    fun aRefreshAfterTheClockWasPutBackIsNewerThanTheCopyTheWatchHolds() = runTest {
+        fixture.clockErrorMillis = HOUR_MILLIS
+        val held = fixture.sendKept(fixture.start(this), "kept").trail
+        val shelf = WatchTrailShelf().accept(held, nowEpochMillis = 1_000L).first
+
+        fixture.clockErrorMillis = 0L
+        hikes.renameHike(HikeId("kept"), "Ridge and back")
+        fixture.check(WatchTrailReceipt.of(held))
+
+        val refreshed = fixture.sentTrails().single().trail
+        val kept = shelf.accept(refreshed, nowEpochMillis = 2_000L, isRefresh = true).first
+        assertThat(kept.trail("kept")?.title).isEqualTo("Ridge and back")
+    }
+
+    @Test
+    fun trailsSentAtTheSameMomentGetDifferentStamps() = runTest {
+        val sender = fixture.start(this)
+
+        val sending = listOf("kept", "edited", "kept").map { async { sender.send(HikeId(it)) } }
+        runCurrent()
+
+        val stamps = fixture.sentTrails().map { it.trail.sentAtEpochMillis }
+        assertThat(stamps).hasSize(3)
+        assertThat(stamps).containsNoDuplicates()
+        sending.forEach { it.cancel() }
+    }
+
+    /** A true clock takes over again from a stamp there is nothing after. */
+    @Test
+    fun aStampFarAheadIsCountedUpFromAndTheLastOfAllStartsAnew() = runTest {
+        val sender = fixture.start(this)
+        val farAhead = WatchTrailLinkFixture.BASE_EPOCH_MILLIS * 100L
+        fixture.stamps.last = farAhead
+        assertThat(fixture.sendKept(sender, "kept").trail.sentAtEpochMillis).isEqualTo(farAhead + 1L)
+
+        fixture.stamps.last = Long.MAX_VALUE
+        link.clearSent()
+        assertThat(fixture.sendKept(fixture.start(this), "kept").trail.sentAtEpochMillis)
+            .isEqualTo(WatchTrailLinkFixture.BASE_EPOCH_MILLIS + testScheduler.currentTime)
+    }
+
+    @Test
+    fun aStampThatCannotBeKeptStillSendsTheTrailAndRisesWhileTheAppRuns() = runTest {
+        fixture.stamps.fails = true
+        val sender = fixture.start(this)
+        val first = fixture.sendKept(sender, "kept").trail
+
+        fixture.clockErrorMillis = -HOUR_MILLIS
+        link.clearSent()
+        val second = fixture.sendKept(sender, "kept").trail
+
+        assertThat(second.sentAtEpochMillis).isGreaterThan(first.sentAtEpochMillis)
+    }
+
+    private companion object {
+        const val HOUR_MILLIS = 3_600_000L
+    }
 }
