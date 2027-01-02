@@ -5,7 +5,6 @@ import androidx.room.withTransaction
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
-import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
@@ -45,7 +44,6 @@ internal class RouteEditStore(
     private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val hikeWalkDao: HikeWalkDao,
-    private val hikeLocalStateDao: HikeLocalStateDao,
     private val localStateRepairer: HikeLocalStateRepairer,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
@@ -320,13 +318,14 @@ internal class RouteEditStore(
         }
     }
 
+    /** Runs after the line is committed, so a cache that cannot be read or written never fails the save. */
     private suspend fun invalidateLocalElevationCache(
         hikeId: String,
         climbMeters: Double?,
         descentMeters: Double?,
         elevationRevision: String?
     ) {
-        val existing = hikeLocalStateDao.getByHikeId(hikeId)
+        val existing = localStateRepairer.getLocalStateBestEffort(hikeId)
         val shouldPersist = existing != null || climbMeters != null || descentMeters != null
         if (shouldPersist) {
             localStateRepairer.upsertElevationMetricsBestEffort(

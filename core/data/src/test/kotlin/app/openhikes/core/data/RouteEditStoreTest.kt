@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDiskIOException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
@@ -9,6 +10,8 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
+import app.openhikes.core.database.dao.HikeLocalStateDao
+import app.openhikes.core.database.entity.HikeLocalStateEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ElevationFetchResult
@@ -611,6 +614,33 @@ class RouteEditStoreTest {
         }
     }
 
+    @Test
+    fun anEditAndARevertThatLandedAreSavedThoughTheClimbCannotBeCached() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val hikeId = HikeId("damaged-cache")
+        val route = sampleWalkThenDriveRoute(1_780_000_000_000L)
+        val length = RouteGeometry.routeLengthMeters(route)
+        seedRecordedHikeWithExtraWalk(createRepository(LaunchConfig(), dispatcher), hikeId, route, length, dispatcher)
+        val unreadable = object : HikeLocalStateDao by localDb.hikeLocalStateDao() {
+            override suspend fun getByHikeId(hikeId: String): HikeLocalStateEntity? = throw SQLiteDiskIOException()
+
+            override suspend fun upsertElevationMetrics(
+                hikeId: String,
+                climbMeters: Double?,
+                descentMeters: Double?,
+                elevationRouteRevision: String?
+            ) = throw SQLiteDiskIOException()
+        }
+        val repo = createRepository(LaunchConfig(), dispatcher, hikeLocalStateDao = unreadable)
+        val edited = trimmed(route, 0.0..length * 0.5)
+
+        assertThat(repo.applyRouteEdit(hikeId, route, edited)).isEqualTo(RouteEditOutcome.Saved(edited.route))
+        assertThat(repo.loadRouteEditSources(hikeId)!!.current).isEqualTo(edited.route)
+
+        assertThat(repo.revertRouteEdit(hikeId, edited.route)).isEqualTo(RouteEditOutcome.Saved(route))
+        assertThat(repo.loadRouteEditSources(hikeId)!!.current).isEqualTo(route)
+    }
+
     private fun trimmed(
         whole: List<RouteCoordinate>,
         range: ClosedFloatingPointRange<Double>,
@@ -677,7 +707,8 @@ class RouteEditStoreTest {
     private fun createRepository(
         config: LaunchConfig,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
-        hikeDao: HikeDao = portableDb.hikeDao()
+        hikeDao: HikeDao = portableDb.hikeDao(),
+        hikeLocalStateDao: HikeLocalStateDao = localDb.hikeLocalStateDao()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -688,7 +719,7 @@ class RouteEditStoreTest {
             trailPointDao = portableDb.trailPointDao(),
             hikePhotoDao = portableDb.hikePhotoDao(),
             hikeWalkDao = portableDb.hikeWalkDao(),
-            hikeLocalStateDao = localDb.hikeLocalStateDao(),
+            hikeLocalStateDao = hikeLocalStateDao,
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
