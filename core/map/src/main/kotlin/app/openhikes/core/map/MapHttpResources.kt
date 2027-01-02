@@ -144,13 +144,15 @@ internal class MapHttpResources @Inject constructor(
     private suspend fun read(request: MapHttpRequest, response: MapHttpResponse, conditional: Boolean): MapHttpLoad {
         val mustRevalidate = response.mustRevalidate || request.isOpenStreetMapTile
         return when (response.code) {
-            MapHttpResponse.HTTP_OK, MapHttpResponse.HTTP_PARTIAL -> MapHttpLoad.Bytes(
-                bytes = response.bytes ?: ByteArray(0),
-                etag = response.etag,
-                mustRevalidate = mustRevalidate,
-                modified = response.modified,
-                expires = response.expires
-            )
+            MapHttpResponse.HTTP_OK, MapHttpResponse.HTTP_PARTIAL -> response.bytes?.let { bytes ->
+                MapHttpLoad.Bytes(
+                    bytes = bytes,
+                    etag = response.etag,
+                    mustRevalidate = mustRevalidate,
+                    modified = response.modified,
+                    expires = response.expires
+                )
+            } ?: MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "Answer too long")
 
             MapHttpResponse.HTTP_NO_CONTENT -> MapHttpLoad.NoContent(response.modified, response.expires)
             MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, conditional, mustRevalidate)

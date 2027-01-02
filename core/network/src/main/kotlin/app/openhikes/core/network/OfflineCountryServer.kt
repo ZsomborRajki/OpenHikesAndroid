@@ -90,7 +90,8 @@ internal class HttpOfflineCountryServer @Inject constructor(
             if (response.code != HttpURLConnection.HTTP_OK) {
                 throw IOException("Unexpected country manifest status ${response.code}")
             }
-            val raw = response.body.string()
+            val raw = manifestClient.boundedBytes(response, MAX_MANIFEST_BYTES)?.decodeToString()
+                ?: throw IOException("Offline country catalog too long")
             try {
                 OfflineCountryManifestParser.parseCatalog(raw)
             } catch (ex: IllegalArgumentException) {
@@ -286,10 +287,12 @@ internal class HttpOfflineCountryServer @Inject constructor(
         }
     }
 
-    private companion object {
-        const val COUNTRIES_MANIFEST_PATH = "countries/manifest.json"
-        const val HEADER_RANGE = "Range"
-        const val STREAM_BUFFER_BYTES = 64 * 1024
+    internal companion object {
+        /** The list of 381 countries and regions, outlines included, took 4.1 MB unpacked in January 2027. */
+        const val MAX_MANIFEST_BYTES = 32L * 1024 * 1024
+        private const val COUNTRIES_MANIFEST_PATH = "countries/manifest.json"
+        private const val HEADER_RANGE = "Range"
+        private const val STREAM_BUFFER_BYTES = 64 * 1024
     }
 }
 
