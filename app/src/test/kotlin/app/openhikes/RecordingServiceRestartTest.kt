@@ -31,6 +31,7 @@ import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeNotificationPoster
 import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -41,7 +42,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -55,7 +55,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * The service after Android ended the process under a hike and started it again: a new process, with
@@ -163,8 +162,7 @@ class RecordingServiceRestartTest {
 
         // Its end is the service's end, as in the process that started it.
         recordingController.discard()
-        waitUntil { service.isStoppedBySelf }
-        assertThat(service.isStoppedBySelf).isTrue()
+        idleMainLooperUntil("the service to stop itself") { service.isStoppedBySelf }
     }
 
     @Test
@@ -238,7 +236,7 @@ class RecordingServiceRestartTest {
         autoPauseAlarm.schedule(atElapsedMillis = clock.monotonicMillis() + Duration.ofMinutes(25).toMillis())
 
         restart()
-        waitUntil { autoPauseAlarm.waitsForElapsedMillis == null }
+        idleMainLooperUntil("the alarm to go") { autoPauseAlarm.waitsForElapsedMillis == null }
 
         assertThat(shade()).containsExactly("Recording stopped" to APP_CLOSED)
         assertThat(autoPauseAlarm.waitsForElapsedMillis).isNull()
@@ -321,7 +319,7 @@ class RecordingServiceRestartTest {
             assertThat(shade()).isEmpty()
 
             recordingController.discard()
-            waitUntil { shadowOf(restarted.get()).isStoppedBySelf }
+            idleMainLooperUntil("the service to stop itself") { shadowOf(restarted.get()).isStoppedBySelf }
             restarted.destroy()
             createService()
         }
@@ -373,16 +371,20 @@ class RecordingServiceRestartTest {
         } else {
             launch(ioDispatcher) { look() }
         }
-        waitUntil { serviceBridge.ensureStartedCount > alreadyStarted }
+        idleMainLooperUntil("the first side to ask for the service") {
+            serviceBridge.ensureStartedCount > alreadyStarted
+        }
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(alreadyStarted + 1)
 
         val second = if (isServiceFirst) launch(ioDispatcher) { look() } else null
         if (!isServiceFirst) {
             startService()
-            waitUntil { shadowOf(restarted.get()).lastForegroundNotification != null }
+            idleMainLooperUntil("the service to show its notification") {
+                shadowOf(restarted.get()).lastForegroundNotification != null
+            }
         }
         android.complete(Unit)
-        waitUntil { listOfNotNull(launch, second).all { it.isCompleted } }
+        idleMainLooperUntil("the launch to end") { listOfNotNull(launch, second).all { it.isCompleted } }
         awaitActions(restarted.get())
         serviceBridge.onEnsureStarted = null
     }
@@ -394,7 +396,7 @@ class RecordingServiceRestartTest {
     }
 
     /** Android's start of a service whose process ended: the same service, and no intent. */
-    private suspend fun restart(): Int {
+    private fun restart(): Int {
         startId += 1
         val answer = restarted.get().onStartCommand(null, 0, startId)
         awaitActions(restarted.get())
@@ -454,26 +456,14 @@ class RecordingServiceRestartTest {
                     shown.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
             }
 
-    private suspend fun awaitActions(service: RecordingForegroundService) {
-        waitUntil { !service.hasActionsInFlight }
-        assertWithMessage("still at work").that(service.hasActionsInFlight).isFalse()
-    }
-
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        val deadlineNanos = System.nanoTime() + WAIT_NANOS
-        while (!condition() && System.nanoTime() < deadlineNanos) {
-            ShadowLooper.idleMainLooper()
-            delay(POLL_INTERVAL_MILLIS)
-        }
-    }
+    private fun awaitActions(service: RecordingForegroundService) =
+        idleMainLooperUntil("the service to have carried out its actions") { !service.hasActionsInFlight }
 
     private companion object {
         const val SESSION = "11111111-2222-4333-8444-555555555555"
         const val APP_CLOSED = "OpenHikes was closed. What was already saved is kept."
         const val LOCATION_NOT_ALLOWED =
             "OpenHikes may no longer use your precise location. What was already saved is kept."
-        const val WAIT_NANOS = 10_000_000_000L
-        const val POLL_INTERVAL_MILLIS = 15L
         val REFUSAL = SecurityException("Starting FGS with type location requires permissions")
     }
 }
