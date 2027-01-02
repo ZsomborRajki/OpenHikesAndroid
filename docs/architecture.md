@@ -334,14 +334,18 @@ in Settings → Backup.
     to that parent alone. The proof is one matching deletion as the sole head,
     or a live version as the sole head that retired exactly that deletion or covers
     the saved checkpoint of it: another phone restored the hike too, or an edit the
-    deletion never saw brought it back. If that version holds all that the restored
-    copy does, the phone takes it, unless only derived values keep that version alive
-    and it is about to be deleted again. Otherwise the copy is published over the deletion,
-    beside the live version. A backup does not say when its values were chosen, so
+    deletion never saw brought it back. The copy is published over the deletion, beside
+    the live version, even if that version holds all that the copy does. Otherwise a
+    deletion that saw only the live version would undo this restore as well. Each restore
+    costs one upload, and the other phones only pull it. A backup does not say when its values were chosen, so
     `restoredBeside` lets a name, style, Follow choice or route edit that only one
     side has win, whichever side it is, and keeps the walks and places of both. If
     both sides set the same thing differently, both copies stay and sync reports it
-    until the hiker makes them agree. A newer deletion as the sole head still waits.
+    until the hiker makes them agree. If the live version holds all of the copy and the copy
+    still cannot be published beside it, the phone takes that version and publishes nothing.
+    This happens if the name there dates from the first upload and its stamp is too low to be
+    sure to win over a copy without one, or if the app stopped while it recorded an earlier
+    attempt, which cannot be repeated exactly. A newer deletion as the sole head still waits.
     The same deletion, published again only to cover derived values, is not newer.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears

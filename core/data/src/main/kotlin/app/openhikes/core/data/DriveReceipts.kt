@@ -337,11 +337,12 @@ internal class Receipts(history: String?, connection: DriveConnection, entry: En
 
     /**
      * Another phone restored the same hike, or kept it, and its version has all that this copy
-     * holds. Take that version instead of publishing the copy beside it. Once this copy was
-     * sent and then edited, a value it lacks was removed here, so it has to be published. So has
-     * a copy whose only counterpart is about to be deleted again, or the restore would be undone.
+     * holds. The copy is published beside it if it can be, or a deletion that saw only that version
+     * would undo this restore too. If it cannot, taking that version loses nothing, and waiting might
+     * never end. Once this copy was sent and then edited, a value it lacks was removed here, so only
+     * publishing will do. The same goes if that version is about to be deleted again.
      */
-    fun restoredByPeer(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
+    fun heldByPeer(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
         val hike = local.hike
         // Nobody has seen a deletion that never arrived, but a stale listing could still hide
         // a newer one. Publishing the restored copy over ours is safe either way.
