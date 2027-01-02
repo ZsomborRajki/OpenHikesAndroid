@@ -334,14 +334,21 @@ in Settings → Backup.
     to that parent alone. The proof is one matching deletion as the sole head,
     or a live version as the sole head that retired exactly that deletion or covers
     the saved checkpoint of it: another phone restored the hike too, or an edit the
-    deletion never saw brought it back. If that version holds all that the restored
-    copy does, the phone takes it, unless only derived values keep that version alive
-    and it is about to be deleted again. Otherwise the copy is published over the deletion,
-    beside the live version. A backup does not say when its values were chosen, so
+    deletion never saw brought it back. The copy is published over the deletion, beside
+    the live version, even if that version holds all that the copy does. Otherwise a
+    deletion that saw only the live version would undo this restore as well. Each restore
+    costs one upload, and the other phones only pull it. A backup does not say when its values were chosen, so
     `restoredBeside` lets a name, style, Follow choice or route edit that only one
     side has win, whichever side it is, and keeps the walks and places of both. If
     both sides set the same thing differently, both copies stay and sync reports it
-    until the hiker makes them agree. A newer deletion as the sole head still waits.
+    until the hiker makes them agree. If the live version holds all of the copy and the copy
+    still cannot be published beside it, the phone takes that version and publishes nothing.
+    This happens if the name there dates from the first upload and its stamp is too low to be
+    sure to win over a copy without one, or if the phone lost the checkpoint of an earlier
+    attempt, which then cannot be repeated exactly. Sync writes the receipt of a restore first, then its
+    checkpoint, and only then sends it. So while the checkpoint still names the file of the deletion,
+    the restore was never sent, and sync starts again from the deletion, also if the hiker has edited
+    the copy since. A newer deletion as the sole head still waits.
     The same deletion, published again only to cover derived values, is not newer.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears
@@ -446,6 +453,19 @@ in Settings → Backup.
     keeps concurrent alternatives for the same ID until a later edit or removal
     observes them. They pass the same place checks and the entire checkpoint
     version is bounded to 1,800,000 UTF-8 bytes.
+    A restore gives a place new marks, and undoing the deletion under it can bring the
+    old ones back. Two versions can then hold the same place under different marks and
+    each have seen the other’s, which the merge takes for a removal. All builds have to
+    merge alike, so sync puts such a place back in a write of its own on top of the
+    join (`withPlacesNobodyRemoved`). A mark counts as removed only if a merged version
+    has seen it and lacks the place. The place returns under its old marks, so a removal
+    on another phone that had seen them still wins. If the versions disagree on what it says,
+    the one that last changed its places decides. The write follows from the join alone,
+    so every phone and every retry sends the same file, under a `derived.` writer named
+    after the join. A deletion that saw the join therefore wins over it. Each repair takes one of
+    the 256 writers a version can have, and a full version stays as it was merged. If an
+    older build published the join, it can be repaired until somebody edits the hike, which drops
+    the versions it was made from.
     Readers keep two full records’ worth of concurrent data and examine the
     entire bounded listing before enforcing that limit. Only a discarded record
     still needed after the last file is read needs another download. Concurrent

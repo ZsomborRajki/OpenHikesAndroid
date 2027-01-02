@@ -321,9 +321,12 @@ internal class RoomDriveReconciler @Inject constructor(
                     if (token != agreed.stored.sentRevision) throw DriveHikeBusy()
                     null
                 }
-                history.restoredByPeer(this, remote) -> null
                 else -> history.restoreOverDeletion(this, remote, ::fork)
-                    ?: recoverChange(history, remote, staleCheckpoint, ::fork)
+                    ?: try {
+                        recoverChange(history, remote, staleCheckpoint, ::fork)
+                    } catch (busy: DriveHikeBusy) {
+                        if (history.heldByPeer(this, remote)) null else throw busy
+                    }
             }
         }
 

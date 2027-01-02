@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.ArchivedPlace
 import app.openhikes.core.model.DriveAccount
 import app.openhikes.core.model.DriveConnection
@@ -34,7 +35,7 @@ internal class RoomDriveRepeatedRestoreTest : RoomDriveDerivedFixture() {
             first.sync()
             val uploads = files.uploads
             second.sync()
-            assertThat(files.uploads).isEqualTo(uploads)
+            assertThat(files.uploads).isEqualTo(uploads + 1)
             val (editor, reader) = if (renamesLast) second to first else first to second
             editor.hikes.updateCustomName("hill", "Ridge")
             editor.sync()
@@ -291,6 +292,167 @@ internal class RoomDriveRepeatedRestoreTest : RoomDriveDerivedFixture() {
         assertThat(after.last()).doesNotContainMatch("[~%.!#^]")
         phone.sync()
         assertThat(phone.receipts()).hasSize(1)
+    }
+
+    @Test
+    fun aRestoreOutlivesADeletionThatOnlySawTheVersionItMet() = runTest {
+        for (peerRestores in listOf(true, false)) {
+            for (thirdDeletes in listOf(true, false)) {
+                val (phone, peer, backup) = met(peerRestores)
+                val deleting = if (thirdDeletes) phone().also { it.sync() } else peer
+                deleting.hikes.deleteHikeById("hill")
+                importBackup(phone, archive = backup)
+                phone.sync()
+                deleting.sync()
+                phone.sync()
+                peer.sync()
+                assertWithMessage("$peerRestores $thirdDeletes").that(phone.read()).isNotNull()
+                assertThat(deleting.read()).isEqualTo(phone.read())
+                assertSettled(phone, peer, name = null)
+            }
+        }
+    }
+
+    @Test
+    fun aRestoreThatMetTheSameVersionIsSentAgainAfterAFailedUpload() = runTest {
+        for (peerRestores in listOf(true, false)) {
+            for (landed in listOf(true, false)) {
+                for (loseCheckpoint in listOf(true, false)) {
+                    val (phone, peer, backup) = met(peerRestores)
+                    peer.hikes.deleteHikeById("hill")
+                    importBackup(phone, archive = backup)
+                    phone.failUpload(landed)
+                    if (loseCheckpoint) phone.loseCheckpoints()
+                    phone.sync()
+                    peer.sync()
+                    phone.sync()
+                    assertWithMessage("$peerRestores $landed $loseCheckpoint").that(phone.read()).isNotNull()
+                    assertSettled(phone, peer, name = null)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aDeletionThatSawTheSecondRestoreWins() = runTest {
+        for (peerRestores in listOf(true, false)) {
+            val (phone, peer, backup) = met(peerRestores)
+            importBackup(phone, archive = backup)
+            phone.sync()
+            peer.sync()
+            peer.deleteAndSync()
+            phone.sync()
+            assertWithMessage("$peerRestores").that(phone.read()).isNull()
+            assertThat(remote().hike).isNull()
+        }
+    }
+
+    /** One upload for each restore, and none in answer to another phone's. */
+    @Test
+    fun phonesThatRestoreTheSameBackupDoNotAnswerEachOther() = runTest {
+        val (first, second) = deletedOnBoth()
+        val third = phone().also { it.sync() }
+        val phones = listOf(first, second, third)
+        phones.forEach { importBackup(it) }
+        val uploads = files.uploads
+        phones.forEach { it.sync() }
+        assertThat(files.uploads).isEqualTo(uploads + 3)
+        for (phone in phones + phones) phone.sync()
+        assertThat(files.uploads).isEqualTo(uploads + 3)
+        assertThat(phones.map { it.read() }.toSet()).containsExactly(remote().hike)
+    }
+
+    /** The backup is older than a name that was there before the first sync and so has the lowest stamp. */
+    @Test
+    fun aBackupWithoutTheFirstNameNeverWaits() = runTest {
+        for (name in listOf("Ridge", "Summit", "Saddle", "Gorge", "Lookout")) {
+            files.wipe()
+            val (phone, peer) = phone() to phone()
+            phone.seed(trail.copy(customName = name))
+            phone.sync()
+            peer.sync()
+            peer.walks.insert(walk("evening-$name"))
+            phone.deleteAndSync()
+            peer.sync()
+            importBackup(phone)
+            phone.sync()
+            peer.sync()
+            assertSettled(phone, peer, name = name)
+        }
+    }
+
+    /** The app stopped after writing the receipt of a restore, lost its checkpoints, and then met another edit. */
+    @Test
+    fun anAttemptThatCannotBeRepeatedLeavesTheOtherPhonesCopy() = runTest {
+        val (phone, peer) = paired()
+        phone.deleteAndSync()
+        importBackup(phone)
+        phone.failCheckpoint()
+        phone.loseCheckpoints()
+        peer.walks.insert(walk("evening"))
+        peer.sync()
+        phone.sync()
+        assertThat(phone.read()?.walks).hasSize(2)
+        assertSettled(phone, peer, name = null)
+    }
+
+    /** The app stopped between writing the receipt of a restore and its checkpoint. Nothing was sent. */
+    @Test
+    fun aRestoreEditedAfterAnInterruptedAttemptStillReachesDrive() = runTest {
+        for (peerRestores in listOf(true, false, null)) {
+            for (peerGoesOn in listOf(true, false)) {
+                val (phone, peer, backup) = if (peerRestores == null) deletedWithBackup() else met(peerRestores)
+                importBackup(phone, archive = backup)
+                phone.failCheckpoint(expected = backup)
+                phone.hikes.updateCustomName("hill", "Ridge")
+                if (peerGoesOn && peer.read() != null) {
+                    peer.walks.insert(walk("night"))
+                    peer.sync()
+                }
+                phone.sync()
+                peer.sync()
+                assertWithMessage("$peerRestores $peerGoesOn").that(remote().hike?.customName).isEqualTo("Ridge")
+                assertSettled(phone, peer, name = "Ridge")
+            }
+        }
+    }
+
+    @Test
+    fun aHikeDeletedAfterAnInterruptedRestoreStaysDeleted() = runTest {
+        val (phone, peer, backup) = deletedWithBackup()
+        importBackup(phone, archive = backup)
+        phone.failCheckpoint(expected = backup)
+        val uploads = files.uploads
+        phone.deleteAndSync()
+        peer.sync()
+        assertThat(files.uploads).isEqualTo(uploads)
+        assertThat(remote().hike).isNull()
+        assertThat(peer.read()).isNull()
+    }
+
+    private suspend fun TestScope.deletedWithBackup(): Triple<Phone, Phone, ArchivedHike> {
+        files.wipe()
+        val (phone, peer) = paired()
+        val backup = checkNotNull(phone.read())
+        phone.deleteAndSync()
+        peer.sync()
+        return Triple(phone, peer, backup)
+    }
+
+    /** The first phone's deletion is on Drive, and the second has brought the hike back since. */
+    private suspend fun TestScope.met(peerRestores: Boolean): Triple<Phone, Phone, ArchivedHike> {
+        files.wipe()
+        val (phone, peer) = paired()
+        val backup = checkNotNull(phone.read())
+        if (!peerRestores) peer.walks.insert(walk("evening"))
+        phone.deleteAndSync()
+        peer.sync()
+        if (peerRestores) {
+            importBackup(peer, archive = backup)
+            peer.sync()
+        }
+        assertThat(remote().hike).isNotNull()
+        return Triple(phone, peer, backup)
     }
 
     private suspend fun Phone.receipts() =
