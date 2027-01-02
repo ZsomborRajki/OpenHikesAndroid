@@ -52,11 +52,12 @@ class WatchTrailCheckAsk @Inject constructor(
         applicationScope.launch {
             if (!libraryStorage.isDurable()) return@launch
             var known: Map<HikeId, TrailVersion> = emptyMap()
-            // A later change cancels the wait, and is compared with the library as last asked about.
+            // A later change cancels the wait, never an ask on its way, and is compared with the library as
+            // last asked about: one taken back while the ask goes out is asked about too.
             hikeRepository.trailVersions.collectLatest { library ->
                 if (known.any { (hikeId, version) -> library[hikeId] != version }) {
                     delay(CHANGES_SETTLE_MILLIS)
-                    ask()
+                    applicationScope.launch { ask() }
                 }
                 known = library
             }

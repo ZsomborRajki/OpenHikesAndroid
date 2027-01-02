@@ -4,12 +4,16 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.WatchTrailReceipt
+import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.watch.WatchTrailLinkFixture.Companion.WATCH
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -24,11 +28,14 @@ class WatchTrailCheckAskTest {
     private val link = fixture.link
     private val hikes = fixture.hikes
 
-    private fun TestScope.started(storage: LibraryStorage = LibraryStorage.Durable): WatchTrailCheckAsk =
-        WatchTrailCheckAsk(link, hikes, storage, backgroundScope).also {
-            it.start()
-            runCurrent()
-        }
+    private fun TestScope.started(
+        storage: LibraryStorage = LibraryStorage.Durable,
+        library: HikeRepository = hikes,
+        through: WearableMessageLink = link
+    ): WatchTrailCheckAsk = WatchTrailCheckAsk(through, library, storage, backgroundScope).also {
+        it.start()
+        runCurrent()
+    }
 
     private fun TestScope.settle() {
         advanceTimeBy(WatchTrailCheckAsk.CHANGES_SETTLE_MILLIS + 1L)
@@ -132,6 +139,28 @@ class WatchTrailCheckAskTest {
         assertThat(asks()).isEmpty()
     }
 
+    /** The watch may have answered the first ask with the name that was then taken back. */
+    @Test
+    fun aChangeTakenBackWhileTheAskGoesOutIsAskedAboutAgain() = runTest {
+        val discovery = CompletableDeferred<Unit>()
+        val slowLink = object : WearableMessageLink by link {
+            override suspend fun nearbyPeers(capability: String): List<String> {
+                discovery.await()
+                return link.nearbyPeers(capability)
+            }
+        }
+        started(through = slowLink)
+
+        hikes.renameHike(HikeId("kept"), "Rigde")
+        settle()
+        hikes.renameHike(HikeId("kept"), "Ridge")
+        runCurrent()
+        discovery.complete(Unit)
+        settle()
+
+        assertThat(asks()).hasSize(2)
+    }
+
     @Test
     fun anAskNoWatchTookIsMadeAgainWhenTheAppIsNextOpened() = runTest {
         val ask = started()
@@ -158,6 +187,35 @@ class WatchTrailCheckAskTest {
         ask.onAppForegrounded()
         hikes.renameHike(HikeId("edited"), "Lake loop")
         hikes.deleteHike(HikeId("kept"))
+        settle()
+
+        assertThat(link.sent).isEmpty()
+    }
+
+    /** Until the databases were tried, nobody knows whether what is missing was deleted. */
+    @Test
+    fun aLibraryStillBeingOpenedNeitherAsksNorCallsATrailGone() = runTest {
+        val opening = CompletableDeferred<LibraryStorageState>()
+        val storage = LibraryStorage { opening.await() }
+        fixture.start(this, storage)
+        val ask = started(storage)
+
+        ask.onAppForegrounded()
+        fixture.check(WatchTrailReceipt("not-in-the-stand-in", "r"))
+        settle()
+        assertThat(link.sent).isEmpty()
+
+        opening.complete(LibraryStorageState.TEMPORARY)
+        settle()
+        assertThat(link.sent).isEmpty()
+    }
+
+    @Test
+    fun aLibraryThatReadsEmptyBeforeItsHikesAsksNothing() = runTest {
+        val library = FakeHikeRepository()
+        started(library = library)
+
+        hikes.hikes.first().forEach { library.restoreHikeForTest(checkNotNull(hikes.observeHike(it.id).first())) }
         settle()
 
         assertThat(link.sent).isEmpty()
