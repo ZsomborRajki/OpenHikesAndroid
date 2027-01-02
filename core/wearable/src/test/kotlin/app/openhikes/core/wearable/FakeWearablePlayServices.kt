@@ -56,6 +56,7 @@ private class ReceivedMessage(private val path: String, private val payload: Byt
     override fun getSourceNodeId(): String = FakeWearablePlayServices.WATCH
 }
 
+@Suppress("ForbiddenVoid") // The Play client's own Java return types.
 private class FakeMessageClient(context: Context) : MessageClient(context, GoogleApi.Settings.DEFAULT_SETTINGS) {
     val listeners = mutableListOf<OnMessageReceivedListener>()
     val sentPaths = mutableListOf<String>()
@@ -80,6 +81,7 @@ private class FakeMessageClient(context: Context) : MessageClient(context, Googl
     override fun removeRpcService(service: RpcService): Task<Boolean> = unused()
 }
 
+@Suppress("ForbiddenVoid") // The Play client's own Java return types.
 private class FakeCapabilityClient(context: Context) : CapabilityClient(context, GoogleApi.Settings.DEFAULT_SETTINGS) {
     override fun getCapability(capability: String, nodeFilter: Int): Task<CapabilityInfo> =
         Tasks.forResult(NearbyWatch(capability))
