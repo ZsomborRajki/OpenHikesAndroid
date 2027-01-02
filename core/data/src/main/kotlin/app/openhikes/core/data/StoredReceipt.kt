@@ -40,7 +40,7 @@ private val agreementOnHike = Regex("^([^:]+):[^:]+:(?:live|pending)[^&]*(?:&([^
  *
  * The line of the latest sync comes first. Receipts before a `recovered:` mark are newer than the
  * recovery, those after it older. `back:` is always last. A line that is neither a mark nor a receipt
- * means nothing and is carried along, as builds up to 0.1.3 do with `back:`.
+ * is carried along, as builds up to 0.1.3 do with `back:`. It means nothing unless it [isDamaged].
  */
 internal class ReceiptLine(val text: String) {
     /** The revision of a receipt. */
@@ -50,6 +50,9 @@ internal class ReceiptLine(val text: String) {
     val isRestored get() = text.startsWith(RESTORED)
     val isRestoredAfterRecovery get() = text.startsWith(RESTORED_AFTER_RECOVERY)
     val isPutBack get() = text.startsWith(PUT_BACK)
+
+    /** Only a receipt has counters, but this one has lost its account. No build writes such a line. */
+    val isDamaged get() = ':' !in text.substringBefore('~').substringBefore('%') && ('%' in text || '@' in text)
 
     /** The revisions of a `back:` line. */
     val revisionsBefore get() = text.removePrefix(PUT_BACK).split(',').toSet()

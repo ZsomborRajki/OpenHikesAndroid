@@ -66,6 +66,12 @@ internal class Receipts(history: String?, connection: DriveConnection, entry: En
     private val own = lines.filter { it.receipt?.run { owner == connection.fingerprint(token) } == true }
     val accountReceipt = own.firstOrNull()?.receipt?.let(::Receipt)
 
+    /**
+     * A damaged line could be what is missing for this account. Without it a deletion here would be
+     * forgotten, or an edit published as a new hike, so the hike has to wait.
+     */
+    val unreadable = accountReceipt == null && lines.any { it.isDamaged }
+
     // A surviving receipt may describe the deletion of the very hike the archive
     // just inserted. Only receipts newer than the marker can establish a base.
     private val previous = accountReceipt.takeIf { lines.takeWhile { line -> line != marker }.any(own::contains) }

@@ -172,6 +172,7 @@ internal class RoomDriveReconciler @Inject constructor(
         suspend fun sync(entry: Entry) {
             val before = library.read(entry.id)
             val history = Receipts(before.revision?.appliedRevision, connection, entry, live = before.hike != null)
+            if (history.unreadable) throw DriveHikeBusy()
             val recovering = history.requiresRecovery(entry, before)
             val known = if (recovering) null else convert { before.record(entry.saved, history) }
             val there = readVersions(entry, known, history.accountReceipt.takeIf { recovering })

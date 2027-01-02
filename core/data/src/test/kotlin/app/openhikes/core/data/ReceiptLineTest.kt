@@ -22,6 +22,13 @@ internal class ReceiptLineTest {
     }
 
     @Test
+    fun aReceiptWithoutItsAccountIsDamaged() {
+        val damaged = listOf("t%w=1", "t~d+l@w=1^f", "t%w=1:x")
+        val others = listOf("", "receipt", "recovered:r", "back:t,r", "t:o:deleted", "t:o:live2-c|w=1:v.a!s&r#k%w=2~d+l@w=2")
+        assertThat((damaged + others).filter { ReceiptLine(it).isDamaged }).isEqualTo(damaged)
+    }
+
+    @Test
     fun marksOfAnImportAreWritten() {
         assertThat(ReceiptLine.recovered("r").text).isEqualTo("recovered:r")
         assertThat(ReceiptLine.restored("r").text).isEqualTo("restored:r")
