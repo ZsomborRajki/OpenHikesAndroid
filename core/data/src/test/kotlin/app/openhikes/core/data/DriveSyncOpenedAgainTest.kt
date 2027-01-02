@@ -128,6 +128,54 @@ class DriveSyncOpenedAgainTest {
     }
 
     @Test
+    fun aDeclinedGoogleScreenIsNotFollowedByAnotherPass() = runTest {
+        store.connection = saved
+        val sync = service()
+        val asked = CompletableDeferred<Unit>()
+        val request = prompt()
+        auth.requestGrant = {
+            asked.await()
+            DriveGrant.Consent(request)
+        }
+        sync.connect()
+        runCurrent()
+        sync.onAppForegrounded()
+        asked.complete(Unit)
+        runCurrent()
+        assertThat(sync.takeConsent(request)).isTrue()
+        sync.answerConsent(null)
+        runCurrent()
+        assertThat(auth.requests).hasSize(1)
+        assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.RECONNECT)
+    }
+
+    @Test
+    fun anotherAccountAfterTheFirstPassIsNeverSyncedWith() = runTest {
+        val sync = stalled()
+        sync.onAppForegrounded()
+        files.account = files.account.copy(id = "somebody-else")
+        end()
+        assertThat(passes).hasSize(1)
+        assertThat(store.connection?.account).isEqualTo(saved.account)
+        assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.RECONNECT)
+    }
+
+    /** The app is left at the very moment the pass ends, before the end was noticed. */
+    @Test
+    fun leavingAsThePassEndsStartsNothingNew() = runTest {
+        val sync = stalled()
+        sync.onAppForegrounded()
+        passes.last().complete(Unit)
+        sync.onAppBackgrounded()
+        runCurrent()
+        assertThat(passes).hasSize(1)
+        assertThat(sync.state.value.status).isEqualTo(DriveSyncStatus.SYNCED)
+        sync.onAppForegrounded()
+        runCurrent()
+        assertThat(passes).hasSize(2)
+    }
+
+    @Test
     fun aFirstConnectionThatFailedIsLeftForTheHikersTap() = runTest {
         val sync = service()
         val grant = CompletableDeferred<Unit>()

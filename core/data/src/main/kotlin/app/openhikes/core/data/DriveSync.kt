@@ -131,7 +131,8 @@ internal class DefaultDriveSync @Inject constructor(
     private fun continues(run: Job, failure: DriveSyncStatus?): Boolean {
         // Disconnect cancelled this run under the same lock. What comes next is its own.
         if (!run.isActive) return false
-        val again = openedAgain && status.value.account != null && failure != DriveSyncStatus.RECONNECT
+        val ended = failure ?: status.value.status
+        val again = openedAgain && status.value.account != null && ended != DriveSyncStatus.RECONNECT
         openedAgain = false
         if (!again) {
             failure?.let(::show)
