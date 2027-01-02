@@ -2,6 +2,7 @@ package app.openhikes.feature.recording
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -239,22 +240,24 @@ private fun MetricCell(label: String, value: String, spokenValue: String?, modif
     }
 }
 
+/** The figure goes under its label where the label’s longest word leaves it no room, as at large text. */
 @Composable
 private fun DetailStatRow(label: String, value: String, spokenValue: String?, testTag: String) {
     val a11yText = stringResource(CoreUiR.string.label_value, label, spokenValue ?: value)
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp)
             .semantics(mergeDescendants = true) { contentDescription = a11yText }
             .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
         )
         Text(
             text = value,

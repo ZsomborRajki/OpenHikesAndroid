@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -302,6 +303,7 @@ internal fun offlineMapsSummary(bytes: Long): String = if (bytes > 0L) {
     stringResource(R.string.settings_offline_maps_empty)
 }
 
+/** The summary goes under the title where the title’s longest word leaves it no room, as at large text. */
 @Composable
 private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
     Row(
@@ -316,17 +318,23 @@ private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(RowSpacing)
     ) {
         StorageMarker(color = Part.OFFLINE_MAPS.markerColor())
-        Text(
-            text = stringResource(R.string.settings_offline_maps_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = offlineMapsSummary(bytes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowSpacing)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_offline_maps_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = offlineMapsSummary(bytes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Icon(
             painter = painterResource(OpenHikesIcons.ChevronRight),
             contentDescription = null,
