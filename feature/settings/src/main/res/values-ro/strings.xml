@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Deconectați</string>
     <string name="settings_drive_connecting">Se conectează…</string>
     <string name="settings_drive_retry">Sincronizarea nu s-a putut încheia. Reîncercați mai târziu.</string>
+    <string name="settings_drive_storage_full">Spațiul dvs. de stocare Google Drive este plin. Eliberați spațiu pentru a continua sincronizarea drumețiilor.</string>
     <string name="settings_drive_reconnect">Permiteți accesul la Google Drive pentru a relua sincronizarea.</string>
     <string name="settings_drive_not_configured">Google Drive nu este configurat pentru această versiune de OpenHikes.</string>
     <string name="settings_drive_unavailable">Pentru sincronizarea cu Google Drive sunt necesare Serviciile Google Play.</string>

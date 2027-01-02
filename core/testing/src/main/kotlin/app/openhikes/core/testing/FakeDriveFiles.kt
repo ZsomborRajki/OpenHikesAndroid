@@ -4,6 +4,7 @@ import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveFileMissingException
 import app.openhikes.core.common.sync.DriveFiles
 import app.openhikes.core.common.sync.DriveGrant
+import app.openhikes.core.common.sync.DriveStorageFullException
 import app.openhikes.core.model.DriveAccount
 
 /** Immutable files with hooks for two overlapping snapshots and ambiguous upload outcomes. */
@@ -20,6 +21,10 @@ class FakeDriveFiles : DriveFiles {
     val gone = mutableSetOf<DriveFile>()
     val removals = mutableListOf<DriveFile>()
     val reads = mutableListOf<DriveFile>()
+
+    /** The largest file the account still has storage for. Anything larger is one of [refusals]. */
+    var room = Int.MAX_VALUE
+    var refusals = 0
     var lists = 0
     var uploads = 0
     var idRequests = 0
@@ -59,6 +64,10 @@ class FakeDriveFiles : DriveFiles {
 
     override suspend fun create(access: DriveGrant.Access, hikeId: String, bytes: ByteArray, id: String?): DriveFile {
         beforeCreate()
+        if (bytes.size > room) {
+            refusals++
+            throw DriveStorageFullException()
+        }
         val file = DriveFile(id ?: "file-${uploads + 1}", hikeId)
         check(file !in stored) { "Drive accepts a file ID once" }
         uploads++

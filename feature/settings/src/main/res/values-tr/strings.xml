@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Bağlantıyı kes</string>
     <string name="settings_drive_connecting">Bağlanıyor…</string>
     <string name="settings_drive_retry">Eşzamanlama tamamlanamadı. Daha sonra tekrar deneyin.</string>
+    <string name="settings_drive_storage_full">Google Drive saklama alanınız dolu. Yürüyüşlerinizi eşzamanlamayı sürdürmek için yer açın.</string>
     <string name="settings_drive_reconnect">Eşzamanlamaya devam etmek için Google Drive’a erişime izin verin.</string>
     <string name="settings_drive_not_configured">OpenHikes’ın bu sürümü için Google Drive ayarlanmamış.</string>
     <string name="settings_drive_unavailable">Google Drive ile eşzamanlamak için Google Play hizmetleri gerekir.</string>

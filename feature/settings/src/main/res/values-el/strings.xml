@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Αποσύνδεση</string>
     <string name="settings_drive_connecting">Σύνδεση…</string>
     <string name="settings_drive_retry">Ο συγχρονισμός δεν ολοκληρώθηκε. Δοκιμάστε ξανά αργότερα.</string>
+    <string name="settings_drive_storage_full">Ο χώρος σας στο Google Drive είναι πλήρης. Απελευθερώστε χώρο για να συνεχίσει ο συγχρονισμός των πεζοποριών σας.</string>
     <string name="settings_drive_reconnect">Επιτρέψτε την πρόσβαση στο Google Drive για να συνεχιστεί ο συγχρονισμός.</string>
     <string name="settings_drive_not_configured">Το Google Drive δεν έχει ρυθμιστεί για αυτή την έκδοση του OpenHikes.</string>
     <string name="settings_drive_unavailable">Για τον συγχρονισμό με το Google Drive απαιτούνται οι Υπηρεσίες Google Play.</string>

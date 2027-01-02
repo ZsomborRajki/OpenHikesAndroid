@@ -15,6 +15,7 @@
     <string name="settings_drive_disconnect">Rozłącz</string>
     <string name="settings_drive_connecting">Łączenie…</string>
     <string name="settings_drive_retry">Nie udało się dokończyć synchronizacji. Spróbuj ponownie później.</string>
+    <string name="settings_drive_storage_full">Brak miejsca na Dysku Google. Zwolnij miejsce, aby dalej synchronizować swoje wędrówki.</string>
     <string name="settings_drive_reconnect">Zezwól na dostęp do Dysku Google, aby wznowić synchronizację.</string>
     <string name="settings_drive_not_configured">Dysk Google nie jest skonfigurowany dla tej wersji OpenHikes.</string>
     <string name="settings_drive_unavailable">Do synchronizacji z Dyskiem Google są potrzebne Usługi Google Play.</string>

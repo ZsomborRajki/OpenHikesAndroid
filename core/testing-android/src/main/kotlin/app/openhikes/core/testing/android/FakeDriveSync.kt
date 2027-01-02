@@ -14,11 +14,16 @@ class FakeDriveSync @Inject constructor() : DriveSync {
     override val consent = MutableStateFlow<PendingIntent?>(null)
     val replies = mutableListOf<Intent?>()
     var launches = 0
+    var departures = 0
     var connects = 0
     var disconnects = 0
 
     override fun onAppForegrounded() {
         launches++
+    }
+
+    override fun onAppBackgrounded() {
+        departures++
     }
 
     override fun connect() {
