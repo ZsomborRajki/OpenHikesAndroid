@@ -316,17 +316,13 @@ private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(RowSpacing)
     ) {
         StorageMarker(color = Part.OFFLINE_MAPS.markerColor())
-        Text(
-            text = stringResource(R.string.settings_offline_maps_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = offlineMapsSummary(bytes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        StorageTitleAndAmount(title = stringResource(R.string.settings_offline_maps_title)) {
+            Text(
+                text = offlineMapsSummary(bytes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Icon(
             painter = painterResource(OpenHikesIcons.ChevronRight),
             contentDescription = null,
@@ -349,13 +345,9 @@ private fun StorageAmountRow(part: Part, title: String, bytes: Long?, testTag: S
         horizontalArrangement = Arrangement.spacedBy(RowSpacing)
     ) {
         StorageMarker(color = part.markerColor())
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        StorageAmount(bytes = bytes, style = MaterialTheme.typography.bodyMedium, isLowerBound = isLowerBound)
+        StorageTitleAndAmount(title = title) {
+            StorageAmount(bytes = bytes, style = MaterialTheme.typography.bodyMedium, isLowerBound = isLowerBound)
+        }
     }
 }
 

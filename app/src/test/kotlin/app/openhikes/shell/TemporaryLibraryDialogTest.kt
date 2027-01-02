@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The notice a launch on temporary storage opens with: it says what happened and what it means,
@@ -30,6 +31,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-port", fontScale = 2.0f)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TemporaryLibraryDialogTest {
     @get:Rule
     val composeRule = createComposeRule()

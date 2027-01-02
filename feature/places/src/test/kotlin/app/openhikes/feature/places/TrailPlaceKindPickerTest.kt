@@ -46,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The kinds of place at 200% text on a phone held sideways, where they do not fit at once: each can
@@ -53,6 +54,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w800dp-h400dp-land", fontScale = 2.0f)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailPlaceKindPickerTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

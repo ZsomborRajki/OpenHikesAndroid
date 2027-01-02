@@ -67,8 +67,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WeatherDetailScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -398,11 +400,14 @@ class WeatherDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS)
             .assertIsDisplayed()
             .assertTextContains("45 minutes", substring = true)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
+        val retryTouch = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY)
             .assertIsDisplayed()
             .assertIsEnabled()
-            .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+            .touchBoundsInRoot
+        // A 40dp pill is touched at 48dp, like every button in a sheet.
+        assertThat(with(composeRule.density) { retryTouch.height.toDp() }).isAtLeast(48.dp)
 
         online = true
         weatherRepo.placeDescription = WeatherPlaceDescription(cityName = "Budapest V.")

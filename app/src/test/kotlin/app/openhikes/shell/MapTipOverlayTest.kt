@@ -292,6 +292,7 @@ class MapTipOverlayTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w800dp-h400dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun narrowSidePanelAt200FontScaleDefersOverlayUntilSpaceFits() {
         val tipsFlow = MutableStateFlow(freshEmptyLibraryTipsState())
         var boxWidth: Dp by mutableStateOf(320.dp)
