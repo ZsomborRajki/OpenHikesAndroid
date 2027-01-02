@@ -114,9 +114,9 @@ class MapShellViewModelPhotoPreviewTest {
             assertThat(awaitItem()).isEqualTo(InteractionHaptic.TARGET_HIT)
             shell.onConsumeOpenHikeFromMapRequest(requireNotNull(shell.openHikeFromMapRequest.value).first)
 
-            shell.onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
+            shell.createPhotoCaptureCallbacks().onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
             assertThat(awaitItem()).isEqualTo(InteractionHaptic.FAILED)
-            shell.onDismissPhotoAlert()
+            shell.createPhotoCaptureCallbacks().onDismissAlert()
             advanceUntilIdle()
             expectNoEvents()
         }
