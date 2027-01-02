@@ -32,6 +32,7 @@ import java.util.Locale
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * What TalkBack is given on the tile, read back from the layout the tile builds for every state it
@@ -41,6 +42,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class, qualifiers = "w192dp-h192dp-round-watch")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhoneRecordingTileSpokenTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 

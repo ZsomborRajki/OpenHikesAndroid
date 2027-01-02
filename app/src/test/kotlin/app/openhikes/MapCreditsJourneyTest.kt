@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Reading the map credits over an open hike at 200% text: every credit reachable, its link handed
@@ -49,6 +50,7 @@ import org.robolectric.annotation.Config
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(application = JourneyApplication_Application::class, qualifiers = "w800dp-h400dp-land", fontScale = 2.0f)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MapCreditsJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)

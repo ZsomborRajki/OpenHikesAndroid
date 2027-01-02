@@ -37,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The hike's Offline Maps choices in short windows at 200% text: every country, retry and cancel
@@ -44,6 +45,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land", fontScale = 2.0f)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HikeOfflineCountryDialogTest {
     @get:Rule
     val composeRule = createComposeRule()

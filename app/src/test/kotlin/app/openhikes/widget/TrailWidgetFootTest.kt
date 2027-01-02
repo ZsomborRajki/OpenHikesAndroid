@@ -7,7 +7,9 @@ import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.TrailWidgetFooter
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import org.robolectric.annotation.GraphicsMode
 
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailWidgetFootTest {
     /** Every character half as wide as the text is tall. */
     private val measure = TrailStatsTextMeasure { text, sizeDp, _ -> text.length * sizeDp / 2f }

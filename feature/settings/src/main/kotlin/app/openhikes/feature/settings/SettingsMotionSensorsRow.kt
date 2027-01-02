@@ -7,11 +7,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,10 @@ private val RowMinHeight = 56.dp
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
 private val IconSize = 20.dp
+private val ActionSpacing = 8.dp
+
+/** The narrowest the explanation is read in beside the action; where less is left, the action goes under it. */
+private val TextMinWidth = 160.dp
 
 /**
  * What a tap on the Motion Sensors row does: until OpenHikes may read the step counter, explain in
@@ -152,7 +157,7 @@ internal fun SettingsMotionSensorsRow(
             R.string.settings_motion_sensors_allow
         }
     )
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = RowMinHeight)
@@ -160,10 +165,15 @@ internal fun SettingsMotionSensorsRow(
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
             .testTag(OpenHikesTestTags.MOTION_SENSORS_ROW),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RowHorizontalPadding)
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RowHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(ActionSpacing, Alignment.CenterVertically)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(min = TextMinWidth)
+        ) {
             Text(
                 text = stringResource(R.string.settings_motion_sensors_title),
                 style = MaterialTheme.typography.titleMedium,

@@ -47,9 +47,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w640dp-h320dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShortLandscapeMapControlsTest {
     @get:Rule
     val composeRule = createComposeRule()
