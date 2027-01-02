@@ -164,6 +164,7 @@ in Settings → Backup.
   for that hike alone (`HikeRepository.observeMapRoute`); until it is there, the
   thinned line stands in for it in the look of the selected route.
   `LibraryLineStore` (`:core:data`) reads the library once for all of them,
+  never holding more than 2 MB of stored routes, or one route that is longer,
   thins one hike at a time on one thread, and `KeptLibraryLines` hands the lines
   on to the next launch in `noBackupFilesDir/library-lines/`: one file of about
   4 KB a hike, named by the SHA-256 of its ID, holding a SHA-256 of the stored

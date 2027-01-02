@@ -276,6 +276,21 @@ class LibraryLineStoreTest {
     }
 
     @Test
+    fun aNewColorWaitsForNoWriteInEachBatch() = runTest {
+        val library = library()
+        val map = Collected()
+        val slow = SlowToAnswer(library.hikeDao())
+        map.collect(store(library, keptLines(), hikeDao = slow, maxBatchBytes = ROUTE_BYTES), this)
+        runCurrent()
+
+        library.hikeDao().updateHike(hike(1).copy(tintHex = "#D85A17"))
+        advanceTimeBy(ANSWER_MILLIS * 2 + 1)
+
+        assertThat(map.lines.first().tintHex).isEqualTo("#D85A17")
+        map.leave()
+    }
+
+    @Test
     fun linesNobodyWaitsForAnyMoreAreStillKeptForTheNextLaunch() = runTest {
         val library = library()
         val map = Collected()
@@ -341,6 +356,65 @@ class LibraryLineStoreTest {
         assertThat(thinned).isEmpty()
     }
 
+    @Test
+    fun noMoreRoutesAreHeldAtOnceThanFitTheBatch() = runTest {
+        val library = library()
+        // The fourth hike's route alone is longer than a batch may be.
+        library.hikeDao().replaceHikeWithRoute(hike(4), route(4, points = ROUTE_POINTS * 4))
+        val reads = RecordedReads(library.hikeDao())
+        val map = Collected()
+        map.collect(store(library, hikeDao = reads, maxBatchBytes = ROUTE_BYTES * 2), this)
+
+        runCurrent()
+        val batches = listOf(listOf(1, 2), listOf(3), listOf(4), listOf(5, 6)).map { it.map(::id) }
+        assertThat(reads.answers).containsExactlyElementsIn(batches).inOrder()
+        assertThat(map.lines.map { it.hikeId }).containsExactlyElementsIn((1..HIKES).map(::id)).inOrder()
+
+        reads.answers.clear()
+        library.hikeDao().updateCustomName(id(1).value, "Renamed")
+        runCurrent()
+        assertThat(reads.answers).containsExactlyElementsIn(batches).inOrder()
+        assertThat(map.given).hasSize(2)
+        assertThat(map.given.last()).isEqualTo(map.given.first())
+        map.leave()
+    }
+
+    @Test
+    fun aHikeDeletedBetweenTheTwoReadsIsLeftOut() = runTest {
+        val library = library()
+        val reads = RecordedReads(library.hikeDao())
+        val map = Collected()
+        map.collect(store(library, hikeDao = reads), this)
+        runCurrent()
+        assertThat(map.lines).hasSize(HIKES)
+
+        reads.beforeNext = { library.hikeDao().deleteHikeById(id(2).value) }
+        library.hikeDao().updateCustomName(id(1).value, "Renamed")
+        runCurrent()
+
+        assertThat(map.given.drop(1).flatten().map { it.hikeId }).doesNotContain(id(2))
+        assertThat(map.lines).hasSize(HIKES - 1)
+        map.leave()
+    }
+
+    @Test
+    fun aHikeEditedBetweenTheTwoReadsIsDrawnAsItIsNow() = runTest {
+        val library = library()
+        val reads = RecordedReads(library.hikeDao())
+        reads.beforeNext = {
+            library.hikeDao().replaceHikeWithRoute(hike(2).copy(tintHex = "#D85A17"), route(2, latitude = 60.0))
+        }
+        val map = Collected()
+        map.collect(store(library, hikeDao = reads), this)
+
+        runCurrent()
+
+        assertThat(map.given.map { it[1].startLatitude }.toSet()).containsExactly(60.0)
+        assertThat(map.lines[1].tintHex).isEqualTo("#D85A17")
+        assertThat(thinned).hasSize(HIKES)
+        map.leave()
+    }
+
     /** What the map is given in a process of its own, which leaves only its files to the next one. */
     private fun TestScope.linesOfALaunch(
         library: OpenHikesDatabase,
@@ -364,13 +438,15 @@ class LibraryLineStoreTest {
         library: OpenHikesDatabase,
         keptLines: KeptLibraryLines? = null,
         ruleVersion: Int = LibraryLineOutline.RULE_VERSION,
-        hikeDao: HikeDao = library.hikeDao()
+        hikeDao: HikeDao = library.hikeDao(),
+        maxBatchBytes: Long = Long.MAX_VALUE
     ) = LibraryLineStore(
         hikeDao = hikeDao,
         defaultDispatcher = StandardTestDispatcher(testScheduler),
         sharingScope = backgroundScope,
         keptLines = keptLines,
         ruleVersion = ruleVersion,
+        maxBatchBytes = maxBatchBytes,
         thin = ::countedThinning
     )
 
@@ -414,9 +490,13 @@ class LibraryLineStoreTest {
     )
 
     /** In two chunks, as a long route is stored. */
-    private fun route(number: Int, latitude: Double = 40.0 + number): List<HikeRouteChunkEntity> {
-        val points = List(ROUTE_POINTS) { RouteCoordinate(latitude + it * 0.001, 11.0 + (it % 3) * 0.001) }
-        return RouteBlobCodec.encodeChunked(points, maxChunkBytes = 300).mapIndexed { index, blob ->
+    private fun route(
+        number: Int,
+        latitude: Double = 40.0 + number,
+        points: Int = ROUTE_POINTS
+    ): List<HikeRouteChunkEntity> {
+        val route = List(points) { RouteCoordinate(latitude + it * 0.001, 11.0 + (it % 3) * 0.001) }
+        return RouteBlobCodec.encodeChunked(route, maxChunkBytes = 300).mapIndexed { index, blob ->
             HikeRouteChunkEntity(hikeId = id(number).value, chunkIndex = index, chunkBlob = blob)
         }
     }
@@ -429,6 +509,19 @@ class LibraryLineStoreTest {
         override suspend fun getHikeById(hikeId: String): HikeEntity? {
             delay(ANSWER_MILLIS)
             return hikeDao.getHikeById(hikeId)
+        }
+    }
+
+    /** Says which hikes' routes were in each answer, and can have the library change just before one. */
+    private class RecordedReads(private val hikeDao: HikeDao) : HikeDao by hikeDao {
+        val answers = mutableListOf<List<HikeId>>()
+        var beforeNext: (suspend () -> Unit)? = null
+
+        override suspend fun getRouteChunksOf(hikeIds: List<String>): List<HikeRouteChunkEntity> {
+            beforeNext?.also { beforeNext = null }?.invoke()
+            return hikeDao.getRouteChunksOf(hikeIds).also { chunks ->
+                answers += chunks.map { HikeId(it.hikeId) }.distinct()
+            }
         }
     }
 
@@ -450,6 +543,9 @@ class LibraryLineStoreTest {
     private companion object {
         const val HIKES = 6
         const val ROUTE_POINTS = 21
+
+        /** Five bytes at the front, and two coordinates and the flags for each point. */
+        const val ROUTE_BYTES = 5L + ROUTE_POINTS * 17
         const val ANSWER_MILLIS = 1_000L
     }
 }
