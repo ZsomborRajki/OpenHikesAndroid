@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -19,7 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -125,6 +128,9 @@ private fun SearchedPlaceActionRow(actions: SearchedPlaceActions) {
         horizontalArrangement = Arrangement.spacedBy(ChipSpacing),
         modifier = Modifier
             .fillMaxWidth()
+            // A lowered sheet can leave less than a button's height: cut the row there, never squash it.
+            .clipToBounds()
+            .wrapContentHeight(align = Alignment.Top, unbounded = true)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = ContentPadding, vertical = 4.dp)
     ) {
