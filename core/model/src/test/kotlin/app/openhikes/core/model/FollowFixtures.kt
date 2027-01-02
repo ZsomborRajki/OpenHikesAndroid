@@ -74,11 +74,16 @@ internal object FollowFixtures {
      * A walk through [corners] with a fix about every [stepMeters], each up to [noiseMeters] off to
      * the north and to the east, with the course the hiker really has.
      */
-    fun walk(corners: List<Spot>, stepMeters: Double = 7.0, noiseMeters: Double = 0.0): List<LocationFix> {
+    fun walk(
+        corners: List<Spot>,
+        stepMeters: Double = 7.0,
+        noiseMeters: Double = 0.0,
+        secondsApart: Int = 5
+    ): List<LocationFix> {
         val random = Random(seed = 556)
         fun noise() = if (noiseMeters > 0.0) random.nextDouble(-noiseMeters, noiseMeters) else 0.0
         return along(corners, stepMeters).mapIndexed { index, (spot, course) ->
-            fix(Spot(spot.north + noise(), spot.east + noise()), course, second = index * 5)
+            fix(Spot(spot.north + noise(), spot.east + noise()), course, second = index * secondsApart)
         }
     }
 

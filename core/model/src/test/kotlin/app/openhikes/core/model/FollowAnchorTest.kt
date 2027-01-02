@@ -317,6 +317,26 @@ class FollowAnchorTest {
         }
     }
 
+    /**
+     * Joined halfway and left there again, past a trailhead where the trail's first leg runs across its last.
+     * Half of it is walked when the hiker passes the trailhead, and no more.
+     */
+    @Test
+    fun aLoopWalkedFromHalfwayPastItsCornerIsHalfWalked() {
+        val corners = listOf(Spot(0.0), Spot(250.0), Spot(250.0, 250.0), Spot(0.0, 250.0), Spot(0.0))
+        val loop = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+        for (stepMeters in listOf(1.3, 4.0, 7.0)) {
+            for (walked in listOf(corners.drop(2) + Spot(60.0), corners.take(3).reversed() + Spot(0.0, 60.0))) {
+                val follow = Follow(loop)
+
+                FollowFixtures.walk(walked, stepMeters, secondsApart = (stepMeters / 1.3).toInt()).forEach(follow::to)
+
+                assertWithMessage("a fix every $stepMeters m")
+                    .that(follow.coverage.fractionComplete(loop.totalDistanceMeters)).isWithin(0.08).of(0.56)
+            }
+        }
+    }
+
     /** Both ends of the loop are in the window all the way round. */
     @Test
     fun aShortLoopIsFollowedRoundToItsEndEitherWay() {
@@ -382,6 +402,49 @@ class FollowAnchorTest {
                 trail.totalDistanceMeters - it
             }
         }
+    }
+
+    /**
+     * With a fix a second and the hiker read some meters beside the line, more than three fixes past a
+     * hairpin match the leg just walked, with a course against it. The hiker still goes on down.
+     */
+    @Test
+    fun aFixASecondDoesNotTurnTheHikerRoundAtAHairpin() {
+        for (apartMeters in listOf(25.0, 30.0)) {
+            val corners = FollowFixtures.switchbackCorners(legMeters = 200.0, apartMeters)
+            val trail = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
+            val walked = corners.reversed().map { Spot(it.north + 6.0, it.east + 6.0) }
+            val random = Random(seed = 7)
+            val fixes = FollowFixtures.walk(walked, stepMeters = 1.3, secondsApart = 1).map {
+                val course = checkNotNull(it.courseDegrees) + random.nextDouble(-25.0, 25.0)
+                it.copy(courseDegrees = (course + 360.0) % 360.0)
+            }
+            val follow = Follow(trail)
+
+            fixes.forEachIndexed { index, fix ->
+                // The leg beside theirs is some 430 m along the trail from here.
+                assertWithMessage("$apartMeters m apart, fix $index").that(follow.to(fix).distanceAlongRouteMeters)
+                    .isWithin(100.0).of(trail.totalDistanceMeters * (1.0 - index.toDouble() / fixes.lastIndex))
+            }
+        }
+    }
+
+    /** Twelve fixes a second apart are 15 m, too little to say that the way home is not beside the hiker. */
+    @Test
+    fun aFewMetersOutOfReachOfTheWayBackDoNotSettleAWalkAgainstTheTrail() {
+        val straight = RouteProfile.from(FollowFixtures.line(Spot(0.0), Spot(1_000.0)))
+        val follow = Follow(straight)
+        (0..10).forEach { follow.to(fix(Spot(500.0 + it), NORTH, second = it)) }
+
+        (1..20).forEach { follow.to(fix(Spot(510.0 - it), SOUTH, second = 10 + it)) }
+        assertThat(follow.anchor?.walksAgainst).isFalse()
+
+        (21..60).forEach { follow.to(fix(Spot(510.0 - it), SOUTH, second = 10 + it)) }
+        assertThat(follow.anchor?.walksAgainst).isTrue()
+
+        // And round again.
+        (1..60).forEach { follow.to(fix(Spot(450.0 + it), NORTH, second = 70 + it)) }
+        assertThat(follow.anchor?.walksAgainst).isFalse()
     }
 
     /** Just turned, the leg beside theirs may be the way back; further down the hiker is on their own. */

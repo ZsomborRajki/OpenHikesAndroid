@@ -45,9 +45,13 @@ data class PassedEnds(val leftAtMeters: Double, val enteredAtMeters: Double)
  *
  * That hiker, and one who began at the trail's end, walk every leg against the way it is stored. On
  * switchbacks the leg that does run their way is then the one beside theirs, and the second opinion
- * would take them there. So once [TURNED_FIXES] courses in a row run straight against the leg and no
- * other leg is under the hiker, the follow [walksAgainst] the trail, and expects the next legs to run
- * against the hiker's course too. iOS has no such rule.
+ * would take them there. So once [TURNED_FIXES] courses in a row run straight against the leg, no other
+ * leg is under the hiker and the matches went back [TURNED_METERS] along it, the follow [walksAgainst]
+ * the trail, and expects the next legs to run against the hiker's course too. iOS has no such rule.
+ *
+ * It takes as many meters to turn that round again. Past a hairpin the matches wait on the leg just
+ * walked until the hiker is [RouteProfile.TIE_BREAK_TOLERANCE_METERS] on, and it runs straight against
+ * their course all the while: with a fix a second, that is many more than [FIXES_TO_DECIDE].
  *
  * On a trail that returns along the same path this is the wrong guess, made where noise or a gap
  * between the two legs hid the way back. The follow leaves for a leg that runs the hiker's way once
@@ -77,7 +81,9 @@ data class FollowAnchor(
     /** The hiker walks the trail from its end to its start. */
     val walksAgainst: Boolean = false,
     /** How many fixes in a row had a course straight against what [walksAgainst] says, and no other leg. */
-    val turnedFixes: Int = 0
+    val turnedFixes: Int = 0,
+    /** Where the follow was before the first of [turnedFixes]; it means nothing without any. */
+    val turnedFromMeters: Double = 0.0
 ) {
     /** It stays settled when the hiker stops for a photo. */
     private val isSettled: Boolean
@@ -97,12 +103,15 @@ data class FollowAnchor(
         interrupted().copy(agreeingFixes = FIXES_TO_DECIDE, walksAgainst = walksAgainst)
 
     /** The hiker walks straight against the way the follow took them to walk; enough fixes turn it round. */
-    private fun turned(): FollowAnchor {
-        val needed = if (isSettled && !walksAgainst) TURNED_FIXES else FIXES_TO_DECIDE
-        return if (turnedFixes + 1 >= needed) {
+    private fun turned(steady: RouteProjection): FollowAnchor {
+        val neededFixes = if (isSettled && !walksAgainst) TURNED_FIXES else FIXES_TO_DECIDE
+        val from = if (turnedFixes == 0) distanceMeters else turnedFromMeters
+        val along = steady.distanceAlongRouteMeters - from
+        val walkedMeters = if (walksAgainst) along else -along
+        return if (turnedFixes + 1 >= neededFixes && (!isSettled || walkedMeters >= TURNED_METERS)) {
             settled(walksAgainst = !walksAgainst)
         } else {
-            copy(contraryFixes = 0, turnedFixes = turnedFixes + 1)
+            copy(contraryFixes = 0, turnedFixes = turnedFixes + 1, turnedFromMeters = from)
         }
     }
 
@@ -122,7 +131,8 @@ data class FollowAnchor(
     /**
      * The ends the hiker passed to get to [match], too far along the trail, when the way there round the
      * trailhead is short enough. A loop walked against the way it is stored begins like this: matches
-     * stay at the start until the hiker is out of its reach, and then find them on the last stretch.
+     * stay at the start until the hiker is out of its reach, and then find them on the last stretch. So
+     * the way may be longer than they can have come since the last match by as much as that reach.
      */
     private fun endsPassedTo(match: RouteProjection, profile: RouteProfile, fix: LocationFix): PassedEnds? {
         val total = profile.totalDistanceMeters
@@ -134,7 +144,8 @@ data class FollowAnchor(
         val wayRound = abs(distanceMeters - ends.leftAtMeters) +
             PendingWalkStart.endsApartMeters(profile) +
             abs(ends.enteredAtMeters - match.distanceAlongRouteMeters)
-        return ends.takeIf { wayRound <= (walkableMeters(fix) ?: return null) }
+        val walkable = walkableMeters(fix) ?: return null
+        return ends.takeIf { wayRound <= walkable + RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS }
     }
 
     /** Takes the course's answer once enough fixes in a row have given one, continuity's until then. */
@@ -149,17 +160,31 @@ data class FollowAnchor(
         val isTurned = steady.degreesFrom(way) >= HALF_TURN_DEGREES - ALONG_DEGREES &&
             (other == null || walksAgainst)
         return when {
-            contrary == null && isTurned -> movedTo(steady, turned(), profile, fix)
+            contrary == null && isTurned -> movedTo(steady, turned(steady), profile, fix)
             contrary == null -> movedTo(steady, agreed(), profile, fix)
             contraryFixes + 1 < FIXES_TO_DECIDE -> movedTo(steady, contradicted(), profile, fix)
             // Round a hairpin: the next leg is the trail walked on, as continuity reads it.
             walksAgainst && sought.way == way -> movedTo(contrary, settled(walksAgainst = true), profile, fix)
-            else -> FollowStep(
-                anchor = settled(walksAgainst = false).at(contrary, fix),
-                match = contrary,
-                leftLegAtMeters = steady.distanceAlongRouteMeters
-            )
+            else -> movedToLeg(contrary, steady, profile, fix)
         }
+    }
+
+    /** The step to another [leg] that runs the hiker's way, from the place on theirs at [steady]. */
+    private fun movedToLeg(
+        leg: RouteProjection,
+        steady: RouteProjection,
+        profile: RouteProfile,
+        fix: LocationFix
+    ): FollowStep {
+        // Past the trailhead, a leg that runs the hiker's way leads out from the start. One that leads to
+        // the end is the way home of a hiker who turned back.
+        val passedEnds = endsPassedTo(leg, profile, fix)?.takeIf { it.enteredAtMeters == 0.0 }
+        return FollowStep(
+            anchor = settled(walksAgainst = false).at(leg, fix),
+            match = leg,
+            leftLegAtMeters = steady.distanceAlongRouteMeters.takeIf { passedEnds == null },
+            passedEnds = passedEnds
+        )
     }
 
     /** The leg that would speak against [steady]: for a hiker walking against the trail on theirs, the way back. */
@@ -227,10 +252,13 @@ data class FollowAnchor(
         private const val CROSSING_DEGREES = 20.0
 
         /**
-         * How many courses straight against a settled leg make the hiker one who walks against the trail:
-         * about a minute's walk. The two ways of an out-and-back that drift apart meet again sooner.
+         * How many courses straight against a settled leg make the hiker one who walks against the trail.
+         * The two ways of an out-and-back that drift apart meet again sooner.
          */
         private const val TURNED_FIXES = 12
+
+        /** How far the matches must go that way meanwhile: fixes a second apart are soon that many. */
+        private const val TURNED_METERS = 30.0
 
         /** How much farther than their own leg the way back may be for a hiker who walks against the trail. */
         private const val AS_NEAR_METERS = 5.0
@@ -253,11 +281,18 @@ data class FollowAnchor(
         /** Matches [fix], one [LocationFixPolicy] accepted, along [profile]. */
         fun advance(anchor: FollowAnchor?, profile: RouteProfile, fix: LocationFix): FollowStep {
             val course = LocationFixPolicy.course(fix)
-            val steady = profile.nearestPoint(
+            val near = profile.nearestPoint(
                 coordinate = fix.coordinate,
                 nearDistanceMeters = anchor?.distanceMeters,
                 headingDegrees = course.takeIf { anchor == null }
             )
+            val steady = if (near != null && anchor?.isTooFarToWalk(near, fix) == true) {
+                // The leg is lost. The window may end just short of the one the hiker is on, as on a
+                // loop a little longer than it, and then finds that leg's nearest place inside.
+                profile.nearestPoint(fix.coordinate, anchor.distanceMeters, searchesWholeRoute = true)
+            } else {
+                near
+            }
             val lastFixAt = anchor?.lastFixTakenAtMillis
             return when {
                 steady == null || !steady.isOnTrail() -> FollowStep(anchor?.interrupted(), steady)
