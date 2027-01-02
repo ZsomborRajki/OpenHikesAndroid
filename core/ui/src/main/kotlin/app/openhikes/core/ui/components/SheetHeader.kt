@@ -303,15 +303,12 @@ private class SheetHeaderMeasurePolicy(
         val lineHeight = title.minIntrinsicHeight(Constraints.Infinity)
         val visibleHeight = if (hidesCutRows) constraints.maxHeight else Constraints.Infinity
         val widthBesideActions = (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
-        val stacked = constraints.hasBoundedWidth && (
-            isStacked(title, roomAfterNavigation = roomAfterNavigation, actionsSpace = actionsSpace) ||
-                isOneRowCut(measurables, actions, lineHeight, widthBesideActions, visibleHeight - insets.top)
-            )
-        val titleWidth = when {
-            stacked -> roomAfterNavigation
-            constraints.hasBoundedWidth -> widthBesideActions
-            else -> title.maxIntrinsicWidth(Constraints.Infinity)
-        }
+        val stacked = constraints.hasBoundedWidth &&
+            (
+                isStacked(title, roomAfterNavigation = roomAfterNavigation, actionsSpace = actionsSpace) ||
+                    isOneRowCut(measurables, actions, lineHeight, widthBesideActions, visibleHeight - insets.top)
+                )
+        val titleWidth = titleWidth(title, roomAfterNavigation, actionsSpace, stacked)
         val subtitle = measurables[SUBTITLE_SLOT].first().measure(Constraints(maxWidth = titleWidth))
         val sizes = HeaderSizes(
             navigationHeight = navigation.height,
@@ -404,11 +401,7 @@ private class SheetHeaderMeasurePolicy(
         val actionsSpace = if (actionsWidth > 0) actionsWidth + insets.spacing else 0
         val stacked = boundedWidth &&
             isStacked(title, roomAfterNavigation = roomAfterNavigation, actionsSpace = actionsSpace)
-        val titleWidth = when {
-            stacked -> roomAfterNavigation
-            boundedWidth -> (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
-            else -> title.maxIntrinsicWidth(Constraints.Infinity)
-        }
+        val titleWidth = titleWidth(title, roomAfterNavigation, actionsSpace, stacked)
         val lineHeight = title.minIntrinsicHeight(Constraints.Infinity)
         val sizes = HeaderSizes(
             navigationHeight = navigation.minIntrinsicHeight(navigationWidth),
@@ -440,10 +433,12 @@ private class SheetHeaderMeasurePolicy(
         lineHeight: Int,
         titleWidth: Int,
         visibleRowHeight: Int
-    ): Boolean = hidesCutRows && actions.width > 0 && maxOf(
-        actions.height,
-        lineHeight + measurables[SUBTITLE_SLOT].first().minIntrinsicHeight(titleWidth)
-    ) > visibleRowHeight
+    ): Boolean = hidesCutRows &&
+        actions.width > 0 &&
+        maxOf(
+            actions.height,
+            lineHeight + measurables[SUBTITLE_SLOT].first().minIntrinsicHeight(titleWidth)
+        ) > visibleRowHeight
 
     /** Whether the actions are whole in the [visibleHeight] of the header. See [isOneRowCut] for one row. */
     private fun showsActions(
@@ -457,6 +452,18 @@ private class SheetHeaderMeasurePolicy(
         val titleHeight =
             minOf(title.minIntrinsicHeight(titleWidth), sizes.titleMaxHeight(insets, maxHeaderHeight))
         return sizes.stackedActionsBottom(insets, titleHeight) <= visibleHeight
+    }
+
+    /** The title's width: all of the first row's room, what the actions leave of it, or its own if unbounded. */
+    private fun titleWidth(
+        title: IntrinsicMeasurable,
+        roomAfterNavigation: Int,
+        actionsSpace: Int,
+        stacked: Boolean
+    ): Int = when {
+        roomAfterNavigation == Constraints.Infinity -> title.maxIntrinsicWidth(Constraints.Infinity)
+        stacked -> roomAfterNavigation
+        else -> (roomAfterNavigation - actionsSpace).coerceAtLeast(0)
     }
 
     /** Whether the title gets the first row beside Close or Back to itself. */
