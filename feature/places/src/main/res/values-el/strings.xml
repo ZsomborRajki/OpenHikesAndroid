@@ -70,6 +70,7 @@
     <string name="places_around_section_on_trail">Σε αυτό το μονοπάτι</string>
     <string name="places_around_section_nearby">Κοντινά</string>
     <string name="places_around_searching">Αναζήτηση γύρω από το μονοπάτι…</string>
+    <string name="places_choose_kind">Επιλέξτε ένα είδος μέρους για αναζήτηση.</string>
     <string name="places_around_empty_title">Τίποτα χαρτογραφημένο</string>
     <string name="places_around_empty_message">Το OpenStreetMap δεν έχει τίποτα από αυτά τα είδη τόσο κοντά στο μονοπάτι.</string>
     <string name="places_around_footer">Μέρη από το OpenStreetMap. Πατήστε παρατεταμένα τον χάρτη για να προσθέσετε δικό σας μέρος οπουδήποτε, πάνω ή έξω από το μονοπάτι.</string>

@@ -177,7 +177,8 @@ class HttpOverpassPlaceDataSourceTest {
 
         val offline = dataSource(TileNetworkConditions(isOnline = false), testScheduler)
         val cached = offline.readCachedPlaces(boundedArea, setOf(TrailPlaceSymbol.CAMP), limit = 200)
-        assertThat(cached).isEqualTo(livePlaces)
+        // The cache keeps the one kind a place was drawn as, never every kind its tags answer to.
+        assertThat(cached).isEqualTo(livePlaces.map { it.copy(kinds = emptyList()) })
 
         val circularArea = PlaceSearchArea(center = GeoCoordinate(47.62, 12.97), radiusMeters = 1_236.53)
         assertThat(offline.readCachedPlaces(circularArea, setOf(TrailPlaceSymbol.CAMP), limit = 200)).isEmpty()

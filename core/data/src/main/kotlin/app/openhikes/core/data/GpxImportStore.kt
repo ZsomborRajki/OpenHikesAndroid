@@ -218,8 +218,8 @@ internal class GpxImportStore(
     ).single()
 
     /**
-     * The places a drawn trail keeps, as rows of the new hike: each once (by OpenStreetMap element,
-     * or by standing where one already kept stands), with the id a place added on a hike's own
+     * The places a drawn trail keeps, as rows of the new hike: each once
+     * ([TrailPlaceHolding.holds]), with the id a place added on a hike's own
      * screen gets, so adding the same place there later finds it held.
      */
     private fun drawnPlaceEntities(hikeId: String, places: List<TrailPoint>, madeOnEpochMillis: Long) =

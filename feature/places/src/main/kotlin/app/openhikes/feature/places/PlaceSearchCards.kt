@@ -9,6 +9,7 @@ import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceRow
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.ui.haptics.InteractionHaptic
@@ -40,7 +41,8 @@ internal class PlaceSearchCards(
     private val routeKey: HikeScopedRoute,
     private val depth: Int,
     private val held: () -> List<TrailPoint>,
-    private val found: () -> List<TrailPlaceRow>
+    private val found: () -> List<TrailPlaceRow>,
+    private val shownSymbols: () -> Set<TrailPlaceSymbol>
 ) : TrailPlacesMapInteractionHandler {
     private val selectedId = savedState.getMutableStateFlow<String?>("selectedPlaceId", null)
     private val lookup = SelectedPlaceWikidataLookup(scope, wikidataPlaceLookup)
@@ -56,7 +58,8 @@ internal class PlaceSearchCards(
         state: PlaceCardState,
         heldRows: List<TrailPlaceRow>,
         foundRows: List<TrailPlaceRow>,
-        photos: List<HikePhoto>
+        photos: List<HikePhoto>,
+        shownSymbols: Set<TrailPlaceSymbol>
     ): SelectedAroundCard? {
         // A combined snapshot can still describe a card that just closed or another selection.
         if (state.selectedId != selectedId.value) return null
@@ -64,8 +67,11 @@ internal class PlaceSearchCards(
         // Restoring an ID, refreshing a result and adding it to the hike can each change
         // the displayed item without a tap. Only the current search may start a lookup.
         if (foundRows === found()) lookup.select(card?.row?.place?.osm?.wikidata)
-        return card
+        return if (card == null || card.isOnHike) card else card.copy(row = card.row.asShown(shownSymbols))
     }
+
+    /** As the list and the map draw it, or as it was found once every kind it is has been switched off. */
+    private fun TrailPlaceRow.asShown(symbols: Set<TrailPlaceSymbol>) = drawnAmong(symbols) ?: this
 
     override fun onTapPlacePin(placeId: String) = select(placeId, fromPin = true)
     override fun onTapCandidatePin(placeId: String) = select(placeId, fromPin = true)
@@ -76,7 +82,7 @@ internal class PlaceSearchCards(
 
     fun consumeLongPressCoordinate(): GeoCoordinate? = longPress.getAndUpdate { null }
 
-    private fun candidate(placeId: String) = found().firstOrNull { it.id == placeId }?.place
+    private fun candidate(placeId: String) = found().firstOrNull { it.id == placeId }?.asShown(shownSymbols())?.place
 
     fun select(placeId: String, fromPin: Boolean = false) {
         val changed = selectedId.value != placeId

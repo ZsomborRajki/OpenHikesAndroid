@@ -14,7 +14,7 @@ internal class TrailLineSpot(val stop: TrailWaypoint, val meters: Double) {
  * line when it is asked for, from the drawn one first and from the paths once they are found. So a
  * stop can be put into it, taken out, or moved away in any order, and every other leg keeps its shape.
  */
-internal class TrailHeldLine(val addition: TrailAddition) {
+internal class TrailHeldLine(val addition: TrailAddition, var replaced: TrailReplacedWay?) {
     private val drawn = RouteProfile.from(addition.stroke.coordinates.strokeRoute())
     private val spots = addition.spots.dropLast(1).toMutableList()
         .apply { add(TrailLineSpot(addition.spots.last().stop, drawn.totalDistanceMeters)) }
@@ -116,6 +116,15 @@ internal class TrailHeldLine(val addition: TrailAddition) {
     }
 }
 
+/** The way back a loop had before one was drawn over it: its [leg], and the [choice] of it if it was chosen. */
+internal class TrailReplacedWay(private val leg: TrailLeg, private val choice: TrailLegChoice?) {
+    fun giveBack(choices: MutableMap<TrailLegVisit, TrailLegChoice>, memo: TrailLegMemo) {
+        if (choice != null) choices[leg.visit] = choice
+        // Any other answer is the router's to give again.
+        if (leg.snap == TrailLegSnap.Snapped) memo.remember(leg, chosen = choice != null)
+    }
+}
+
 /** One leg of the route that runs along a drawn [line]. */
 internal class TrailHeldWay(val line: TrailHeldLine, val start: TrailLineSpot, val end: TrailLineSpot) {
     val visit = TrailLegVisit.between(start.stop, end.stop)
@@ -148,8 +157,25 @@ internal class TrailHeldLines {
     var waiting: Map<String, TrailHeldWay> = emptyMap()
         private set
 
-    fun hold(addition: TrailAddition) {
-        lines += TrailHeldLine(addition)
+    /**
+     * Puts [addition] on the route and holds it while it is [waiting]. Answers the [legs] without the
+     * one it takes the place of, which only a way back drawn on a loop has.
+     */
+    fun lay(
+        addition: TrailAddition,
+        waiting: Boolean,
+        legs: List<TrailLeg>,
+        choices: MutableMap<TrailLegVisit, TrailLegChoice>,
+        memo: TrailLegMemo
+    ): List<TrailLeg> {
+        val before = legs.find { it.visit == addition.visit }?.let { TrailReplacedWay(it, choices[it.visit]) }
+        giveWay(addition, choices, memo)
+        if (waiting) hold(addition, before)
+        return legs.filterNot { it.visit == addition.visit }
+    }
+
+    fun hold(addition: TrailAddition, replaced: TrailReplacedWay? = null) {
+        lines += TrailHeldLine(addition, replaced)
     }
 
     fun has(addition: TrailAddition) = lines.any { it.addition === addition }
@@ -159,13 +185,15 @@ internal class TrailHeldLines {
 
     /**
      * Between the same two stops the line drawn last counts. What there was before does not come
-     * back once it is taken off, whether it was drawn, found, or chosen.
+     * back once the hiker takes it off, whether it was drawn, found, or chosen.
      */
-    fun giveWay(later: TrailAddition, choices: MutableMap<TrailLegVisit, TrailLegChoice>, memo: TrailLegMemo) {
+    private fun giveWay(later: TrailAddition, choices: MutableMap<TrailLegVisit, TrailLegChoice>, memo: TrailLegMemo) {
         val from = later.spots.first().stop
         val to = later.spots.last().stop
-        val lost = mutableSetOf(TrailLegVisit.between(from, to))
-        lines.flatMapTo(lost) { it.giveWay(from, to, ways.values) }
+        val lost = mutableSetOf(later.visit)
+        // The leg drawn anew has nothing of an older line to keep.
+        val others = ways.values.filter { it.visit != later.visit }
+        lines.flatMapTo(lost) { it.giveWay(from, to, others) }
         lines.removeAll { !it.hasPart() }
         choices.keys.removeAll(lost)
         memo.forget { it.visit in lost }
@@ -181,8 +209,11 @@ internal class TrailHeldLines {
     /** Leaves the leg between [ends] the way the hiker chose. Answers whether that frees its part of a line. */
     fun leave(ends: TrailLegVisit) = lines.count { it.leave(ends) } > 0
 
-    fun drop(addition: TrailAddition) {
-        lines.removeAll { it.addition === addition }
+    /** Forgets the line of [addition], and answers what it was drawn over. */
+    fun drop(addition: TrailAddition): TrailReplacedWay? {
+        val line = lines.find { it.addition === addition }
+        lines.remove(line)
+        return line?.replaced
     }
 
     fun settle(addition: TrailAddition, trace: TrailTrace) {
@@ -197,7 +228,10 @@ internal class TrailHeldLines {
     /** What was found or chosen for one way of travelling says nothing about another. */
     fun forgetAnswers() {
         lines.removeAll { !it.isWaiting }
-        lines.forEach { it.forgetChosen() }
+        for (line in lines) {
+            line.forgetChosen()
+            line.replaced = null
+        }
     }
 
     fun clear() = lines.clear()

@@ -70,6 +70,7 @@
     <string name="places_around_section_on_trail">Op dit pad</string>
     <string name="places_around_section_nearby">In de buurt</string>
     <string name="places_around_searching">Rond het pad zoeken…</string>
+    <string name="places_choose_kind">Kies een soort plaats om naar te zoeken.</string>
     <string name="places_around_empty_title">Niets in kaart gebracht</string>
     <string name="places_around_empty_message">OpenStreetMap heeft zo dicht bij het pad niets van deze soorten.</string>
     <string name="places_around_footer">Plaatsen uit OpenStreetMap. Houd je vinger op de kaart om overal een eigen plaats toe te voegen, op het pad of ernaast.</string>

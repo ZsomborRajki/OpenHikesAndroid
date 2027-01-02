@@ -71,6 +71,7 @@
     <string name="places_around_section_on_trail">En este sendero</string>
     <string name="places_around_section_nearby">Cerca</string>
     <string name="places_around_searching">Buscando alrededor del sendero…</string>
+    <string name="places_choose_kind">Elige un tipo de lugar para buscar.</string>
     <string name="places_around_empty_title">Nada cartografiado</string>
     <string name="places_around_empty_message">OpenStreetMap no tiene nada de estos tipos tan cerca del sendero.</string>
     <string name="places_around_footer">Lugares de OpenStreetMap. Mantén pulsado el mapa para añadir un lugar propio en cualquier sitio, en el sendero o fuera de él.</string>

@@ -372,6 +372,20 @@ private fun WikidataCreditDialog(photo: WikidataPhoto, onOpenUrl: (String) -> Un
     )
 }
 
+/**
+ * What a places search says while every kind is switched off. It stands in place of the searching,
+ * failed and empty words: nothing is being asked, so none of them would be true.
+ */
+@Composable
+internal fun PlaceKindPrompt() {
+    Text(
+        text = stringResource(R.string.places_choose_kind),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(OpenHikesTestTags.PLACES_CHOOSE_KIND)
+    )
+}
+
 @Composable
 internal fun PlaceSectionCard(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(

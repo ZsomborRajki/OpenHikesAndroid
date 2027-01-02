@@ -339,10 +339,12 @@ private fun PlacesReachSelector(
 
 @Composable
 private fun PlacesAroundStatusBlock(uiState: PlacesAroundUiState, onRetry: () -> Unit) {
-    when (uiState.phase) {
-        PlacesAroundPhase.SEARCHING -> PlacesAroundSearchingRow()
-        PlacesAroundPhase.FAILED -> PlacesAroundFailedCard(outage = uiState.outage, onRetry = onRetry)
-        PlacesAroundPhase.FOUND -> {
+    when {
+        uiState.needsKind -> PlaceKindPrompt()
+        uiState.phase == PlacesAroundPhase.SEARCHING -> PlacesAroundSearchingRow()
+        uiState.phase == PlacesAroundPhase.FAILED ->
+            PlacesAroundFailedCard(outage = uiState.outage, onRetry = onRetry)
+        else -> {
             uiState.outage?.let { PlacesAroundOutageInlineRow(outage = it) }
             if (uiState.listing.isEmpty) {
                 PlacesAroundEmptyCard()

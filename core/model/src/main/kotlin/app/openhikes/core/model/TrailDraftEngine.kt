@@ -178,8 +178,8 @@ class TrailDraftEngine {
         _waypoints = if (addition.prepend) addition.points + _waypoints else _waypoints + addition.points
         _startIsOpen = false
         if (addition.closes) _returnsToStart = true
-        heldLines.giveWay(addition, choices, memo)
-        if (waiting) heldLines.hold(addition) else addition.ways.forEach(::choose)
+        _legs = heldLines.lay(addition, waiting, _legs, choices, memo)
+        if (!waiting) addition.ways.forEach(::choose)
         rebuildLegs()
     }
 
@@ -190,12 +190,13 @@ class TrailDraftEngine {
     }
 
     /**
-     * Takes a held line off the route to lay it down again, and answers its own stops. Changes
-     * nothing and answers `null` once the hiker has changed the line or gone on from it.
+     * Takes a held line off the route to lay it down again, and answers its own stops. A loop the
+     * line did not close stays one, with the way back it had before. Changes nothing and answers
+     * `null` once the hiker has changed the line or gone on from it.
      */
     internal fun liftTrace(addition: TrailAddition): List<TrailWaypoint>? {
         val current = addition.takeIf(heldLines::hasWhole)?.unchangedPoints(this) ?: return null
-        heldLines.drop(addition)
+        heldLines.drop(addition)?.giveBack(choices, memo)
         _waypoints = if (addition.prepend) _waypoints.drop(current.size) else _waypoints.dropLast(current.size)
         if (addition.closes) _returnsToStart = false
         _startIsOpen = _waypoints.size == 1 && addition.startWasOpen
@@ -526,6 +527,9 @@ class TrailDraftEngine {
             }
         )
     }
+
+    /** Whether a leg between [ends] waits for the router, and not for the paths of a line drawn there since. */
+    fun awaitsRouter(ends: TrailLegEnds) = _legs.any { it.ends == ends && it.snap.isRouting && it.id !in heldWays }
 
     fun applyRoute(ends: TrailLegEnds, route: TrailLegRoute) {
         publish(

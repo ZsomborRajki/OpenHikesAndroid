@@ -159,8 +159,10 @@ class TrailDraftHeldLineRandomEditTest {
             val to = engine.waypoints.first().coordinate
             val length = RouteGeometry.distanceMeters(from, to)
             if (length < 1_000.0) return
-            log += "take the way back off"
-            engine.setReturnsToStart(false)
+            if (random.nextBoolean()) {
+                log += "take the way back off"
+                engine.setReturnsToStart(false)
+            }
             // One bend on either side, far enough off the straight line to be kept.
             val bends = listOf(0.3 to 1, 0.7 to -1).map { (fraction, side) ->
                 val on = RouteGeometry.interpolate(from, to, fraction)
@@ -206,12 +208,12 @@ class TrailDraftHeldLineRandomEditTest {
             lines += line
         }
 
-        /** Whatever a line had between these stops is gone, but for the parts that were [legs] of the route. */
+        /** Whatever a line had between these stops is gone, but for the parts that were other [legs] of the route. */
         private fun redraw(start: TrailWaypoint, end: TrailWaypoint, legs: Collection<Part>) {
             choices -= TrailLegEnds.between(start, end)
             for (line in lines) {
                 val part = line.partBetween(start, end)?.takeIf { line.redrawn.none(it::overlaps) } ?: continue
-                val cuts = legs.filter(part::overlaps).flatMap { listOf(it.start, it.end) }
+                val cuts = legs.filter { part.overlaps(it) && it != part }.flatMap { listOf(it.start, it.end) }
                 line.redrawn += (listOf(part.start) + cuts.sorted() + part.end).chunked(2)
                     .filter { (from, to) -> from < to }
                     .map { (from, to) -> Part(line, from, to) }

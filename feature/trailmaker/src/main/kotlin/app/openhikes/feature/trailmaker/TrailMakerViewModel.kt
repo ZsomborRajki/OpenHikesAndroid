@@ -65,6 +65,8 @@ import app.openhikes.core.model.TrailStopSearchAnswer
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.model.drawnAmong
+import app.openhikes.core.model.foundPlaceShown
 import app.openhikes.core.model.placesShown
 import app.openhikes.core.ui.haptics.InteractionHaptic
 import app.openhikes.core.ui.haptics.InteractionHaptics
@@ -743,6 +745,7 @@ class TrailMakerViewModel @Inject constructor(
             }
             if (arrived == null) stopAskingForPaths()
             isSaving = false
+            enqueueUnnamedStops()
             // Checked again as the drawing is now, not as it was when Save was tapped.
             if (engine.canBeSaved) {
                 saveOnceTold(madeOn)
@@ -799,13 +802,14 @@ class TrailMakerViewModel @Inject constructor(
                     refusal = TrailDraftRefusal.NOT_SAVED
                     publishAll()
                     resolveLegs(retryingRefusals = false)
+                    enqueueUnnamedStops()
                 }
             )
         }
     }
 
     private val placesOfShownKinds: List<TrailPoint>
-        get() = engine.places.filter { TrailDraftFoundPlaces.isShownAmong(it, shownPlaceSymbols) }
+        get() = engine.places.mapNotNull { it.drawnAmong(shownPlaceSymbols) }
 
     private val shownPhotos: List<CommonsTrailPhoto>
         get() = if (photosShown) photoFinder.photos else emptyList()
@@ -833,10 +837,10 @@ class TrailMakerViewModel @Inject constructor(
         withContext(defaultDispatcher) { TrailDraftFoundPhotos.onTheLine(photos, route) }
     }
 
+    /** The stop names go on being looked up: a refused save needs them, and a finished one ends that. */
     private fun prepareForSave() {
         isSaving = true
         cancelRouting()
-        cancelNaming()
         cancelShading()
         cancelMyLocationLookup()
         placeFinder.cancel()
@@ -926,9 +930,6 @@ class TrailMakerViewModel @Inject constructor(
                     isTemporaryStorage = false
                     restoreFailure = null
                     engine.replace(result.draft)
-                    if (engine.chosenLegs.isNotEmpty()) {
-                        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
-                    }
                     finishRestore(persistPendingDestination = true)
                 }
                 TrailDraftLoadResult.TemporaryStorage -> {
@@ -1445,7 +1446,7 @@ class TrailMakerViewModel @Inject constructor(
      * it. The place stays found: its pin hides under the stop, and comes back if the stop is removed.
      */
     private fun addStopFromFoundPlace(placeId: String) {
-        val place = engine.foundPlace(placeId) ?: return
+        val place = engine.foundPlaceShown(placeId, shownPlaceSymbols) ?: return
         selection = null
         val name = place.name.ifBlank { stopWords.placeKind(place.symbolKind) }
         engine.addStop(
@@ -1602,6 +1603,7 @@ class TrailMakerViewModel @Inject constructor(
                 isClosing = false
                 hasUnseenStop = true
                 drawing.resume()
+                enqueueUnnamedStops()
                 askForName()
                 return@launch
             }
@@ -1626,6 +1628,7 @@ class TrailMakerViewModel @Inject constructor(
             failedExit = exit
             publishAll()
             resolveLegs(retryingRefusals = false)
+            enqueueUnnamedStops()
             return
         }
         // Whatever an earlier write refused, what is stored now is what this leaves behind.
@@ -1745,7 +1748,8 @@ class TrailMakerViewModel @Inject constructor(
     /**
      * Lands a name or a height the namer found. Nothing a hiker did is undone: the draft refuses an
      * answer for a stop that was named, moved, or deleted since it was asked about, and nothing
-     * lands while the drawing is being restored, saved, or closed.
+     * lands while the drawing is being restored, saved, or closed. The namer keeps an answer that came
+     * then, and [enqueueUnnamedStops] lands it once the drawing can be edited again.
      */
     private fun describeStop(write: () -> Boolean) {
         if (canMutateDraft && write()) {
@@ -1887,6 +1891,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerUiProjectionInput(
                 drawing = drawingEnabled,
                 engine = engine,
+                drawnPlaceSymbols = shownPlaceSymbols,
                 distanceUnit = distanceUnit,
                 routeColoring = routeColoring,
                 hasColoringSaveError = hasColoringSaveError,
