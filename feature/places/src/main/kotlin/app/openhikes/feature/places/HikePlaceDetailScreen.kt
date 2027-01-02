@@ -87,7 +87,6 @@ private fun HoldPlaceEdit(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 fun HikePlaceDetailRoute(
     hikeId: HikeId,
@@ -169,7 +168,6 @@ fun HikePlaceDetailRoute(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 fun HikePlaceDetailScreen(
     uiState: HikePlaceDetailUiState,
@@ -298,7 +296,6 @@ private fun PlaceDetailMissingState(modifier: Modifier = Modifier) {
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HikePlaceDetailBody(
     row: TrailPlaceRow,
@@ -445,7 +442,6 @@ private fun buildPlaceDetailSubtitle(row: TrailPlaceRow, distanceUnit: app.openh
     return listOfNotNull(kindLabel, alongText, provenance).joinToString(" · ")
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun HikePlaceDetailDialogs(
     uiState: HikePlaceDetailUiState,

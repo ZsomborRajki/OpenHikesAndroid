@@ -34,7 +34,6 @@ import kotlinx.coroutines.withContext
  * stay out. Every completed backup passes the bounds a restore enforces; [preflight] checks them
  * before the destination is opened, so a library that cannot fit never costs the hiker a file.
  */
-@Suppress("LongParameterList")
 internal class LibraryArchiveExporter(
     private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,

@@ -569,7 +569,6 @@ class RecordingAndWalkWidgetSyncTest {
         updatedAtEpochMillis = nowEpochMillis
     )
 
-    @Suppress("TooManyFunctions")
     private class ControllableSyncRecordingController : RecordingController by LocalFakeRecordingController() {
         val stateFlow = MutableStateFlow(RecordingSessionState())
         override val state: StateFlow<RecordingSessionState> = stateFlow

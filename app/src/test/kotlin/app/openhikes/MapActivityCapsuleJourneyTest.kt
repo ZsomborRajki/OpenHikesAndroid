@@ -65,7 +65,6 @@ import org.robolectric.annotation.Config
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
-@Suppress("TooManyFunctions")
 class MapActivityCapsuleJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)

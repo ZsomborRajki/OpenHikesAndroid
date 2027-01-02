@@ -60,7 +60,6 @@ private val SortBarGap = 8.dp
  * add up to, one beside the other. The switch is hidden while reordering, whose Done is the only
  * way out of a mode in which a tap on a row moves nothing.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun HikeLibrarySortBar(
     sort: HikeListSort,
@@ -253,7 +252,6 @@ private fun SortOrderMenuButton(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun SortOrderDropdownMenu(
     expanded: Boolean,

@@ -48,7 +48,6 @@ class LibraryHistoryTest {
         clockEndEpochMillis = null
     )
 
-    @Suppress("LongParameterList")
     private fun walk(
         trailId: String,
         walkId: String?,

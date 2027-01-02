@@ -57,7 +57,7 @@ import kotlinx.coroutines.withContext
  * Scoped ViewModel for [RouteEditRoute] owning off-main route measurement, handle drags,
  * stretch and whole-route steps, undo, atomic save/revert, and live map overlay publication.
  */
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("TooManyFunctions")
 @HiltViewModel(assistedFactory = RouteEditViewModel.Factory::class)
 class RouteEditViewModel @AssistedInject constructor(
     @Assisted rawHikeId: String,

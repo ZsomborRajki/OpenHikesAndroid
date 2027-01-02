@@ -37,7 +37,6 @@ data class WikidataEntity(val articles: Map<String, String> = emptyMap(), val im
 /**
  * Pure-JVM Wikidata (`wbgetentities`) and Wikipedia REST summary URL builders and JSON parsers.
  */
-@Suppress("TooManyFunctions")
 object WikidataQuery {
     const val ENDPOINT = "https://www.wikidata.org/w/api.php"
     const val FALLBACK_LANGUAGE = "en"

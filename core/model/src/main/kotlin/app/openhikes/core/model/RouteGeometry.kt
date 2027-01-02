@@ -32,7 +32,6 @@ data class SegmentProjection(val fraction: Double, val offRouteMeters: Double, v
  * Geodesic and local tangent-plane geometry utilities shared across GPX import, route profiles,
  * statistics, and matching.
  */
-@Suppress("TooManyFunctions")
 object RouteGeometry {
     private const val EARTH_RADIUS_METERS = 6_371_008.8
     private const val DEGREES_IN_HALF_TURN = 180.0

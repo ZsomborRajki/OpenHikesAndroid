@@ -165,7 +165,6 @@ class PlaceSymbolFilterSavesTest {
         assertThat(saves.failedSymbols.first()).containsExactly(TrailPlaceSymbol.WATER)
     }
 
-    @Suppress("TooManyFunctions")
     private class ScriptedSettingsRepository : UserSettingsRepository {
         private val state = MutableStateFlow(UserSettings())
         override val userSettings: Flow<UserSettings> = state.asStateFlow()

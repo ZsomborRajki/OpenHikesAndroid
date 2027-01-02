@@ -40,7 +40,6 @@ internal object StepWalkFixtures {
      * [readingMillis]. Each dense leg climbs [legRise], the sparse leg [sparseRise]; halfway
      * across the sparse leg the hiker stands still for [restSeconds] more, with no readings.
      */
-    @Suppress("LongParameterList")
     fun walk(
         sparseSteps: Long,
         sparseSeconds: Long = 130L,

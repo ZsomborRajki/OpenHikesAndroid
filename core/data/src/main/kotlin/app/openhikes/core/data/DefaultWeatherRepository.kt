@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
  * non-blocking concurrent refreshes, single-deadline re-arming, and severe-weather alert watches.
  */
 @Singleton
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions")
 class DefaultWeatherRepository internal constructor(
     private val readingSource: WeatherReadingSource,
     private val placeNameSource: WeatherPlaceNameSource,

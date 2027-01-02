@@ -22,7 +22,6 @@ import kotlinx.coroutines.withContext
  * Atomic device-local snapshot storage shared between the main app, Glance home screen widgets,
  * and the Quick Settings recording tile without touching Room on widget render threads.
  */
-@Suppress("TooManyFunctions")
 interface WidgetSnapshotStore {
     /**
      * Monotonic in-process revision bumped after every snapshot write, clear, or prune so active

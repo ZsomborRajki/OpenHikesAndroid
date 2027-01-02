@@ -53,7 +53,6 @@ data class ArrivalConfirmation(
      * [offRouteMeters] from the line (`null` when unknown), with its [speedMps] and
      * [accuracyMeters]. [passedEnds] is set when the hiker came there past the trail's ends.
      */
-    @Suppress("LongParameterList")
     fun observed(
         distanceAlongMeters: Double?,
         speedMps: Double?,

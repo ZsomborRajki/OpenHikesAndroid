@@ -67,7 +67,6 @@ interface TrailCellDataSource {
  * the cache's sweep and trim do on disk.
  */
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
 internal class HttpTrailCellDataSource(
     httpClient: OkHttpClient,
     archivesManager: VectorTileArchivesManager,

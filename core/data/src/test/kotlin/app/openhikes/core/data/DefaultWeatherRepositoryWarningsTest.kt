@@ -42,7 +42,6 @@ import org.junit.Test
  * repository, with fake forecast and warning transports standing in for Open-Meteo and NWS.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-@Suppress("TooManyFunctions")
 class DefaultWeatherRepositoryWarningsTest {
     private val thumsee = WeatherTestFixtures.THUMSEE_COORDINATE
     private val budapest = WeatherTestFixtures.BUDAPEST_COORDINATE

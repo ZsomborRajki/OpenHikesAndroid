@@ -25,7 +25,6 @@ import kotlinx.serialization.json.Json
  * Owns device-local open-walk persistence ([HikeLocalStateEntity.walkInProgressJson]) and
  * portable finished-walk storage ([HikeWalkEntity]), enforcing atomic rollback on write refusal.
  */
-@Suppress("LongParameterList")
 internal class WalkPersistenceStore(
     private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,

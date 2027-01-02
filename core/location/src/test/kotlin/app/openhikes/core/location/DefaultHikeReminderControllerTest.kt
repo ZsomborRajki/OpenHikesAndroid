@@ -26,7 +26,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@Suppress("TooManyFunctions")
 class DefaultHikeReminderControllerTest {
     private val startMillis = 1_700_000_000_000L
     private val anchor = GeoCoordinate(47.71842, 12.83177)

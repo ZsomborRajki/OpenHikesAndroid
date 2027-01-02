@@ -742,7 +742,6 @@ internal class RecordingLifecycleSupport(
         runtime.stateFlow.value.sessionId == null
 }
 
-@Suppress("LongParameterList")
 private class RecordingRegistrationGuard(
     private val runtime: RecordingSessionRuntime,
     private val autoPauseSupport: RecordingAutoPauseSupport,

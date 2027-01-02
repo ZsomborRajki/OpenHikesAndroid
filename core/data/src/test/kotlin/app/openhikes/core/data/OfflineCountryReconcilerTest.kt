@@ -229,7 +229,6 @@ class OfflineCountryReconcilerTest {
     /** An area the catalog lists, with the bytes of each of its files by file name. */
     private class Area(val country: OfflineCountry, val payloads: Map<String, ByteArray>)
 
-    @Suppress("LongParameterList")
     private fun buildArea(
         id: String = "SI",
         build: String = "20261117",
