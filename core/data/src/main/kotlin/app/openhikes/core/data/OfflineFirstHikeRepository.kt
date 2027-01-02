@@ -202,7 +202,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         database = database,
         hikeDao = hikeDao,
         hikeWalkDao = hikeWalkDao,
-        hikeLocalStateDao = hikeLocalStateDao,
         localStateRepairer = localStateRepairer,
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,

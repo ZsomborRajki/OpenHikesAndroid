@@ -71,24 +71,29 @@ interface HikeDao {
     )
     fun observeLibraryHikeKeys(): Flow<List<LibraryHikeKeyRow>>
 
+    /**
+     * How every finished hike with a route is drawn, newest first, and how long that route is stored:
+     * never the route itself, which [getRouteChunksOf] reads. Asked again when a route changes too.
+     * The length is a subquery because a join that is grouped has SQLite sort the routes themselves,
+     * and on Android that sort is held in memory, with the whole library in it.
+     */
     @Query(
         """
         SELECT h.id AS hike_id,
-               c.chunk_index AS chunk_index,
-               c.chunk_blob AS chunk_blob,
+               (SELECT SUM(LENGTH(c.chunk_blob)) FROM hike_route_chunks c WHERE c.hike_id = h.id) AS route_bytes,
                h.tint_hex AS tint_hex,
                h.route_border_hex AS route_border_hex,
                h.route_width_dp AS route_width_dp,
                h.route_line_pattern_id AS route_line_pattern_id
         FROM hikes h
-        INNER JOIN hike_route_chunks c ON h.id = c.hike_id
         WHERE h.is_recording = 0
-        ORDER BY h.date_epoch_millis DESC, h.id ASC, c.chunk_index ASC
+          AND EXISTS (SELECT 1 FROM hike_route_chunks c WHERE c.hike_id = h.id)
+        ORDER BY h.date_epoch_millis DESC, h.id ASC
         """
     )
-    fun observeAllMapRouteChunks(): Flow<List<HikeMapRouteChunkRow>>
+    fun observeMapRouteLooks(): Flow<List<HikeMapRouteLookRow>>
 
-    /** [observeAllMapRouteChunks] of one hike: empty when it is deleted, or still being recorded. */
+    /** One hike's look and its route: empty when it is deleted, or still being recorded. */
     @Query(
         """
         SELECT h.id AS hike_id,
@@ -125,6 +130,10 @@ interface HikeDao {
 
     @Query("SELECT * FROM hike_route_chunks WHERE hike_id = :hikeId ORDER BY chunk_index ASC")
     suspend fun getRouteChunks(hikeId: String): List<HikeRouteChunkEntity>
+
+    /** The routes of [hikeIds] in one answer, so the caller bounds how much it asks for at once. */
+    @Query("SELECT * FROM hike_route_chunks WHERE hike_id IN (:hikeIds) ORDER BY hike_id ASC, chunk_index ASC")
+    suspend fun getRouteChunksOf(hikeIds: List<String>): List<HikeRouteChunkEntity>
 
     @Query("DELETE FROM hike_route_chunks WHERE hike_id = :hikeId")
     suspend fun deleteRouteChunks(hikeId: String): Int
