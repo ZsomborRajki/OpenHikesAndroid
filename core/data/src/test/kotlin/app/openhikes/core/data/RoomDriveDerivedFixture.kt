@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.RouteHeightSamples
@@ -53,5 +54,11 @@ internal open class RoomDriveDerivedFixture : RoomDriveRestoreFixture() {
             routeRevision = TrailWalkRecord.routeRevision(route)
         )
         assertThat(repository(scope).fillHikeElevation(HikeId("hill"), samples).getOrThrow()).isTrue()
+    }
+
+    protected suspend fun Phone.trim(to: ArchivedHike) {
+        val rows = to.toRestoredRows(emptyMap())
+        check(hikes.updateExistingHikeWithRoute(rows.hike, rows.routeChunks))
+        hikes.replaceOriginalRouteChunks("hill", rows.originalRouteChunks)
     }
 }

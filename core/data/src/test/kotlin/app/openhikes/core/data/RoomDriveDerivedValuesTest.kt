@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
 import com.google.common.truth.Truth.assertThat
@@ -30,7 +29,7 @@ internal class RoomDriveDerivedValuesTest : RoomDriveDerivedFixture() {
                 files.records.clear()
                 val (editor, viewer) = pairedWithoutHeights()
                 viewer.derive(seed)
-                editor.trim()
+                editor.trim(trimmed)
                 val edited = checkNotNull(editor.read())
                 val order = if (editorFirst) listOf(editor, viewer) else listOf(viewer, editor)
                 repeat(2) { for (phone in order) phone.sync() }
@@ -47,7 +46,7 @@ internal class RoomDriveDerivedValuesTest : RoomDriveDerivedFixture() {
             files.records.clear()
             val (editor, viewer) = pairedWithoutHeights()
             editor.storeBreakdowns(seed, this)
-            editor.trim()
+            editor.trim(trimmed)
             viewer.fillHeights(seed, this)
             viewer.sync()
             editor.sync()
@@ -90,7 +89,7 @@ internal class RoomDriveDerivedValuesTest : RoomDriveDerivedFixture() {
             viewer.fillHeights(seed + 1, this)
             if (seed % 2 == 0) viewer.sync()
             viewer.storeBreakdowns(seed + 1, this)
-            editor.trim()
+            editor.trim(trimmed)
             other.storeBreakdowns(seed + 9, this)
             viewer.hikes.updateCustomName("hill", "Ridge")
             repeat(2) { for (turn in turns) phones.getValue(turn).sync() }
@@ -120,7 +119,7 @@ internal class RoomDriveDerivedValuesTest : RoomDriveDerivedFixture() {
             // Without its checkpoint, a phone needs the file it last agreed on to repeat an upload.
             if (landed || !editorFirst) viewer.loseCheckpoints()
             viewer.hikes.updateCustomName("hill", "Ridge")
-            editor.trim()
+            editor.trim(trimmed)
             val order = if (editorFirst) listOf(editor, viewer) else listOf(viewer, editor)
             repeat(2) { for (phone in order) phone.sync() }
             assertThat(viewer.read()).isEqualTo(trimmed.copy(customName = "Ridge", rawRoutePointCount = 0))
@@ -158,12 +157,6 @@ internal class RoomDriveDerivedValuesTest : RoomDriveDerivedFixture() {
         assertThat(receipt).contains(sent.fingerprint())
         revisions.rememberSync("hill", receipt.replace(sent.fingerprint(), older.fingerprint()))
         return older
-    }
-
-    private suspend fun Phone.trim(to: ArchivedHike = trimmed) {
-        val rows = to.toRestoredRows(emptyMap())
-        check(hikes.updateExistingHikeWithRoute(rows.hike, rows.routeChunks))
-        hikes.replaceOriginalRouteChunks("hill", rows.originalRouteChunks)
     }
 
     private companion object {

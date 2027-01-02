@@ -12,8 +12,10 @@ import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.sync.DriveVersion
 import app.openhikes.core.common.sync.HikePart
+import app.openhikes.core.common.sync.bare
 import app.openhikes.core.common.sync.derivedWriter
 import app.openhikes.core.common.sync.driveContentDigest
+import app.openhikes.core.common.sync.restoredBeside
 import app.openhikes.core.common.sync.succeeds
 import app.openhikes.core.common.sync.withoutDerivedValues
 import app.openhikes.core.database.OpenHikesDatabases
@@ -278,6 +280,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     if (token != agreed.sentRevision) throw DriveHikeBusy()
                     null
                 }
+                history.restoredByPeer(this, remote) -> null
                 else -> recoverChange(history, remote, staleCheckpoint, ::fork)
             }
         }
@@ -643,6 +646,36 @@ internal class RoomDriveReconciler @Inject constructor(
             return base?.takeIf { it.fingerprint() == witness } ?: throw DriveHikeBusy()
         }
 
+        /** The deletion a restore undoes, and the version another phone published over it. */
+        inner class Undeleted(val deletion: DriveVersion, val live: DriveHike) {
+            fun restore(hike: ArchivedHike, fork: String): DriveHike {
+                restoreParent = deletion.fingerprint()
+                return restoredBeside(hike, deletion, live, fork) ?: throw DriveHikeBusy()
+            }
+        }
+
+        // A live version that retired exactly the deletion we saw, or covers our record of
+        // it, proves that deletion landed and was undone since. There is no newer one to wait for.
+        private fun undeleted(remote: Collection<DriveHike>): Undeleted? {
+            val live = remote.singleOrNull()?.takeIf { it.hike != null } ?: return null
+            val witness = restoreBases ?: setOfNotNull(agreed?.retryBase)
+            val deletion = live.version.retiredVersion().takeIf { it.fingerprint() in witness }
+                ?: savedVersion(remote)?.retiredVersion()
+                    ?.takeIf { it.fingerprint() in witness && live.version.covers(it) }
+            return deletion?.let { Undeleted(it, live) }
+        }
+
+        /**
+         * Another phone restored the same hike, or kept it, and its version has all that this copy
+         * holds. Take that version instead of publishing the copy beside it. Once this copy was
+         * sent and then edited, a value it lacks was removed here, so it has to be published.
+         */
+        fun restoredByPeer(local: LocalDriveHike, remote: Collection<DriveHike>): Boolean {
+            val hike = local.hike
+            if (hike == null || agreed?.retained == true || agreed?.editedSinceRestore(hike) == true) return false
+            return undeleted(remote)?.live?.hike?.holds(hike) == true
+        }
+
         fun restore(
             local: LocalDriveHike,
             remote: Collection<DriveHike>,
@@ -656,7 +689,13 @@ internal class RoomDriveReconciler @Inject constructor(
             val restored = when {
                 hasFirstAttempt && remote.isEmpty() -> firstUpload(checkNotNull(local.hike), remote)
                     ?: throw DriveHikeBusy()
-                agreed?.retryBase != null -> agreed.retryRestore(local, savedVersion(remote), remote, fork)
+                agreed?.retryBase != null -> agreed.retryRestore(
+                    local,
+                    savedVersion(remote),
+                    remote,
+                    undeleted(remote),
+                    fork
+                )
                 restoreBases == null || (unchanged && agreed?.retained == true) -> {
                     verifyWitness(remote)
                     null
@@ -670,7 +709,7 @@ internal class RoomDriveReconciler @Inject constructor(
                     val base = retainedBase(remote, live.version)
                     agreed.concurrentEdit(DriveHike.changed(local.id, local.hike, base, fork()), live)
                 }
-                else -> throw DriveHikeBusy()
+                else -> undeleted(remote)?.restore(checkNotNull(local.hike), fork()) ?: throw DriveHikeBusy()
             } ?: return null
             return agreed?.replay(restored, fork) { savedVersion(remote) } ?: restored
         }
@@ -797,6 +836,9 @@ internal class RoomDriveReconciler @Inject constructor(
                 else -> ancestor
             }
 
+        fun editedSinceRestore(hike: ArchivedHike): Boolean =
+            retryBase != null && (ancestor != null || attemptContent != hike.driveContentDigest())
+
         fun confirmedPending(): String? {
             val base = ancestor
             if (state != "pending" || base == null || base.parts.isEmpty()) return null
@@ -834,6 +876,7 @@ internal class RoomDriveReconciler @Inject constructor(
             local: LocalDriveHike,
             saved: DriveVersion?,
             remote: Collection<DriveHike>,
+            undeleted: Receipts.Undeleted?,
             fork: () -> String
         ): DriveHike? {
             if (ancestor != null) return null
@@ -845,7 +888,7 @@ internal class RoomDriveReconciler @Inject constructor(
             } else {
                 null
             }
-            return proposal ?: retryFromParent(local, saved, remote, parent, fork)
+            return proposal ?: retryFromParent(local, saved, remote, parent, undeleted, fork)
         }
 
         private fun retryFromParent(
@@ -853,12 +896,14 @@ internal class RoomDriveReconciler @Inject constructor(
             saved: DriveVersion?,
             remote: Collection<DriveHike>,
             parent: DriveHike?,
+            undeleted: Receipts.Undeleted?,
             fork: () -> String
         ): DriveHike {
             val checkpoint = saved?.takeIf { it.fingerprint() == expected }
             return when {
                 local.hike == null && local.revision?.deleted != true -> null
-                checkpoint != null && (parent != null || verifiedRestore(checkpoint, remote)) -> {
+                checkpoint != null &&
+                    (parent != null || undeleted != null || verifiedRestore(checkpoint, remote)) -> {
                     val edit = DriveHike.changed(local.id, local.hike, checkpoint, fork())
                     // Staging this edit replaces the provisional checkpoint. A peer can
                     // have seen the original restore even if this new upload never lands.
@@ -870,6 +915,8 @@ internal class RoomDriveReconciler @Inject constructor(
                 parent != null && local.hike != null ->
                     DriveHike.changed(local.id, local.hike, parent.version, fork())
                         .takeIf { it.version.fingerprint() == expected }
+                undeleted != null && local.hike != null ->
+                    undeleted.restore(local.hike, fork()).takeIf { it.version.fingerprint() == expected }
                 else -> null
             } ?: throw DriveHikeBusy()
         }
@@ -1111,6 +1158,9 @@ private fun ArchivedHike.includes(local: ArchivedHike): Boolean {
         places.filter { it in saved } == local.places &&
         walks.toHashSet().containsAll(local.walks)
 }
+
+// Values the app worked out are no reason to call the two different.
+private fun ArchivedHike.holds(local: ArchivedHike) = bare().includes(local.bare())
 
 // Keep the bounded vector comparable without copying writer identifiers to portable storage.
 private fun DriveVersion.receiptClock(owner: String) = clock.mapKeys { (writer, _) -> "$owner:$writer".digest() }

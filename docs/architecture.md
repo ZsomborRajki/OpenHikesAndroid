@@ -319,8 +319,17 @@ in Settings → Backup.
     another phone’s independent deletion can also settle the local deletion
     if a single validated record retires the latest attempted live write, or
     the live agreement when no later send is outstanding. A deliberate reimport
-    still requires one matching deletion as the sole head and binds any
-    subsequent restore retry to that parent alone.
+    still requires proof of that deletion and binds any subsequent restore retry
+    to that parent alone. The proof is one matching deletion as the sole head,
+    or a live version as the sole head that retired exactly that deletion or covers
+    the saved checkpoint of it: another phone restored the hike too, or an edit the
+    deletion never saw brought it back. If that version holds all that the restored
+    copy does, the phone takes it. Otherwise the copy is published over the deletion,
+    beside the live version. A backup does not say when its values were chosen, so
+    `restoredBeside` lets a name, style, Follow choice or route edit that only one
+    side has win, whichever side it is, and keeps the walks and places of both. If
+    both sides set the same thing differently, both copies stay and sync reports it
+    until the hiker makes them agree. A newer deletion as the sole head still waits.
     If recovery replaces the portable database, the staged local copy keeps
     each account’s last known version, including a prepared pull, and clears
     the pending table. Recovery strips the revision token and file ID to force

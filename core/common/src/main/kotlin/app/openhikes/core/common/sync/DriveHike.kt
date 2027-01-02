@@ -43,7 +43,6 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
      * order of an edit. Anything less certain counts as an edit.
      */
     fun onlyDerivedSince(agreed: DriveVersion): Boolean {
-        val line = version.parts[HikePart.TRAIL] ?: return false
         val before = agreed.parts[HikePart.TRAIL] ?: return false
         val written = version.clock.filter { (writer, tick) -> agreed.clock[writer] != tick }.entries.singleOrNull()
         return written != null &&
@@ -52,7 +51,7 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             version.branches.isEmpty() &&
             version.parts - HikePart.TRAIL == agreed.parts - HikePart.TRAIL &&
             version.places == agreed.places &&
-            line.order == version.clock.values.sum() &&
+            version.parts[HikePart.TRAIL]?.order == version.clock.values.sum() &&
             hike?.onlyDerivedFrom(before.digest) == true
     }
 
@@ -88,13 +87,16 @@ data class DriveHike(val format: Int, val id: String, val version: DriveVersion,
             val joined = merge((remote + listOfNotNull(here)).distinctBy { it.version })
             if (!joined.onlyDerivedValuesSurvive) return joined
             // Values that never left this phone need no second deletion.
-            val deletion = remote.takeIf { it.isNotEmpty() }?.let(::merge)?.takeIf { it.hike == null }
-            if (deletion != null) return deletion
-            // An older build can have published the same join as a live hike. Take a new tick, so that
-            // this one succeeds it. Sharing the writer of derived values is safe: no edit ever uses it.
+            return remote.takeIf { it.isNotEmpty() }?.let(::merge)?.takeIf { it.hike == null }
+                ?: joined.deletedAgain(replica)
+        }
+
+        // An older build can have published the same join as a live hike. Take a new tick, so that
+        // this one succeeds it. Sharing the writer of derived values is safe: no edit ever uses it.
+        private fun DriveHike.deletedAgain(replica: String): DriveHike {
             val writer = derivedWriter(replica)
-            val clock = joined.version.clock + (writer to (joined.version.clock[writer] ?: 0L) + 1L)
-            return DriveHike(FORMAT, joined.id, DriveVersion(clock.toSortedMap(), emptyMap()), null)
+            val clock = version.clock + (writer to (version.clock[writer] ?: 0L) + 1L)
+            return DriveHike(FORMAT, id, DriveVersion(clock.toSortedMap(), emptyMap()), null)
         }
 
         /** Discard ancestors before merging. Equal versions can follow an interrupted upload. */
@@ -251,13 +253,12 @@ data class DriveVersion(
 
     internal fun changed(digests: Map<HikePart, String>, replica: String, saved: ArchivedHike?): DriveVersion {
         if (digests == parts.mapValues { it.value.digest }) return this
-        val changed = digests.keys.filter { digests[it] != parts[it]?.digest }
-        val line = parts[HikePart.TRAIL]
-        val derived = changed.singleOrNull() == HikePart.TRAIL &&
-            parts.size == digests.size &&
-            line != null &&
-            saved?.onlyDerivedFrom(line.digest) == true
-        val writer = if (derived) derivedWriter(replica) else replica
+        // Keep the line's own order for derived values, so that any unseen edit of it outranks them.
+        val line = parts[HikePart.TRAIL]?.takeIf { before ->
+            before.digest != digests[HikePart.TRAIL] && saved?.onlyDerivedFrom(before.digest) == true
+        }
+        val changed = digests.count { (part, digest) -> parts[part]?.digest != digest }
+        val writer = if (line != null && changed == 1) derivedWriter(replica) else replica
         val next = clock + (writer to ((clock[writer] ?: 0L) + 1L))
         val order = next.values.sum()
         return DriveVersion(
@@ -266,9 +267,7 @@ data class DriveVersion(
                 val before = parts[part]
                 when {
                     before?.digest == digest -> before
-                    // Keep the line's own order, so that any unseen edit of it outranks these values.
-                    part == HikePart.TRAIL && before != null && saved?.onlyDerivedFrom(before.digest) == true ->
-                        before.copy(digest = digest)
+                    part == HikePart.TRAIL && line != null -> line.copy(digest = digest)
                     else -> PartVersion(order, digest)
                 }
             },
@@ -418,6 +417,9 @@ internal fun ArchivedHike.line() = copy(
  */
 private fun ArchivedHike.onlyDerivedFrom(base: String): Boolean =
     line().withoutDerivedValues().any { it.digest() == base }
+
+/** This hike without any value the app may have worked out for its line. */
+fun ArchivedHike.bare(): ArchivedHike = withoutDerivedValues().lastOrNull() ?: this
 
 /** This hike as it may have been before the app worked out some or all of its values. */
 fun ArchivedHike.withoutDerivedValues(): List<ArchivedHike> {
