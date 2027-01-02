@@ -13,7 +13,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 /**
  * [WalkToggleTopBarButton] as its icon alone, for a lowered sheet that has no room for the whole button
- * under the hike's name at large text. TalkBack reads the same words.
+ * under or beside the hike's name. TalkBack reads the same words.
  */
 @Composable
 internal fun WalkToggleIconButton(phase: TrailWalkPhase?, enabled: Boolean, onClick: () -> Unit) {

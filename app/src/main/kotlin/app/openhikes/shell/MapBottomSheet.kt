@@ -96,7 +96,7 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
  *
  * Worked out from the text styles and not measured from the header on screen, so that the sheet, and
  * the map chrome and camera that stand clear of it, never move when a screen opens or its header
- * loads. What large text moves under a header waits for the sheet to rise; see [LocalSheetHidesCutRows].
+ * loads. What stands under a header waits for the sheet to rise; see [LocalSheetHidesCutRows].
  */
 @Composable
 @ReadOnlyComposable
@@ -321,10 +321,7 @@ private fun MapBottomSheetSurface(
                     onCollapse = { onDetentChange(SheetDetent.PEEK) }
                 )
                 Box(modifier = Modifier.weight(1f)) {
-                    CompositionLocalProvider(
-                        LocalSheetHidesCutRows provides (LocalDensity.current.fontScale > 1f),
-                        content = content
-                    )
+                    CompositionLocalProvider(LocalSheetHidesCutRows provides true, content = content)
                 }
             }
         }

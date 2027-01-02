@@ -14,8 +14,8 @@ private val LoweredListMaxHeight = 120.dp
 private const val LOWERED_HEADING_LINES = 2
 
 /**
- * How many lines the area's name may take: two while large text leaves the lowered sheet no room for a
- * third, which would be cut through its letters, and as many as it needs once the sheet is raised.
+ * How many lines the area's name may take: two while the lowered sheet has no room for a third, which
+ * would be cut through its letters, and as many as it needs once the sheet is raised.
  */
 @Composable
 internal fun headingMaxLines(listState: LazyListState): Int {

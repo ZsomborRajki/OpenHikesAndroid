@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -44,8 +43,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * What large text moves under a title: never half in sight on the lowered sheet, and a hike can still be
- * started, paused and resumed there.
+ * What a lowered sheet has no room for, because of large text or of long words on a narrow phone: never
+ * half in sight there, and a hike can still be started, paused and resumed.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -89,8 +88,18 @@ class LoweredSheetHeaderRowsJourneyTest {
         lowerTheSheet()
 
         assertWholeAboveTheEdge(OpenHikesTestTags.WALK_TOGGLE)
-        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE_LOWERED).assertDoesNotExist()
+        assertWholeAboveTheEdge(OpenHikesTestTags.WEATHER_CHIP)
+        assertLeftOut(OpenHikesTestTags.WALK_TOGGLE_LOWERED)
     }
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h800dp-port")
+    fun longWordsAtTheNormalTextSizeLeaveTheLoweredSheetTheSmallButton() = walkFromTheLoweredSheet()
+
+    /** The Italian button is so wide that it goes under the weather, and both stay beside the name. */
+    @Test
+    @Config(qualifiers = "it-w360dp-h800dp-port")
+    fun aButtonOnALineOfItsOwnBesideTheNameLeavesTheLoweredSheetTheSmallOne() = walkFromTheLoweredSheet()
 
     @Test
     @Config(fontScale = 1.5f)
@@ -118,9 +127,23 @@ class LoweredSheetHeaderRowsJourneyTest {
         assertWholeAboveTheEdge(OpenHikesTestTags.RECORDING_PHASE)
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port")
+    fun atTheNormalTextSizeOnlyARecordingsMapActionsWaitForTheSheetToRise() = onHome {
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+        waitFor(OpenHikesTestTags.RECORDING_POINT_COUNT)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).assertIsDisplayed()
+
+        lowerTheSheet()
+
+        assertLeftOut(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON)
+        assertWholeAboveTheEdge(OpenHikesTestTags.RECORDING_POINT_COUNT)
+        assertWholeAboveTheEdge(OpenHikesTestTags.RECORDING_PHASE)
+    }
+
     private fun walkFromTheLoweredSheet() = onAHike {
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE_LOWERED).assertIsNotDisplayed()
+        assertLeftOut(OpenHikesTestTags.WALK_TOGGLE_LOWERED)
 
         lowerTheSheet()
 
