@@ -45,9 +45,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The Offline Maps notice that an option did not save, and its way to try again. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineMapsActionFailureBannerTest {
     @get:Rule
     val composeRule = createComposeRule()

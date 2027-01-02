@@ -6,7 +6,9 @@ import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.TrailStatsPresentation
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import org.robolectric.annotation.GraphicsMode
 
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TrailStatsLayoutTest {
     /** Every character half as wide as the text is tall: the shape of a sans-serif, without a font. */
     private val measure = TrailStatsTextMeasure { text, sizeDp, _ -> text.length * sizeDp * HALF }

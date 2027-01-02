@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Map credits at 200% text in the windows that leave them least room: an 800×400dp landscape
@@ -43,6 +44,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w800dp-h400dp-land", fontScale = 2.0f)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MapAttributionChromeTest {
     @get:Rule
     val composeRule = createComposeRule()
