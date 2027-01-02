@@ -74,19 +74,20 @@ interface HikeDao {
     /**
      * How every finished hike with a route is drawn, newest first, and how long that route is stored:
      * never the route itself, which [getRouteChunksOf] reads. Asked again when a route changes too.
+     * The length is a subquery because a join that is grouped has SQLite sort the routes themselves,
+     * and on Android that sort is held in memory, with the whole library in it.
      */
     @Query(
         """
         SELECT h.id AS hike_id,
-               SUM(LENGTH(c.chunk_blob)) AS route_bytes,
+               (SELECT SUM(LENGTH(c.chunk_blob)) FROM hike_route_chunks c WHERE c.hike_id = h.id) AS route_bytes,
                h.tint_hex AS tint_hex,
                h.route_border_hex AS route_border_hex,
                h.route_width_dp AS route_width_dp,
                h.route_line_pattern_id AS route_line_pattern_id
         FROM hikes h
-        INNER JOIN hike_route_chunks c ON h.id = c.hike_id
         WHERE h.is_recording = 0
-        GROUP BY h.id
+          AND EXISTS (SELECT 1 FROM hike_route_chunks c WHERE c.hike_id = h.id)
         ORDER BY h.date_epoch_millis DESC, h.id ASC
         """
     )

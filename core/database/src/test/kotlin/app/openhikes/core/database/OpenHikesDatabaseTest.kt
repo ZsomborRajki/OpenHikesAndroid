@@ -10,6 +10,7 @@ import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteLinePattern
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -121,6 +122,28 @@ class OpenHikesDatabaseTest {
             }.map { it.chunkBlob }
         )
         assertThat(decodedDetail).isEqualTo(route)
+    }
+
+    /** What SQLite groups, it first sorts whole: here that would be every stored route at once. */
+    @Test
+    fun theLengthsOfTheRoutesAreReadWithoutSortingTheRoutes() = runTest {
+        val asked = CopyOnWriteArrayList<String>()
+        val watched = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            OpenHikesDatabase::class.java
+        ).allowMainThreadQueries().setQueryCallback({ sql, _ -> asked += sql }, { it.run() }).build()
+        try {
+            watched.hikeDao().observeMapRouteLooks().first()
+            val looks = asked.single { "route_bytes" in it }
+            val plan = watched.openHelper.readableDatabase.query("EXPLAIN QUERY PLAN $looks").use { steps ->
+                generateSequence { if (steps.moveToNext()) steps.getString(steps.getColumnIndexOrThrow("detail")) else null }
+                    .toList()
+            }
+            assertThat(plan).isNotEmpty()
+            assertThat(plan).doesNotContain("USE TEMP B-TREE FOR GROUP BY")
+        } finally {
+            watched.close()
+        }
     }
 
     @Test
