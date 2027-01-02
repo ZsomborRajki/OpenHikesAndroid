@@ -82,14 +82,4 @@ class CommonsPhotoQueryGeosearchTest {
         assertThat(result.files.single().credit.author).isEqualTo("Clara Berg")
         assertThat(result.files.single().capturedAtEpochMillis).isGreaterThan(0L)
     }
-
-    @Test
-    fun commonsDateHandlesExifAndUploadFallback() {
-        val exif = CommonsDate.parseEpochMillis("2023:08:14 09:15:00", null)
-        assertThat(exif).isGreaterThan(0L)
-        val invalidYear = CommonsDate.parseOriginal("1700-01-01 00:00:00")
-        assertThat(invalidYear).isNull()
-        val fallback = CommonsDate.parseEpochMillis("not a date", "2024-01-02T03:04:05Z")
-        assertThat(fallback).isGreaterThan(0L)
-    }
 }

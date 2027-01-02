@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.places.CommonsDate
 import app.openhikes.core.common.places.CommonsImageInfoResult
 import app.openhikes.core.common.places.CommonsPhotoQuery
 import app.openhikes.core.model.CommonsAreaPhotoAnswer
@@ -26,6 +27,8 @@ import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -82,12 +85,27 @@ class CommonsRequestGate @Inject constructor(private val clock: OpenHikesClock) 
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
-class HttpCommonsPhotoSource @Inject constructor(
+class HttpCommonsPhotoSource internal constructor(
     private val wikimedia: WikimediaRequests,
     private val clock: OpenHikesClock,
-    @CommonsPhotoMetaDir private val metaCacheDir: File,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    private val metaCacheDir: File,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val phoneZone: () -> ZoneId
 ) : CommonsPhotoSource {
+    @Inject
+    constructor(
+        wikimedia: WikimediaRequests,
+        clock: OpenHikesClock,
+        @CommonsPhotoMetaDir metaCacheDir: File,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(
+        wikimedia = wikimedia,
+        clock = clock,
+        metaCacheDir = metaCacheDir,
+        ioDispatcher = ioDispatcher,
+        phoneZone = ZoneId::systemDefault
+    )
+
     private val downloadGate = Semaphore(PARALLEL_DOWNLOADS)
     private val json = Json { ignoreUnknownKeys = true }
     private val metaCache = CacheDirectory(metaCacheDir, META_EXT, clock)
@@ -123,19 +141,19 @@ class HttpCommonsPhotoSource @Inject constructor(
         return landed
     }
 
-    private suspend fun planRoutePhotos(route: List<RouteCoordinate>): RoutePlan {
+    private suspend fun planRoutePhotos(route: List<RouteCoordinate>): PhotoPlan {
         val profile = route.takeIf { it.size >= 2 }
             ?.let(RouteProfile::from)
             ?.takeIf { it.totalDistanceMeters > 0.0 }
         return when {
             // A route with no length has nothing along it: that is an answer.
-            profile == null -> RoutePlan(photos = emptyList(), isAnswered = true)
-            !canIssueNetworkRequest() -> RoutePlan(photos = emptyList(), isAnswered = false)
+            profile == null -> PhotoPlan(photos = emptyList(), isAnswered = true)
+            !canIssueNetworkRequest() -> PhotoPlan.UNANSWERED
             else -> askAlongRoute(route, profile)
         }
     }
 
-    private suspend fun askAlongRoute(route: List<RouteCoordinate>, profile: RouteProfile): RoutePlan {
+    private suspend fun askAlongRoute(route: List<RouteCoordinate>, profile: RouteProfile): PhotoPlan {
         val search = collectRouteCandidates(route)
         val placed = search.candidates
             .takeIf { it.isNotEmpty() }
@@ -164,7 +182,7 @@ class HttpCommonsPhotoSource @Inject constructor(
                 )
             }
         }
-        return RoutePlan(photos = photos, isAnswered = search.everyStretchAnswered && described.isComplete)
+        return PhotoPlan(photos = photos, isAnswered = search.everyStretchAnswered && described.isComplete)
     }
 
     override suspend fun photosInArea(
@@ -178,19 +196,20 @@ class HttpCommonsPhotoSource @Inject constructor(
     /**
      * Like [photosInArea], but a question that could not be asked says why: the network policy's own
      * reason (offline, or Data Saver on a metered network), rate limited during a cooldown after
-     * Commons asked us to wait, and unavailable for an area search that went unanswered. Only an
-     * answered search that found nothing is an answer of none.
+     * Commons asked us to wait, and unavailable for an area search that went unanswered, or whose
+     * photos could not be described or downloaded. Only an answered search that found nothing to
+     * show is an answer of none.
      */
     override suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer {
         areaRefusal()?.let { refusal -> return CommonsAreaPhotoAnswer.Unanswered(refusal) }
         val asked = CommonsAreaPhotos.asked(area)
         val search = fetchGeosearch(asked)
-        return if (search.answered) {
-            val planned = chooseAreaPhotos(asked, search.candidates)
-            val landed = downloadOrdered(planned, File(stagingDirectoryPath))
-            CommonsAreaPhotoAnswer.Photos(landed)
-        } else {
+        val plan = if (search.answered) chooseAreaPhotos(asked, search.candidates) else PhotoPlan.UNANSWERED
+        val landed = downloadOrdered(plan.photos, File(stagingDirectoryPath))
+        return if (landed.isEmpty() && (plan.photos.isNotEmpty() || !plan.isAnswered)) {
             CommonsAreaPhotoAnswer.Unanswered(areaRefusal() ?: PlaceSearchOutage.UNAVAILABLE)
+        } else {
+            CommonsAreaPhotoAnswer.Photos(landed)
         }
     }
 
@@ -206,19 +225,20 @@ class HttpCommonsPhotoSource @Inject constructor(
     private suspend fun planAreaPhotos(area: CommunitySearchArea): List<CommonsTrailPhoto> {
         if (!canIssueNetworkRequest()) return emptyList()
         val asked = CommonsAreaPhotos.asked(area)
-        return chooseAreaPhotos(asked, fetchGeosearch(asked).candidates)
+        return chooseAreaPhotos(asked, fetchGeosearch(asked).candidates).photos
     }
 
     private suspend fun chooseAreaPhotos(
         asked: CommunitySearchArea,
         candidates: List<CommonsPhotoCandidate>
-    ): List<CommonsTrailPhoto> {
+    ): PhotoPlan {
         val preSpread = CommonsAreaPhotos.spread(
             candidates = candidates,
             area = asked,
             limit = AREA_CANDIDATE_PREFILTER_LIMIT
         )
-        val metadata = if (preSpread.isEmpty()) emptyMap() else resolveImageInfo(preSpread.map { it.pageId }).files
+        val described = if (preSpread.isEmpty()) DescribedFiles.NONE else resolveImageInfo(preSpread.map { it.pageId })
+        val metadata = described.files
         val qualified = preSpread.filter { it.pageId in metadata }
         val authors = metadata.mapNotNull { (id, file) -> file.credit.author?.let { id to it } }.toMap()
         val chosen = CommonsAreaPhotos.chosen(
@@ -227,7 +247,7 @@ class HttpCommonsPhotoSource @Inject constructor(
             area = asked,
             limit = CommonsAreaPhotos.PHOTO_LIMIT
         )
-        return chosen.mapNotNull { spot ->
+        val photos = chosen.mapNotNull { spot ->
             metadata[spot.pageId]?.let { file ->
                 CommonsTrailPhoto(
                     id = CommonsTrailPhoto.idForPage(spot.pageId),
@@ -239,6 +259,7 @@ class HttpCommonsPhotoSource @Inject constructor(
                 )
             }
         }
+        return PhotoPlan(photos = photos, isAnswered = described.isComplete)
     }
 
     override suspend fun downloadPhoto(photo: CommonsTrailPhoto, stagingDirectoryPath: String): CommonsTrailPhoto? {
@@ -286,7 +307,8 @@ class HttpCommonsPhotoSource @Inject constructor(
     private suspend fun resolveImageInfo(pageIds: List<Int>): DescribedFiles {
         val unique = pageIds.filter { it > 0 }.distinct()
         if (unique.isEmpty()) return DescribedFiles.NONE
-        val cached = withContext(ioDispatcher) { readMetaCache(unique) }
+        val zone = phoneZone()
+        val cached = withContext(ioDispatcher) { readMetaCache(unique, zone) }
         val resolved = LinkedHashMap<Int, CommonsPhotoFile>()
         val missing = ArrayList<Int>()
         for (id in unique) {
@@ -305,7 +327,7 @@ class HttpCommonsPhotoSource @Inject constructor(
                 isComplete = false
                 break
             }
-            val fetched = fetchImageInfoBatch(batch)
+            val fetched = fetchImageInfoBatch(batch, zone)
             if (fetched != null) {
                 val byId = fetched.files.associateBy { it.pageId }
                 resolved.putAll(byId)
@@ -316,15 +338,15 @@ class HttpCommonsPhotoSource @Inject constructor(
         return DescribedFiles(resolved, isComplete)
     }
 
-    private suspend fun fetchImageInfoBatch(pageIds: List<Int>): CommonsImageInfoResult? {
+    private suspend fun fetchImageInfoBatch(pageIds: List<Int>, zone: ZoneId): CommonsImageInfoResult? {
         val url = CommonsPhotoQuery.imageInfoUrl(pageIds) ?: return null
         return wikimedia.commonsApi(url) { response ->
-            if (response.code == HTTP_OK) decodeImageInfo(response.body.bytes()) else null
+            if (response.code == HTTP_OK) decodeImageInfo(response.body.bytes(), zone) else null
         }
     }
 
-    private fun decodeImageInfo(bytes: ByteArray): CommonsImageInfoResult? = try {
-        CommonsPhotoQuery.decodeImageInfo(bytes)
+    private fun decodeImageInfo(bytes: ByteArray, zone: ZoneId): CommonsImageInfoResult? = try {
+        CommonsPhotoQuery.decodeImageInfo(bytes, zone)
     } catch (_: IllegalArgumentException) {
         null
     }
@@ -416,7 +438,7 @@ class HttpCommonsPhotoSource @Inject constructor(
         }.onFailure { tempFile?.delete() }.getOrNull()
     }
 
-    private fun readMetaCache(pageIds: List<Int>): Map<Int, CachedMetaEntry> {
+    private fun readMetaCache(pageIds: List<Int>, zone: ZoneId): Map<Int, CachedMetaEntry> {
         metaCache.open()
         if (!metaCacheDir.isDirectory) return emptyMap()
         val now = clock.nowEpochMillis()
@@ -426,12 +448,10 @@ class HttpCommonsPhotoSource @Inject constructor(
                 it.isFile &&
                     (now - it.lastModified()) in 0L..META_CACHE_LIFETIME_MILLIS
             }
-            val record = file?.let {
-                runCatching { json.decodeFromString<CachedMetaRecord>(it.readText()) }.getOrNull()
+            val entry = file?.let {
+                runCatching { json.decodeFromString<CachedMetaRecord>(it.readText()).toEntry(id, zone) }.getOrNull()
             }
-            if (record != null) {
-                found[id] = record.toEntry(id)
-            }
+            entry?.let { found[id] = it }
         }
         return found
     }
@@ -466,8 +486,12 @@ class HttpCommonsPhotoSource @Inject constructor(
         }
     }
 
-    /** The photos picked along a route, and whether Commons answered about all of it. */
-    private class RoutePlan(val photos: List<CommonsTrailPhoto>, val isAnswered: Boolean)
+    /** The photos picked along a route or in an area, and whether Commons answered about all of it. */
+    private class PhotoPlan(val photos: List<CommonsTrailPhoto>, val isAnswered: Boolean) {
+        companion object {
+            val UNANSWERED = PhotoPlan(emptyList(), isAnswered = false)
+        }
+    }
 
     private sealed interface CachedMetaEntry {
         data class Valid(val file: CommonsPhotoFile) : CachedMetaEntry
@@ -480,26 +504,40 @@ class HttpCommonsPhotoSource @Inject constructor(
         val rejected: Boolean,
         val thumbnailUrl: String? = null,
         val capturedAtEpochMillis: Long = 0L,
-        val credit: CommonsPhotoCredit? = null
+        val credit: CommonsPhotoCredit? = null,
+        /** The file's own time when it names no zone, so that it can be read in whichever the phone is in. */
+        val writtenCaptureTime: String? = null,
+        val format: Int = 0
     ) {
-        fun toEntry(pageId: Int): CachedMetaEntry {
+        /**
+         * What this record says about its page with the phone in [zone], or `null` when it was kept
+         * before [FORMAT], which read a time without a zone as UTC: Commons is asked about it again.
+         */
+        fun toEntry(pageId: Int, zone: ZoneId): CachedMetaEntry? {
             val url = thumbnailUrl
             val resolvedCredit = credit
-            return if (!rejected && url != null && resolvedCredit != null) {
-                CachedMetaEntry.Valid(
-                    CommonsPhotoFile(
-                        pageId = pageId,
-                        thumbnailUrl = url,
-                        capturedAtEpochMillis = capturedAtEpochMillis,
-                        credit = resolvedCredit
+            return when {
+                rejected || url == null || resolvedCredit == null -> CachedMetaEntry.Rejected
+                format != FORMAT -> null
+                else -> {
+                    val written = writtenCaptureTime?.let(LocalDateTime::parse)
+                    CachedMetaEntry.Valid(
+                        CommonsPhotoFile(
+                            pageId = pageId,
+                            thumbnailUrl = url,
+                            capturedAtEpochMillis = written?.let { CommonsDate.epochMillis(it, zone) }
+                                ?: capturedAtEpochMillis,
+                            credit = resolvedCredit,
+                            writtenCaptureTime = written
+                        )
                     )
-                )
-            } else {
-                CachedMetaEntry.Rejected
+                }
             }
         }
 
         companion object {
+            private const val FORMAT = 1
+
             fun from(file: CommonsPhotoFile?): CachedMetaRecord = if (file == null) {
                 CachedMetaRecord(rejected = true)
             } else {
@@ -507,7 +545,9 @@ class HttpCommonsPhotoSource @Inject constructor(
                     rejected = false,
                     thumbnailUrl = file.thumbnailUrl,
                     capturedAtEpochMillis = file.capturedAtEpochMillis,
-                    credit = file.credit
+                    credit = file.credit,
+                    writtenCaptureTime = file.writtenCaptureTime?.toString(),
+                    format = FORMAT
                 )
             }
         }
