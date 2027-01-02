@@ -80,11 +80,6 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         true
     }
 
-    override suspend fun removePinnedTrail(hikeId: HikeId) = mutex.withLock {
-        pinnedTrails.remove(hikeId)
-        snapshotVersionState.update { it + 1L }
-    }
-
     override suspend fun listPinnedHikeIds(): Set<HikeId> = mutex.withLock {
         pinnedTrails.keys.toSet()
     }

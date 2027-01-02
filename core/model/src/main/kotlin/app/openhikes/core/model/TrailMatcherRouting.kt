@@ -71,18 +71,6 @@ object TrailMatcherRouting {
     }
 
     /**
-     * Computes up to [limit] shortest simple node paths from [start] to [end] within [maximumDistance]
-     * using Yen's k-shortest-paths algorithm.
-     */
-    fun pathOptions(
-        index: TrailGraphIndex,
-        start: Long,
-        end: Long,
-        maximumDistance: Double,
-        limit: Int
-    ): List<TrailGraphIndex.NodePath> = YenPathFinder.pathOptions(index, start, end, maximumDistance, limit)
-
-    /**
      * Finds and ranks transitions between [start] and [end] under [parameters].
      */
     fun transition(
@@ -383,6 +371,10 @@ private object YenPathFinder {
         }
     }
 
+    /**
+     * Computes up to [limit] shortest simple node paths from [start] to [end] within [maximumDistance]
+     * using Yen's k-shortest-paths algorithm.
+     */
     fun pathOptions(
         index: TrailGraphIndex,
         start: Long,

@@ -27,30 +27,30 @@ enum class WeatherIcon(val storageKey: String) {
 /**
  * WMO Weather Interpretation Code categories returned by Open-Meteo (WMO 4677).
  */
-enum class WeatherConditionCode(val storageKey: String, val defaultDescription: String) {
-    CLEAR_SKY("clear_sky", "Clear"),
-    MAINLY_CLEAR("mainly_clear", "Mostly Clear"),
-    PARTLY_CLOUDY("partly_cloudy", "Partly Cloudy"),
-    OVERCAST("overcast", "Overcast"),
-    FOG("fog", "Fog"),
-    FREEZING_FOG("freezing_fog", "Freezing Fog"),
-    LIGHT_DRIZZLE("light_drizzle", "Light Drizzle"),
-    DRIZZLE("drizzle", "Drizzle"),
-    DENSE_DRIZZLE("dense_drizzle", "Heavy Drizzle"),
-    FREEZING_DRIZZLE("freezing_drizzle", "Freezing Drizzle"),
-    SLIGHT_RAIN("slight_rain", "Light Rain"),
-    RAIN("rain", "Rain"),
-    HEAVY_RAIN("heavy_rain", "Heavy Rain"),
-    FREEZING_RAIN("freezing_rain", "Freezing Rain"),
-    SLIGHT_SNOW("slight_snow", "Light Snow"),
-    SNOW("snow", "Snow"),
-    HEAVY_SNOW("heavy_snow", "Heavy Snow"),
-    SNOW_GRAINS("snow_grains", "Snow Grains"),
-    RAIN_SHOWERS("rain_showers", "Rain Showers"),
-    HEAVY_RAIN_SHOWERS("heavy_rain_showers", "Heavy Rain Showers"),
-    SNOW_SHOWERS("snow_showers", "Snow Showers"),
-    THUNDERSTORM("thunderstorm", "Thunderstorm"),
-    THUNDERSTORM_HAIL("thunderstorm_hail", "Thunderstorm with Hail");
+enum class WeatherConditionCode(val storageKey: String) {
+    CLEAR_SKY("clear_sky"),
+    MAINLY_CLEAR("mainly_clear"),
+    PARTLY_CLOUDY("partly_cloudy"),
+    OVERCAST("overcast"),
+    FOG("fog"),
+    FREEZING_FOG("freezing_fog"),
+    LIGHT_DRIZZLE("light_drizzle"),
+    DRIZZLE("drizzle"),
+    DENSE_DRIZZLE("dense_drizzle"),
+    FREEZING_DRIZZLE("freezing_drizzle"),
+    SLIGHT_RAIN("slight_rain"),
+    RAIN("rain"),
+    HEAVY_RAIN("heavy_rain"),
+    FREEZING_RAIN("freezing_rain"),
+    SLIGHT_SNOW("slight_snow"),
+    SNOW("snow"),
+    HEAVY_SNOW("heavy_snow"),
+    SNOW_GRAINS("snow_grains"),
+    RAIN_SHOWERS("rain_showers"),
+    HEAVY_RAIN_SHOWERS("heavy_rain_showers"),
+    SNOW_SHOWERS("snow_showers"),
+    THUNDERSTORM("thunderstorm"),
+    THUNDERSTORM_HAIL("thunderstorm_hail");
 
     fun icon(isDay: Boolean): WeatherIcon = when (this) {
         CLEAR_SKY -> if (isDay) WeatherIcon.CLEAR_DAY else WeatherIcon.CLEAR_NIGHT

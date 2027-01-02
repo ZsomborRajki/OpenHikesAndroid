@@ -63,13 +63,6 @@ class CameraCaptureTempStore(
         maxBytes = maxCaptureBytes
     )
 
-    suspend fun deleteFile(file: File) {
-        unmarkActive(file)
-        withContext(ioDispatcher) {
-            runCatching { file.delete() }
-        }
-    }
-
     suspend fun sweepAbandoned(
         extraKeepPaths: Set<String> = emptySet(),
         gracePeriodMillis: Long = ABANDONED_GRACE_PERIOD_MILLIS
