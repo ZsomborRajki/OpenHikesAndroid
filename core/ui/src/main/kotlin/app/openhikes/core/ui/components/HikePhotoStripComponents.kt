@@ -136,7 +136,27 @@ fun HikePhotoStrip(
     }
 }
 
+/**
+ * The picture [loadBytes] answers with, decoded off the main thread, or null until it is there and
+ * when there is none that Android can read. A new [key] reads again and shows the picture before it
+ * meanwhile; a caller that must never do that wraps this in `key(...)`.
+ *
+ * Decodes at the stored size and the way up it was stored, so it is only for pictures written small
+ * and upright, as the library's thumbnails are. `PhotoBitmapDecoder` is for every other one.
+ */
 @Suppress("InjectDispatcher")
+@Composable
+fun rememberStoredPicture(key: Any?, loadBytes: suspend () -> ByteArray?): ImageBitmap? {
+    val picture by produceState<ImageBitmap?>(initialValue = null, key1 = key) {
+        value = loadBytes()?.let { bytes ->
+            withContext(Dispatchers.Default) {
+                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+            }
+        }
+    }
+    return picture
+}
+
 @Composable
 fun HikePhotoThumbnailTile(
     photo: HikePhoto,
@@ -147,16 +167,7 @@ fun HikePhotoThumbnailTile(
     tileSize: Dp = HikePhotoTileSize
 ) {
     val focusReturn = rememberFocusReturn()
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = photo.id) {
-        val bytes = loadThumbnailBytes(photo)
-        value = if (bytes != null) {
-            withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-            }
-        } else {
-            null
-        }
-    }
+    val decoded = rememberStoredPicture(key = photo.id) { loadThumbnailBytes(photo) }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -175,7 +186,6 @@ fun HikePhotoThumbnailTile(
             }
             .testTag(OpenHikesTestTags.hikePhotoTile(photo.id))
     ) {
-        val decoded = bitmap
         if (decoded != null) {
             Image(
                 bitmap = decoded,

@@ -47,9 +47,6 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.link.rememberLinkOpener
 import app.openhikes.core.ui.testing.TrailPhotoTestTags
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val PhotoCornerRadius = 16.dp
 private val PhotoTouchTarget = 48.dp
@@ -273,18 +270,10 @@ private const val CREDIT_SCRIM_ALPHA = 0.9f
  * A staged Commons picture decoded off the main thread at [maxEdgePx], only while it is shown: a
  * card or row leaving the screen cancels its decode.
  */
-@Suppress("InjectDispatcher")
 @Composable
 private fun rememberDecodedPhoto(path: String?, maxEdgePx: Int): ImageBitmap? {
     val state by produceState<ImageBitmap?>(initialValue = null, key1 = path, key2 = maxEdgePx) {
-        value = if (path.isNullOrBlank() || maxEdgePx <= 0) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                val bytes = runCatching { File(path).takeIf(File::isFile)?.readBytes() }.getOrNull()
-                bytes?.let { PhotoBitmapDecoder.decodeUprightBitmap(it, maxEdgePx)?.asImageBitmap() }
-            }
-        }
+        value = PhotoBitmapDecoder.decodeUprightFile(path, maxEdgePx)?.asImageBitmap()
     }
     return state
 }

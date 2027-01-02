@@ -65,9 +65,6 @@ import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val PreviewCardCorner = 24.dp
 private val PreviewTouchTarget = 48.dp
@@ -529,22 +526,7 @@ private fun FactRow(label: String, value: String, waymarkColor: WaymarkColor? = 
 @Composable
 internal fun rememberDecodedFileBitmap(filePath: String?, maxEdgePx: Int): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = filePath, key2 = maxEdgePx) {
-        value = decodeFileBitmap(filePath, maxEdgePx)
+        value = PhotoBitmapDecoder.decodeUprightFile(filePath, maxEdgePx)?.asImageBitmap()
     }
     return bitmap
-}
-
-/** Reads and decodes the picture at [filePath] off the main thread; null when there is none to show. */
-@Suppress("InjectDispatcher")
-internal suspend fun decodeFileBitmap(filePath: String?, maxEdgePx: Int): ImageBitmap? = if (filePath.isNullOrBlank()) {
-    null
-} else {
-    withContext(Dispatchers.IO) {
-        val bytes = runCatching { File(filePath).takeIf(File::isFile)?.readBytes() }.getOrNull()
-        if (bytes != null && bytes.isNotEmpty()) {
-            PhotoBitmapDecoder.decodeUprightBitmap(bytes, maxEdgePx)?.asImageBitmap()
-        } else {
-            null
-        }
-    }
 }

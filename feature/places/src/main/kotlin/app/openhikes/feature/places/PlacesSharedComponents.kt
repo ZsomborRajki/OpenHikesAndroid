@@ -1,6 +1,5 @@
 package app.openhikes.feature.places
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,15 +26,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,10 +56,9 @@ import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.ScrollingAlertDialog
 import app.openhikes.core.ui.components.TrailPlaceBadge
+import app.openhikes.core.ui.components.rememberStoredPicture
 import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal val PlaceScreenPadding = 16.dp
 internal val PlaceSectionSpacing = 16.dp
@@ -248,17 +243,10 @@ internal fun WikidataPlaceSection(place: WikidataPlace, onOpenUrl: (String) -> U
     }
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 private fun WikidataPhotoBlock(photo: WikidataPhoto, subjectTitle: String?, onOpenUrl: (String) -> Unit) {
     var showCreditDialog by remember { mutableStateOf(false) }
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = photo.credit.license.sourceUrl) {
-        value = withContext(Dispatchers.Default) {
-            runCatching {
-                BitmapFactory.decodeByteArray(photo.imageBytes, 0, photo.imageBytes.size)?.asImageBitmap()
-            }.getOrNull()
-        }
-    }
+    val bitmap = rememberStoredPicture(key = photo.credit.license.sourceUrl) { photo.imageBytes }
     val photoDescription = if (!subjectTitle.isNullOrBlank()) {
         stringResource(R.string.places_wikidata_photo_description, subjectTitle)
     } else {
