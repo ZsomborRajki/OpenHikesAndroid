@@ -1,5 +1,7 @@
 package app.openhikes.core.common.community
 
+import app.openhikes.core.common.OverpassRemarkException
+import app.openhikes.core.common.OverpassRemarkKind
 import app.openhikes.core.model.WaymarkColor
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
@@ -58,11 +60,10 @@ class CuratedTrailOverpassDecoderTest {
             }
         """.trimIndent().encodeToByteArray()
 
-        val completion = CuratedTrailOverpassDecoder.fromGeometry(geomJson, requestedIds = setOf(411L, 412L))
-        assertThat(completion.trails).hasSize(1)
-        assertThat(completion.trails.single().facts.waymark?.color).isEqualTo(WaymarkColor.GRAY)
-        assertThat(completion.trails.single().facts.websiteUrl).isNull()
-        assertThat(completion.failedIds).containsExactly(412L)
+        val trail = CuratedTrailOverpassDecoder.fromListingWithLines(geomJson).single()
+        assertThat(trail.relationId).isEqualTo(411L)
+        assertThat(trail.facts.waymark?.color).isEqualTo(WaymarkColor.GRAY)
+        assertThat(trail.facts.websiteUrl).isNull()
     }
 
     @Test
@@ -71,7 +72,7 @@ class CuratedTrailOverpassDecoderTest {
         val error = assertThrows(OverpassRemarkException::class.java) {
             CuratedTrailOverpassDecoder.fromListing(busyJson)
         }
-        assertThat(error.isBusy).isTrue()
+        assertThat(error.kind).isEqualTo(OverpassRemarkKind.BUSY_OR_ABORTED)
     }
 
     @Test
@@ -102,6 +103,6 @@ class CuratedTrailOverpassDecoderTest {
         val error = assertThrows(OverpassRemarkException::class.java) {
             CuratedTrailOverpassDecoder.fromListingWithLines(partialTimeoutJson)
         }
-        assertThat(error.isBusy).isTrue()
+        assertThat(error.kind).isEqualTo(OverpassRemarkKind.BUSY_OR_ABORTED)
     }
 }

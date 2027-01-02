@@ -21,6 +21,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import com.google.common.truth.Truth.assertThat
 import dagger.Module
 import dagger.Provides
@@ -32,7 +33,6 @@ import dagger.hilt.android.testing.UninstallModules
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -104,7 +104,7 @@ class HikeRecordingTileServiceTemporaryLibraryTest {
         emitFix(latitude = 47.71842)
         clock.advanceBy(Duration.ofSeconds(10))
         emitFix(latitude = 47.71900)
-        service.idleUntil { recordingController.stats.value.pointCount >= 2 }
+        idleMainLooperUntil("both fixes to be recorded") { recordingController.stats.value.pointCount >= 2 }
         val sessionId = checkNotNull(recordingController.state.value.sessionId)
 
         service.refreshTileFromStore()
@@ -137,17 +137,7 @@ class HikeRecordingTileServiceTemporaryLibraryTest {
     private fun HikeRecordingTileService.clickAndAwait() {
         onClick()
         val clickJob = checkNotNull(lastClickJob)
-        idleUntil { !clickJob.isActive }
-    }
-
-    private fun HikeRecordingTileService.idleUntil(condition: () -> Boolean) {
-        val looper = Shadows.shadowOf(mainLooper)
-        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_TIMEOUT_SECONDS)
-        while (!condition() && System.nanoTime() < deadlineNanos) {
-            looper.idle()
-        }
-        looper.idle()
-        assertThat(condition()).isTrue()
+        idleMainLooperUntil("the click to be handled") { !clickJob.isActive }
     }
 
     private fun PendingIntent.launchedCommand(): QuickSettingsCommand? = QuickSettingsCommand.fromWireValue(
@@ -182,9 +172,5 @@ class HikeRecordingTileServiceTemporaryLibraryTest {
 
         @Provides
         fun provideLibraryStorage(): LibraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
-    }
-
-    private companion object {
-        const val WAIT_TIMEOUT_SECONDS = 5L
     }
 }

@@ -14,14 +14,11 @@ import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineConnectionException
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
@@ -33,8 +30,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -56,7 +51,7 @@ class OfflineCountryDownloadExecutorTest {
         val firstChunk = payload.copyOfRange(0, 32)
         val country = sampleCountry(payload)
         val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
-        val policy = MutablePolicy(TileNetworkConditions(isOnline = true, isMetered = false))
+        val policy = FakeTileNetworkPolicy(TileNetworkConditions(isOnline = true, isMetered = false))
         val chunkWritten = CompletableDeferred<Unit>()
         var transferCancelled = false
 
@@ -89,7 +84,7 @@ class OfflineCountryDownloadExecutorTest {
 
         val resultDeferred = async { executor.execute("AT", callbacks) }
         chunkWritten.await()
-        policy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+        policy.setConditions(TileNetworkConditions(isOnline = true, isMetered = true))
 
         assertThat(resultDeferred.await()).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         assertThat(transferCancelled).isTrue()
@@ -106,7 +101,7 @@ class OfflineCountryDownloadExecutorTest {
         val firstChunk = payload.copyOfRange(0, 32)
         val country = sampleCountry(payload)
         val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
-        val policy = MutablePolicy(TileNetworkConditions(isOnline = true, isMetered = false))
+        val policy = FakeTileNetworkPolicy(TileNetworkConditions(isOnline = true, isMetered = false))
         val chunkWritten = CompletableDeferred<Unit>()
         var transferCancelled = false
 
@@ -179,7 +174,7 @@ class OfflineCountryDownloadExecutorTest {
     fun aPhoneThatIsFullAsItLosesWifiIsStillFull() = runTest {
         val phone = Phone(StandardTestDispatcher(testScheduler))
         phone.server.error = writeError(OsConstants.ENOSPC)
-        phone.server.onError = { phone.policy.update(TileNetworkConditions(isOnline = false)) }
+        phone.server.onError = { phone.policy.setConditions(TileNetworkConditions(isOnline = false)) }
 
         assertThat(phone.executor.execute("AT", phone.callbacks)).isEqualTo(OfflineDownloadExecutionResult.FAILED)
         assertThat(phone.callbacks.failures).containsExactly(OfflineDownloadFailure.SPACE)
@@ -242,7 +237,7 @@ class OfflineCountryDownloadExecutorTest {
         val country = sampleCountry(ByteArray(128) { it.toByte() })
         var freeBytes = Long.MAX_VALUE
         val store = OfflineCountryStore(tempFolder.newFolder(), usableBytes = { freeBytes })
-        val policy = MutablePolicy(TileNetworkConditions(isOnline = true, isMetered = false))
+        val policy = FakeTileNetworkPolicy(TileNetworkConditions(isOnline = true, isMetered = false))
         val server = OneChunkServer()
         val callbacks = RecordingCallbacks(initialDownload(country))
         val clock = TestClock(100_000L)
@@ -307,18 +302,6 @@ class OfflineCountryDownloadExecutorTest {
         writtenBytes = 0L,
         totalBytes = country.files.sumOf { it.byteCount }
     )
-
-    private class MutablePolicy(initial: TileNetworkConditions) : TileNetworkPolicy {
-        private val state = MutableStateFlow(initial)
-        override val conditions: StateFlow<TileNetworkConditions> = state
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, state.value, simulatesOffline = false)
-
-        fun update(newConditions: TileNetworkConditions) {
-            state.value = newConditions
-        }
-    }
 
     private class RecordingCallbacks(var download: OfflineCountryDownload) : OfflineCountryDownloadExecutor.Callbacks {
         val failures = mutableListOf<OfflineDownloadFailure>()

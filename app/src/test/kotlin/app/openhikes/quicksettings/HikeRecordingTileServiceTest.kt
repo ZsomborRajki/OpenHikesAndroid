@@ -31,13 +31,13 @@ import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import app.openhikes.widget.TrailGlanceWidget
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -193,7 +193,7 @@ class HikeRecordingTileServiceTest {
         assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
         assertThat(shadow.locked).isTrue()
         shadow.finishUnlock()
-        service.idleUntil { service.lastClickJob?.isActive == false }
+        idleMainLooperUntil("the click to be handled") { service.lastClickJob?.isActive == false }
 
         assertThat(recordingController.state.value.sessionId).isEqualTo(sessionId)
         assertThat(shadow.launchedPendingIntents).isEmpty()
@@ -244,7 +244,7 @@ class HikeRecordingTileServiceTest {
         emitFix(latitude = 47.71842)
         clock.advanceBy(Duration.ofSeconds(10))
         emitFix(latitude = 47.71900)
-        service.idleUntil { recordingController.stats.value.pointCount >= 2 }
+        idleMainLooperUntil("both fixes to be recorded") { recordingController.stats.value.pointCount >= 2 }
         // The count can lead the queued metadata write. Only Stop should find the temporary file blocked.
         recordingController.flushJournal()
         service.refreshTileFromStore()
@@ -277,7 +277,7 @@ class HikeRecordingTileServiceTest {
         emitFix(latitude = 47.71842)
         clock.advanceBy(Duration.ofSeconds(10))
         emitFix(latitude = 47.71900)
-        service.idleUntil { recordingController.stats.value.pointCount >= 2 }
+        idleMainLooperUntil("both fixes to be recorded") { recordingController.stats.value.pointCount >= 2 }
         service.refreshTileFromStore()
         assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
         val sessionId = checkNotNull(recordingController.state.value.sessionId)
@@ -304,7 +304,7 @@ class HikeRecordingTileServiceTest {
         // Retry Save in the app succeeds, and the listening tile offers a new hike again.
         service.onStartListening()
         assertThat(recordingController.retrySave().isSuccess).isTrue()
-        service.idleUntil { service.qsTile.state == Tile.STATE_INACTIVE }
+        idleMainLooperUntil("the tile to offer a new hike") { service.qsTile.state == Tile.STATE_INACTIVE }
         assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
 
         service.onStopListening()
@@ -449,7 +449,7 @@ class HikeRecordingTileServiceTest {
 
         shadow.finishUnlock()
         val clickJob = checkNotNull(service.lastClickJob)
-        service.idleUntil { !clickJob.isActive }
+        idleMainLooperUntil("the click to be handled") { !clickJob.isActive }
 
         // The tap was a Stop: it never hands off a Start.
         assertThat(shadow.launchedPendingIntents).isEmpty()
@@ -483,17 +483,7 @@ class HikeRecordingTileServiceTest {
     private fun HikeRecordingTileService.clickAndAwait() {
         onClick()
         val clickJob = checkNotNull(lastClickJob)
-        idleUntil { !clickJob.isActive }
-    }
-
-    private fun HikeRecordingTileService.idleUntil(condition: () -> Boolean) {
-        val looper = Shadows.shadowOf(mainLooper)
-        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_TIMEOUT_SECONDS)
-        while (!condition() && System.nanoTime() < deadlineNanos) {
-            looper.idle()
-        }
-        looper.idle()
-        assertThat(condition()).isTrue()
+        idleMainLooperUntil("the click to be handled") { !clickJob.isActive }
     }
 
     private fun PendingIntent.launchedCommand(): QuickSettingsCommand? = QuickSettingsCommand.fromWireValue(
@@ -543,9 +533,5 @@ class HikeRecordingTileServiceTest {
         fun startActivityAndCollapse(pendingIntent: PendingIntent) {
             launchedPendingIntents += pendingIntent
         }
-    }
-
-    private companion object {
-        const val WAIT_TIMEOUT_SECONDS = 5L
     }
 }

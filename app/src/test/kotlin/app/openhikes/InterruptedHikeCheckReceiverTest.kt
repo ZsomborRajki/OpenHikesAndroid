@@ -15,6 +15,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.idleMainLooperUntil
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -22,7 +23,6 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -32,7 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -90,7 +89,7 @@ class InterruptedHikeCheckReceiverTest {
             manager().cancelAll()
 
             InterruptedHikeCheckReceiver().onReceive(application, Intent(action))
-            waitUntil { shownTitles().isNotEmpty() }
+            idleMainLooperUntil("a notification") { shownTitles().isNotEmpty() }
 
             assertWithMessage(action).that(shownTitles()).containsExactly("Recording stopped")
         }
@@ -110,17 +109,7 @@ class InterruptedHikeCheckReceiverTest {
     private fun shownTitles(): List<String> = shadowOf(manager()).allNotifications
         .map { it.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString() }
 
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        val deadlineNanos = System.nanoTime() + WAIT_NANOS
-        while (!condition() && System.nanoTime() < deadlineNanos) {
-            ShadowLooper.idleMainLooper()
-            delay(POLL_INTERVAL_MILLIS)
-        }
-    }
-
     private companion object {
         val CHECKED_AFTER = listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
-        const val WAIT_NANOS = 10_000_000_000L
-        const val POLL_INTERVAL_MILLIS = 15L
     }
 }

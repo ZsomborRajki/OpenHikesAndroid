@@ -29,6 +29,10 @@ import kotlinx.serialization.json.Json
  *   [TRAIL_RECEIVED] so the phone says it arrived only when it did.
  * - [TRAIL_CHECK] is the watch naming the trails it keeps and the revision of each; the phone
  *   answers with a newer [TRAIL] for one that changed and [TRAIL_GONE] for those it no longer has.
+ * - [TRAIL_CHECK_REQUEST] is the phone asking the watch for that check: soon after a hike's name or line
+ *   changed or a hike was deleted, and as its app first comes on screen. It names no hike. Like every
+ *   path from the phone it starts a watch app that is not running, which answers from the background; a
+ *   watch app from before it ignores it, and checks as its app opens and as the phone comes back in reach.
  * - [WALK_OFFER] and [WALK_CHUNK] carry a hike recorded on the watch to the phone in pieces, each
  *   answered on [WALK_ANSWER] ([app.openhikes.core.model.WatchWalkTransfer]); [WALK_REQUEST] is
  *   the phone asking the watch to offer what it keeps. The phone receives [WALK_OFFER] and
@@ -53,6 +57,7 @@ object WatchLinkPaths {
     const val TRAIL = "$ROOT/trail"
     const val TRAIL_RECEIVED = "$ROOT/trail/received"
     const val TRAIL_CHECK = "$ROOT/trail/check"
+    const val TRAIL_CHECK_REQUEST = "$ROOT/trail/check/request"
     const val TRAIL_GONE = "$ROOT/trail/gone"
     const val TRAIL_MAP_REQUEST = "$ROOT/trail/map/request"
     const val TRAIL_MAP_PICTURE = "$ROOT/trail/map/picture"
@@ -192,6 +197,10 @@ object WatchLinkCodec {
             wire.held.all { isValidId(it.hikeId) && isValidId(it.revision) }
         if (valid) wire.held.map { WatchTrailReceipt(it.hikeId, it.revision) } else null
     }
+
+    fun encodeTrailCheckRequest(): ByteArray = encode(RequestWire(schemaVersion = SCHEMA_VERSION))
+
+    fun isTrailCheckRequest(payload: ByteArray): Boolean = decode<RequestWire>(payload)?.schemaVersion == SCHEMA_VERSION
 
     fun encodeTrailsGone(hikeIds: List<String>): ByteArray =
         encode(TrailsGoneWire(schemaVersion = SCHEMA_VERSION, hikeIds = hikeIds.take(WatchTrailShelf.CAPACITY)))

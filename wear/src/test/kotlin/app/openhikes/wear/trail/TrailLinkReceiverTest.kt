@@ -6,6 +6,7 @@ import app.openhikes.core.common.watch.WatchMapPicture
 import app.openhikes.core.common.watch.WatchTrailMapCodec
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.model.WatchTrailMap
+import app.openhikes.core.model.WatchTrailReceipt
 import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
@@ -92,6 +93,29 @@ class TrailLinkReceiverTest {
         assertThat(trailStore.stored.trails).isEmpty()
         assertThat(pictures.pictures).isEmpty()
         assertThat(requested()).isEmpty()
+    }
+
+    @Test
+    fun thePhonesAskLeadsToOneCheckThatNamesTheKeptTrailsAndNothingElse() = runTest {
+        trailStore.stored = WatchTrailShelf().accept(watchTrail(), nowEpochMillis = 1L).first
+        val ask = WatchLinkCodec.encodeTrailCheckRequest()
+
+        receiver().receive(WearableMessage(PHONE, WatchLinkPaths.TRAIL_CHECK_REQUEST, ask))
+        runCurrent()
+
+        val check = link.sent.single()
+        assertThat(check.path).isEqualTo(WatchLinkPaths.TRAIL_CHECK)
+        assertThat(WatchLinkCodec.decodeTrailCheck(check.payload)).containsExactly(WatchTrailReceipt.of(watchTrail()))
+    }
+
+    @Test
+    fun aWatchThatKeepsNoTrailAnswersThePhonesAskWithNothing() = runTest {
+        val ask = WatchLinkCodec.encodeTrailCheckRequest()
+
+        receiver().receive(WearableMessage(PHONE, WatchLinkPaths.TRAIL_CHECK_REQUEST, ask))
+        runCurrent()
+
+        assertThat(link.sent).isEmpty()
     }
 
     private companion object {

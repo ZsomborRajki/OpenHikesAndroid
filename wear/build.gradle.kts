@@ -53,7 +53,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.wear.ongoing)
     implementation(libs.androidx.wear.protolayout)
-    implementation(libs.androidx.wear.protolayout.expression)
     implementation(libs.androidx.wear.protolayout.material3)
     implementation(libs.androidx.wear.tiles)
     // It declares Preference, which nothing in its code or resources uses, and with it would come

@@ -19,6 +19,14 @@ data class LibraryHikeKeyRow(
     @ColumnInfo(name = "imported_from_listing_id") val importedFromListingId: String?
 )
 
+data class TrailVersionRow(
+    val id: String,
+    val title: String,
+    @ColumnInfo(name = "distance_meters") val distanceMeters: Double,
+    @ColumnInfo(name = "route_point_count") val routePointCount: Int,
+    @ColumnInfo(name = "line_revision") val lineRevision: String?
+)
+
 data class HikeWalkCountRow(
     @ColumnInfo(name = "hike_id") val hikeId: String,
     @ColumnInfo(name = "walk_count") val walkCount: Int

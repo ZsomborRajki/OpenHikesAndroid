@@ -3,6 +3,7 @@ package app.openhikes.core.testing.android
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.HikeTitleEdit
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -71,6 +72,7 @@ import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceHolding
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailVersion
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
@@ -80,6 +82,7 @@ import app.openhikes.core.model.lacksHeightsOf
 import app.openhikes.core.model.withHeightsOf
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.EnglishHikeTitleWords
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestPhotoCreditWording
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -103,7 +106,8 @@ import kotlinx.coroutines.flow.update
  * the same cases against both, so a rule changed there is changed here in the same pull request.
  */
 @Suppress("TooManyFunctions", "LargeClass")
-class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepository {
+class FakeHikeRepository(initialHikes: List<Hike> = emptyList(), private val clock: OpenHikesClock = TestClock()) :
+    HikeRepository {
     private val hikesState = MutableStateFlow(initialHikes)
     private val localStateMap = MutableStateFlow<Map<HikeId, HikeLocalState>>(emptyMap())
     private val walksState = MutableStateFlow<List<HikeWalk>>(emptyList())
@@ -280,6 +284,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
 
     /** As the store's: a hike's name, color or flags change no outing, so they emit nothing. */
     override val libraryOutingsInvalidation: Flow<Long> = invalidation(::outingKey)
+
+    /** As the store's, with the line's own revision for the one its last edit recorded. */
+    override val trailVersions: Flow<Map<HikeId, TrailVersion>> = hikesState.map { hikes ->
+        hikes.filterNot { it.isRecording }.associate { hike ->
+            hike.id to TrailVersion(
+                title = hike.displayTitle,
+                lengthMeters = hike.distanceMeters,
+                pointCount = hike.route.size,
+                lineRevision = TrailWalkRecord.routeRevision(hike.route)
+            )
+        }
+    }.distinctUntilChanged()
 
     private fun invalidation(key: (Hike) -> List<Any?>): Flow<Long> = combine(
         hikesState.map { hikes -> hikes.filterNot { it.isRecording }.map(key) }.distinctUntilChanged(),
@@ -1425,7 +1441,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 val photo = HikePhoto(
                     id = photoId,
                     hikeId = hikeId,
-                    capturedAtEpochMillis = capturedAtEpochMillis ?: System.currentTimeMillis(),
+                    capturedAtEpochMillis = capturedAtEpochMillis ?: clock.nowEpochMillis(),
                     pathExtension = HikePhoto.DEFAULT_PATH_EXTENSION,
                     coordinate = coordinate,
                     placeId = resolvedPlaceId
@@ -1518,7 +1534,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 metadata = PickedPhotoMetadata(),
                 plan = plan,
                 fallbackCoordinate = fallbackCoordinate,
-                nowEpochMillis = System.currentTimeMillis()
+                nowEpochMillis = clock.nowEpochMillis()
             )
             val photo = HikePhoto(
                 id = photoId,
@@ -1989,7 +2005,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             id = hikeId,
             title = listing.title,
             distanceMeters = distanceMeters,
-            dateEpochMillis = System.currentTimeMillis(),
+            dateEpochMillis = clock.nowEpochMillis(),
             tintHex = listing.tintHex,
             autoFollowEnabled = false,
             trackDescription = listing.notes,

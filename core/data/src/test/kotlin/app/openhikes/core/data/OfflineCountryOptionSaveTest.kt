@@ -13,15 +13,10 @@ import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineCountryManifest
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.RegionalUnits
-import app.openhikes.core.model.ThermalSeverity
-import app.openhikes.core.model.TileNetworkConditions
-import app.openhikes.core.model.TileNetworkDecision
-import app.openhikes.core.model.TileNetworkPolicyEvaluator
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
-import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeTileNetworkPolicy
 import app.openhikes.core.testing.pmtiles.PMTilesWriter
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -31,9 +26,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -279,12 +271,12 @@ class OfflineCountryOptionSaveTest {
         val dispatcher: CoroutineDispatcher
     ) {
         private val archives = OfflineCountryArchives()
-        private val policy = StaticPolicy()
+        private val policy = FakeTileNetworkPolicy()
 
         fun newRepository(): DefaultOfflineCountryRepository = DefaultOfflineCountryRepository(
             store = store,
             server = server,
-            scheduler = NoOpScheduler(),
+            scheduler = RecordingDownloadScheduler(),
             tileNetworkPolicy = policy,
             userSettingsRepository = settings,
             executor = OfflineCountryDownloadExecutor(store, server, policy, TestClock(100_000L), dispatcher),
@@ -344,32 +336,5 @@ class OfflineCountryOptionSaveTest {
             onProgress(bytes.size.toLong())
             return OfflineFileTransferStatus.COMPLETE
         }
-    }
-
-    private class NoOpScheduler : OfflineCountryDownloadScheduler {
-        override suspend fun enqueue(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
-
-        override suspend fun enqueueContinuation(countryId: String, delayMillis: Long, tryAtEpochMillis: Long?) =
-            OfflineDownloadEnqueueResult.ENQUEUED
-
-        override suspend fun workState(countryId: String) = OfflineDownloadWorkState.MISSING
-
-        override suspend fun cancel(countryId: String) = Unit
-    }
-
-    private class StaticPolicy : TileNetworkPolicy {
-        private val conditionsFlow = MutableStateFlow(
-            TileNetworkConditions(
-                isOnline = true,
-                isMetered = false,
-                isDataSaverEnabled = false,
-                isPowerSaveMode = false,
-                thermalSeverity = ThermalSeverity.NOMINAL
-            )
-        )
-        override val conditions: StateFlow<TileNetworkConditions> = conditionsFlow.asStateFlow()
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-            TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
     }
 }

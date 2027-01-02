@@ -37,6 +37,13 @@ class WatchWakePathsManifestTest {
         }
     }
 
+    /** A trail corrected or deleted on the phone does not wait for the watch's app to be opened. */
+    @Test
+    fun thePhonesAskForATrailCheckWakesTheWatchsApp() {
+        val path = WatchLinkPaths.TRAIL_CHECK_REQUEST
+        assertWithMessage(path).that(listenersFor(MESSAGE_RECEIVED, path)).containsExactly(LISTENER)
+    }
+
     @Test
     fun thePhoneComingBackInReachWakesTheWatchsApp() {
         assertWithMessage(WatchLinkPaths.PHONE_CAPABILITY)

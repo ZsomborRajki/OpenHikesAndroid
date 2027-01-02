@@ -353,9 +353,17 @@ object CommonsPhotoQuery {
             revisions.isEmpty() -> CommonsRevisionAnswer.Unanswered
             revision == null -> CommonsRevisionAnswer.Refused
             revision["thumberror"]?.asStringOrNull() != null -> CommonsRevisionAnswer.Unanswered
-            thumbnail != null && isAllowedThumbnailUrl(thumbnail) -> CommonsRevisionAnswer.Thumbnail(thumbnail)
+            thumbnail != null && isAllowedImageUrl(thumbnail) -> CommonsRevisionAnswer.Thumbnail(thumbnail)
             else -> CommonsRevisionAnswer.Refused
         }
+    }
+
+    /** Whether [raw] is an HTTPS address on one of [IMAGE_HOSTS], the only hosts a picture is taken from. */
+    fun isAllowedImageUrl(raw: String): Boolean {
+        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        val host = uri.host?.lowercase(Locale.ROOT)
+        return scheme == "https" && host != null && host in IMAGE_HOSTS
     }
 
     fun isValidImageBytes(bytes: ByteArray): Boolean {
@@ -405,7 +413,7 @@ object CommonsPhotoQuery {
         val width = info["width"]?.asIntOrNull() ?: 0
         val ext = info["extmetadata"] as? JsonObject
         val restrictions = ext.metadataValue("Restrictions")
-        val thumbUrl = info["thumburl"]?.asStringOrNull()?.takeIf(::isAllowedThumbnailUrl)
+        val thumbUrl = info["thumburl"]?.asStringOrNull()?.takeIf(::isAllowedImageUrl)
         val sourceUrl = info["descriptionurl"]?.asStringOrNull()?.takeIf(::isHttpsUrl)
         val licenseName = CommonsLicense.accepted(ext.metadataValue("LicenseShortName"))
         val valid = mime == PHOTOGRAPH_MIME &&
@@ -456,13 +464,6 @@ private fun JsonObject.isFlagged(key: String): Boolean = (this[key] as? JsonPrim
 
 private fun JsonObject?.metadataValue(key: String): String? =
     (this?.get(key) as? JsonObject)?.get("value")?.asStringOrNull()
-
-private fun isAllowedThumbnailUrl(raw: String): Boolean {
-    val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-    val scheme = uri.scheme?.lowercase(Locale.ROOT)
-    val host = uri.host?.lowercase(Locale.ROOT)
-    return scheme == "https" && host != null && host in CommonsPhotoQuery.IMAGE_HOSTS
-}
 
 private fun isHttpsUrl(raw: String): Boolean {
     val uri = runCatching { URI(raw) }.getOrNull() ?: return false

@@ -32,6 +32,7 @@ import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailVersion
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import java.io.File
@@ -93,6 +94,12 @@ interface HikeRepository {
      * a change.
      */
     val libraryOutingsInvalidation: Flow<Long>
+
+    /**
+     * Every finished hike's [TrailVersion], again whenever one changes and whenever a hike is added or
+     * deleted, whoever wrote it. Any other write (a photo, a place, a walk, heights, a color) emits nothing.
+     */
+    val trailVersions: Flow<Map<HikeId, TrailVersion>>
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
 

@@ -31,6 +31,8 @@ import org.robolectric.shadows.ShadowLooper
  * the collector can be dead: state written in the background just as an earlier test in the same
  * process ended leaves its message in a looper that is then reset, and it never posts another. A
  * screen at rest would then not recompose, however long the looper runs.
+ *
+ * A test without a Compose rule waits with `idleMainLooperUntil`.
  */
 internal fun ComposeTestRule.waitUntilMainLooperShows(
     timeoutMillis: Long = JOURNEY_WAIT_MILLIS,

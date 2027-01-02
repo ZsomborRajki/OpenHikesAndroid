@@ -1,5 +1,6 @@
 package app.openhikes.core.common.places
 
+import app.openhikes.core.common.OverpassRemarkException
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceSymbol
 import com.google.common.truth.Truth.assertThat

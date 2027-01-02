@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -31,6 +32,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HikePhotoStore
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCameraCommand
@@ -267,7 +269,7 @@ fun CommunityPhotoViewerScreen(
     decodedPhotos: Map<String, ImageBitmap> = emptyMap(),
     barsInitiallyVisible: Boolean = true,
     loadPhoto: suspend (CommonsTrailPhoto) -> ImageBitmap? = { photo ->
-        decodeFileBitmap(photo.localFilePath, HikePhotoStore.DISPLAY_MAX_EDGE_PX)
+        PhotoBitmapDecoder.decodeUprightFile(photo.localFilePath, HikePhotoStore.DISPLAY_MAX_EDGE_PX)?.asImageBitmap()
     }
 ) {
     val photos = uiState.photos

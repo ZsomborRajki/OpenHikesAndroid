@@ -12,6 +12,7 @@ import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
 import app.openhikes.watch.WatchSettingsLink
+import app.openhikes.watch.WatchTrailCheckAsk
 import app.openhikes.watch.WatchTrailLink
 import app.openhikes.watch.WatchWalkReceiver
 import app.openhikes.widget.TrailStatsWidgetPreviews
@@ -52,6 +53,9 @@ class OpenHikesApplication :
     lateinit var watchTrailLink: WatchTrailLink
 
     @Inject
+    lateinit var watchTrailCheckAsk: WatchTrailCheckAsk
+
+    @Inject
     lateinit var watchWalkReceiver: WatchWalkReceiver
 
     @Inject
@@ -85,6 +89,7 @@ class OpenHikesApplication :
         trailWidgetSnapshotCoordinator.onFontScale(resources.configuration.fontScale)
         watchRecordingMirror.start()
         watchTrailLink.start()
+        watchTrailCheckAsk.start()
         watchWalkReceiver.start()
         watchSettingsLink.start()
         backgroundTrailTracker.start()
